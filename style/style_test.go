@@ -679,3 +679,26 @@ func TestUnsetStateSwatches(t *testing.T) {
 		t.Errorf("focused field = %v, want the well", got)
 	}
 }
+
+// TestSoftShaded checks that a soft fill is reported as showing only where
+// it's drawn apart from the layer, for the state it's drawn in.
+func TestSoftShaded(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
+		th := New(Derive(samples["dark"], d))
+		for _, l := range Layers() {
+			if got, want := th.On(l).SoftShaded(Neutral, Idle), d < Depth16; got != want {
+				t.Errorf("%s/%s: SoftShaded = %v, want %v", d, l, got, want)
+			}
+		}
+	}
+
+	// A palette that leaves the hover shade unset draws no fill under the
+	// pointer, even though it draws one at rest.
+	p := Derive(samples["dark"], DepthTrue)
+	p.On(Raised).Tone(Neutral).SoftHover = Swatch{}
+	sc := New(p).On(Raised)
+	if !sc.SoftShaded(Neutral, Idle) || sc.SoftShaded(Neutral, Hover) {
+		t.Errorf("unset hover shade: SoftShaded idle %v, hover %v", sc.SoftShaded(Neutral, Idle), sc.SoftShaded(Neutral, Hover))
+	}
+}

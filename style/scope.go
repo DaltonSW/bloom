@@ -73,6 +73,19 @@ func (s Scope) Shaded() bool {
 	return !same(s.g().Fill.Color, s.t.p.Background.Fill.Color)
 }
 
+// SoftShaded reports whether tone t's soft fill, in state st, shows apart
+// from the layer by its shade alone, as [Scope.Shaded] does for a layer.
+// Where it doesn't, as with 16 colors or none, something drawn on the soft
+// fill that must still read as one, such as a keycap or a tag, is marked
+// another way.
+func (s Scope) SoftShaded(t Tone, st State) bool {
+	bg := s.Tone(t, Soft, st).GetBackground()
+	if _, none := bg.(lipgloss.NoColor); none {
+		return false
+	}
+	return !same(bg, s.g().Fill.Color)
+}
+
 // Box is the layer as a box, such as a panel or a dialog: its fill, and a
 // border that shows only where the shade can't, hidden but taking the same
 // room where it can, so a box is the same size at any depth. The border is
