@@ -79,19 +79,30 @@ func (s Scope) Shaded() bool {
 // in the primary tone while focused, in danger while invalid, and quiet
 // otherwise. The widget adds its own padding.
 func (s Scope) Box(st State) lipgloss.Style {
-	g := s.g()
-	box := s.Fill()
 	if s.Shaded() {
-		return box.Border(lipgloss.HiddenBorder()).BorderBackground(g.Fill.Color)
+		g := s.g()
+		return s.Fill().Border(lipgloss.HiddenBorder()).BorderBackground(g.Fill.Color)
 	}
-	line := g.Line.Color
+	return s.Frame(Neutral, st)
+}
+
+// Frame is the layer as a box whose line always shows, at any depth, in tone
+// t: a dialog that warns, a toast that confirms, a window whose title sits
+// on its line. A [Neutral] line is the quiet one, in the primary tone while
+// focused; invalid, it's in danger whatever t is. For a box that draws its
+// line only where the shade can't set it apart, see [Scope.Box].
+func (s Scope) Frame(t Tone, st State) lipgloss.Style {
+	g := s.g()
+	line := g.Tone(t).Text.Color
 	switch {
 	case st.Has(Invalid):
 		line = g.Danger.Text.Color
-	case st.Has(Focus):
+	case t == Neutral && st.Has(Focus):
 		line = g.Primary.Text.Color
+	case t == Neutral:
+		line = g.Line.Color
 	}
-	box = box.Border(s.t.set.border)
+	box := s.Fill().Border(s.t.set.border)
 	if line != nil {
 		box = box.BorderForeground(line)
 	}
@@ -101,22 +112,39 @@ func (s Scope) Box(st State) lipgloss.Style {
 	return box
 }
 
+// Filled is text style st drawn on the layer's fill, such as muted text that
+// must paint its own cells: text styles set no background, so what's drawn
+// keeps the fill under it, which a string rendered on its own doesn't have.
+// st's own colors and attributes win.
+func (s Scope) Filled(st lipgloss.Style) lipgloss.Style { return Onto(st, s.Fill()) }
+
+// Onto is text style st drawn on fill, the style of what it's drawn on, such
+// as a field or a selected row: st's colors and attributes, and fill's
+// background and whatever else st doesn't set, but for padding and margins,
+// which [lipgloss.Style.Inherit] leaves out. A placeholder in a field is
+// Onto(sc.Subtle(), sc.Field(st)), not the other way around, which keeps the
+// field's own text color.
+func Onto(st, fill lipgloss.Style) lipgloss.Style { return st.Inherit(fill) }
+
 // Row is the fill of a list's row in state st: the selection, a row under
 // the pointer, or one pressed. With [Focus], the list has focus: a list
-// without it marks its selection quietly, with the hover shade. Text on a
-// selected row is drawn from [SelectedRow]'s scope.
+// without it marks its selection quietly, with the hover shade, and with the
+// pressed shade under the pointer. A selected row under the pointer, in a
+// list with focus, takes the selection's own hover shade. Text on a selected
+// row is drawn from [SelectedRow]'s scope.
 func (s Scope) Row(st State) lipgloss.Style {
 	g := s.g()
 	base := lipgloss.NewStyle()
 	switch {
 	case st.Has(Disabled):
 		return base
+	case st.Has(Selected) && st.Has(Focus) && st.Has(Hover):
+		return legible(g.SelectedHover.or(g.Selected).bg(base))
 	case st.Has(Selected) && st.Has(Focus):
 		return legible(g.Selected.bg(base))
-	case st.Has(Selected), st.Has(Active), st.Has(Hover):
-		if st.Has(Active) {
-			return legible(g.Active.bg(base))
-		}
+	case st.Has(Active), st.Has(Selected) && st.Has(Hover):
+		return legible(g.Active.bg(base))
+	case st.Has(Selected), st.Has(Hover):
 		return legible(g.Hover.bg(base))
 	}
 	return base
@@ -124,23 +152,25 @@ func (s Scope) Row(st State) lipgloss.Style {
 
 // Field is a text input in state st: inset into the layer, its text on the
 // inset. Where the inset doesn't show, its text is underlined instead, so the
-// field still reads as one. Disabled, it isn't inset, and its text is
-// subtle; invalid, its text is in the danger tone. A focused or invalid
-// field sets its border's color too, for a field that draws one.
+// field still reads as one. Focused, its well takes the focus shade, or
+// where shades can't show, its text is bold, so focus shows with no border.
+// Disabled, it isn't inset, and its text is subtle; invalid, its text is in
+// the danger tone. A focused or invalid field sets its border's color too,
+// for a field that draws one. For a placeholder, see [Onto].
 func (s Scope) Field(st State) lipgloss.Style {
 	g := s.g()
 	field := lipgloss.NewStyle()
 	if st.Has(Disabled) {
 		return g.Subtle.fg(field)
 	}
-	text, line := g.OnInset, g.Line
-	switch {
-	case st.Has(Invalid):
-		text, line = g.OnInsetDanger, g.Danger.Text
-	case st.Has(Focus):
-		line = g.Primary.Text
+	text, line, well := g.OnInset, g.Line, g.Inset
+	if st.Has(Focus) {
+		line, well = g.Primary.Text, g.InsetFocus.or(g.Inset)
 	}
-	field = text.fg(g.Inset.bg(field))
+	if st.Has(Invalid) {
+		text, line = g.OnInsetDanger, g.Danger.Text
+	}
+	field = text.fg(well.bg(field))
 	if same(g.Inset.Color, g.Fill.Color) {
 		field = field.Underline(true)
 	}

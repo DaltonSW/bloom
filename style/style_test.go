@@ -375,6 +375,59 @@ func TestRowAndField(t *testing.T) {
 		if render(th.Field(Idle)) == render(lipgloss.NewStyle()) {
 			t.Errorf("%s: a field doesn't show", d)
 		}
+		for _, l := range []Layer{Background, Surface, Raised} {
+			sc := th.On(l)
+			if render(sc.Row(Selected|Focus|Hover)) == render(sc.Row(Selected|Focus)) {
+				t.Errorf("%s/%s: a selected row under the pointer doesn't show", d, l)
+			}
+			if render(sc.Row(Selected|Hover)) == render(sc.Row(Selected)) && d != DepthNone {
+				t.Errorf("%s/%s: an unfocused list's selection under the pointer doesn't show", d, l)
+			}
+			if render(sc.Field(Focus)) == render(sc.Field(Idle)) {
+				t.Errorf("%s/%s: a focused field with no border doesn't show", d, l)
+			}
+			if render(sc.Field(Invalid|Focus)) == render(sc.Field(Invalid)) {
+				t.Errorf("%s/%s: a focused invalid field doesn't show its focus", d, l)
+			}
+		}
+	}
+}
+
+// TestFrame checks that a frame's line shows at every depth and on every
+// layer, in its tone, where a box's may hide.
+func TestFrame(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
+		th := New(Derive(samples["dark"], d))
+		for _, l := range []Layer{Background, Surface, Raised, Overlay} {
+			sc := th.On(l)
+			f := sc.Frame(Warning, Idle)
+			if !f.GetBorderTop() || f.GetBorderStyle() == lipgloss.HiddenBorder() {
+				t.Errorf("%s/%s: the frame's line doesn't show", d, l)
+			}
+			if d == DepthTrue && f.GetBorderTopForeground() != sc.ToneText(Warning).GetForeground() {
+				t.Errorf("%s/%s: the frame's line isn't in its tone", d, l)
+			}
+			if d == DepthTrue && sc.Frame(Neutral, Focus).GetBorderTopForeground() != sc.ToneText(Primary).GetForeground() {
+				t.Errorf("%s/%s: a focused neutral frame isn't primary", d, l)
+			}
+		}
+	}
+}
+
+// TestOnto checks that text drawn onto a fill keeps its own color and takes
+// the fill's background.
+func TestOnto(t *testing.T) {
+	t.Parallel()
+	th := New(Derive(samples["dark"], DepthTrue))
+	sc := th.On(Inset)
+	got := Onto(sc.Subtle(), sc.Field(Idle))
+	if got.GetForeground() != sc.Subtle().GetForeground() || got.GetBackground() != sc.Field(Idle).GetBackground() {
+		t.Error("Onto didn't keep the text's color on the fill's background")
+	}
+	raised := th.On(Raised)
+	if f := raised.Filled(raised.Muted()); f.GetBackground() != raised.Fill().GetBackground() || f.GetForeground() != raised.Muted().GetForeground() {
+		t.Error("Filled didn't draw muted text on the layer's fill")
 	}
 }
 
@@ -574,5 +627,55 @@ func TestFieldFallbacks(t *testing.T) {
 		if !flat.On(l).Field(Idle).GetUnderline() {
 			t.Errorf("%s: a field on a flat layer isn't underlined", l)
 		}
+	}
+}
+
+// TestInsetFocusContrast checks that a field's focus shade, as it's drawn,
+// keeps the field's text and an invalid value's danger text as readable as
+// the well does, and still shows, on palettes where the selected shade
+// alone would not.
+func TestInsetFocusContrast(t *testing.T) {
+	t.Parallel()
+	red := color.RGBA{0xca, 0, 0, 0xff}
+	white := Colors{Bg: color.Black, Fg: color.White, Flat: true, Paint: true}
+	white.ANSI[4], white.ANSI[12], white.ANSI[1], white.ANSI[9] = color.White, color.White, red, red
+	gray := Colors{Bg: lipgloss.Color("#888888"), Fg: lipgloss.Color("#252525"), Flat: true, Paint: true}
+	gray.ANSI[4], gray.ANSI[12] = lipgloss.Color("#001830"), lipgloss.Color("#001830")
+	gray.ANSI[1], gray.ANSI[9] = lipgloss.Color("#441010"), lipgloss.Color("#441010")
+	for name, c := range map[string]Colors{"white primary": white, "gray": gray} {
+		for _, d := range []Depth{DepthTrue, Depth256} {
+			g := Derive(c, d).Background
+			well, focus := rgbOf(g.Inset.Color), rgbOf(g.InsetFocus.Color)
+			for what, ink := range map[string]Swatch{"text": g.OnInset, "danger": g.OnInsetDanger} {
+				floor := min(minColor, rgbOf(ink.Color).contrast(well))
+				if what == "text" {
+					floor = min(minFg, rgbOf(ink.Color).contrast(well))
+				}
+				if got := rgbOf(ink.Color).contrast(focus); got < floor-0.01 {
+					t.Errorf("%s/%s: %s on the focus well: contrast %.2f, want at least %.2f", name, d, what, got, floor)
+				}
+			}
+			if same(g.InsetFocus.Color, g.Inset.Color) && g.InsetFocus.Attr == 0 {
+				t.Errorf("%s/%s: a focus well drawn as the well has nothing else to show focus", name, d)
+			}
+		}
+	}
+}
+
+// TestUnsetStateSwatches checks that a palette written by hand without the
+// selected row's hover or the focused well still draws them, as the plain
+// selection and well.
+func TestUnsetStateSwatches(t *testing.T) {
+	t.Parallel()
+	p := Derive(samples["dark"], DepthTrue)
+	for _, l := range Layers() {
+		p.On(l).SelectedHover, p.On(l).InsetFocus = Swatch{}, Swatch{}
+	}
+	th := New(p)
+	if got := th.Row(Selected | Focus | Hover).GetBackground(); got != th.Row(Selected|Focus).GetBackground() {
+		t.Errorf("selected row under the pointer = %v, want the selection", got)
+	}
+	if got := th.Field(Focus).GetBackground(); got != th.Field(Idle).GetBackground() {
+		t.Errorf("focused field = %v, want the well", got)
 	}
 }

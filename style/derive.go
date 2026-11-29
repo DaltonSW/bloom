@@ -166,13 +166,15 @@ func basic(c Colors, mono bool) Palette {
 		line = nil
 	}
 	g := Ground{
-		Hover:     Swatch{Attr: Underline},
-		Active:    Swatch{Attr: Underline | Bold},
-		Selected:  Swatch{Attr: Reverse},
-		Muted:     Swatch{Attr: Faint},
-		Subtle:    Swatch{Color: line, Attr: pick(mono, Faint|Italic, 0)},
-		Line:      Swatch{Color: line},
-		OnControl: Swatch{Attr: pick(mono, Underline, Reverse)},
+		Hover:         Swatch{Attr: Underline},
+		Active:        Swatch{Attr: Underline | Bold},
+		Selected:      Swatch{Attr: Reverse},
+		SelectedHover: Swatch{Attr: Reverse | Bold},
+		InsetFocus:    Swatch{Attr: pick(mono, Reverse, Bold)},
+		Muted:         Swatch{Attr: Faint},
+		Subtle:        Swatch{Color: line, Attr: pick(mono, Faint|Italic, 0)},
+		Line:          Swatch{Color: line},
+		OnControl:     Swatch{Attr: pick(mono, Underline, Reverse)},
 	}
 	// Pressed, a neutral control is the terminal's gray in reverse video,
 	// as a toned one takes its other brightness.
@@ -518,6 +520,7 @@ func (d *deriver) ground(g rgb) Ground {
 		Hover:           Swatch{Color: d.hover(g).color()},
 		Active:          Swatch{Color: d.active(g).color()},
 		Selected:        Swatch{Color: d.selected(g).color()},
+		SelectedHover:   Swatch{Color: d.hover(d.selected(g)).color()},
 		Text:            Swatch{Color: text.color()},
 		Muted:           Swatch{Color: text.mix(g, 0.36).guard(g, minText).color()},
 		Subtle:          Swatch{Color: text.mix(g, 0.6).guard(g, minSubtle).color()},
@@ -530,6 +533,7 @@ func (d *deriver) ground(g rgb) Ground {
 		OnControlHover:  Swatch{Color: d.textOn(ctlHover, minFg).color()},
 		OnControlActive: Swatch{Color: d.textOn(ctlActive, minFg).color()},
 		Inset:           Swatch{Color: inset.color()},
+		InsetFocus:      d.insetFocus(inset),
 		OnInset:         Swatch{Color: d.textOn(inset, minFg).color()},
 		OnInsetDanger:   Swatch{Color: d.tones[Danger].c.guard(inset, minColor).color()},
 	}
@@ -540,6 +544,49 @@ func (d *deriver) ground(g rgb) Ground {
 		*out.Tone(t) = d.toneSet(t, g)
 	}
 	return out
+}
+
+// insetFocus is the well of a field with focus, inset into a layer: the
+// selected shade of the well, held back toward the well until the shade, as
+// the terminal draws it, stands apart from the well, and keeps the field's
+// text and an invalid value's danger text as readable as on the well, up to
+// their floors; or the well, in bold, where no shade between them does.
+func (d *deriver) insetFocus(inset rgb) Swatch {
+	// final is c as it's drawn: in the 256-color palette, or rounded to 8
+	// bits a channel.
+	final := func(c rgb) rgb {
+		if d.depth == Depth256 {
+			return rgbOf(index256(c))
+		}
+		return rgbOf(c.color())
+	}
+	well := final(inset)
+	type ink struct {
+		c     rgb
+		floor float64
+	}
+	text := final(d.textOn(inset, minFg))
+	inks := []ink{{text, min(minFg, text.contrast(well))}}
+	if src := d.tones[Danger]; src.slot == nil {
+		danger := final(src.c.guard(inset, minColor))
+		inks = append(inks, ink{danger, min(minColor, danger.contrast(well))})
+	}
+	sel := d.selected(inset)
+	for k := 10; k > 0; k-- {
+		focus := inset.mix(sel, float64(k)/10)
+		drawn := final(focus)
+		if same(drawn.color(), well.color()) {
+			continue
+		}
+		reads := true
+		for _, in := range inks {
+			reads = reads && in.c.contrast(drawn) >= in.floor-1e-9
+		}
+		if reads {
+			return Swatch{Color: focus.color()}
+		}
+	}
+	return Swatch{Color: inset.color(), Attr: Bold}
 }
 
 // toneSet works out tone t drawn on g.

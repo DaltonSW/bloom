@@ -19,6 +19,15 @@ type Swatch struct {
 	Attr  Attr
 }
 
+// or returns s, or fallback when s is unset, as in a palette written by
+// hand before s was a part of it.
+func (s Swatch) or(fallback Swatch) Swatch {
+	if s.Color == nil && s.Attr == 0 {
+		return fallback
+	}
+	return s
+}
+
 // fg is st in the swatch's color as text, with its attributes.
 func (s Swatch) fg(st lipgloss.Style) lipgloss.Style {
 	if s.Color != nil {
@@ -100,6 +109,8 @@ type Ground struct {
 	Hover    Swatch `role:"ground:hover"`
 	Active   Swatch `role:"ground:pressed"`
 	Selected Swatch `role:"ground:selected"`
+	// SelectedHover is a selected row under the pointer.
+	SelectedHover Swatch `role:"ground:selected:hover"`
 
 	// Text is body text; Muted is secondary text that still reads as body
 	// text; Subtle is hints, placeholders and disabled text.
@@ -121,9 +132,11 @@ type Ground struct {
 	OnControlHover  Swatch `role:"fg@control:hover"`
 	OnControlActive Swatch `role:"fg@control:pressed"`
 
-	// Inset is a well sunk into the layer, such as an input. OnInset is the
-	// text in it, and OnInsetDanger an invalid value's.
+	// Inset is a well sunk into the layer, such as an input, and InsetFocus
+	// the well of one that has focus. OnInset is the text in it, and
+	// OnInsetDanger an invalid value's.
 	Inset         Swatch `role:"sunken"`
+	InsetFocus    Swatch `role:"sunken:selected"`
 	OnInset       Swatch `role:"fg@sunken"`
 	OnInsetDanger Swatch `role:"danger@sunken"`
 
@@ -218,10 +231,10 @@ func (p *Palette) On(l Layer) *Ground {
 // them, such as to fit them to a depth.
 func (g *Ground) swatches() []*Swatch {
 	out := []*Swatch{
-		&g.Fill, &g.Hover, &g.Active, &g.Selected,
+		&g.Fill, &g.Hover, &g.Active, &g.Selected, &g.SelectedHover,
 		&g.Text, &g.Muted, &g.Subtle, &g.Line, &g.LineStrong,
 		&g.Control, &g.ControlHover, &g.ControlActive, &g.OnControl, &g.OnControlHover, &g.OnControlActive,
-		&g.Inset, &g.OnInset, &g.OnInsetDanger,
+		&g.Inset, &g.InsetFocus, &g.OnInset, &g.OnInsetDanger,
 	}
 	for _, t := range Tones() {
 		ts := g.Tone(t)
