@@ -1,0 +1,578 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package style
+
+import (
+	"fmt"
+	"image/color"
+	"reflect"
+	"regexp"
+	"testing"
+
+	"bloomfx.dev/bloom/anim"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+func hex(s string) color.Color {
+	var r, g, b uint8
+	if _, err := fmt.Sscanf(s, "#%02x%02x%02x", &r, &g, &b); err != nil {
+		panic(err)
+	}
+	return color.RGBA{R: r, G: g, B: b, A: 0xff}
+}
+
+func ansiOf(hexes ...string) (out [16]color.Color) {
+	for i, h := range hexes {
+		out[i] = hex(h)
+	}
+	return out
+}
+
+// samples are color sets to derive from: dark, light, one whose bright
+// colors are its grays, and one the terminal reported only its background
+// and text for.
+var samples = map[string]Colors{
+	"dark": {
+		Bg: hex("#1a1b26"), Fg: hex("#c0caf5"),
+		ANSI: ansiOf("#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6",
+			"#414868", "#ff899d", "#9fe044", "#faba4a", "#8db0ff", "#c7a9ff", "#a4daff", "#c0caf5"),
+	},
+	"light": {
+		Bg: hex("#eff1f5"), Fg: hex("#4c4f69"),
+		ANSI: ansiOf("#5c5f77", "#d20f39", "#40a02b", "#df8e1d", "#1e66f5", "#ea76cb", "#179299", "#acb0be",
+			"#6c6f85", "#de293e", "#49af3d", "#eea02d", "#456eff", "#fe85d8", "#2d9fa8", "#bcc0cc"),
+	},
+	"solarized": {
+		Bg: hex("#002b36"), Fg: hex("#839496"),
+		ANSI: ansiOf("#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5",
+			"#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3"),
+	},
+	"reported": {Bg: hex("#101010"), Fg: hex("#d0d0d0")},
+	"black":    {Bg: hex("#000000"), Fg: hex("#ffffff")},
+	"mid-gray": {Bg: hex("#707070"), Fg: hex("#ffffff")},
+	"painted": {
+		Bg: hex("#fafafa"), Fg: hex("#202020"), Paint: true,
+	},
+}
+
+func contrast(a, b color.Color) float64 { return rgbOf(a).contrast(rgbOf(b)) }
+
+// isRGB reports whether c is a color of the palette's own, rather than the
+// terminal's default or one of its 16.
+func isRGB(c color.Color) bool {
+	switch c.(type) {
+	case nil, ansi.BasicColor:
+		return false
+	}
+	return true
+}
+
+// TestDeriveContrast checks that, on every layer, text, marks and lines keep
+// their contrast against what they're drawn on.
+func TestDeriveContrast(t *testing.T) {
+	t.Parallel()
+	const slack = 0.08 // rounding to 8 bits a channel
+	for name, c := range samples {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := Derive(c, DepthTrue)
+			for _, l := range Layers() {
+				g := p.On(l)
+				fill := g.Fill.Color
+				if fill == nil {
+					fill = c.Bg
+				}
+				check := func(what string, s Swatch, under color.Color, floor float64) {
+					t.Helper()
+					if !isRGB(s.Color) || !isRGB(under) {
+						return
+					}
+					if got := contrast(s.Color, under); got < floor-slack {
+						t.Errorf("%s: %s: contrast %.2f, want at least %.2f", l, what, got, floor)
+					}
+				}
+				check("text", g.Text, fill, minText)
+				check("muted", g.Muted, fill, minText)
+				check("subtle", g.Subtle, fill, minSubtle)
+				check("line", g.Line, fill, minLine)
+				check("on control", g.OnControl, g.Control.Color, minText)
+				check("on inset", g.OnInset, g.Inset.Color, minText)
+				check("danger on inset", g.OnInsetDanger, g.Inset.Color, minColor)
+				for _, tn := range Tones() {
+					ts := g.Tone(tn)
+					check(tn.String()+" text", ts.Text, fill, minColor)
+					check(tn.String()+" on fill", ts.OnFill, ts.Fill.Color, minColor)
+					check(tn.String()+" on soft", ts.OnSoft, ts.Soft.Color, minColor)
+				}
+			}
+		})
+	}
+}
+
+// TestDeriveShades checks that the layers and their states show apart from
+// what they step off, in true color and with 256 colors.
+func TestDeriveShades(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth256} {
+		for name, c := range samples {
+			t.Run(d.String()+"/"+name, func(t *testing.T) {
+				t.Parallel()
+				p := Derive(c, d)
+				bg := p.Background.Fill.Color
+				if bg == nil {
+					bg = c.Bg
+					if d == Depth256 {
+						bg = index256(rgbOf(c.Bg))
+					}
+				}
+				for _, l := range []Layer{Surface, Raised, Overlay, Inset, SelectedRow} {
+					if same(p.On(l).Fill.Color, bg) {
+						t.Errorf("%s is drawn the same as the background", l)
+					}
+					if !New(p).On(l).Shaded() {
+						t.Errorf("%s isn't shaded", l)
+					}
+				}
+				if same(p.Raised.Fill.Color, p.Overlay.Fill.Color) {
+					t.Error("overlay is drawn the same as raised")
+				}
+				if same(p.Surface.Fill.Color, p.Raised.Fill.Color) {
+					t.Error("raised is drawn the same as surface")
+				}
+				for _, l := range Layers() {
+					g := p.On(l)
+					fill := g.Fill.Color
+					if fill == nil {
+						fill = bg
+					}
+					for what, s := range map[string]Swatch{"hover": g.Hover, "active": g.Active, "selected": g.Selected} {
+						if same(s.Color, fill) {
+							t.Errorf("%s: %s is drawn the same as the layer", l, what)
+						}
+					}
+					if same(g.Hover.Color, g.Active.Color) {
+						t.Errorf("%s: hover is drawn the same as active", l)
+					}
+				}
+				if d == Depth256 {
+					p.each(func(s *Swatch) {
+						if _, ok := s.Color.(color.RGBA); ok {
+							t.Errorf("swatch %v isn't fitted to 256 colors", s.Color)
+						}
+					})
+				}
+			})
+		}
+	}
+}
+
+// TestIndex256Gray checks that a dark gray-blue snaps to a gray, as it looks,
+// rather than to navy, as it can matched by RGB.
+func TestIndex256Gray(t *testing.T) {
+	t.Parallel()
+	raised := Derive(samples["dark"], DepthTrue).Raised.Fill.Color
+	got := rgbOf(index256(rgbOf(raised)))
+	if c := got.chroma(); c > 0.05 {
+		t.Errorf("raised %v snaps to %v, chroma %.3f", raised, got.color(), c)
+	}
+}
+
+// TestDeriveFlat checks that flat surfaces bring lines back.
+func TestDeriveFlat(t *testing.T) {
+	t.Parallel()
+	c := samples["dark"]
+	c.Flat = true
+	th := New(Derive(c, DepthTrue))
+	for _, l := range []Layer{Surface, Raised, Overlay} {
+		if th.On(l).Shaded() {
+			t.Errorf("%s is shaded with flat surfaces", l)
+		}
+	}
+}
+
+// TestDeriveBasic checks the palettes for 16 colors and none: nothing but
+// the terminal's own colors, nothing shaded, and attributes standing in.
+func TestDeriveBasic(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name string
+		c    Colors
+		d    Depth
+	}{
+		{"16", samples["dark"], Depth16},
+		{"16-unknown", Colors{}, Depth16},
+		{"unknown-true", Colors{}, DepthTrue},
+		{"none", samples["dark"], DepthNone},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			p := Derive(tc.c, tc.d)
+			mono := tc.d == DepthNone
+			p.each(func(s *Swatch) {
+				if isRGB(s.Color) || (mono && s.Color != nil) {
+					t.Errorf("swatch has color %v", s.Color)
+				}
+			})
+			th := New(p)
+			for _, l := range Layers() {
+				if th.On(l).Shaded() {
+					t.Errorf("%s is shaded", l)
+				}
+			}
+			if !th.On(Raised).Box(Idle).GetBorderTop() {
+				t.Error("a dialog's box has no line")
+			}
+			if p.Background.Primary.OnFill.Attr&Reverse == 0 {
+				t.Error("a solid fill isn't reversed")
+			}
+			if p.SelectedRow.Text.Attr&Reverse == 0 {
+				t.Error("text on the selected row isn't reversed")
+			}
+			if mono && p.Background.Danger.Text.Attr == 0 {
+				t.Error("danger text has nothing to mark it")
+			}
+		})
+	}
+}
+
+// TestDeriveSolarizedBright checks that a tone whose bright slot is gray
+// takes its normal slot.
+func TestDeriveSolarizedBright(t *testing.T) {
+	t.Parallel()
+	c := samples["solarized"]
+	d := newDeriver(c, DepthTrue)
+	if got := d.tones[Primary].c; got.chroma() < 0.06 {
+		t.Errorf("primary is gray: %v", got.color())
+	}
+}
+
+func TestDeriveSlots(t *testing.T) {
+	t.Parallel()
+	c := samples["dark"]
+	c.Primary, c.Secondary = Green, Cyan
+	p := Derive(c, DepthTrue)
+	want := newDeriver(c, DepthTrue).tones[Success].c.color()
+	if got := p.Background.Primary.Fill.Color; !same(got, want) {
+		t.Errorf("primary is %v, want the green slot %v", got, want)
+	}
+}
+
+// TestDeriveUnknownSlots checks a terminal that reported its background and
+// text, but none of its 16 colors: tones are its own slots, filled by
+// reversing them, while surfaces are still shaded.
+func TestDeriveUnknownSlots(t *testing.T) {
+	t.Parallel()
+	p := Derive(samples["reported"], DepthTrue)
+	ts := p.Background.Danger
+	if ts.Text.Color != ansi.Red {
+		t.Errorf("danger text is %v, want the terminal's red", ts.Text.Color)
+	}
+	if ts.OnFill.Attr&Reverse == 0 {
+		t.Error("danger's fill isn't reversed")
+	}
+	if !isRGB(ts.Soft.Color) {
+		t.Error("danger's soft fill isn't shaded")
+	}
+	if !New(p).On(Raised).Shaded() {
+		t.Error("raised isn't shaded")
+	}
+}
+
+var roleTag = regexp.MustCompile(`^(-|@[a-z0-9$-]+(:[a-z]+)*|[a-z0-9$-]+(:[a-z]+)*(@[a-z0-9$-]+(:[a-z]+)*)?)$`)
+
+// TestPaletteTags checks that every field of a palette has a role tag, so a
+// source that maps by them fills all of it.
+func TestPaletteTags(t *testing.T) {
+	t.Parallel()
+	var walk func(reflect.Type, string)
+	walk = func(rt reflect.Type, path string) {
+		for f := range rt.Fields() {
+			tag, ok := f.Tag.Lookup("role")
+			name := path + "." + f.Name
+			switch {
+			case !ok:
+				t.Errorf("%s has no role tag", name)
+				continue
+			case !roleTag.MatchString(tag):
+				t.Errorf("%s: role tag %q doesn't parse", name, tag)
+			}
+			if f.Type.Kind() == reflect.Struct && f.Type != reflect.TypeFor[Swatch]() {
+				walk(f.Type, name)
+			}
+		}
+	}
+	walk(reflect.TypeFor[Palette](), "Palette")
+}
+
+func TestSwatchesCount(t *testing.T) {
+	t.Parallel()
+	var g Ground
+	n := 0
+	var count func(reflect.Type)
+	count = func(rt reflect.Type) {
+		for f := range rt.Fields() {
+			switch ft := f.Type; {
+			case ft == reflect.TypeFor[Swatch]():
+				n++
+			case ft.Kind() == reflect.Struct:
+				count(ft)
+			}
+		}
+	}
+	count(reflect.TypeFor[Ground]())
+	if got := len(g.swatches()); got != n {
+		t.Errorf("swatches returns %d, want every one of the %d", got, n)
+	}
+}
+
+func render(st lipgloss.Style) string { return st.Render("x") }
+
+// TestToneStates checks that each state shows apart from rest, at every
+// depth, and that disabled wins over the rest.
+func TestToneStates(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
+		th := New(Derive(samples["dark"], d))
+		for _, l := range []Layer{Background, Raised} {
+			s := th.On(l)
+			for _, tn := range Tones() {
+				for _, v := range Variants() {
+					idle := render(s.Tone(tn, v, Idle))
+					for _, st := range []State{Hover, Focus, Active} {
+						if v == Link && st == Active {
+							continue // as hover
+						}
+						if got := render(s.Tone(tn, v, st)); got == idle {
+							t.Errorf("%s/%s: %s %s: %s looks the same as idle", d, l, tn, v, st)
+						}
+					}
+					dis := render(s.Tone(tn, v, Disabled))
+					if got := render(s.Tone(tn, v, Disabled|Hover|Focus)); got != dis {
+						t.Errorf("%s/%s: %s %s: hover and focus show while disabled", d, l, tn, v)
+					}
+					if got := render(s.Tone(tn, v, Invalid)); got != render(s.Tone(Danger, v, Idle)) {
+						t.Errorf("%s/%s: %s %s: invalid isn't danger", d, l, tn, v)
+					}
+				}
+			}
+		}
+	}
+}
+
+func TestRowAndField(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth16, DepthNone} {
+		th := New(Derive(samples["light"], d))
+		if render(th.Row(Selected|Focus)) == render(th.Row(Idle)) {
+			t.Errorf("%s: the selected row doesn't show", d)
+		}
+		if render(th.Row(Selected)) == render(th.Row(Selected|Focus)) && d != DepthNone {
+			t.Errorf("%s: an unfocused list's selection isn't quieter", d)
+		}
+		if render(th.Field(Idle)) == render(lipgloss.NewStyle()) {
+			t.Errorf("%s: a field doesn't show", d)
+		}
+	}
+}
+
+func TestMotion(t *testing.T) { //nolint:paralleltest // sets the program's motion
+	th := New(Default().p)
+	if tr := th.Motion(MotionDialog); !tr.Enabled() || !tr.Move {
+		t.Errorf("dialog motion = %+v, want it to move", tr)
+	}
+	if tr := th.Motion(MotionPopup); tr.Move {
+		t.Error("a popup moves; it should only fade")
+	}
+	reduced := New(th.p, WithMotion(anim.Reduced))
+	if tr := reduced.Motion(MotionDialog); tr.Move || tr.Duration >= th.Motion(MotionDialog).Duration {
+		t.Errorf("reduced dialog motion = %+v", tr)
+	}
+	if tr := New(th.p, WithMotion(anim.Off)).Motion(MotionToast); tr.Enabled() {
+		t.Errorf("motion off still animates: %+v", tr)
+	}
+
+	anim.SetMotion(anim.Off)
+	defer anim.SetMotion(anim.Full)
+	if tr := th.Motion(MotionToast); tr.Enabled() {
+		t.Error("the program's motion off doesn't turn the theme's off")
+	}
+}
+
+func TestMemo(t *testing.T) {
+	t.Parallel()
+	n := 0
+	build := Memo(func(*Theme) int { n++; return n })
+	a, b := New(Palette{}), New(Palette{})
+	build(a)
+	build(a)
+	if n != 1 {
+		t.Errorf("built %d times for one theme", n)
+	}
+	build(b)
+	build(a)
+	if n != 3 {
+		t.Errorf("built %d times, want 3", n)
+	}
+}
+
+func TestStrings(t *testing.T) {
+	t.Parallel()
+	for got, want := range map[string]string{
+		(Selected | Hover).String(): "hover|selected",
+		Idle.String():               "idle",
+		Danger.String():             "danger",
+		Outline.String():            "outline",
+		SelectedRow.String():        "selected-row",
+		Depth256.String():           "256",
+		(Bold | Reverse).String():   "bold|reverse",
+		MotionToast.String():        "toast",
+	} {
+		if got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+	if len(States()) != 6 || States()[5] != Invalid {
+		t.Errorf("States() = %v", States())
+	}
+}
+
+func BenchmarkDerive(b *testing.B) {
+	c := samples["dark"]
+	for b.Loop() {
+		_ = Derive(c, Depth256)
+	}
+}
+
+func BenchmarkTone(b *testing.B) {
+	th := New(Derive(samples["dark"], DepthTrue))
+	for b.Loop() {
+		_ = th.Tone(Danger, Soft, Hover)
+	}
+}
+
+// TestSelectedOnSelected checks that something selected on the selected row,
+// such as a chosen tab in it, still shows apart from the row, at every depth,
+// and in a palette that draws it as the row itself, as one scanned from
+// bubbletint's roles does.
+func TestSelectedOnSelected(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
+		for name, c := range samples {
+			p := Derive(c, d)
+			check := func(what string, th *Theme) {
+				t.Helper()
+				sr := th.On(SelectedRow)
+				if render(sr.Row(Selected|Focus)) == render(sr.Fill()) {
+					t.Errorf("%s/%s: %s: a selected row on the selected row doesn't show", d, name, what)
+				}
+				if render(sr.Tone(Primary, Ghost, Selected)) == render(sr.Tone(Primary, Ghost, Idle)) {
+					t.Errorf("%s/%s: %s: a selected ghost on the selected row doesn't show", d, name, what)
+				}
+			}
+			check("derived", New(p))
+			p.SelectedRow.Selected = p.SelectedRow.Fill
+			th := New(p)
+			check("scanned", th)
+			if got := th.Palette().SelectedRow.Selected; !same(got.Color, p.SelectedRow.Active.Color) || got.Attr != p.SelectedRow.Active.Attr {
+				t.Errorf("%s/%s: selected on the selected row is %v, want its active shade", d, name, got)
+			}
+		}
+	}
+}
+
+// TestNoReverseUnderline checks that no style is both reversed and
+// underlined: Lip Gloss draws the spaces of underlined text without reverse
+// video, which leaves holes in a reversed fill. And that a reversed solid
+// fill still shows its hover and press, where its color is the terminal's.
+//
+// TODO: drop the reverse-and-underline check once a Lip Gloss release
+// includes https://github.com/charmbracelet/lipgloss/pull/795; keep the
+// checks that states show apart.
+func TestNoReverseUnderline(t *testing.T) {
+	t.Parallel()
+	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
+		for name, c := range samples {
+			th := New(Derive(c, d))
+			check := func(what string, st lipgloss.Style) {
+				t.Helper()
+				if st.GetReverse() && st.GetUnderline() {
+					t.Errorf("%s/%s: %s is reversed and underlined", d, name, what)
+				}
+			}
+			for _, l := range Layers() {
+				s := th.On(l)
+				for _, st := range []State{Idle, Hover, Focus, Active, Selected, Hover | Focus, Selected | Focus, Selected | Hover} {
+					check(fmt.Sprintf("%s row %s", l, st), s.Row(st))
+					check(fmt.Sprintf("%s field %s", l, st), s.Field(st))
+					for _, tn := range Tones() {
+						for _, v := range Variants() {
+							check(fmt.Sprintf("%s %s %s %s", l, tn, v, st), s.Tone(tn, v, st))
+						}
+					}
+				}
+			}
+			for _, l := range Layers() {
+				s := th.On(l)
+				for _, tn := range Tones() {
+					idle, hover, active := render(s.Tone(tn, Solid, Idle)), render(s.Tone(tn, Solid, Hover)), render(s.Tone(tn, Solid, Active))
+					if hover == idle || active == idle || active == hover {
+						t.Errorf("%s/%s: %s: solid %s doesn't show its hover and press apart", d, name, l, tn)
+					}
+					// With no color there are too few attributes for every pair
+					// of states: a focused part shows its focus, and a
+					// selection, but not its hover apart from its press, which
+					// only lasts as long as a click.
+					mono := d == DepthNone
+					if !mono && render(s.Tone(tn, Solid, Hover|Focus)) == render(s.Tone(tn, Solid, Active|Focus)) {
+						t.Errorf("%s/%s: %s: a focused solid %s doesn't show its hover and press apart", d, name, l, tn)
+					}
+					for _, v := range Variants() {
+						for _, st := range []State{Idle, Hover, Active, Selected} {
+							if render(s.Tone(tn, v, st|Focus)) == render(s.Tone(tn, v, st)) {
+								t.Errorf("%s/%s: %s: %s %s %s hides its focus", d, name, l, tn, v, st)
+							}
+						}
+						if render(s.Tone(tn, v, Selected|Focus)) == render(s.Tone(tn, v, Idle)) {
+							t.Errorf("%s/%s: %s: a selected, focused %s %s looks idle", d, name, l, tn, v)
+						}
+						focus := render(s.Tone(tn, v, Focus))
+						if !mono && (render(s.Tone(tn, v, Hover|Focus)) == focus || render(s.Tone(tn, v, Active|Focus)) == focus) {
+							t.Errorf("%s/%s: %s: a focused %s %s doesn't show its hover or press", d, name, l, tn, v)
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+// TestFieldFallbacks checks that an invalid field keeps the danger color with
+// 16 colors, and that a field on a flat, unpainted layer, whose inset can't
+// show, is underlined.
+func TestFieldFallbacks(t *testing.T) {
+	t.Parallel()
+	th := New(Derive(samples["dark"], Depth16))
+	if got := th.Palette().Background.OnInsetDanger.Color; got == nil {
+		t.Error("an invalid field has no color with 16 colors")
+	}
+	// A raised layer's inset that rounds to the page's color keeps it, rather
+	// than taking the layer's own fill.
+	near := Derive(Colors{Bg: hex("#101010"), Fg: hex("#ffffff")}, DepthTrue)
+	for _, l := range Layers() {
+		if g := near.On(l); g.Fill.Color != nil && g.Inset.Color == nil {
+			t.Errorf("%s: its inset takes the layer's fill", l)
+		}
+	}
+
+	c := samples["dark"]
+	c.Flat = true
+	flat := New(Derive(c, DepthTrue))
+	for _, l := range []Layer{Background, Surface, Raised, Overlay} {
+		if !flat.On(l).Field(Idle).GetUnderline() {
+			t.Errorf("%s: a field on a flat layer isn't underlined", l)
+		}
+	}
+}
