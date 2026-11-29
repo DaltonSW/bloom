@@ -10,13 +10,16 @@ import (
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 )
 
-// registry is the bindings given to [Register], by ID.
+// registry is the bindings given to [Register], by ID, and the IDs of each
+// keymap given to it, which is one scope.
 var registry struct {
-	mu   sync.RWMutex
-	byID map[string]Binding
+	mu     sync.RWMutex
+	byID   map[string]Binding
+	scopes [][]string
 }
 
 // Register records the bindings of km by ID, as their defaults, so a [Map]
@@ -27,8 +30,10 @@ var registry struct {
 //
 //	var _ = key.Register(DefaultKeyMap())
 //
-// Bindings that share an ID mean the same thing; the first registered is
-// kept. Register panics on a binding without an ID, or on a key that isn't
+// The bindings of one keymap are one scope, as a widget's are: a [Map] that
+// binds a key twice in one reports it (see [Map.Conflicts]). Register each
+// scope's keymap on its own. Bindings that share an ID mean the same thing;
+// the first registered is kept. Register panics on a binding without an ID, or on a key that isn't
 // [Valid], as those are mistakes in the program rather than in the user's
 // config.
 func Register[K any](km K) K {
@@ -38,6 +43,7 @@ func Register[K any](km K) K {
 	if registry.byID == nil {
 		registry.byID = map[string]Binding{}
 	}
+	var scope []string
 	for _, b := range bs {
 		if b.ID == "" {
 			panic(fmt.Sprintf("key: registering a binding with no ID (label %q)", b.Label))
@@ -50,6 +56,12 @@ func Register[K any](km K) K {
 		if _, ok := registry.byID[b.ID]; !ok {
 			registry.byID[b.ID] = b
 		}
+		if !slices.Contains(scope, b.ID) {
+			scope = append(scope, b.ID)
+		}
+	}
+	if len(scope) > 1 {
+		registry.scopes = append(registry.scopes, scope)
 	}
 	return km
 }
@@ -108,7 +120,9 @@ type Map struct {
 //
 // An empty list of keys turns a binding off. An unknown ID or a key that
 // isn't [Valid] is an error, so typos are caught; the other overrides still
-// apply.
+// apply. So is an override that binds a key another binding of its scope
+// has (see [Map.Conflicts]), which applies too, as which of the two to move
+// is the user's choice.
 func NewMap(overrides map[string][]string) (*Map, error) {
 	m := &Map{}
 	err := m.Set(overrides)
@@ -130,11 +144,13 @@ func (m *Map) Set(overrides map[string][]string) error {
 	}
 	m.overrides = next
 	m.version++
+	errs = append(errs, conflictErr(m.conflicts(func(id string) bool { _, ok := next[id]; return ok })))
 	return errors.Join(errs...)
 }
 
 // Bind sets the keys of the binding with id, such as from a rebinding
-// screen. No keys turns it off.
+// screen. No keys turns it off. Keys another binding of its scope has are
+// set too, and reported as an error.
 func (m *Map) Bind(id string, keys ...string) error {
 	if err := check(id, keys); err != nil {
 		return err
@@ -144,7 +160,63 @@ func (m *Map) Bind(id string, keys ...string) error {
 	}
 	m.overrides[id] = slices.Clone(keys)
 	m.version++
-	return nil
+	return conflictErr(m.conflicts(func(other string) bool { return other == id }))
+}
+
+// Conflicts returns the keys that more than one binding of a scope is on,
+// as m has them: the bindings of a keymap given to [Register] together. A
+// rebinding screen warns of them. A sequence and a binding on its start, as
+// "g g" and "g", both work, so they aren't listed here; see [Conflicts].
+func (m *Map) Conflicts() []Conflict { return m.conflicts(nil) }
+
+// conflicts returns the conflicts of m, those of a binding only reports
+// when it isn't nil.
+func (m *Map) conflicts(of func(id string) bool) []Conflict {
+	registry.mu.RLock()
+	scopes := make([][]Binding, len(registry.scopes))
+	for i, ids := range registry.scopes {
+		for _, id := range ids {
+			scopes[i] = append(scopes[i], registry.byID[id])
+		}
+	}
+	registry.mu.RUnlock()
+
+	var out []Conflict
+	seen := map[string]bool{}
+	for _, bs := range scopes {
+		for i := range bs {
+			bs[i] = m.Resolve(bs[i])
+		}
+		for _, c := range Conflicts(bs...) {
+			if c.Prefix || (of != nil && !slices.ContainsFunc(c.Bindings, func(b Binding) bool { return of(b.ID) })) {
+				continue
+			}
+			k := c.Key + "\x00" + strings.Join(conflictIDs(c), " ")
+			if !seen[k] {
+				seen[k] = true
+				out = append(out, c)
+			}
+		}
+	}
+	return out
+}
+
+// conflictErr is an error listing cs, or nil when there are none.
+func conflictErr(cs []Conflict) error {
+	errs := make([]error, 0, len(cs))
+	for _, c := range cs {
+		errs = append(errs, fmt.Errorf("key: %q is bound to more than one of a scope: %s", c.Key, strings.Join(conflictIDs(c), ", ")))
+	}
+	return errors.Join(errs...)
+}
+
+// conflictIDs returns the IDs of the bindings of c.
+func conflictIDs(c Conflict) []string {
+	ids := make([]string, len(c.Bindings))
+	for i, b := range c.Bindings {
+		ids[i] = b.ID
+	}
+	return ids
 }
 
 // Reset takes the override of the binding with id away, back to its
@@ -252,49 +324,66 @@ func (k *Keys[K]) resolve() {
 	k.cur = k.own
 	if k.lk != nil {
 		k.ver = k.lk.Version()
-		each(reflect.ValueOf(&k.cur).Elem(), func(b *Binding) { *b = k.lk.Resolve(*b) })
+		each(reflect.ValueOf(&k.cur).Elem(), true, func(b *Binding) { *b = k.lk.Resolve(*b) })
 	}
 }
 
 // All returns the bindings of keymap km, in field order: a [Binding], a
-// slice of them, or a struct of them and of structs of them, or a pointer
-// to one of those.
+// slice or array of them, or a struct of them, of structs of them, and of
+// slices and arrays of either, or a pointer to one of those.
 func All(km any) []Binding {
-	switch km := km.(type) {
-	case Binding:
-		return []Binding{km}
-	case *Binding:
-		return []Binding{*km}
-	case []Binding:
-		return slices.Clone(km)
-	}
 	v := reflect.ValueOf(km)
 	for v.Kind() == reflect.Pointer {
 		v = v.Elem()
 	}
-	if v.Kind() != reflect.Struct {
+	if !isKeymap(v.Type()) {
 		panic(fmt.Sprintf("key: %T is not a keymap", km))
 	}
 	c := reflect.New(v.Type()).Elem()
 	c.Set(v)
 	var out []Binding
-	each(c, func(b *Binding) { out = append(out, *b) })
+	each(c, false, func(b *Binding) { out = append(out, *b) })
 	return out
 }
 
 var bindingType = reflect.TypeFor[Binding]()
 
-// each calls fn with each binding in v, an addressable keymap.
-func each(v reflect.Value, fn func(*Binding)) {
-	for i := range v.NumField() {
-		if !v.Type().Field(i).IsExported() {
-			continue
+// isKeymap reports whether t holds bindings, as [All] walks them.
+func isKeymap(t reflect.Type) bool {
+	switch t.Kind() { //nolint:exhaustive // nothing else holds bindings.
+	case reflect.Struct:
+		return true
+	case reflect.Slice, reflect.Array:
+		return t.Elem() == bindingType || t.Elem().Kind() == reflect.Struct
+	}
+	return false
+}
+
+// each calls fn with each binding in v, an addressable keymap. With own, it
+// copies each slice before fn can change it, so the keymap v was copied from
+// keeps its bindings.
+func each(v reflect.Value, own bool, fn func(*Binding)) {
+	switch v.Kind() { //nolint:exhaustive // nothing else holds bindings.
+	case reflect.Struct:
+		if v.Type() == bindingType {
+			fn(v.Addr().Interface().(*Binding)) //nolint:errcheck // v is a Binding
+			return
 		}
-		switch f := v.Field(i); {
-		case f.Type() == bindingType:
-			fn(f.Addr().Interface().(*Binding)) //nolint:errcheck // f is a Binding
-		case f.Kind() == reflect.Struct:
-			each(f, fn)
+		for i := range v.NumField() {
+			if v.Type().Field(i).IsExported() {
+				each(v.Field(i), own, fn)
+			}
+		}
+	case reflect.Slice:
+		if own && !v.IsNil() {
+			c := reflect.MakeSlice(v.Type(), v.Len(), v.Len())
+			reflect.Copy(c, v)
+			v.Set(c)
+		}
+		fallthrough
+	case reflect.Array:
+		for i := range v.Len() {
+			each(v.Index(i), own, fn)
 		}
 	}
 }

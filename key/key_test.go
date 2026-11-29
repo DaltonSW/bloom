@@ -407,3 +407,90 @@ func TestRegisterPanics(t *testing.T) {
 		}()
 	}
 }
+
+func TestMapConflicts(t *testing.T) {
+	t.Parallel()
+	Register(struct{ Up, Down Binding }{New("conf.up", "up", "k"), New("conf.down", "down", "j")})
+	Register(New("conf.other", "other", "x")) // a scope of its own
+	down := New("conf.down", "down", "j")
+
+	m, err := NewMap(map[string][]string{"conf.down": {"k"}})
+	if err == nil || !strings.Contains(err.Error(), `"k"`) || !strings.Contains(err.Error(), "conf.up, conf.down") {
+		t.Errorf("NewMap error = %v", err)
+	}
+	if got := m.Resolve(down); got.Keys[0] != "k" {
+		t.Errorf("an override that conflicts didn't apply: %+v", got)
+	}
+	if got := m.Conflicts(); len(got) != 1 || got[0].Key != "k" {
+		t.Errorf("Conflicts = %+v", got)
+	}
+
+	if err = m.Bind("conf.down", "j"); err != nil || len(m.Conflicts()) != 0 {
+		t.Errorf("Bind back = %v, conflicts %+v", err, m.Conflicts())
+	}
+	if err = m.Bind("conf.up", "j j"); err != nil {
+		t.Errorf("a sequence on the start of another binding was reported: %v", err)
+	}
+	if err = m.Bind("conf.other", "j"); err != nil {
+		t.Errorf("a key of another scope was reported: %v", err)
+	}
+	if err = m.Bind("conf.up", "j"); err == nil {
+		t.Error("Bind onto a key of its scope wasn't reported")
+	}
+}
+
+func TestHandlerConflicts(t *testing.T) {
+	t.Parallel()
+	a, b := New("hc.a", "a", "x"), New("hc.b", "b", "x", "y")
+	run := func() tea.Cmd { return nil }
+	if got := HandlerConflicts(Do(a, run), Do(b, run)); len(got) != 1 || got[0].Key != "x" {
+		t.Errorf("HandlerConflicts = %+v", got)
+	}
+	if got := HandlerConflicts(Show(a), Do(b, run)); len(got) != 0 {
+		t.Errorf("a shown binding, which takes no keys, conflicted: %+v", got)
+	}
+	if got := HandlerConflicts(Do(a, run).When(func() bool { return true }), Do(b, run)); len(got) != 0 {
+		t.Errorf("a binding with When conflicted: %+v", got)
+	}
+	if got := HandlerConflicts(Do(New("hc.go", "go", "g"), run), Do(New("hc.top", "top", "g g"), run), Func(nil)); len(got) != 0 {
+		t.Errorf("a sequence and a binding on its start conflicted: %+v", got)
+	}
+}
+
+// TestKeymapLists checks that arrays and slices of bindings, and of structs
+// of them, are walked, and that a lookup over a widget's keymap doesn't
+// change the keymap it was given.
+func TestKeymapLists(t *testing.T) {
+	t.Parallel()
+	type pane struct{ Open Binding }
+	type km struct {
+		Tools [2]Binding
+		More  []Binding
+		Panes []pane
+	}
+	own := km{
+		Tools: [2]Binding{New("list.one", "one", "1"), New("list.two", "two", "2")},
+		More:  []Binding{New("list.more", "more", "m")},
+		Panes: []pane{{New("list.pane", "pane", "p")}},
+	}
+	var ids []string
+	for _, b := range All(own) {
+		ids = append(ids, b.ID)
+	}
+	if !slices.Equal(ids, []string{"list.one", "list.two", "list.more", "list.pane"}) {
+		t.Errorf("All = %v", ids)
+	}
+	if got := All([3]Binding{New("a", "a", "a"), New("b", "b", "b"), New("c", "c", "c")}); len(got) != 3 {
+		t.Errorf("All of an array = %v", got)
+	}
+
+	k := NewKeys(own)
+	k.Use(&lookup{keys: map[string][]string{"list.more": {"M"}, "list.pane": {"P"}, "list.two": {"T"}}})
+	got := k.Get()
+	if got.More[0].Keys[0] != "M" || got.Panes[0].Open.Keys[0] != "P" || got.Tools[1].Keys[0] != "T" {
+		t.Errorf("resolved %+v", got)
+	}
+	if own.More[0].Keys[0] != "m" || own.Panes[0].Open.Keys[0] != "p" {
+		t.Error("resolving changed the widget's own keymap")
+	}
+}

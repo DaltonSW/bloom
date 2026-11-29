@@ -47,8 +47,10 @@ func Show(b Binding) Handler { return Handler{kind: kindShow, b: b} }
 
 // Func gives the node every key press that reaches it, in its turn among
 // the node's handlers, such as for a text input to type with. fn reports
-// whether it used the key; one it didn't goes on to the nodes around it. A
-// widget's Update can often be given as it is:
+// whether it used the key; one it didn't goes on to the nodes around it,
+// and the command fn returned with it still runs, as a component's Update
+// returns one, such as for its cursor to blink, whether it used the key or
+// not. A widget's Update can often be given as it is:
 //
 //	key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) { return in.Update(msg, frame) })
 func Func(fn func(tea.KeyPressMsg) (tea.Cmd, bool)) Handler {
@@ -56,7 +58,9 @@ func Func(fn func(tea.KeyPressMsg) (tea.Cmd, bool)) Handler {
 }
 
 // Capture is how far ahead of the nodes around it a node takes keys, while
-// it or a node inside it has focus.
+// it's on the path keys take: while it or a node inside it has focus, or,
+// for a node that can't take focus, wherever the focus is (see bloom's
+// Root.Key).
 type Capture uint8
 
 const (
@@ -74,8 +78,8 @@ const (
 	CaptureAll
 )
 
-// Captures makes the node capture keys as c says. The innermost node that
-// captures on the focus path decides.
+// Captures makes the node capture keys as c says. Of the nodes on the path
+// keys take, the first that captures decides.
 func Captures(c Capture) Handler { return Handler{kind: kindCapture, capture: c} }
 
 // When makes h work only while fn reports true, such as "delete" only with

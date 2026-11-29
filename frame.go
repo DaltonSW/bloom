@@ -107,6 +107,7 @@ type Frame struct {
 	entries  []entry
 	handlers [][]on.Handler  // by entry
 	keys     [][]key.Handler // by entry
+	keyed    []int           // the entries with key handlers, in order
 	tips     []tipAt         // of the entries with tooltips, in order
 	cursor   *tea.Cursor
 	needs    mouseNeeds

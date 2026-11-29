@@ -85,3 +85,25 @@ func Conflicts(bs ...Binding) []Conflict {
 	}
 	return out
 }
+
+// HandlerConflicts returns the keys that more than one of hs, the key
+// handlers of one node, always takes: bindings made by [Do] without
+// [Handler.When] that share a key, other than a sequence and a binding on
+// its start. Bindings with When, such as enter to open a file and enter to
+// open a folder, can take turns, and one made by [Show] takes no keys.
+// bloom checks every node's in test binaries.
+func HandlerConflicts(hs ...Handler) []Conflict {
+	var bs []Binding
+	for _, h := range hs {
+		if b, ok := h.Binding(); ok && h.when == nil && !h.Shows() {
+			bs = append(bs, b)
+		}
+	}
+	var out []Conflict
+	for _, c := range Conflicts(bs...) {
+		if !c.Prefix {
+			out = append(out, c)
+		}
+	}
+	return out
+}

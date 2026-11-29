@@ -143,9 +143,8 @@ func (n TextNode) On(handlers ...on.Handler) TextNode {
 
 // Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
 // them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A node that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n TextNode) Keys(handlers ...key.Handler) TextNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -239,9 +238,8 @@ func (n SlotNode) On(handlers ...on.Handler) SlotNode {
 
 // Keys adds key handlers to the slot, made by package [key]. [Root.Key] gives
 // them keys while the slot or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A slot that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n SlotNode) Keys(handlers ...key.Handler) SlotNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -323,9 +321,9 @@ func (n FlexNode) On(handlers ...on.Handler) FlexNode {
 
 // Keys adds key handlers to the row or column, made by package [key].
 // [Root.Key] gives them keys while the row or column or a node inside it has
-// focus, the innermost first, and [Root.Bindings] lists their bindings. The
-// handlers of the outermost nodes, such as the app's own, work while nothing
-// has focus too, unless they are focusable.
+// focus, the innermost first, and [Root.Bindings] lists their bindings. A row
+// or column that can't take focus, and isn't inside a node that can, takes
+// keys wherever the focus is.
 func (n FlexNode) Keys(handlers ...key.Handler) FlexNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -400,9 +398,8 @@ func (n GridNode) On(handlers ...on.Handler) GridNode {
 
 // Keys adds key handlers to the grid, made by package [key]. [Root.Key] gives
 // them keys while the grid or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A grid that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n GridNode) Keys(handlers ...key.Handler) GridNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -475,9 +472,8 @@ func (n WrapNode) On(handlers ...on.Handler) WrapNode {
 
 // Keys adds key handlers to the flow, made by package [key]. [Root.Key] gives
 // them keys while the flow or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A flow that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n WrapNode) Keys(handlers ...key.Handler) WrapNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -552,9 +548,8 @@ func (n BoxNode) On(handlers ...on.Handler) BoxNode {
 
 // Keys adds key handlers to the box, made by package [key]. [Root.Key] gives
 // them keys while the box or a node inside it has focus, the innermost first,
-// and [Root.Bindings] lists their bindings. The handlers of the outermost
-// nodes, such as the app's own, work while nothing has focus too, unless they
-// are focusable.
+// and [Root.Bindings] lists their bindings. A box that can't take focus, and
+// isn't inside a node that can, takes keys wherever the focus is.
 func (n BoxNode) Keys(handlers ...key.Handler) BoxNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -637,9 +632,8 @@ func (n CenterNode) On(handlers ...on.Handler) CenterNode {
 
 // Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
 // them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A node that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n CenterNode) Keys(handlers ...key.Handler) CenterNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -712,9 +706,9 @@ func (n ScrollNode) On(handlers ...on.Handler) ScrollNode {
 
 // Keys adds key handlers to the scroll, made by package [key]. [Root.Key]
 // gives them keys while the scroll or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A scroll that
+// can't take focus, and isn't inside a node that can, takes keys wherever the
+// focus is.
 func (n ScrollNode) Keys(handlers ...key.Handler) ScrollNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -788,9 +782,9 @@ func (n TransitionNode) On(handlers ...on.Handler) TransitionNode {
 
 // Keys adds key handlers to the transition, made by package [key]. [Root.Key]
 // gives them keys while the transition or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A transition
+// that can't take focus, and isn't inside a node that can, takes keys
+// wherever the focus is.
 func (n TransitionNode) Keys(handlers ...key.Handler) TransitionNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -865,9 +859,8 @@ func (n DrawableNode) On(handlers ...on.Handler) DrawableNode {
 
 // Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
 // them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A node that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n DrawableNode) Keys(handlers ...key.Handler) DrawableNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -930,9 +923,9 @@ func (n OverlayNode) On(handlers ...on.Handler) OverlayNode {
 
 // Keys adds key handlers to the overlay, made by package [key]. [Root.Key]
 // gives them keys while the overlay or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A overlay that
+// can't take focus, and isn't inside a node that can, takes keys wherever the
+// focus is.
 func (n OverlayNode) Keys(handlers ...key.Handler) OverlayNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1007,9 +1000,9 @@ func (n LayerNode) On(handlers ...on.Handler) LayerNode {
 
 // Keys adds key handlers to the layer, made by package [key]. [Root.Key]
 // gives them keys while the layer or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A layer that
+// can't take focus, and isn't inside a node that can, takes keys wherever the
+// focus is.
 func (n LayerNode) Keys(handlers ...key.Handler) LayerNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1084,9 +1077,8 @@ func (n ListNode) On(handlers ...on.Handler) ListNode {
 
 // Keys adds key handlers to the list, made by package [key]. [Root.Key] gives
 // them keys while the list or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A list that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n ListNode) Keys(handlers ...key.Handler) ListNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1170,9 +1162,9 @@ func (n ViewportNode) On(handlers ...on.Handler) ViewportNode {
 
 // Keys adds key handlers to the viewport, made by package [key]. [Root.Key]
 // gives them keys while the viewport or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A viewport that
+// can't take focus, and isn't inside a node that can, takes keys wherever the
+// focus is.
 func (n ViewportNode) Keys(handlers ...key.Handler) ViewportNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1254,9 +1246,9 @@ func (n MarqueeNode) On(handlers ...on.Handler) MarqueeNode {
 
 // Keys adds key handlers to the marquee, made by package [key]. [Root.Key]
 // gives them keys while the marquee or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A marquee that
+// can't take focus, and isn't inside a node that can, takes keys wherever the
+// focus is.
 func (n MarqueeNode) Keys(handlers ...key.Handler) MarqueeNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1330,9 +1322,9 @@ func (n SkeletonNode) On(handlers ...on.Handler) SkeletonNode {
 
 // Keys adds key handlers to the skeleton, made by package [key]. [Root.Key]
 // gives them keys while the skeleton or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. The handlers of
-// the outermost nodes, such as the app's own, work while nothing has focus
-// too, unless they are focusable.
+// innermost first, and [Root.Bindings] lists their bindings. A skeleton that
+// can't take focus, and isn't inside a node that can, takes keys wherever the
+// focus is.
 func (n SkeletonNode) Keys(handlers ...key.Handler) SkeletonNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1406,9 +1398,8 @@ func (n MinSizeNode) On(handlers ...on.Handler) MinSizeNode {
 
 // Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
 // them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A node that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n MinSizeNode) Keys(handlers ...key.Handler) MinSizeNode {
 	n.keys = with(n.keys, handlers)
 	return n
@@ -1547,9 +1538,8 @@ func (n TooltipSinkNode) On(handlers ...on.Handler) TooltipSinkNode {
 
 // Keys adds key handlers to the sink, made by package [key]. [Root.Key] gives
 // them keys while the sink or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. The handlers of the
-// outermost nodes, such as the app's own, work while nothing has focus too,
-// unless they are focusable.
+// first, and [Root.Bindings] lists their bindings. A sink that can't take
+// focus, and isn't inside a node that can, takes keys wherever the focus is.
 func (n TooltipSinkNode) Keys(handlers ...key.Handler) TooltipSinkNode {
 	n.keys = with(n.keys, handlers)
 	return n

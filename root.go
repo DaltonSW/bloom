@@ -307,6 +307,7 @@ func (r *Root) draw(w, h int, c Child) string {
 	r.r.updateFrame()
 	if testing.Testing() {
 		checkIDs(r.r.entries)
+		checkKeys(r.r.entries, r.r.keys)
 	}
 	return out
 }
@@ -365,7 +366,8 @@ func (r *Root) handlerFrame() *Frame {
 func (r *renderer) updateFrame() {
 	f := r.frame
 	same := f != nil && slices.Equal(f.entries, r.entries) && sameCursor(f.cursor, r.cursor) && sameTips(f.tips, r.tips)
-	if same && !hasHandlers(f.handlers) && !hasHandlers(r.handlers) && !hasKeys(f.keys) && !hasKeys(r.keys) {
+	keyed := keyedOf(r.keys)
+	if same && !hasHandlers(f.handlers) && !hasHandlers(r.handlers) && len(f.keyed) == 0 && len(keyed) == 0 {
 		return
 	}
 	entries, tips, cursor := r.entries, r.tips, r.cursor
@@ -376,7 +378,7 @@ func (r *renderer) updateFrame() {
 	}
 	handlers := slices.Clone(r.handlers)
 	r.frame = &Frame{
-		entries: entries, handlers: handlers, keys: slices.Clone(r.keys), tips: tips, cursor: cursor,
+		entries: entries, handlers: handlers, keys: slices.Clone(r.keys), keyed: keyed, tips: tips, cursor: cursor,
 		needs: needsOf(entries, handlers, tips),
 	}
 }
@@ -454,5 +456,8 @@ func Solve(w, h int, c Child) *Frame {
 	r.paintTree(w, h, c)
 	r.placeEntries()
 	r.cache.EndFrame(w * h)
-	return &Frame{entries: slices.Clone(r.entries), handlers: slices.Clone(r.handlers), keys: slices.Clone(r.keys), cursor: r.cursor}
+	return &Frame{
+		entries: slices.Clone(r.entries), handlers: slices.Clone(r.handlers), keys: slices.Clone(r.keys), keyed: keyedOf(r.keys),
+		cursor: r.cursor,
+	}
 }

@@ -76,7 +76,7 @@ var builders = []builder{
 		Imports: []string{"bloomfx.dev/bloom/key"},
 		Doc: "Keys adds key handlers to the {{.Noun}}, made by package [key]. [Root.Key] gives them keys while the {{.Noun}} " +
 			"or a node inside it has focus, the innermost first, and [Root.Bindings] lists their bindings. " +
-			"The handlers of the outermost nodes, such as the app's own, work while nothing has focus too, unless they are focusable.",
+			"A {{.Noun}} that can't take focus, and isn't inside a node that can, takes keys wherever the focus is.",
 		Docs: map[string]string{
 			"ScrollbarNode": "Keys adds key handlers to the scrollbar, made by package [key], which work only while it is drawn. " +
 				"See [Root.Key].",

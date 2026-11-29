@@ -6,6 +6,7 @@ package bloom
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -99,10 +100,12 @@ type keyTimeoutMsg struct {
 //
 // Keys go to the focused node (see [WithFocus]), then to each node it is
 // inside, outward, up to the modal layer it is in or the root, so the
-// innermost binding of a key wins. With nothing focused, they go to the
-// topmost modal layer and the nodes it is inside, or else to the outermost
-// nodes that aren't focusable, which is where an app's own bindings go. Along
-// that path:
+// innermost binding of a key wins. A node that can't take focus, and isn't
+// inside one that can, such as a table, a banner or a popup menu, takes keys
+// wherever the focus is, as the nodes it's in do: it joins the path just
+// before the nearest node it's inside that's on it. With nothing focused,
+// keys go to those nodes alone, inside the topmost modal layer if one is
+// open. Along that path:
 //
 //  1. a node that captures every key ([key.CaptureAll]), such as an open
 //     dropdown, and the nodes inside it, take the key first;
@@ -221,27 +224,22 @@ func (r *Root) bindings() []KeyScope {
 
 	rows := keyRows(steps)
 
-	// The focus keys that move it go at the end of the outermost node that
-	// ordinary keys reach, or alone when there is none.
-	last := -1
-	if kr.stop > 0 {
-		last = kr.path[kr.stop-1]
+	// The focus keys that move it go at the end of the home node's, or alone
+	// when there is none.
+	last := kr.home
+	byEntry := map[int][]int{} // the steps of each entry, the focus keys' at -1
+	for n, st := range steps {
+		if !st.h.IsFunc() {
+			byEntry[st.entry] = append(byEntry[st.entry], n)
+		}
 	}
 	var out []KeyScope
 	scope := func(entry int, s KeyScope) {
-		var mine []int // steps, by handler index
-		for n, st := range steps {
-			if st.entry == entry && !st.h.IsFunc() {
-				mine = append(mine, n)
-			}
-		}
+		mine := byEntry[entry]
+		// In the order the node's handlers were given.
 		slices.SortStableFunc(mine, func(a, b int) int { return steps[a].index - steps[b].index })
 		if entry >= 0 && entry == last {
-			for n, st := range steps {
-				if st.entry < 0 {
-					mine = append(mine, n)
-				}
-			}
+			mine = append(mine, byEntry[-1]...)
 		}
 		for _, n := range mine {
 			s.Bindings = append(s.Bindings, rows[n])
@@ -321,12 +319,15 @@ type keyRoute struct {
 	// and level how it does.
 	capture int
 	level   key.Capture
-	// focused is set when path[0] is the focused node.
-	focused bool
+	// focus is the entry of the focused node, or -1 when it isn't on the
+	// path.
+	focus int
+	// home is the entry the focus keys are listed with, or -1.
+	home int
 }
 
 func (r *Root) keyRoute(f *Frame) keyRoute {
-	kr := keyRoute{f: f, capture: -1}
+	kr := keyRoute{f: f, capture: -1, focus: -1}
 	modal := -1
 	for i := len(f.entries) - 1; i >= 0; i-- {
 		if e := &f.entries[i]; e.modal && !e.leaving {
@@ -337,7 +338,7 @@ func (r *Root) keyRoute(f *Frame) keyRoute {
 	start := -1
 	if fo := r.r.focus; fo != nil {
 		if i := f.index(fo.Current()); i >= 0 && (modal < 0 || f.within(i, modal)) {
-			start, kr.focused = i, true
+			start, kr.focus = i, i
 		} else if sc := f.index(fo.Scope()); sc >= 0 && (modal < 0 || f.within(sc, modal)) {
 			start = sc
 		}
@@ -345,26 +346,41 @@ func (r *Root) keyRoute(f *Frame) keyRoute {
 	if start < 0 {
 		start = modal
 	}
-	if start >= 0 {
-		for i := start; i >= 0; i = f.entries[i].parent {
-			kr.path = append(kr.path, i)
-		}
-	} else {
-		// The outermost nodes, such as the app's, but not one that takes
-		// keys only while focused.
-		for i := len(f.entries) - 1; i >= 0; i-- {
-			if e := &f.entries[i]; e.parent < 0 && !e.focusable {
-				kr.path = append(kr.path, i)
-			}
-		}
+	var chain []int // the focused node and the nodes it's in
+	for i := start; i >= 0; i = f.entries[i].parent {
+		chain = append(chain, i)
 	}
-	kr.stop = len(kr.path)
-	for n, i := range kr.path {
+	stop := len(chain)
+	for n, i := range chain {
 		if f.entries[i].modal {
-			kr.stop = n + 1
+			stop = n + 1
 			break
 		}
 	}
+	inner, outer := chain[:stop], chain[stop:]
+
+	joins := f.unfocusable(chain, stop, modal)
+	for n, i := range inner {
+		kr.path = append(kr.path, joins[n]...)
+		kr.path = append(kr.path, i)
+	}
+	kr.path = append(kr.path, joins[len(inner)]...)
+	kr.stop = len(kr.path)
+	kr.path = append(kr.path, outer...)
+
+	// The focus keys are listed with the outermost node ordinary keys reach
+	// on the focus path, or else the outermost such node.
+	kr.home = -1
+	if len(inner) > 0 {
+		kr.home = inner[len(inner)-1]
+	} else {
+		for _, i := range kr.path[:kr.stop] {
+			if f.entries[i].parent < 0 {
+				kr.home = i
+			}
+		}
+	}
+
 	for n, i := range kr.path[:kr.stop] {
 		for _, h := range f.keys[i] {
 			if c := h.Capture(); c != key.CaptureNone && h.Active() {
@@ -376,6 +392,38 @@ func (r *Root) keyRoute(f *Frame) keyRoute {
 		}
 	}
 	return kr
+}
+
+// unfocusable returns the nodes with keys that can't take focus, and aren't
+// in one off the path that can, such as a table, a banner or a popup menu,
+// which take keys wherever the focus is, by where they join the path:
+// before chain[n], the nearest node they're in on it, for n under stop, or
+// at the end, for n == stop. chain is the focused node and the nodes it's
+// in; stop is how many of them ordinary keys reach. Inside a modal layer,
+// it's only those in it. They are innermost and topmost first.
+func (f *Frame) unfocusable(chain []int, stop, modal int) [][]int {
+	joins := make([][]int, stop+1)
+	for _, i := range slices.Backward(f.keyed) {
+		e := &f.entries[i]
+		if e.focusable || e.leaving || slices.Contains(chain, i) || (modal >= 0 && !f.within(i, modal)) {
+			continue
+		}
+		at := stop
+		for p := e.parent; p >= 0; p = f.entries[p].parent {
+			if n := slices.Index(chain[:stop], p); n >= 0 {
+				at = n
+				break
+			}
+			if f.entries[p].focusable {
+				at = -1
+				break
+			}
+		}
+		if at >= 0 {
+			joins[at] = append(joins[at], i)
+		}
+	}
+	return joins
 }
 
 // keyStep is a handler in its turn to take a key.
@@ -401,7 +449,7 @@ type keyStep struct {
 //     own;
 //  4. the focus keys that move the focus.
 func (r *Root) keySteps(kr *keyRoute, text bool) []keyStep {
-	f, fo, fk := kr.f, r.r.focus, r.focusKeys()
+	f, fo, fk := kr.f, r.r.focus, r.FocusKeys()
 	var out []keyStep
 	turn := 0
 	add := func(n int, onlyPriority, skipPriority bool) {
@@ -424,37 +472,36 @@ func (r *Root) keySteps(kr *keyRoute, text bool) []keyStep {
 			}
 			out = append(out, keyStep{h: h, b: b, turn: turn, entry: i, index: j})
 		}
-		if n == 0 && kr.focused && !onlyPriority && fo.pressable(f) {
-			id := f.entries[i].id
-			press := key.Do(fk.Press, func() tea.Cmd {
-				// A handler before it may have moved the focus.
-				if fo.Is(id) {
-					if cmd, used := fo.press(f); used {
-						return cmd
-					}
-				}
-				return on.Pass
-			})
-			out = append(out, keyStep{h: press, b: fk.Press, turn: turn, entry: i, index: len(hs)})
+		if i == kr.focus && !onlyPriority && fo.pressable(f) {
+			out = append(out, keyStep{h: pressHandler(f, fo, fk.Press), b: fk.Press, turn: turn, entry: i, index: len(hs)})
 		}
 		turn++
 	}
 
-	inner := -1 // the nodes up to it have taken their turn already
+	// A node that captures every key, and the nodes inside it, take their
+	// turns first.
+	early := make([]bool, len(kr.path))
 	if kr.level == key.CaptureAll {
-		inner = kr.capture
-		for n := 0; n <= inner; n++ {
-			add(n, false, false)
+		at := kr.path[kr.capture]
+		for n, i := range kr.path[:kr.stop] {
+			if f.within(i, at) {
+				early[n] = true
+				add(n, false, false)
+			}
 		}
 	}
 	priority := !text || kr.level != key.CaptureText
 	if priority {
-		for n := inner + 1; n < len(kr.path); n++ {
-			add(n, true, false)
+		for n := range kr.path {
+			if !early[n] {
+				add(n, true, false)
+			}
 		}
 	}
-	for n := inner + 1; n < kr.stop; n++ {
-		add(n, false, priority)
+	for n := range kr.path[:kr.stop] {
+		if !early[n] {
+			add(n, false, priority)
+		}
 	}
 	if fo != nil {
 		next := key.Do(fk.Next, func() tea.Cmd { fo.Next(f); return nil })
@@ -467,6 +514,21 @@ func (r *Root) keySteps(kr *keyRoute, text bool) []keyStep {
 	return out
 }
 
+// pressHandler is the handler of b, which presses the node focused in f,
+// as [FocusKeyMap.Press] does, while it still has the focus: a handler
+// before it may have moved it.
+func pressHandler(f *Frame, fo *Focus, b key.Binding) key.Handler {
+	id := fo.Current()
+	return key.Do(b, func() tea.Cmd {
+		if fo.Is(id) {
+			if cmd, used := fo.press(f); used {
+				return cmd
+			}
+		}
+		return on.Pass
+	})
+}
+
 // press gives the keys pressed, a key or the keys of a sequence, to the
 // handlers of the last frame drawn, in turn, reporting whether one used them
 // or they start a sequence that waits for its next key. The first key
@@ -474,6 +536,15 @@ func (r *Root) keySteps(kr *keyRoute, text bool) []keyStep {
 func (r *Root) press(pressed []tea.KeyPressMsg) (tea.Cmd, bool) {
 	kr := r.keyRoute(r.r.frame)
 	steps := r.keySteps(&kr, key.IsText(pressed[0]))
+	// The commands of raw handlers that didn't use the key, such as a text
+	// input's cursor blinking again, which run whoever uses it.
+	var kept []tea.Cmd
+	done := func(cmd tea.Cmd, used bool) (tea.Cmd, bool) {
+		if len(kept) == 0 {
+			return cmd, used
+		}
+		return tea.Batch(append(kept, cmd)...), used
+	}
 	for _, st := range steps {
 		if !st.h.Active() || st.h.Shows() {
 			continue
@@ -481,26 +552,30 @@ func (r *Root) press(pressed []tea.KeyPressMsg) (tea.Cmd, bool) {
 		if st.h.IsFunc() {
 			// Raw handlers take single keys, not the rest of a sequence.
 			if len(pressed) == 1 {
-				if cmd, used := st.h.Handle(pressed[0]); used {
-					return cmd, true
+				cmd, used := st.h.Handle(pressed[0])
+				if used {
+					return done(cmd, true)
+				}
+				if cmd != nil {
+					kept = append(kept, cmd)
 				}
 			}
 			continue
 		}
 		switch st.b.Match(pressed...) {
 		case key.Partial:
-			return r.wait(pressed), true
+			return done(r.wait(pressed), true)
 		case key.Full:
 			if startsSequence(steps, st.turn, pressed) {
-				return r.wait(pressed), true
+				return done(r.wait(pressed), true)
 			}
 			if cmd, used := st.h.Run(); used {
-				return cmd, true
+				return done(cmd, true)
 			}
 		case key.NoMatch:
 		}
 	}
-	return nil, false
+	return done(nil, false)
 }
 
 // startsSequence reports whether pressed starts a sequence of a binding
@@ -564,8 +639,11 @@ func (r *Root) resolve(b key.Binding) key.Binding {
 	return b
 }
 
-// focusKeys returns the focus keys as the keymap has them.
-func (r *Root) focusKeys() FocusKeyMap {
+// FocusKeys returns the keys that move the focus and press the focused
+// node, as the keymap has them (see [WithFocusKeys] and [WithKeymap]), such
+// as for a hint, or for a widget that does something of its own as the
+// focus leaves it.
+func (r *Root) FocusKeys() FocusKeyMap {
 	fk := r.keys.focus
 	return FocusKeyMap{Next: r.resolve(fk.Next), Prev: r.resolve(fk.Prev), Press: r.resolve(fk.Press)}
 }
@@ -599,11 +677,32 @@ func (f *Frame) within(i, anc int) bool {
 	return false
 }
 
-func hasKeys(keys [][]key.Handler) bool {
-	for _, k := range keys {
-		if len(k) > 0 {
-			return true
+// checkKeys panics when a node of a frame takes a key with more than one of
+// its own bindings (see [key.HandlerConflicts]). It is only called in test
+// binaries, as [checkIDs] is: one of the two would never run.
+func checkKeys(entries []entry, keys [][]key.Handler) {
+	for i, hs := range keys {
+		if len(hs) < 2 {
+			continue
+		}
+		for _, c := range key.HandlerConflicts(hs...) {
+			ids := make([]string, len(c.Bindings))
+			for j, b := range c.Bindings {
+				ids[j] = b.ID
+			}
+			panic("bloom: the node " + debugID(entries[i].id) + " binds " + strconv.Quote(c.Key) + " with more than one of its bindings: " +
+				strings.Join(ids, ", ") + "; give one a When, or bind it on another node")
 		}
 	}
-	return false
+}
+
+// keyedOf returns the entries with key handlers, of keys by entry.
+func keyedOf(keys [][]key.Handler) []int {
+	var out []int
+	for i, k := range keys {
+		if len(k) > 0 {
+			out = append(out, i)
+		}
+	}
+	return out
 }

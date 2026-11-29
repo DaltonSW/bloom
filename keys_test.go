@@ -5,6 +5,7 @@
 package bloom
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -760,4 +761,124 @@ func TestKeyPressFollowsFocus(t *testing.T) {
 	h.focus.Set("a")
 	h.key("enter")
 	h.want()
+}
+
+// TestCheckKeys checks that a frame in which a node binds one key twice
+// fails the test that draws it.
+func TestCheckKeys(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if r := recover(); r == nil || !strings.Contains(fmt.Sprint(r), `"list" binds "j"`) {
+			t.Errorf("recovered %v", r)
+		}
+	}()
+	run := func() tea.Cmd { return nil }
+	New().Render(10, 2, Text("list").ID("list").Keys(key.Do(kbDown, run), key.Do(key.New("test.next", "next", "j"), run)))
+}
+
+// TestKeyUnfocusable checks that a node that can't take focus, and isn't in
+// one that can, takes keys wherever the focus is, before the nodes it's in,
+// and only inside the modal layer that's open.
+func TestKeyUnfocusable(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	open := false
+	h.layout = func() Child {
+		table := Column(Text("table")).ID("table").Keys(h.log.do(kbDown, "table.down"))
+		panel := Column(
+			Text("input").ID("input").Focusable(),
+			Column(Text("inner")).ID("inner").Keys(h.log.do(kbDel, "inner.delete")),
+		).ID("panel").Focusable()
+		page := Column(table, panel, Text("other").ID("other").Focusable()).ID("app").Keys(
+			h.log.do(kbDown, "app.down"), h.log.do(kbQuit, "quit"),
+		)
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("ok").ID("ok").Focusable()).ID("dialog").Modal().Keys(h.log.do(kbClose, "close")))
+		}
+		return Overlay(page, layers...)
+	}
+
+	// With nothing focused, and wherever the focus is, the table takes j
+	// before the app does.
+	h.key("j", "q")
+	h.want("table.down", "quit")
+	h.focus.Set("other")
+	h.key("j")
+	h.want("table.down")
+
+	// A node in one that can take focus works only while that one has it.
+	h.key("d")
+	h.want()
+	h.focus.Set("input")
+	h.key("d")
+	h.want("inner.delete")
+
+	// Behind a modal layer, it takes no keys.
+	open = true
+	h.focus.Push("dialog")
+	h.key("j", "esc")
+	h.want("close")
+
+	open = false
+	h.focus.Pop()
+	h.draw()
+	var ids []ID
+	for _, s := range h.r.Bindings() {
+		ids = append(ids, s.ID)
+	}
+	if !slices.Contains(ids, "table") || !slices.Contains(ids, "inner") {
+		t.Errorf("Bindings scopes = %v", ids)
+	}
+}
+
+// TestKeyFuncKeepsCommand checks that the command of a raw handler that
+// didn't use a key still runs, as the key goes on.
+func TestKeyFuncKeepsCommand(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	blink := func() tea.Msg { return "blink" }
+	h.layout = func() Child {
+		return Column(
+			Text("input").ID("input").Focusable().Keys(key.Func(func(tea.KeyPressMsg) (tea.Cmd, bool) { return blink, false })),
+		).ID("app").Keys(h.log.do(kbQuit, "quit"))
+	}
+	h.focus.Set("input")
+	h.draw()
+	cmd, used := h.r.Key(keyPress("q"))
+	h.want("quit")
+	if !used || cmd == nil || cmd() != "blink" {
+		t.Errorf("Key = %v, %v: the input's command was dropped", cmd, used)
+	}
+	cmd, used = h.r.Key(keyPress("x"))
+	if used || cmd == nil || cmd() != "blink" {
+		t.Errorf("Key of an unused key = %v, %v: the input's command was dropped", cmd, used)
+	}
+}
+
+// TestKeyUnfocusableOrder checks that a node with keys inside the focused
+// node doesn't keep enter from pressing it, and that a popup that captures
+// every key takes them before the focused node beside it.
+func TestKeyUnfocusableOrder(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	open := false
+	h.layout = func() Child {
+		button := Column(Text("label").ID("label").Keys(h.log.do(kbShow, "label.show"))).
+			ID("button").Focusable().On(on.Press(func() tea.Cmd { h.log = append(h.log, "press"); return nil }))
+		input := Text("input").ID("input").Focusable().Keys(h.log.typed("input"))
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("menu")).ID("menu").Keys(key.Captures(key.CaptureAll), h.log.do(kbClose, "menu.close")))
+		}
+		return Overlay(Column(button, input), layers...)
+	}
+	h.focus.Set("button")
+	h.key("enter")
+	h.want("press")
+
+	h.focus.Set("input")
+	open = true
+	h.key("esc")
+	h.want("menu.close")
 }
