@@ -10,11 +10,8 @@ import (
 
 	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/lrstanley/bubbletint/roles/v2"
 )
-
-var profiles = []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI, colorprofile.ASCII}
 
 // sameColor reports whether a and b draw the same: both the terminal's
 // default, or the same color. Lip Gloss reports a color a style doesn't set

@@ -23,11 +23,13 @@ import (
 	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
+	"github.com/lrstanley/bubbletint/roles/v2"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 // palette is a source of colors for the theme: the terminal's own, or a
-// tint's 16 colors and its background and text.
+// tint's roles.
 type palette struct {
 	name string
 	tint *tint.Tint // nil for the terminal's own
@@ -40,24 +42,11 @@ var palettes = []palette{
 	{name: "Gruvbox Dark", tint: tint.TintGruvboxDark},
 }
 
-var depths = []style.Depth{style.DepthTrue, style.Depth256, style.Depth16, style.DepthNone}
+// profiles are the color profiles the theme is fitted to, from the most
+// colors to none.
+var profiles = []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI, colorprofile.ASCII}
 
 var layers = []style.Layer{style.Background, style.Surface, style.Raised, style.Overlay}
-
-// colors are the colors a palette derives from: a tint's, painted, or
-// the terminal's, as it reported them.
-func (p palette) colors(termBg, termFg color.Color) style.Colors {
-	if p.tint == nil {
-		return style.Colors{Bg: termBg, Fg: termFg}
-	}
-	c := style.Colors{Bg: p.tint.Bg, Fg: p.tint.Fg, Paint: true}
-	for i, a := range p.tint.ANSI16() {
-		if a != nil {
-			c.ANSI[i] = a
-		}
-	}
-	return c
-}
 
 type model struct {
 	ui   *bloom.Root
@@ -79,7 +68,22 @@ func newModel() *model {
 // retheme makes the theme for the current palette and depth. A theme is
 // immutable: a change makes a new one.
 func (m *model) retheme() {
-	m.theme = style.New(style.Derive(palettes[m.pal].colors(m.termBg, m.termFg), depths[m.depth]))
+	prof := profiles[m.depth]
+	pal := palettes[m.pal]
+	if pal.tint == nil {
+		// The terminal's own colors, as it reported them, which only Derive
+		// knows how to shade.
+		m.theme = style.New(style.Derive(style.Colors{Bg: m.termBg, Fg: m.termFg}, style.DepthOf(prof)))
+		return
+	}
+	// A tint's roles fill the palette by its role tags. Scan fails only on
+	// tags it can't read, a mistake in the program that scan_test catches.
+	f := roles.Derive(pal.tint).Fit(roles.Target{Profile: prof})
+	p := style.Palette{Depth: style.DepthOf(prof), Dark: f.Palette().Dark()}
+	if err := f.Scan(&p); err != nil {
+		panic(err)
+	}
+	m.theme = style.New(p)
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
@@ -103,7 +107,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.pal = (m.pal + 1) % len(palettes)
 			m.retheme()
 		case "d":
-			m.depth = (m.depth + 1) % len(depths)
+			m.depth = (m.depth + 1) % len(profiles)
 			m.retheme()
 		case "l":
 			m.layer = (m.layer + 1) % len(layers)
@@ -143,7 +147,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Text(" bloom/style ").Style(t.Tone(style.Primary, style.Solid, style.Idle)),
 		bloom.Fixed(2, nil),
 		m.setting("palette", palettes[m.pal].name),
-		m.setting("depth", depths[m.depth].String()),
+		m.setting("depth", style.DepthOf(profiles[m.depth]).String()),
 		m.setting("layer", layers[m.layer].String()),
 	).Gap(3)
 	keys := bloom.Text("p palette · d depth · l layer · t tone · q quit").Style(t.Subtle())

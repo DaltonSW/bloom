@@ -1,0 +1,30 @@
+                                                                                                
+   bloom/key    keymap defaults   glyphs text                                                   
+                                                                                                
+   / go                                                                                         
+                                    Bindings, innermost first                                   
+                                                                                                
+    Files                           filter                                                      
+     go.mod                         ctrl+u            clear                                     
+     bloom.go                       esc / enter       done                                      
+     focus.go                                                                                   
+     keys.go                        app                                                         
+     layer.go                       q                 quit                                      
+     mouse.go                       space f / /       filter                                    
+     root.go                        space e           files                                     
+     text.go                        ctrl+k            keymap  priority                          
+     viewport.go                    ctrl+g            glyphs  priority                          
+                                    tab               next                                      
+                                    shift+tab         previous                                  
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+                                                                                                
+  tab moves the focus · the panel shows what works now                                          
+                                                                                                
