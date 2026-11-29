@@ -31,7 +31,7 @@ func TestKeymap(t *testing.T) {
 
 	// space f moves the focus to the filter, and the panel follows it.
 	h.Key("space").Wait("keys: space …").Sleep(demo.Hold(1200 * time.Millisecond))
-	h.Key("f").Wait("esc / enter").Sleep(demo.Hold(700 * time.Millisecond))
+	h.Key("f").Wait("clear").Sleep(demo.Hold(700 * time.Millisecond))
 
 	// The filter captures text: q types, ctrl+u, now active, clears.
 	h.Type("qo", reel.Delay(demo.Hold(120*time.Millisecond))).Wait("/ qo").Sleep(demo.Hold(700 * time.Millisecond))
@@ -46,7 +46,9 @@ func TestKeymap(t *testing.T) {
 	h.AssertSnapshot(snapshot.WithSuffix("dialog"))
 	h.Key("n").Wait("didn't open").Sleep(demo.Hold(500 * time.Millisecond))
 
-	// Other glyphs, then another keymap, by ID, everywhere at once.
+	// Keys drawn another way, in other glyphs, then another keymap, by ID,
+	// everywhere at once.
+	h.Key("ctrl+l").Wait("brackets").Sleep(demo.Hold(1000 * time.Millisecond))
 	h.Key("ctrl+g").Wait("symbols").Sleep(demo.Hold(1000 * time.Millisecond))
 	h.Key("ctrl+k").Wait("keymap: emacs").Sleep(demo.Hold(1300 * time.Millisecond))
 	h.AssertSnapshot(snapshot.WithSuffix("emacs"))

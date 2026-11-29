@@ -25,6 +25,9 @@ type helpPanel struct {
 // Layout implements [bloom.Child].
 func (p *helpPanel) Layout(bloom.Context) bloom.Child {
 	sc := p.look.theme.On(style.Surface)
+	off := p.look.keys(sc, style.Disabled)
+	keys := &rowKeys{idle: p.look.keys(sc, style.Idle), inactive: off, shadowed: off}
+	keys.shadowed.Key = off.Key.Strikethrough(true)
 	rows := []bloom.Child{
 		bloom.Fixed(1, bloom.Text("Bindings, innermost first").Style(sc.Heading())),
 	}
@@ -36,29 +39,31 @@ func (p *helpPanel) Layout(bloom.Context) bloom.Child {
 		rows = append(rows, bloom.Fixed(1, nil), bloom.Fixed(1, bloom.Text(name).Style(sc.ToneText(style.Secondary))))
 		for _, b := range s.Bindings {
 			if !b.Hidden {
-				rows = append(rows, bloom.Fixed(1, p.row(sc, b)))
+				rows = append(rows, bloom.Fixed(1, p.row(sc, keys, b)))
 			}
 		}
 	}
 	return bloom.Box(sc.Box(style.Idle).Padding(0, 1), bloom.Column(rows...))
 }
 
-func (p *helpPanel) row(sc style.Scope, b bloom.KeyBinding) bloom.Child {
-	keyStyle, label, note := sc.ToneText(style.Primary).Bold(true), sc.Text(), ""
+// rowKeys are how a row draws its keys, built once a frame rather than per
+// row.
+type rowKeys struct {
+	idle, inactive, shadowed key.Kbd
+}
+
+func (p *helpPanel) row(sc style.Scope, keys *rowKeys, b bloom.KeyBinding) bloom.Child {
+	kbd, label, note := &keys.idle, sc.Text(), ""
 	switch {
 	case !b.Active:
-		keyStyle, label, note = sc.Subtle(), sc.Subtle(), "  inactive"
+		kbd, label, note = &keys.inactive, sc.Subtle(), "  inactive"
 	case b.Shadowed:
-		keyStyle, label, note = sc.Subtle().Strikethrough(true), sc.Subtle(), "  shadowed"
+		kbd, label, note = &keys.shadowed, sc.Subtle(), "  shadowed"
 	case b.Priority:
 		note = "  priority"
 	}
-	keys := make([]string, 0, len(b.Keys))
-	for _, k := range b.Keys {
-		keys = append(keys, p.look.glyph(k))
-	}
 	return bloom.Row(
-		bloom.Fixed(18, bloom.Text(strings.Join(keys, " / ")).Style(keyStyle).Truncate()),
+		bloom.Fixed(24, bloom.Text(kbd.Keys(b.Keys...)).Truncate()),
 		bloom.Text(b.Label).Style(label),
 		bloom.Text(note).Style(sc.Subtle()),
 	)
@@ -76,7 +81,7 @@ func (w *whichKey) Pending() bool { return w.ui.Pending() != "" }
 
 // Indicator is the keys pressed so far, for the footer.
 func (w *whichKey) Indicator() bloom.Child {
-	return bloom.Text("keys: " + w.look.glyph(w.ui.Pending()) + " …").
+	return bloom.Text("keys: " + key.Format(w.ui.Pending()) + " …").
 		Style(w.look.theme.ToneText(style.Warning).Bold(true))
 }
 
@@ -89,7 +94,8 @@ func (w *whichKey) Layer() bloom.LayerNode {
 func (w *whichKey) Layout(bloom.Context) bloom.Child {
 	sc := w.look.theme.On(style.Overlay)
 	p := w.ui.Pending()
-	rows := []bloom.Child{bloom.Text(w.look.glyph(p) + " …").Style(sc.Heading())}
+	kbd := w.look.keys(sc, style.Idle)
+	rows := []bloom.Child{bloom.Text(key.Format(p) + " …").Style(sc.Heading())}
 	for _, s := range w.ui.Bindings() {
 		for _, b := range s.Bindings {
 			if !b.Active || b.Shadowed {
@@ -101,7 +107,7 @@ func (w *whichKey) Layout(bloom.Context) bloom.Child {
 				}
 				next := strings.TrimSpace(strings.TrimPrefix(strings.Join(strings.Fields(k), " "), p))
 				rows = append(rows, bloom.Row(
-					bloom.Fixed(10, bloom.Text(w.look.glyph(next)).Style(sc.ToneText(style.Primary).Bold(true))),
+					bloom.Fixed(12, bloom.Text(kbd.Render(next))),
 					bloom.Text(b.Label).Style(sc.Text()),
 				))
 			}

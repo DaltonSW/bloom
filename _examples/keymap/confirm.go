@@ -73,7 +73,7 @@ func (d *confirmDialog) Layer() bloom.LayerNode {
 func (d *confirmDialog) Layout(bloom.Context) bloom.Child {
 	sc := d.look.theme.On(style.Raised)
 	button := func(b key.Binding, label string, st lipgloss.Style) bloom.Child {
-		return bloom.Text(" " + d.look.glyph(b.HelpKey()) + " " + label + " ").Style(st)
+		return bloom.Text(" " + b.Glyph() + " " + label + " ").Style(st)
 	}
 	body := bloom.Column(
 		bloom.Text("Open "+d.name+"?").Style(sc.Heading()),

@@ -15,7 +15,8 @@
 // "space f" are sequences: the footer shows the keys pressed so far, and a
 // popup lists what comes next. ctrl+k swaps in a keymap of other keys by ID,
 // such as from a config file, and every binding follows; ctrl+g changes the
-// glyphs keys are written in.
+// glyphs keys are written in, program-wide, and ctrl+l how they're drawn:
+// as keycaps, in brackets, or bare.
 package main
 
 import (
@@ -40,7 +41,7 @@ const (
 // appKeys are the app's own bindings, on the root, so they work wherever the
 // focus is, unless something inside takes the key first.
 type appKeys struct {
-	Quit, Exit, Glyphs, Keymap, Find, Files key.Binding
+	Quit, Exit, Glyphs, Kbd, Keymap, Find, Files key.Binding
 }
 
 func defaultAppKeys() appKeys {
@@ -48,6 +49,7 @@ func defaultAppKeys() appKeys {
 		Quit:   key.New("app.quit", "quit", "q"),
 		Exit:   key.New("app.exit", "quit", "ctrl+c").WithPriority().WithHidden(),
 		Glyphs: key.New("app.glyphs", "glyphs", "ctrl+g").WithPriority(),
+		Kbd:    key.New("app.kbd", "key style", "ctrl+l").WithPriority(),
 		Keymap: key.New("app.keymap", "keymap", "ctrl+k").WithPriority(),
 		Find:   key.New("app.find", "filter", "space f", "/"),
 		Files:  key.New("app.files", "files", "space e"),
@@ -76,7 +78,7 @@ var keymaps = []struct {
 
 var glyphSets = []struct {
 	name string
-	g    key.Glyphs
+	g    key.GlyphSet
 }{
 	{"text", key.Text},
 	{"symbols", key.Symbols},
@@ -122,6 +124,7 @@ func newModel() *model {
 	m.help = &helpPanel{ui: m.ui, look: m.look}
 	m.which = &whichKey{ui: m.ui, look: m.look}
 	m.focus.Set(paneFiles)
+	key.SetGlyphs(glyphSets[m.glyphs].g)
 	return m
 }
 
@@ -187,7 +190,12 @@ func (m *model) cycleKeymap() tea.Cmd {
 
 func (m *model) cycleGlyphs() tea.Cmd {
 	m.glyphs = (m.glyphs + 1) % len(glyphSets)
-	m.look.glyphs = glyphSets[m.glyphs].g
+	key.SetGlyphs(glyphSets[m.glyphs].g)
+	return nil
+}
+
+func (m *model) cycleKbd() tea.Cmd {
+	m.look.kbd = (m.look.kbd + 1) % len(kbdLooks)
 	return nil
 }
 
@@ -202,6 +210,7 @@ func (m *model) handlers() []key.Handler {
 		key.Do(m.keys.Files, focus(paneFiles)),
 		key.Do(m.keys.Keymap, m.cycleKeymap),
 		key.Do(m.keys.Glyphs, m.cycleGlyphs),
+		key.Do(m.keys.Kbd, m.cycleKbd),
 	}
 }
 
@@ -217,6 +226,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Text(" bloom/key ").Style(t.Tone(style.Primary, style.Solid, style.Idle)),
 		setting("keymap", keymaps[m.keymap].name),
 		setting("glyphs", glyphSets[m.glyphs].name),
+		setting("keys", kbdLooks[m.look.kbd].name),
 	).Gap(3)
 
 	footer := bloom.Child(bloom.Text(m.status).Style(t.Subtle()))

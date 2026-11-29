@@ -1,26 +1,26 @@
                                                                                                 
-   bloom/key    keymap emacs   glyphs symbols                                                   
+   bloom/key    keymap emacs   glyphs symbols   keys brackets                                   
                                                                                                 
    / filter                                                                                     
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           files                                                       
-     README.md                      ⌃P / ↑            up                                        
-     go.mod                         ⌃N / ↓            down                                      
-     bloom.go                       ⌥< / ⇱            first                                     
-     focus.go                       ⌥> / ⇲            last                                      
-     keys.go                        ↵                 open                                      
-     layer.go                       d                 delete                                    
+     README.md                      [⌃P] / [↑]              up                                  
+     go.mod                         [⌃N] / [↓]              down                                
+     bloom.go                       [⌥<] / [home]           first                               
+     focus.go                       [⌥>] / [end]            last                                
+     keys.go                        [↵]                     open                                
+     layer.go                       [d]                     delete                              
      mouse.go                                                                                   
      root.go                        app                                                         
-     text.go                        ⌃X ⌃C             quit                                      
-     viewport.go                    ⌃S                filter                                    
-                                    ⌃X d              files                                     
-                                    ⌃K                keymap  priority                          
-                                    ⌃G                glyphs  priority                          
-                                    ⇥                 next                                      
-                                    ⇧⇥                previous                                  
-                                                                                                
+     text.go                        [⌃X] then [⌃C]          quit                                
+     viewport.go                    [⌃S]                    filter                              
+                                    [⌃X] then [d]           files                               
+                                    [⌃K]                    keymap  priority                    
+                                    [⌃G]                    glyphs  priority                    
+                                    [⌃L]                    key style  priority                 
+                                    [⇥]                     next                                
+                                    [⇧⇥]                    previous                            
                                                                                                 
                                                                                                 
                                                                                                 

@@ -1,26 +1,26 @@
                                                                                                 
-   bloom/key    keymap defaults   glyphs text                                                   
+   bloom/key    keymap defaults   glyphs text   keys chips                                      
                                                                                                 
    / filter                                                                                     
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           files                                                       
-     README.md                      up / k            up                                        
-     go.mod                         down / j          down                                      
-     bloom.go                       g g / home        first                                     
-     focus.go                       G / end           last                                      
-     keys.go                        enter             open                                      
-     layer.go                       d                 delete                                    
+     README.md                       up  /  k               up                                  
+     go.mod                          down  /  j             down                                
+     bloom.go                        g  then  g  /  home    first                               
+     focus.go                        G  /  end              last                                
+     keys.go                         enter                  open                                
+     layer.go                        d                      delete                              
      mouse.go                                                                                   
      root.go                        app                                                         
-     text.go                        q                 quit                                      
-     viewport.go                    space f / /       filter                                    
-                                    space e           files                                     
-                                    ctrl+k            keymap  priority                          
-                                    ctrl+g            glyphs  priority                          
-                                    tab               next                                      
-                                    shift+tab         previous                                  
-                                                                                                
+     text.go                         q                      quit                                
+     viewport.go                     space  then  f  /  /   filter                              
+                                     space  then  e         files                               
+                                     ctrl+k                 keymap  priority                    
+                                     ctrl+g                 glyphs  priority                    
+                                     ctrl+l                 key style  priority                 
+                                     tab                    next                                
+                                     shift+tab              previous                            
                                                                                                 
                                                                                                 
                                                                                                 

@@ -1,19 +1,19 @@
                                                                                                 
-   bloom/key    keymap defaults   glyphs text                                                   
+   bloom/key    keymap defaults   glyphs text   keys chips                                      
                                                                                                 
    / filter                                                                                     
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           confirm (modal)                                             
-     README.md                      y / enter         open                                      
-     go.mod                         n / esc           cancel                                    
-     bloom.go                       tab               next                                      
-     focus.go                       shift+tab         previous                                  
+     README.md                       y  /  enter            open                                
+     go.mod                          n  /  esc              cancel                              
+     bloom.go                        tab                    next                                
+     focus.go                        shift+tab              previous                            
      keys.go                                                                                    
      layer.go                                                                                   
-     mouse.go                         Open README.md?         priority                          
-     root.go                                                  priority                          
-     text.go                           y open    n cancel                                       
+     mouse.go                         Open README.md?         ymap  priority                    
+     root.go                                                  yphs  priority                    
+     text.go                           y open    n cancel     y style  priority                 
      viewport.go                                                                                
                                                                                                 
                                                                                                 
