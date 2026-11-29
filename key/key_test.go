@@ -195,17 +195,75 @@ func TestGlyphs(t *testing.T) {
 		{"G", "G", "G", "G"},
 		{"super+k", "super+k", "⌘K", "s-k"},
 		{"f5", "f5", "f5", "f5"},
+		{"home", "home", "home", "home"},
+		{"meta+x", "meta+x", "meta+x", "m-x"},
+		{"ctrl+meta+x", "ctrl+meta+x", "⌃meta+X", "^m-X"},
 	}
 	for _, tt := range tests {
-		for g, want := range map[Glyphs]string{Text: tt.text, Symbols: tt.symbols, Compact: tt.compact} {
-			if got := g.Format(tt.k); got != want {
-				t.Errorf("Glyphs(%d).Format(%q) = %q, want %q", g, tt.k, got, want)
+		for name, set := range map[string]struct {
+			g    GlyphSet
+			want string
+		}{"text": {Text, tt.text}, "symbols": {Symbols, tt.symbols}, "compact": {Compact, tt.compact}} {
+			if got := set.g.Format(tt.k); got != set.want {
+				t.Errorf("%s.Format(%q) = %q, want %q", name, tt.k, got, set.want)
 			}
 		}
 	}
+}
+
+func TestParse(t *testing.T) {
+	t.Parallel()
+	got, err := Parse("ctrl+shift+p g space")
+	want := []Stroke{{Mod: tea.ModCtrl | tea.ModShift, Key: "p"}, {Key: "g"}, {Key: "space"}}
+	if err != nil || !slices.Equal(got, want) {
+		t.Fatalf("Parse = %v, %v, want %v", got, err, want)
+	}
+	for i, s := range got {
+		if w := []string{"ctrl+shift+p", "g", "space"}[i]; s.String() != w {
+			t.Errorf("Stroke.String() = %q, want %q", s.String(), w)
+		}
+	}
+	if _, err = Parse("shift+ctrl+p"); err == nil {
+		t.Error("Parse took modifiers out of order")
+	}
+	if _, err = Parse(""); err == nil {
+		t.Error("Parse took no key")
+	}
+	if s := (Stroke{Mod: tea.ModAlt, Key: "+"}).String(); s != "alt++" {
+		t.Errorf("Stroke.String() = %q, want alt++", s)
+	}
+}
+
+// TestSetGlyphs isn't parallel: it changes the program's glyphs, which the
+// parallel tests don't read until it's done.
+func TestSetGlyphs(t *testing.T) {
 	b := New("x", "x", "ctrl+s")
-	if b.Glyph(Symbols) != "⌃S" || b.WithHelp("save").Glyph(Symbols) != "save" || New("x", "x").Glyph(Compact) != "" {
-		t.Error("Binding.Glyph is wrong")
+	if Format("ctrl+s") != "ctrl+s" || b.Glyph() != "ctrl+s" {
+		t.Fatal("keys aren't written as text by default")
+	}
+	SetGlyphs(Symbols)
+	t.Cleanup(func() { SetGlyphs(Text) })
+	if Format("ctrl+s g") != "⌃S g" || b.Glyph() != "⌃S" {
+		t.Errorf("SetGlyphs(Symbols): Format = %q, Glyph = %q", Format("ctrl+s g"), b.Glyph())
+	}
+	if b.WithHelp("save").Glyph() != "save" || New("x", "x").Glyph() != "" {
+		t.Error("Binding.Glyph doesn't keep its help, or has a key with none")
+	}
+
+	mac := Text
+	mac.Super = "cmd+"
+	mac.Names = map[string]string{"enter": "return"}
+	SetGlyphs(mac)
+	if got := Format("super+k"); got != "cmd+k" {
+		t.Errorf("a set of the app's own: Format = %q, want cmd+k", got)
+	}
+
+	// The program's glyphs change only with SetGlyphs, whatever is done
+	// with the names given to it or read from it.
+	mac.Names["enter"] = "ret"
+	Glyphs().Names["enter"] = "⏎"
+	if got := Format("enter"); got != "return" {
+		t.Errorf("names changed outside SetGlyphs: Format = %q, want return", got)
 	}
 }
 

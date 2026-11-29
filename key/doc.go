@@ -26,8 +26,17 @@
 // A key is written as [tea.KeyPressMsg.String] writes it: "ctrl+s", "enter",
 // "G", "space". Modifiers come in the order ctrl, alt, shift, meta, hyper,
 // super. A sequence is keys split by spaces: "g g" or "space f". [Valid]
-// checks a key, and [Glyphs] writes one for help, as "ctrl+s", "⌃S" or
-// "^S".
+// checks a key, and [Parse] splits one into its key presses, each a
+// [Stroke] of modifiers and a key.
+//
+// # Showing keys
+//
+// Keys are written for people to read in one [GlyphSet] for the whole
+// program: [Text] ("ctrl+s"), [Symbols] ("⌃S") or [Compact] ("^S"), or a set
+// of the app's own. [SetGlyphs] changes it, and every widget that shows a
+// key follows. [Format] writes a key in it, and a [Kbd] draws keys from a
+// style scope, the same way wherever they're shown: as keycaps ([Chips]),
+// in brackets ([Brackets]), or bare ([Bare]).
 //
 // # Routing
 //

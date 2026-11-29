@@ -27,7 +27,8 @@ type Binding struct {
 	// or "g g" (see [Valid]). With none, it is turned off.
 	Keys []string
 	// Help is the key as help shows it, such as "↑/k", in place of the
-	// first of Keys. It is shown as it is, whatever [Glyphs] help uses.
+	// first of Keys. It is shown as it is, whatever [Glyphs] the program
+	// writes keys in.
 	Help string
 	// Disabled turns the binding off, keeping its keys.
 	Disabled bool
@@ -82,7 +83,7 @@ func (b Binding) WithDisabled(disabled bool) Binding {
 func (b Binding) Enabled() bool { return !b.Disabled && len(b.Keys) > 0 }
 
 // HelpKey is how help shows b's key, as written, or "" when it has none.
-// See [Binding.Glyph] to write it in other glyphs.
+// See [Binding.Glyph] to write it in the program's glyphs.
 func (b Binding) HelpKey() string {
 	if b.Help != "" || len(b.Keys) == 0 {
 		return b.Help
@@ -90,12 +91,14 @@ func (b Binding) HelpKey() string {
 	return b.Keys[0]
 }
 
-// Glyph is how help shows b's key, in glyphs g, or "" when it has none.
-func (b Binding) Glyph(g Glyphs) string {
+// Glyph is how help shows b's key, in the glyphs the program writes keys
+// in (see [SetGlyphs]), or "" when it has none. Draw it as a keycap or in
+// brackets with [Kbd.Binding].
+func (b Binding) Glyph() string {
 	if b.Help != "" || len(b.Keys) == 0 {
 		return b.Help
 	}
-	return g.Format(b.Keys[0])
+	return Format(b.Keys[0])
 }
 
 // Matches reports whether msg presses b: b is enabled, and one of its keys,

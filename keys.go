@@ -152,7 +152,7 @@ func (r *Root) Key(msg tea.Msg) (tea.Cmd, bool) {
 
 // Pending returns the keys of the sequence pressed so far, as a sequence
 // is written, such as "space f", or "" while none waits. Show it as a
-// pending-keys indicator, with [key.Glyphs.Format], and list the bindings
+// pending-keys indicator, with [key.Format] or [key.Kbd], and list the bindings
 // that go on from it with [key.HasPrefix].
 func (r *Root) Pending() string {
 	var sb strings.Builder

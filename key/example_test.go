@@ -8,7 +8,9 @@ import (
 	"fmt"
 
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // KeyMap is a widget's keymap, a struct of bindings with stable IDs.
@@ -49,14 +51,40 @@ func ExampleBinding_Match() {
 	// Output: true true
 }
 
-func ExampleGlyphs_Format() {
-	for _, g := range []key.Glyphs{key.Text, key.Symbols, key.Compact} {
+func ExampleGlyphSet_Format() {
+	for _, g := range []key.GlyphSet{key.Text, key.Symbols, key.Compact} {
 		fmt.Println(g.Format("ctrl+s"), g.Format("shift+tab"), g.Format("space f"))
 	}
 	// Output:
 	// ctrl+s shift+tab space f
 	// ⌃S ⇧⇥ ␣ f
 	// ^S S-tab spc f
+}
+
+func ExampleParse() {
+	strokes, _ := key.Parse("ctrl+shift+p g")
+	for _, s := range strokes {
+		fmt.Println(s.Mod.Contains(tea.ModCtrl), s.Mod.Contains(tea.ModShift), s.Key)
+	}
+	// Output:
+	// true true p
+	// false false g
+}
+
+func ExampleKbd() {
+	// A widget keeps a Kbd among its styles, built from the scope it draws
+	// on. Keys are drawn in the glyphs the program writes them in, which
+	// key.SetGlyphs sets for every widget at once.
+	sc := style.Default().On(style.Raised)
+	kbds := []key.Kbd{key.Brackets(sc, style.Idle), key.Bare(sc, style.Idle), key.Bare(sc, style.Idle).WithGlyphs(key.Symbols)}
+	for i := range kbds {
+		kbd := &kbds[i]
+		fmt.Println(ansi.Strip(kbd.Render("ctrl+s")), ansi.Strip(kbd.Render("g d")), ansi.Strip(kbd.Keys("up", "k")))
+	}
+	// Output:
+	// [ctrl+s] [g] then [d] [up] / [k]
+	// ctrl+s g d up/k
+	// ⌃S g d ↑/k
 }
 
 func ExampleConflicts() {
