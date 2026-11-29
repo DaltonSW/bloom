@@ -53,6 +53,7 @@ import (
 	"slices"
 	"sync/atomic"
 
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -234,12 +235,13 @@ type meta struct {
 	tipOpen    bool // its tooltip is pinned open
 	cursor     *tea.Cursor
 	handlers   []on.Handler
+	keys       []key.Handler
 	hover      *lipgloss.Style
 	tip        *tooltip
 }
 
 // with returns handlers with more added, without changing a slice that a
 // copy of the node may share.
-func with(handlers, more []on.Handler) []on.Handler {
+func with[H any](handlers, more []H) []H {
 	return append(slices.Clip(handlers), more...)
 }

@@ -7,6 +7,7 @@ package bloom
 import (
 	"cmp"
 	"image/color"
+	"reflect"
 	"slices"
 	"sync"
 	"testing"
@@ -16,6 +17,7 @@ import (
 	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/internal/motion"
 	"bloomfx.dev/bloom/internal/textsel"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -34,6 +36,7 @@ type Root struct {
 	now       func() time.Time
 	mouse     mouse
 	tip       tipState
+	keys      keyState
 
 	// What text is selected with the mouse, and what was copied last,
 	// while the band sweeping across it is drawn.
@@ -77,6 +80,9 @@ type config struct {
 	noClickDelay bool
 	tips         Tooltips
 	tipsOn       bool
+	keymap       key.Lookup
+	keyTimeout   time.Duration
+	focusKeys    *FocusKeyMap
 }
 
 // WithWidthMethod sets how the width of graphemes is measured. It must match
@@ -119,7 +125,7 @@ func WithFocus(f *Focus) Option { return func(c *config) { c.focus = f } }
 
 // New returns a Root.
 func New(opts ...Option) *Root {
-	c := config{method: ansi.GraphemeWidth, fps: 60, unfocusedFPS: 20, now: time.Now}
+	c := config{method: ansi.GraphemeWidth, fps: 60, unfocusedFPS: 20, now: time.Now, keyTimeout: time.Second}
 	for _, opt := range opts {
 		opt(&c)
 	}
@@ -133,6 +139,10 @@ func New(opts ...Option) *Root {
 		clickDelay: !c.noClickDelay,
 		clipboard:  c.clipboard,
 		after:      tea.Tick,
+		keys:       keyState{lookup: c.keymap, timeout: c.keyTimeout, focus: DefaultFocusKeyMap()},
+	}
+	if c.focusKeys != nil {
+		r.keys.focus = *c.focusKeys
 	}
 	r.r.motion = motion.New(c.now)
 	r.r.presence = newLayerPresences(c.now, c.method)
@@ -184,7 +194,8 @@ func (r *Root) SetColors(fg, bg color.Color) {
 // of mouse handlers it runs. It runs them for mouse events that the OnMouse
 // handler of [Root.View] did not see, such as when the view is built some
 // other way, and runs [on.Hover] handlers as nodes move under the pointer or
-// the window loses focus.
+// the window loses focus. It also ends the wait for the next key of a
+// sequence (see [Root.Key]).
 func (r *Root) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
@@ -202,6 +213,7 @@ func (r *Root) Update(msg tea.Msg) tea.Cmd {
 		r.scrollSelection(msg), r.selectionDone(msg), r.runHeldClick(msg), r.flashFrame(msg),
 		r.takeHeldCmds(),
 		r.tipUpdate(msg),
+		r.keyTimeout(msg),
 	)
 }
 
@@ -235,7 +247,23 @@ func (r *Root) tick(msg tea.Msg) tea.Cmd {
 // height of zero or less is c's natural height, for programs that do not use
 // the whole screen. Nothing is drawn while the width is zero or less, as it is
 // before Bubble Tea reports the window's size.
+//
+// A layout that lists [Root.Bindings] as it is laid out, such as help, is
+// drawn again when they changed with the frame, so it lists them as this
+// frame has them, rather than as the frame before did.
 func (r *Root) Render(w, h int, c Child) string {
+	r.keys.drawing, r.keys.read, r.keys.readOK = true, nil, false
+	defer func() { r.keys.drawing = false }()
+	out := r.draw(w, h, c)
+	if r.keys.readOK && !reflect.DeepEqual(r.keys.read, r.bindings()) {
+		r.keys.readOK = false
+		out = r.draw(w, h, c)
+	}
+	return out
+}
+
+// draw lays out and draws c, as [Root.Render] does.
+func (r *Root) draw(w, h int, c Child) string {
 	if w <= 0 {
 		c = nil
 	}
@@ -337,7 +365,7 @@ func (r *Root) handlerFrame() *Frame {
 func (r *renderer) updateFrame() {
 	f := r.frame
 	same := f != nil && slices.Equal(f.entries, r.entries) && sameCursor(f.cursor, r.cursor) && sameTips(f.tips, r.tips)
-	if same && !hasHandlers(f.handlers) && !hasHandlers(r.handlers) {
+	if same && !hasHandlers(f.handlers) && !hasHandlers(r.handlers) && !hasKeys(f.keys) && !hasKeys(r.keys) {
 		return
 	}
 	entries, tips, cursor := r.entries, r.tips, r.cursor
@@ -347,7 +375,10 @@ func (r *renderer) updateFrame() {
 		entries, tips = slices.Clone(entries), slices.Clone(tips)
 	}
 	handlers := slices.Clone(r.handlers)
-	r.frame = &Frame{entries: entries, handlers: handlers, tips: tips, cursor: cursor, needs: needsOf(entries, handlers, tips)}
+	r.frame = &Frame{
+		entries: entries, handlers: handlers, keys: slices.Clone(r.keys), tips: tips, cursor: cursor,
+		needs: needsOf(entries, handlers, tips),
+	}
 }
 
 func hasHandlers(handlers [][]on.Handler) bool {
@@ -423,5 +454,5 @@ func Solve(w, h int, c Child) *Frame {
 	r.paintTree(w, h, c)
 	r.placeEntries()
 	r.cache.EndFrame(w * h)
-	return &Frame{entries: slices.Clone(r.entries), handlers: slices.Clone(r.handlers), cursor: r.cursor}
+	return &Frame{entries: slices.Clone(r.entries), handlers: slices.Clone(r.handlers), keys: slices.Clone(r.keys), cursor: r.cursor}
 }

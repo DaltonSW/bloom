@@ -8,12 +8,13 @@ import (
 	"image"
 	"slices"
 
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 )
 
-// entry is a node of a frame that input refers to: one with an ID, mouse
-// handlers, a hover style, or a tooltip, or a modal layer.
+// entry is a node of a frame that input refers to: one with an ID, key or
+// mouse handlers, a hover style, or a tooltip, or a modal layer.
 type entry struct {
 	id                      ID
 	key                     nodeKey
@@ -26,6 +27,7 @@ type entry struct {
 	selectable              bool
 	cut                     bool // a truncated text node cut to fit
 	leaving                 bool // drawn by a presence animating out, so it takes no events
+	keysOnly                bool // it has an entry only for its key handlers, so the mouse passes through it
 	list                    ListView
 	isList                  bool
 	vp                      ViewportView
@@ -54,6 +56,8 @@ func (r *renderer) addEntry(i int, vis, clip image.Rectangle, parent int) int {
 		focusable: b.meta.focusable, scope: b.meta.scope, modal: b.modal,
 		hoverable: b.meta.hover != nil, selectable: b.meta.selectable,
 	}
+	e.keysOnly = len(b.meta.keys) > 0 && e.id.IsZero() && !b.modal && len(b.meta.handlers) == 0 &&
+		!e.hoverable && !e.selectable && (b.meta.tip == nil || !r.tipsOn)
 	if _, ok := b.child.(ListNode); ok {
 		e.list, e.isList = b.list, true
 	}
@@ -63,15 +67,16 @@ func (r *renderer) addEntry(i int, vis, clip image.Rectangle, parent int) int {
 	if b.modal {
 		e.block = clip
 	}
-	handlers := b.meta.handlers
+	handlers, keys := b.meta.handlers, b.meta.keys
 	if b.inert {
 		// Something animating out keeps its ID and place, and a modal layer
 		// the events it blocks (see [Frame.hit]), but takes no input.
 		e.focusable, e.hoverable, e.selectable, e.leaving = false, false, false, true
-		handlers = nil
+		handlers, keys = nil, nil
 	}
 	r.entries = append(r.entries, e)
 	r.handlers = append(r.handlers, handlers)
+	r.keys = append(r.keys, keys)
 	if r.tipsOn && b.meta.tip != nil && !b.inert {
 		r.tips = append(r.tips, tipAt{entry: len(r.entries) - 1, tip: b.meta.tip, pinned: b.meta.tipOpen})
 	}
@@ -83,8 +88,8 @@ func (r *renderer) addEntry(i int, vis, clip image.Rectangle, parent int) int {
 // text is its tooltip, is given one as it is painted, once it is known to
 // be cut; see [renderer.noteCut].
 func (r *renderer) hasEntry(b *box) bool {
-	return !b.meta.id.IsZero() || b.modal || len(b.meta.handlers) > 0 || b.meta.hover != nil || b.meta.selectable ||
-		(r.tipsOn && b.meta.tip != nil)
+	return !b.meta.id.IsZero() || b.modal || len(b.meta.handlers) > 0 || len(b.meta.keys) > 0 ||
+		b.meta.hover != nil || b.meta.selectable || (r.tipsOn && b.meta.tip != nil)
 }
 
 // isScrollbar reports whether box b is a [ScrollbarNode], whose entry covers
@@ -100,8 +105,9 @@ func isScrollbar(b *box) bool {
 // safe to keep.
 type Frame struct {
 	entries  []entry
-	handlers [][]on.Handler // by entry
-	tips     []tipAt        // of the entries with tooltips, in order
+	handlers [][]on.Handler  // by entry
+	keys     [][]key.Handler // by entry
+	tips     []tipAt         // of the entries with tooltips, in order
 	cursor   *tea.Cursor
 	needs    mouseNeeds
 }
@@ -222,6 +228,9 @@ func (f *Frame) hit(p image.Point, modal int) (entry int, outside bool) {
 			if i == modal {
 				return i, true
 			}
+			continue
+		}
+		if e.keysOnly {
 			continue
 		}
 		if p.In(e.vis) {

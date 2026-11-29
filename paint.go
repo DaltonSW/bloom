@@ -15,6 +15,7 @@ import (
 	"bloomfx.dev/bloom/internal/memo"
 	"bloomfx.dev/bloom/internal/same"
 	"bloomfx.dev/bloom/internal/textsel"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -105,8 +106,9 @@ type renderer struct {
 	floats   []deferredFloat // layers that float, waiting for what they are in to be painted
 	open     int             // effect passes begun and not yet ended
 	entries  []entry
-	handlers [][]on.Handler // by entry
-	hovered  []mouseTarget  // the hoverable nodes under the pointer, kept by Root
+	handlers [][]on.Handler  // by entry
+	keys     [][]key.Handler // by entry
+	hovered  []mouseTarget   // the hoverable nodes under the pointer, kept by Root
 
 	dragged  *mouseTarget   // the node being dragged, if any, kept by Root
 	cursor   *tea.Cursor    // the cursor shown, picked from placed
@@ -294,8 +296,9 @@ func (r *renderer) redraw() {
 func (r *renderer) paintTree(w, h int, c Child) int {
 	clear(r.entries)
 	clear(r.handlers)
+	clear(r.keys)
 	clear(r.tips)
-	r.ops, r.entries, r.handlers, r.fxs, r.cursor = r.ops[:0], r.entries[:0], r.handlers[:0], r.fxs[:0], nil
+	r.ops, r.entries, r.handlers, r.keys, r.fxs, r.cursor = r.ops[:0], r.entries[:0], r.handlers[:0], r.keys[:0], r.fxs[:0], nil
 	r.placed = r.placed[:0]
 	r.tips, r.sinks = r.tips[:0], r.sinks[:0]
 	r.floats, r.open = r.floats[:0], 0
@@ -601,6 +604,8 @@ func (r *renderer) noteCut(i int, full string, vis, clip image.Rectangle, parent
 	}
 	r.entries[own].cut = true
 	if auto {
+		// Its full text is its tooltip, which hit testing finds it by.
+		r.entries[own].keysOnly = false
 		r.tips = append(r.tips, tipAt{entry: own, full: full, box: i, pinned: b.meta.tipOpen, pinOnly: b.meta.noTip})
 	}
 }

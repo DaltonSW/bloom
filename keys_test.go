@@ -1,0 +1,763 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package bloom
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/on"
+	tea "charm.land/bubbletea/v2"
+)
+
+// keyPress returns the key press that s is written as, as a binding is.
+func keyPress(s string) tea.KeyPressMsg {
+	var k tea.KeyPressMsg
+	for {
+		switch {
+		case strings.HasPrefix(s, "ctrl+"):
+			k.Mod |= tea.ModCtrl
+			s = s[len("ctrl+"):]
+			continue
+		case strings.HasPrefix(s, "alt+"):
+			k.Mod |= tea.ModAlt
+			s = s[len("alt+"):]
+			continue
+		case strings.HasPrefix(s, "shift+"):
+			k.Mod |= tea.ModShift
+			s = s[len("shift+"):]
+			continue
+		}
+		break
+	}
+	switch s {
+	case "esc":
+		k.Code = tea.KeyEscape
+	case "enter":
+		k.Code = tea.KeyEnter
+	case "tab":
+		k.Code = tea.KeyTab
+	case "space":
+		k.Code = tea.KeySpace
+		if k.Mod == 0 {
+			k.Text = " "
+		}
+	case "down":
+		k.Code = tea.KeyDown
+	default:
+		k.Code, _ = utf8.DecodeRuneInString(s)
+		if k.Mod&^tea.ModShift == 0 {
+			k.Text = s
+		}
+	}
+	return k
+}
+
+// keyLog is what the handlers of a test's layout ran.
+type keyLog []string
+
+func (l *keyLog) do(b key.Binding, name string) key.Handler {
+	return key.Do(b, func() tea.Cmd { *l = append(*l, name); return nil })
+}
+
+// typed is a text input's handler, taking every key press as text.
+func (l *keyLog) typed(name string) key.Handler {
+	return key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+		*l = append(*l, name+":"+msg.String())
+		return nil, true
+	})
+}
+
+func (l *keyLog) take() []string {
+	out := slices.Clone(*l)
+	*l = nil
+	return out
+}
+
+// keyHarness is a root with focus, drawing a layout that tests change.
+type keyHarness struct {
+	t      *testing.T
+	focus  Focus
+	r      *Root
+	layout func() Child
+	log    keyLog
+	cmds   []tea.Cmd // the commands of waits for sequences, which tests run
+}
+
+func newKeyHarness(t *testing.T, opts ...Option) *keyHarness {
+	h := &keyHarness{t: t}
+	h.r = New(append([]Option{WithFocus(&h.focus)}, opts...)...)
+	h.r.after = func(_ time.Duration, fn func(time.Time) tea.Msg) tea.Cmd {
+		return func() tea.Msg { return fn(time.Time{}) }
+	}
+	return h
+}
+
+func (h *keyHarness) draw() {
+	h.r.Render(40, 10, h.layout())
+}
+
+// key presses each of keys, written as bindings are, drawing the layout
+// first, and reports whether the last was used.
+func (h *keyHarness) key(keys ...string) bool {
+	h.t.Helper()
+	used := false
+	for _, k := range keys {
+		h.draw()
+		var cmd tea.Cmd
+		cmd, used = h.r.Key(keyPress(k))
+		if cmd != nil {
+			h.cmds = append(h.cmds, cmd)
+		}
+	}
+	return used
+}
+
+// timeout ends the wait for a sequence, as its tick would.
+func (h *keyHarness) timeout() {
+	cmds := h.cmds
+	h.cmds = nil
+	for _, c := range cmds {
+		if msg := c(); msg != nil {
+			if _, ok := msg.(keyTimeoutMsg); ok {
+				h.r.Update(msg)
+			}
+		}
+	}
+}
+
+func (h *keyHarness) want(want ...string) {
+	h.t.Helper()
+	if got := h.log.take(); !slices.Equal(got, want) {
+		h.t.Errorf("ran %q, want %q", got, want)
+	}
+}
+
+var (
+	kbQuit  = key.New("test.quit", "quit", "q")
+	kbSave  = key.New("test.save", "save", "ctrl+s").WithPriority()
+	kbHelp  = key.New("test.help", "help", "?").WithPriority()
+	kbKill  = key.New("test.kill", "kill", "ctrl+c").WithPriority()
+	kbDown  = key.New("test.down", "down", "j", "down")
+	kbClose = key.New("test.close", "close", "esc")
+	kbTop   = key.New("test.top", "first", "g g")
+	kbGo    = key.New("test.go", "go", "g")
+	kbFind  = key.New("test.find", "find", "space f")
+	kbBuf   = key.New("test.buffers", "buffers", "space b")
+	kbDel   = key.New("test.delete", "delete", "d")
+	kbShow  = key.New("test.show", "shown", "s")
+)
+
+var _ = key.Register([]key.Binding{kbQuit, kbSave, kbHelp, kbKill, kbDown, kbClose, kbTop, kbGo, kbFind, kbBuf, kbDel, kbShow})
+
+// TestKeyBubbles checks that keys go to the focused node, then the nodes it
+// is inside, the innermost binding of a key winning, and that a handler can
+// pass a key on.
+func TestKeyBubbles(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	pass := false
+	h.layout = func() Child {
+		return Column(
+			Text("list").ID("list").Focusable().Keys(
+				h.log.do(kbDown, "list.down"),
+				key.Do(kbQuit, func() tea.Cmd {
+					if pass {
+						return on.Pass
+					}
+					h.log = append(h.log, "list.quit")
+					return nil
+				}),
+			),
+			Text("other").ID("other").Focusable(),
+		).ID("app").Keys(h.log.do(kbQuit, "app.quit"), h.log.do(kbDown, "app.down"))
+	}
+
+	// With nothing focused, the outermost node takes keys.
+	if !h.key("q") {
+		t.Fatal("q wasn't used")
+	}
+	h.want("app.quit")
+
+	h.focus.Set("list")
+	h.key("q", "j", "down")
+	h.want("list.quit", "list.down", "list.down")
+
+	pass = true
+	h.key("q")
+	h.want("app.quit")
+
+	h.focus.Set("other")
+	h.key("j")
+	h.want("app.down")
+
+	if h.key("x") {
+		t.Error("a key nothing is bound to was used")
+	}
+}
+
+// TestKeyCapture checks priority bindings against text inputs and popups.
+func TestKeyCapture(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	capture := key.CaptureNone
+	h.layout = func() Child {
+		return Column(
+			Text("input").ID("input").Focusable().Keys(key.Captures(capture), h.log.typed("input")),
+		).ID("app").Keys(
+			h.log.do(kbQuit, "quit"), h.log.do(kbSave, "save"), h.log.do(kbHelp, "help"),
+		)
+	}
+	h.focus.Set("input")
+
+	// Without capturing, priority bindings beat the input, text or not.
+	h.key("q", "?", "ctrl+s")
+	h.want("input:q", "help", "save")
+
+	// Capturing text, the input types "?", but ctrl+s still saves.
+	capture = key.CaptureText
+	h.key("q", "?", "ctrl+s")
+	h.want("input:q", "input:?", "save")
+
+	// Capturing everything, it takes ctrl+s too.
+	capture = key.CaptureAll
+	h.key("?", "ctrl+s")
+	h.want("input:?", "input:ctrl+s")
+}
+
+// TestKeyCaptureAllPasses checks that a key a capturing node doesn't use
+// goes on, to priority bindings first.
+func TestKeyCaptureAllPasses(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(
+			Text("popup").ID("popup").Focusable().Keys(key.Captures(key.CaptureAll), h.log.do(kbClose, "popup.close")),
+		).ID("app").Keys(h.log.do(kbClose, "app.close"), h.log.do(kbKill, "kill"), h.log.do(kbQuit, "quit"))
+	}
+	h.focus.Set("popup")
+	h.key("esc", "ctrl+c", "q")
+	h.want("popup.close", "kill", "quit")
+}
+
+// TestKeyModal checks that ordinary keys stop at a modal layer, and priority
+// bindings reach past it.
+func TestKeyModal(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	open := true
+	h.layout = func() Child {
+		page := Column(Text("page").ID("page").Focusable().Keys(h.log.do(kbDown, "page.down")))
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("ok").ID("ok").Focusable()).ID("dialog").Modal().Keys(h.log.do(kbClose, "dialog.close")))
+		}
+		return Overlay(page, layers...).ID("app").Keys(h.log.do(kbQuit, "quit"), h.log.do(kbKill, "kill"))
+	}
+
+	// Focus left on the page while the dialog is open: keys go to the
+	// dialog.
+	h.focus.Set("page")
+	h.key("j", "q", "esc", "ctrl+c")
+	h.want("dialog.close", "kill")
+
+	h.focus.Push("dialog")
+	h.focus.Set("ok")
+	h.key("q", "esc")
+	h.want("dialog.close")
+
+	open = false
+	h.focus.Pop()
+	h.key("j", "q")
+	h.want("page.down", "quit")
+}
+
+// TestKeySequence checks sequences, their fallbacks and timeouts.
+func TestKeySequence(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(
+			Text("list").ID("list").Focusable().Keys(h.log.do(kbTop, "top"), h.log.do(kbGo, "go")),
+		).ID("app").Keys(h.log.do(kbFind, "find"), h.log.do(kbBuf, "buffers"), h.log.do(kbDown, "down"))
+	}
+
+	if !h.key("space") || h.r.Pending() != "space" {
+		t.Fatalf("space didn't start a sequence: pending %q", h.r.Pending())
+	}
+	h.want()
+	h.key("f")
+	h.want("find")
+	if h.r.Pending() != "" {
+		t.Errorf("still pending %q", h.r.Pending())
+	}
+
+	// Esc drops the keys.
+	h.key("space", "esc")
+	h.want()
+
+	// A key that finishes nothing is a key of its own.
+	h.key("space", "j")
+	h.want("down")
+
+	// The timeout drops keys with no binding of their own.
+	h.key("space")
+	h.timeout()
+	h.want()
+	if h.r.Pending() != "" {
+		t.Errorf("the timeout left %q pending", h.r.Pending())
+	}
+
+	h.focus.Set("list")
+	h.key("g", "g")
+	h.want("top")
+
+	// "g" is bound too: it waits, then runs once the wait ends.
+	h.key("g")
+	h.want()
+	h.timeout()
+	h.want("go")
+
+	// Or when the next key finishes nothing, before that key.
+	h.key("g", "j")
+	h.want("go", "down")
+
+	// A wait that ended is not ended again by its old tick.
+	h.key("g")
+	old := h.cmds
+	h.key("g")
+	h.want("top")
+	h.cmds = old
+	h.timeout()
+	h.want()
+}
+
+// TestKeyWhenShow checks bindings that work only sometimes, and those that
+// are only listed.
+func TestKeyWhenShow(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	selected := false
+	h.layout = func() Child {
+		return Column().ID("app").Keys(
+			h.log.do(kbDel, "delete").When(func() bool { return selected }),
+			key.Show(kbShow),
+		)
+	}
+	if h.key("d") || h.key("s") {
+		t.Error("an inactive or shown binding took its key")
+	}
+	h.want()
+	selected = true
+	h.key("d")
+	h.want("delete")
+
+	selected = false
+	h.draw()
+	got := h.r.Bindings()
+	if len(got) == 0 || got[0].ID != "app" {
+		t.Fatalf("Bindings = %+v", got)
+	}
+	bs := got[0].Bindings
+	if bs[0].ID != "test.delete" || bs[0].Active || bs[1].ID != "test.show" || !bs[1].Active {
+		t.Errorf("Bindings = %+v", bs)
+	}
+}
+
+// TestKeyRebind checks that a keymap rebinds by ID wherever a binding is,
+// the focus keys too.
+func TestKeyRebind(t *testing.T) {
+	t.Parallel()
+	km, err := key.NewMap(map[string][]string{"test.down": {"n"}, "focus.next": {"ctrl+n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newKeyHarness(t, WithKeymap(km))
+	h.layout = func() Child {
+		return Column(
+			Text("a").ID("a").Focusable().Keys(h.log.do(kbDown, "a.down")),
+			Text("b").ID("b").Focusable().Keys(h.log.do(kbDown, "b.down")),
+		)
+	}
+	h.focus.Set("a")
+	if h.key("j") {
+		t.Error("the default key of a rebound binding was used")
+	}
+	h.key("n")
+	h.want("a.down")
+	h.key("ctrl+n", "n")
+	h.want("b.down")
+	if !h.focus.Is("b") {
+		t.Errorf("focus.next rebound didn't move the focus: %v", h.focus.Current())
+	}
+
+	// A change to the map is followed.
+	if err = km.Bind("test.down", "m"); err != nil {
+		t.Fatal(err)
+	}
+	h.key("m")
+	h.want("b.down")
+}
+
+// TestKeyFocusKeys checks that tab moves the focus and enter presses the
+// focused node, after the layout's bindings.
+func TestKeyFocusKeys(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(
+			Text("a").ID("a").Focusable().On(on.Press(func() tea.Cmd { h.log = append(h.log, "a.press"); return nil })),
+			Text("b").ID("b").Focusable().Keys(key.Do(key.New("test.indent", "indent", "tab"), func() tea.Cmd {
+				h.log = append(h.log, "b.indent")
+				return nil
+			})),
+		)
+	}
+	h.key("tab")
+	if !h.focus.Is("a") {
+		t.Fatalf("tab focused %v", h.focus.Current())
+	}
+	h.key("enter", "space")
+	h.want("a.press", "a.press")
+	h.key("tab", "tab")
+	h.want("b.indent")
+	if !h.focus.Is("b") {
+		t.Errorf("a binding on tab didn't keep the focus: %v", h.focus.Current())
+	}
+	if h.key("enter") {
+		t.Error("enter on a node without a Press handler was used")
+	}
+
+	h2 := newKeyHarness(t, WithFocusKeys(FocusKeyMap{Next: key.New("focus.next", "next", "down")}))
+	h2.layout = func() Child { return Column(Text("a").ID("a").Focusable()) }
+	if h2.key("tab") || !h2.key("down") || !h2.focus.Is("a") {
+		t.Error("WithFocusKeys didn't replace the focus keys")
+	}
+}
+
+// TestKeyBindings checks the bindings listed for help, by scope.
+func TestKeyBindings(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	open := false
+	h.layout = func() Child {
+		list := Text("list").ID("list").Focusable().Keys(h.log.do(kbDown, "list.down"), h.log.do(kbGo, "go"))
+		page := Column(list).ID("page").Keys(h.log.do(kbGo, "page.go"))
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("ok").ID("ok").Focusable()).ID("dialog").Modal().Keys(h.log.do(kbClose, "close")))
+		}
+		return Overlay(page, layers...).ID("app").Keys(h.log.do(kbQuit, "quit"), h.log.do(kbKill, "kill"), h.log.do(kbDown, "app.down"))
+	}
+	h.focus.Set("list")
+	h.draw()
+	got := h.r.Bindings()
+	type row struct {
+		scope    ID
+		id       string
+		shadowed bool
+	}
+	var rows []row
+	for _, s := range got {
+		for _, b := range s.Bindings {
+			rows = append(rows, row{s.ID, b.ID, b.Shadowed})
+		}
+	}
+	want := []row{
+		{"list", "test.down", false},
+		{"list", "test.go", false},
+		{"page", "test.go", true},
+		{"app", "test.quit", false},
+		{"app", "test.kill", false},
+		{"app", "test.down", true},
+		{"app", "focus.next", false},
+		{"app", "focus.prev", false},
+	}
+	if !slices.Equal(rows, want) {
+		t.Errorf("Bindings =\n%v\nwant\n%v", rows, want)
+	}
+
+	// Past a modal layer, only priority bindings are listed.
+	open = true
+	h.focus.Push("dialog")
+	h.draw()
+	got = h.r.Bindings()
+	if len(got) != 2 || got[0].ID != "dialog" || !got[0].Modal || got[1].ID != "app" ||
+		len(got[1].Bindings) != 1 || got[1].Bindings[0].ID != "test.kill" {
+		t.Errorf("Bindings with a dialog open = %+v", got)
+	}
+	if ids := []string{got[0].Bindings[0].ID, got[0].Bindings[1].ID}; ids[0] != "test.close" || ids[1] != "focus.next" {
+		t.Errorf("the dialog's bindings = %v", ids)
+	}
+}
+
+// TestKeyRun checks that bindings run by ID, as from a command palette.
+func TestKeyRun(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(
+			Text("a").ID("a").Focusable().Keys(h.log.do(kbDown, "a.down")),
+			Text("b").ID("b").Focusable(),
+		).ID("app").Keys(h.log.do(kbQuit, "quit"), key.Show(kbShow))
+	}
+	h.focus.Set("a")
+	h.draw()
+	if _, ok := h.r.Run("test.down"); !ok {
+		t.Error("Run didn't run test.down")
+	}
+	if _, ok := h.r.Run("test.quit"); !ok {
+		t.Error("Run didn't run test.quit")
+	}
+	h.want("a.down", "quit")
+	if _, ok := h.r.Run("test.show"); ok {
+		t.Error("Run ran a shown binding")
+	}
+	if _, ok := h.r.Run("focus.next"); !ok || !h.focus.Is("b") {
+		t.Error("Run didn't move the focus")
+	}
+}
+
+func TestFocusPath(t *testing.T) {
+	t.Parallel()
+	f := Solve(40, 10, Overlay(
+		Column(Fill(Text("x").ID("x"))).ID("page"),
+		Layer(Column(Text("ok").ID("ok")).ID("body")).ID("dialog").Modal(),
+	).ID("app"))
+	if got := f.FocusPath("x"); !slices.Equal(got, []ID{"x", "page", "app"}) {
+		t.Errorf("FocusPath(x) = %v", got)
+	}
+	if got := f.FocusPath("ok"); !slices.Equal(got, []ID{"ok", "body", "dialog"}) {
+		t.Errorf("FocusPath(ok) = %v", got)
+	}
+	if f.FocusPath("nope") != nil {
+		t.Error("FocusPath of a node not in the frame")
+	}
+}
+
+// TestFocusUpdateKeys checks that Focus.Update still takes its keys.
+func TestFocusUpdateKeys(t *testing.T) {
+	t.Parallel()
+	var f Focus
+	r := New(WithFocus(&f))
+	r.Render(20, 5, focusTree(false))
+	if _, ok := f.Update(keyPress("tab"), r.Frame()); !ok || !f.Is("a") {
+		t.Error("tab didn't move the focus")
+	}
+	if _, ok := f.Update(keyPress("shift+tab"), r.Frame()); !ok || !f.Is("b") {
+		t.Errorf("shift+tab focused %v", f.Current())
+	}
+}
+
+// TestKeyBindingsRedraw checks that a layout listing the bindings as it is
+// laid out lists those of the frame drawn, however it changed.
+func TestKeyBindingsRedraw(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	open := false
+	draws := 0
+	listed := func() string {
+		var ids []string
+		for _, s := range h.r.Bindings() {
+			ids = append(ids, string(s.ID))
+		}
+		return strings.Join(ids, ",")
+	}
+	h.layout = func() Child {
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("ok").ID("ok").Focusable()).ID("dialog").Modal().Keys(h.log.do(kbClose, "close")))
+		}
+		help := LayoutFunc(func(Context) Child { draws++; return Text(listed()).ID("help") })
+		return Overlay(Column(help), layers...).ID("app").Keys(h.log.do(kbQuit, "quit"))
+	}
+	frame := func() string {
+		draws = 0
+		return h.r.Render(40, 3, h.layout())
+	}
+	if got := frame(); !strings.HasPrefix(got, "app") || draws != 2 {
+		t.Errorf("first frame = %q, %d draws", got, draws)
+	}
+	if got := frame(); !strings.HasPrefix(got, "app") || draws != 1 {
+		t.Errorf("a frame with the same bindings = %q, %d draws", got, draws)
+	}
+
+	// Opened as a timer would, with no key.
+	open = true
+	if got := frame(); !strings.HasPrefix(got, "dialog") || draws != 2 {
+		t.Errorf("with the dialog open = %q, %d draws", got, draws)
+	}
+	open = false
+	if got := frame(); !strings.HasPrefix(got, "app") {
+		t.Errorf("with the dialog closed = %q", got)
+	}
+}
+
+// TestKeySequenceRevalidates checks that a sequence's fallback runs only if
+// it still works when the wait ends, and that a key after a sequence that
+// nothing takes goes back to the program.
+func TestKeySequenceRevalidates(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	active := true
+	h.layout = func() Child {
+		return Column().ID("app").Keys(
+			h.log.do(kbTop, "top"),
+			h.log.do(kbGo, "go").When(func() bool { return active }),
+		)
+	}
+	h.key("g")
+	active = false
+	h.timeout()
+	h.want()
+
+	active = true
+	h.key("g")
+	if h.key("x") {
+		t.Error("a key nothing takes after a sequence was used")
+	}
+	h.want("go")
+}
+
+// TestKeyRunsOnce checks that a priority binding that passes a key runs
+// once, and that a sequence passed on goes to the next binding of the node.
+func TestKeyRunsOnce(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column().ID("app").Keys(
+			key.Do(kbSave, func() tea.Cmd { h.log = append(h.log, "save"); return on.Pass }),
+			key.Do(kbTop, func() tea.Cmd { h.log = append(h.log, "top1"); return on.Pass }),
+			h.log.do(kbTop, "top2"),
+		)
+	}
+	h.key("ctrl+s")
+	h.want("save")
+	h.key("g", "g")
+	h.want("top1", "top2")
+}
+
+// TestKeyFocusKeysRouted checks that the focus keys take sequences, and
+// that Run keeps to what keys reach.
+func TestKeyFocusKeysRouted(t *testing.T) {
+	t.Parallel()
+	km, err := key.NewMap(map[string][]string{"focus.next": {"g n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newKeyHarness(t, WithKeymap(km))
+	open := false
+	h.layout = func() Child {
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("ok").ID("ok").Focusable()).ID("dialog").Modal())
+		}
+		page := Column(
+			Text("a").ID("a").Focusable().On(on.Press(func() tea.Cmd { h.log = append(h.log, "a.press"); return nil })),
+			Text("b").ID("b").Focusable(),
+		)
+		return Overlay(page, layers...)
+	}
+	h.key("g", "n")
+	if !h.focus.Is("a") {
+		t.Fatalf("focus.next on g n focused %v", h.focus.Current())
+	}
+
+	open = true
+	h.draw()
+	if _, ok := h.r.Run("focus.press"); ok {
+		t.Error("Run pressed a node behind a modal layer")
+	}
+	h.want()
+
+	if err = km.Bind("focus.next"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := h.r.Run("focus.next"); ok {
+		t.Error("Run ran a focus key turned off")
+	}
+}
+
+// TestKeyBindingsShadow checks what Bindings marks shadowed: not a binding
+// behind one only shown, and one behind the focused node's press.
+func TestKeyBindingsShadow(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(
+			Text("a").ID("a").Focusable().On(on.Press(func() tea.Cmd { return nil })).Keys(key.Show(kbQuit)),
+		).ID("app").Keys(h.log.do(kbQuit, "quit"), h.log.do(key.New("test.enter", "enter", "enter"), "enter"))
+	}
+	h.focus.Set("a")
+	h.draw()
+	shadowed := map[string]bool{}
+	for _, s := range h.r.Bindings() {
+		for _, b := range s.Bindings {
+			shadowed[string(s.ID)+":"+b.ID] = b.Shadowed
+		}
+	}
+	if shadowed["app:test.quit"] {
+		t.Error("a shown binding shadowed the one that takes its key")
+	}
+	if !shadowed["app:test.enter"] || shadowed["a:focus.press"] {
+		t.Errorf("enter on the app isn't shadowed by the press of the focused node: %v", shadowed)
+	}
+}
+
+// TestKeysOnlyPassesMouse checks that a node with only key handlers, such
+// as a clear layer, doesn't take the mouse from what is under it.
+func TestKeysOnlyPassesMouse(t *testing.T) {
+	t.Parallel()
+	clicked := 0
+	r := New()
+	r.after = immediate
+	r.Render(10, 3, Overlay(
+		Text("base").ID("base").On(on.Click(func() tea.Cmd { clicked++; return nil })),
+		Layer(Text("    ")).Transparent().Anchor(Start, Start).Keys(key.Show(kbQuit)),
+	))
+	r.ClickAt(1, 0)
+	if clicked != 1 {
+		t.Errorf("clicked %d times through a layer with only keys", clicked)
+	}
+}
+
+// TestKeyBindingsShadowPrefix checks that a sequence whose start a node in
+// an earlier turn takes is listed shadowed, as it never starts.
+func TestKeyBindingsShadowPrefix(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(Text("a").ID("a").Focusable().Keys(h.log.do(kbGo, "go"))).ID("app").Keys(h.log.do(kbTop, "top"))
+	}
+	h.focus.Set("a")
+	h.draw()
+	got := h.r.Bindings()
+	if len(got) < 2 || got[1].ID != "app" || !got[1].Bindings[0].Shadowed {
+		t.Errorf("g g on the app isn't shadowed by g on the focused node: %+v", got)
+	}
+	h.key("g", "g")
+	h.want("go", "go")
+}
+
+// TestKeyPressFollowsFocus checks that the focused node is pressed only
+// while focus is still on it, after a handler before moved it.
+func TestKeyPressFollowsFocus(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		return Column(
+			Text("a").ID("a").Focusable().On(on.Press(func() tea.Cmd { h.log = append(h.log, "a.press"); return nil })).
+				Keys(key.Func(func(tea.KeyPressMsg) (tea.Cmd, bool) { h.focus.Set("b"); return nil, false })),
+			Text("b").ID("b").Focusable().On(on.Press(func() tea.Cmd { h.log = append(h.log, "b.press"); return nil })),
+		)
+	}
+	h.focus.Set("a")
+	h.key("enter")
+	h.want()
+}

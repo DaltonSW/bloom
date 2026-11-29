@@ -154,37 +154,48 @@ func (f *Focus) focusable(frame *Frame, i int) bool {
 	return scope.IsZero() || frame.inScope(i, scope)
 }
 
-// Update handles tab and shift+tab, which move the focus, and enter and
-// space, which run the [on.Press] handlers of the focused node in frame. It
-// returns their commands, and reports whether it handled msg: tab keys are
-// handled even when frame has no focusable nodes, and enter and space only
-// when the focused node has a Press handler that takes the key, rather than
-// passing it on with [on.Pass], such as a button that is disabled leaving
-// enter to the form. Clicks move the focus with [WithFocus].
+// Update handles the keys of [DefaultFocusKeyMap]: tab and shift+tab, which
+// move the focus, and enter and space, which run the [on.Press] handlers of
+// the focused node in frame. It returns their commands, and reports whether
+// it handled msg: tab keys are handled even when frame has no focusable
+// nodes, and enter and space only when the focused node has a Press handler
+// that takes the key, rather than passing it on with [on.Pass], such as a
+// button that is disabled leaving enter to the form. Clicks move the focus
+// with [WithFocus]. [Root.Key] handles these keys too, as the keymap has
+// them, after the bindings of the layout.
 func (f *Focus) Update(msg tea.Msg, frame *Frame) (tea.Cmd, bool) {
-	key, ok := msg.(tea.KeyPressMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil, false
 	}
-	switch key.String() {
-	case "tab":
+	switch km := &defaultFocusKeys; {
+	case km.Next.Matches(k):
 		f.Next(frame)
 		return nil, true
-	case "shift+tab":
+	case km.Prev.Matches(k):
 		f.Prev(frame)
 		return nil, true
-	case "enter", "space":
-		i := frame.index(f.current)
-		if i < 0 || !has(frame.handlers[i], kindsOf(on.KindPress)) {
-			return nil, false
-		}
-		if !f.focusable(frame, i) {
-			// It can't take focus now, such as from outside the scope pushed.
-			return nil, false
-		}
-		t := frame.target(i)
-		cmds, took := runTook(nil, t.handlers, kindsOf(on.KindPress), on.Event{W: t.rect.Dx(), H: t.rect.Dy()})
-		return tea.Batch(cmds...), took
+	case km.Press.Matches(k):
+		return f.press(frame)
 	}
 	return nil, false
+}
+
+// pressable reports whether the focused node has [on.Press] handlers and can
+// take focus now, so a key can press it.
+func (f *Focus) pressable(frame *Frame) bool {
+	i := frame.index(f.current)
+	// It can't take focus now, such as from outside the scope pushed.
+	return i >= 0 && has(frame.handlers[i], kindsOf(on.KindPress)) && f.focusable(frame, i)
+}
+
+// press runs the [on.Press] handlers of the focused node in frame, as a key
+// does, reporting whether one took the key.
+func (f *Focus) press(frame *Frame) (tea.Cmd, bool) {
+	if !f.pressable(frame) {
+		return nil, false
+	}
+	t := frame.target(frame.index(f.current))
+	cmds, took := runTook(nil, t.handlers, kindsOf(on.KindPress), on.Event{W: t.rect.Dx(), H: t.rect.Dy()})
+	return tea.Batch(cmds...), took
 }

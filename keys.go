@@ -1,0 +1,609 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package bloom
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/on"
+	tea "charm.land/bubbletea/v2"
+)
+
+// FocusKeyMap is the keys that move the focus and press the focused node,
+// for [Focus.Update] and [Root.Key]. Rebind them by ID with [WithKeymap].
+type FocusKeyMap struct {
+	// Next moves the focus to the next node, as [Focus.Next] does.
+	Next key.Binding
+	// Prev moves the focus to the previous node, as [Focus.Prev] does.
+	Prev key.Binding
+	// Press runs the [on.Press] handlers of the focused node.
+	Press key.Binding
+}
+
+// DefaultFocusKeyMap returns the focus keys: tab and shift+tab move the
+// focus, and enter and space press the focused node.
+func DefaultFocusKeyMap() FocusKeyMap {
+	return FocusKeyMap{
+		Next:  key.New("focus.next", "next", "tab"),
+		Prev:  key.New("focus.prev", "previous", "shift+tab"),
+		Press: key.New("focus.press", "press", "enter", "space"),
+	}
+}
+
+// defaultFocusKeys is [DefaultFocusKeyMap], for [Focus.Update], registered
+// so a [key.Map] knows its IDs.
+var defaultFocusKeys = key.Register(DefaultFocusKeyMap())
+
+// WithKeymap resolves every binding [Root.Key] routes and [Root.Bindings]
+// lists with lk, such as a [key.Map] of the user's keys, so a binding
+// rebound by ID is rebound wherever it is used, the focus keys too. A Map
+// changed later is followed.
+func WithKeymap(lk key.Lookup) Option { return func(c *config) { c.keymap = lk } }
+
+// WithKeyTimeout sets how long [Root.Key] waits for the next key of a
+// sequence, such as the second "g" of "g g", defaulting to one second. When
+// it runs out, a binding on the keys pressed so far runs, as when "g" is
+// bound too, and otherwise the keys are dropped.
+func WithKeyTimeout(d time.Duration) Option { return func(c *config) { c.keyTimeout = d } }
+
+// WithFocusKeys sets the keys [Root.Key] moves the focus and presses the
+// focused node with, in place of [DefaultFocusKeyMap]. Turn one off with
+// its Disabled field.
+func WithFocusKeys(km FocusKeyMap) Option { return func(c *config) { c.focusKeys = &km } }
+
+// keyState is what a Root keeps between key presses.
+type keyState struct {
+	lookup  key.Lookup
+	timeout time.Duration
+	focus   FocusKeyMap
+
+	// pending are the keys of a sequence pressed so far, and seq tells the
+	// wait's end apart from that of an earlier wait.
+	pending []tea.KeyPressMsg
+	seq     int
+
+	// drawing is set while [Root.Render] draws, and read is what
+	// [Root.Bindings] returned then, if readOK, of the frame before.
+	drawing bool
+	read    []KeyScope
+	readOK  bool
+}
+
+// keyTimeoutMsg is the end of the wait for the next key of a sequence.
+type keyTimeoutMsg struct {
+	root *Root
+	seq  int
+}
+
+// Key gives msg, if it is a key press, to the key handlers of the last
+// frame drawn (see [TextNode.Keys]), and returns their command, reporting
+// whether one used it. Call it in Update before handling keys yourself, and
+// handle those it didn't use. Return its command either way: a key that
+// ends a sequence it doesn't finish can go unused after the binding on the
+// keys before it ran.
+//
+//	case tea.KeyPressMsg:
+//		if msg.String() == "ctrl+z" {
+//			return m, m.suspend() // a key the model takes before anything else
+//		}
+//		cmd, used := m.ui.Key(msg)
+//		if !used {
+//			cmd = tea.Batch(cmd, m.key(msg)) // keys nothing in the layout used
+//		}
+//		return m, cmd
+//
+// Keys go to the focused node (see [WithFocus]), then to each node it is
+// inside, outward, up to the modal layer it is in or the root, so the
+// innermost binding of a key wins. With nothing focused, they go to the
+// topmost modal layer and the nodes it is inside, or else to the outermost
+// nodes that aren't focusable, which is where an app's own bindings go. Along
+// that path:
+//
+//  1. a node that captures every key ([key.CaptureAll]), such as an open
+//     dropdown, and the nodes inside it, take the key first;
+//  2. then bindings with [key.Binding.Priority], on any node of the path,
+//     even past a modal layer; a node that captures text
+//     ([key.CaptureText]) takes text before these, but not chords;
+//  3. then every node in turn, innermost first, each running its handlers
+//     in the order they were given, with the focused node pressed by
+//     [FocusKeyMap.Press] after its own;
+//  4. and last the focus keys, which move the focus, as [Focus.Update]
+//     does.
+//
+// A handler made by [key.Do] that returns [on.Pass], or one made by
+// [key.Func] that reports it didn't use the key, leaves it to the next.
+//
+// A key that starts a sequence, such as "g" of "g g", is taken, and the
+// next keys finish it. While a sequence waits, [Root.Pending] reports the
+// keys pressed so far; esc drops them, and a key that finishes nothing is
+// handled anew, after a binding on the keys before it runs, if one still
+// works. Pass every message to [Root.Update], which ends the wait (see
+// [WithKeyTimeout]).
+func (r *Root) Key(msg tea.Msg) (tea.Cmd, bool) {
+	k, ok := msg.(tea.KeyPressMsg)
+	if !ok || r.r.frame == nil {
+		return nil, false
+	}
+	if len(r.keys.pending) == 0 {
+		return r.press([]tea.KeyPressMsg{k})
+	}
+	pending := r.keys.pending
+	r.clearPending()
+	if k.Code == tea.KeyEscape && k.Mod == 0 {
+		return nil, true
+	}
+	if cmd, used := r.press(append(pending, k)); used {
+		return cmd, true
+	}
+	// Nothing goes on from the keys pressed: a binding on those before k
+	// runs, and k is a key of its own.
+	cmd := r.finish(pending)
+	next, used := r.press([]tea.KeyPressMsg{k})
+	return tea.Batch(cmd, next), used
+}
+
+// Pending returns the keys of the sequence pressed so far, as a sequence
+// is written, such as "space f", or "" while none waits. Show it as a
+// pending-keys indicator, with [key.Glyphs.Format], and list the bindings
+// that go on from it with [key.HasPrefix].
+func (r *Root) Pending() string {
+	var sb strings.Builder
+	for i, k := range r.keys.pending {
+		if i > 0 {
+			sb.WriteByte(' ')
+		}
+		sb.WriteString(k.String())
+	}
+	return sb.String()
+}
+
+// KeyScope is a node's bindings on the path that keys take, from
+// [Root.Bindings].
+type KeyScope struct {
+	// ID is the node's ID, or "" for a node without one.
+	ID ID
+	// Modal is set for a modal layer, past which only priority bindings
+	// reach.
+	Modal bool
+	// Bindings are the node's bindings, in the order they were given, as
+	// the keymap has them. Past a modal layer, only those with
+	// [key.Binding.Priority] are listed.
+	Bindings []KeyBinding
+}
+
+// KeyBinding is a binding as [Root.Bindings] lists it.
+type KeyBinding struct {
+	key.Binding
+
+	// Active reports whether the binding works now: it is enabled, and its
+	// [key.Handler.When], if any, reports true. Help shows only these.
+	Active bool
+	// Shadowed reports whether a binding before it, in the order keys go,
+	// takes every one of its keys.
+	Shadowed bool
+}
+
+// Bindings returns the bindings that keys reach in the last frame drawn,
+// by node, innermost first, in the order [Root.Key] gives them keys, with
+// the focus keys at the end of the last node keys reach. Help, which-key,
+// a command palette and a footer are made from it; run one with
+// [Root.Run]. Bindings made with [key.Show] are listed too.
+//
+// List them as the layout is laid out, in a [LayoutFunc] or a component's
+// Layout, rather than as it is built: [Root.Render] then draws the frame
+// again when the bindings changed with it, such as with a dialog opened or
+// the focus moved, by a key, a click or a timer, so they are listed as the
+// frame drawn has them. Listed while the layout is built, before it is
+// drawn, they are the frame before's.
+func (r *Root) Bindings() []KeyScope {
+	out := r.bindings()
+	if r.keys.drawing {
+		r.keys.read, r.keys.readOK = out, true
+	}
+	return out
+}
+
+// bindings returns what [Root.Bindings] does: the bindings of the steps
+// keys take, shadowed in that order, by node along the path, each in the
+// order it was given.
+func (r *Root) bindings() []KeyScope {
+	f := r.r.frame
+	if f == nil {
+		return nil
+	}
+	kr := r.keyRoute(f)
+	steps := r.keySteps(&kr, false)
+
+	rows := keyRows(steps)
+
+	// The focus keys that move it go at the end of the outermost node that
+	// ordinary keys reach, or alone when there is none.
+	last := -1
+	if kr.stop > 0 {
+		last = kr.path[kr.stop-1]
+	}
+	var out []KeyScope
+	scope := func(entry int, s KeyScope) {
+		var mine []int // steps, by handler index
+		for n, st := range steps {
+			if st.entry == entry && !st.h.IsFunc() {
+				mine = append(mine, n)
+			}
+		}
+		slices.SortStableFunc(mine, func(a, b int) int { return steps[a].index - steps[b].index })
+		if entry >= 0 && entry == last {
+			for n, st := range steps {
+				if st.entry < 0 {
+					mine = append(mine, n)
+				}
+			}
+		}
+		for _, n := range mine {
+			s.Bindings = append(s.Bindings, rows[n])
+		}
+		if len(s.Bindings) > 0 {
+			out = append(out, s)
+		}
+	}
+	for _, i := range kr.path {
+		scope(i, KeyScope{ID: f.entries[i].id, Modal: f.entries[i].modal})
+	}
+	if last < 0 {
+		scope(-1, KeyScope{})
+	}
+	return out
+}
+
+// keyRows returns the bindings of steps as Bindings lists them, by step.
+func keyRows(steps []keyStep) []KeyBinding {
+	// What a key reaches first shadows what it reaches later, and so does a
+	// node in an earlier turn taking the start of a sequence, which never
+	// waits for the rest then. A binding only shown takes no keys, so it
+	// shadows nothing.
+	seen := map[string]int{} // the turn that takes each key
+	rows := make([]KeyBinding, len(steps))
+	for n, st := range steps {
+		kb := KeyBinding{Binding: st.b, Active: st.b.Enabled() && st.h.Active()}
+		if kb.Active && !st.h.IsFunc() {
+			kb.Shadowed = true
+			for _, k := range kb.Keys {
+				strokes := strings.Fields(k)
+				norm := strings.Join(strokes, " ")
+				_, taken := seen[norm]
+				for i := 1; i < len(strokes) && !taken; i++ {
+					t, ok := seen[strings.Join(strokes[:i], " ")]
+					taken = ok && t != st.turn
+				}
+				kb.Shadowed = kb.Shadowed && taken
+				if _, ok := seen[norm]; !ok && !st.h.Shows() {
+					seen[norm] = st.turn
+				}
+			}
+		}
+		rows[n] = kb
+	}
+	return rows
+}
+
+// Run runs the binding with id that keys reach in the last frame drawn,
+// as though its key were pressed, such as from a command palette or a menu,
+// and reports whether one ran and used it. The focus keys' IDs run them.
+func (r *Root) Run(id string) (tea.Cmd, bool) {
+	if r.r.frame == nil {
+		return nil, false
+	}
+	kr := r.keyRoute(r.r.frame)
+	for _, st := range r.keySteps(&kr, false) {
+		if st.h.IsFunc() || st.h.Shows() || st.b.ID != id || !st.b.Enabled() || !st.h.Active() {
+			continue
+		}
+		if cmd, used := st.h.Run(); used {
+			return cmd, true
+		}
+	}
+	return nil, false
+}
+
+// keyRoute is the path keys take in a frame.
+type keyRoute struct {
+	f *Frame
+	// path are the entries keys go to, innermost first.
+	path []int
+	// stop is how many of path ordinary bindings reach: up to the first
+	// modal layer, which they reach too.
+	stop int
+	// capture is the index in path of the node that captures keys, or -1,
+	// and level how it does.
+	capture int
+	level   key.Capture
+	// focused is set when path[0] is the focused node.
+	focused bool
+}
+
+func (r *Root) keyRoute(f *Frame) keyRoute {
+	kr := keyRoute{f: f, capture: -1}
+	modal := -1
+	for i := len(f.entries) - 1; i >= 0; i-- {
+		if e := &f.entries[i]; e.modal && !e.leaving {
+			modal = i
+			break
+		}
+	}
+	start := -1
+	if fo := r.r.focus; fo != nil {
+		if i := f.index(fo.Current()); i >= 0 && (modal < 0 || f.within(i, modal)) {
+			start, kr.focused = i, true
+		} else if sc := f.index(fo.Scope()); sc >= 0 && (modal < 0 || f.within(sc, modal)) {
+			start = sc
+		}
+	}
+	if start < 0 {
+		start = modal
+	}
+	if start >= 0 {
+		for i := start; i >= 0; i = f.entries[i].parent {
+			kr.path = append(kr.path, i)
+		}
+	} else {
+		// The outermost nodes, such as the app's, but not one that takes
+		// keys only while focused.
+		for i := len(f.entries) - 1; i >= 0; i-- {
+			if e := &f.entries[i]; e.parent < 0 && !e.focusable {
+				kr.path = append(kr.path, i)
+			}
+		}
+	}
+	kr.stop = len(kr.path)
+	for n, i := range kr.path {
+		if f.entries[i].modal {
+			kr.stop = n + 1
+			break
+		}
+	}
+	for n, i := range kr.path[:kr.stop] {
+		for _, h := range f.keys[i] {
+			if c := h.Capture(); c != key.CaptureNone && h.Active() {
+				kr.capture, kr.level = n, c
+			}
+		}
+		if kr.capture >= 0 {
+			break
+		}
+	}
+	return kr
+}
+
+// keyStep is a handler in its turn to take a key.
+type keyStep struct {
+	h key.Handler
+	b key.Binding // the handler's binding, as the keymap has it
+	// turn is the node's turn: a sequence that starts on a node in its
+	// turn makes a binding on fewer of its keys there wait.
+	turn int
+	// entry and index are where the handler is: its entry and its index
+	// among the entry's handlers, or for the focus keys, entry -1.
+	entry, index int
+}
+
+// keySteps returns the handlers of kr in the order a key goes to them, for
+// a key, or a sequence, whose first key types text when text is set:
+//
+//  1. the node that captures every key and the nodes inside it;
+//  2. the priority bindings of every node, unless the key is text and the
+//     node that captures does so for text;
+//  3. every node's handlers, innermost first, but the priority bindings
+//     already given their turn, with the focused node's press after its
+//     own;
+//  4. the focus keys that move the focus.
+func (r *Root) keySteps(kr *keyRoute, text bool) []keyStep {
+	f, fo, fk := kr.f, r.r.focus, r.focusKeys()
+	var out []keyStep
+	turn := 0
+	add := func(n int, onlyPriority, skipPriority bool) {
+		i := kr.path[n]
+		hs := f.keys[i]
+		for j, h := range hs {
+			b, ok := h.Binding()
+			switch {
+			case h.IsFunc():
+				if onlyPriority {
+					continue
+				}
+			case !ok:
+				continue
+			default:
+				b = r.resolve(b)
+				if (onlyPriority && !b.Priority) || (skipPriority && b.Priority) {
+					continue
+				}
+			}
+			out = append(out, keyStep{h: h, b: b, turn: turn, entry: i, index: j})
+		}
+		if n == 0 && kr.focused && !onlyPriority && fo.pressable(f) {
+			id := f.entries[i].id
+			press := key.Do(fk.Press, func() tea.Cmd {
+				// A handler before it may have moved the focus.
+				if fo.Is(id) {
+					if cmd, used := fo.press(f); used {
+						return cmd
+					}
+				}
+				return on.Pass
+			})
+			out = append(out, keyStep{h: press, b: fk.Press, turn: turn, entry: i, index: len(hs)})
+		}
+		turn++
+	}
+
+	inner := -1 // the nodes up to it have taken their turn already
+	if kr.level == key.CaptureAll {
+		inner = kr.capture
+		for n := 0; n <= inner; n++ {
+			add(n, false, false)
+		}
+	}
+	priority := !text || kr.level != key.CaptureText
+	if priority {
+		for n := inner + 1; n < len(kr.path); n++ {
+			add(n, true, false)
+		}
+	}
+	for n := inner + 1; n < kr.stop; n++ {
+		add(n, false, priority)
+	}
+	if fo != nil {
+		next := key.Do(fk.Next, func() tea.Cmd { fo.Next(f); return nil })
+		prev := key.Do(fk.Prev, func() tea.Cmd { fo.Prev(f); return nil })
+		out = append(out,
+			keyStep{h: next, b: fk.Next, turn: turn, entry: -1, index: 0},
+			keyStep{h: prev, b: fk.Prev, turn: turn, entry: -1, index: 1},
+		)
+	}
+	return out
+}
+
+// press gives the keys pressed, a key or the keys of a sequence, to the
+// handlers of the last frame drawn, in turn, reporting whether one used them
+// or they start a sequence that waits for its next key. The first key
+// decides the route: whether it types text.
+func (r *Root) press(pressed []tea.KeyPressMsg) (tea.Cmd, bool) {
+	kr := r.keyRoute(r.r.frame)
+	steps := r.keySteps(&kr, key.IsText(pressed[0]))
+	for _, st := range steps {
+		if !st.h.Active() || st.h.Shows() {
+			continue
+		}
+		if st.h.IsFunc() {
+			// Raw handlers take single keys, not the rest of a sequence.
+			if len(pressed) == 1 {
+				if cmd, used := st.h.Handle(pressed[0]); used {
+					return cmd, true
+				}
+			}
+			continue
+		}
+		switch st.b.Match(pressed...) {
+		case key.Partial:
+			return r.wait(pressed), true
+		case key.Full:
+			if startsSequence(steps, st.turn, pressed) {
+				return r.wait(pressed), true
+			}
+			if cmd, used := st.h.Run(); used {
+				return cmd, true
+			}
+		case key.NoMatch:
+		}
+	}
+	return nil, false
+}
+
+// startsSequence reports whether pressed starts a sequence of a binding
+// that works now in turn, which a binding on pressed alone waits for.
+func startsSequence(steps []keyStep, turn int, pressed []tea.KeyPressMsg) bool {
+	for _, st := range steps {
+		if st.turn == turn && st.h.Active() && !st.h.Shows() && !st.h.IsFunc() && st.b.Match(pressed...) == key.Partial {
+			return true
+		}
+	}
+	return false
+}
+
+// finish runs the first binding that works now on the keys pressed, ending
+// a sequence that no more keys come for, and returns its command.
+func (r *Root) finish(pressed []tea.KeyPressMsg) tea.Cmd {
+	kr := r.keyRoute(r.r.frame)
+	for _, st := range r.keySteps(&kr, key.IsText(pressed[0])) {
+		if st.h.IsFunc() || st.h.Shows() || !st.h.Active() || st.b.Match(pressed...) != key.Full {
+			continue
+		}
+		if cmd, used := st.h.Run(); used {
+			return cmd
+		}
+	}
+	return nil
+}
+
+// wait keeps the keys pressed, which it takes, as a sequence that more keys
+// may finish, and returns the command that ends the wait.
+func (r *Root) wait(pressed []tea.KeyPressMsg) tea.Cmd {
+	s := &r.keys
+	s.pending = pressed
+	s.seq++
+	seq := s.seq
+	return r.after(s.timeout, func(time.Time) tea.Msg { return keyTimeoutMsg{root: r, seq: seq} })
+}
+
+func (r *Root) clearPending() {
+	r.keys.pending = nil
+}
+
+// keyTimeout ends the wait for the next key of a sequence once msg, the end
+// of it, comes, running the binding on the keys pressed so far that works
+// now, if any.
+func (r *Root) keyTimeout(msg tea.Msg) tea.Cmd {
+	t, ok := msg.(keyTimeoutMsg)
+	if !ok || t.root != r || t.seq != r.keys.seq || len(r.keys.pending) == 0 || r.r.frame == nil {
+		return nil
+	}
+	pending := r.keys.pending
+	r.clearPending()
+	return r.finish(pending)
+}
+
+// resolve returns b as the keymap has it.
+func (r *Root) resolve(b key.Binding) key.Binding {
+	if r.keys.lookup != nil {
+		return r.keys.lookup.Resolve(b)
+	}
+	return b
+}
+
+// focusKeys returns the focus keys as the keymap has them.
+func (r *Root) focusKeys() FocusKeyMap {
+	fk := r.keys.focus
+	return FocusKeyMap{Next: r.resolve(fk.Next), Prev: r.resolve(fk.Prev), Press: r.resolve(fk.Press)}
+}
+
+// FocusPath returns the IDs of the nodes keys go to while the node with ID
+// id has focus, innermost first: the node and the nodes with IDs it is
+// inside, up to the modal layer it is in, or the root. It is nil when the
+// node is not in the frame. It is for routing keys in Update rather than
+// with [Root.Key], along the same path.
+func (f *Frame) FocusPath(id ID) []ID {
+	var out []ID
+	for i := f.index(id); i >= 0; i = f.entries[i].parent {
+		e := &f.entries[i]
+		if !e.id.IsZero() {
+			out = append(out, e.id)
+		}
+		if e.modal {
+			break
+		}
+	}
+	return out
+}
+
+// within reports whether entry i is entry anc or inside it.
+func (f *Frame) within(i, anc int) bool {
+	for ; i >= 0; i = f.entries[i].parent {
+		if i == anc {
+			return true
+		}
+	}
+	return false
+}
+
+func hasKeys(keys [][]key.Handler) bool {
+	for _, k := range keys {
+		if len(k) > 0 {
+			return true
+		}
+	}
+	return false
+}

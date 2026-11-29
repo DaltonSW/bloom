@@ -92,9 +92,9 @@ tasks:
     sources:
       # the module but its tests, the fonts it embeds, and the examples (tests included).
       - "../*.go"
-      - "../{anim,canvas,fig,flex,fx,internal,on,style}/**/*.go"
+      - "../{anim,canvas,fig,flex,fx,internal,key,on,style}/**/*.go"
       - "../go.{mod,sum}"
-      - exclude: "../{*,{anim,canvas,fig,flex,fx,internal,on,style}/**/*}_test.go"
+      - exclude: "../{*,{anim,canvas,fig,flex,fx,internal,key,on,style}/**/*}_test.go"
       - "../fig/fonts/data/*"
       - "**/*"
     generates:

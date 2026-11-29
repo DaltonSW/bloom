@@ -7,6 +7,7 @@
 package bloom
 
 import (
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -140,6 +141,16 @@ func (n TextNode) On(handlers ...on.Handler) TextNode {
 	return n
 }
 
+// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
+// them keys while the node or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n TextNode) Keys(handlers ...key.Handler) TextNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the node one that [Focus] can move to.
 func (n TextNode) Focusable() TextNode {
 	n.focusable = true
@@ -226,6 +237,16 @@ func (n SlotNode) On(handlers ...on.Handler) SlotNode {
 	return n
 }
 
+// Keys adds key handlers to the slot, made by package [key]. [Root.Key] gives
+// them keys while the slot or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n SlotNode) Keys(handlers ...key.Handler) SlotNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the slot one that [Focus] can move to.
 func (n SlotNode) Focusable() SlotNode {
 	n.focusable = true
@@ -300,6 +321,16 @@ func (n FlexNode) On(handlers ...on.Handler) FlexNode {
 	return n
 }
 
+// Keys adds key handlers to the row or column, made by package [key].
+// [Root.Key] gives them keys while the row or column or a node inside it has
+// focus, the innermost first, and [Root.Bindings] lists their bindings. The
+// handlers of the outermost nodes, such as the app's own, work while nothing
+// has focus too, unless they are focusable.
+func (n FlexNode) Keys(handlers ...key.Handler) FlexNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the row or column one that [Focus] can move to.
 func (n FlexNode) Focusable() FlexNode {
 	n.focusable = true
@@ -364,6 +395,16 @@ func (n GridNode) ID(id ID) GridNode {
 // On adds mouse handlers to the grid, made by package [on].
 func (n GridNode) On(handlers ...on.Handler) GridNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the grid, made by package [key]. [Root.Key] gives
+// them keys while the grid or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n GridNode) Keys(handlers ...key.Handler) GridNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -432,6 +473,16 @@ func (n WrapNode) On(handlers ...on.Handler) WrapNode {
 	return n
 }
 
+// Keys adds key handlers to the flow, made by package [key]. [Root.Key] gives
+// them keys while the flow or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n WrapNode) Keys(handlers ...key.Handler) WrapNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the flow one that [Focus] can move to.
 func (n WrapNode) Focusable() WrapNode {
 	n.focusable = true
@@ -496,6 +547,16 @@ func (n BoxNode) ID(id ID) BoxNode {
 // given are relative to its outer corner.
 func (n BoxNode) On(handlers ...on.Handler) BoxNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the box, made by package [key]. [Root.Key] gives
+// them keys while the box or a node inside it has focus, the innermost first,
+// and [Root.Bindings] lists their bindings. The handlers of the outermost
+// nodes, such as the app's own, work while nothing has focus too, unless they
+// are focusable.
+func (n BoxNode) Keys(handlers ...key.Handler) BoxNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -574,6 +635,16 @@ func (n CenterNode) On(handlers ...on.Handler) CenterNode {
 	return n
 }
 
+// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
+// them keys while the node or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n CenterNode) Keys(handlers ...key.Handler) CenterNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the node one that [Focus] can move to.
 func (n CenterNode) Focusable() CenterNode {
 	n.focusable = true
@@ -636,6 +707,16 @@ func (n ScrollNode) ID(id ID) ScrollNode {
 // On adds mouse handlers to the scroll, made by package [on].
 func (n ScrollNode) On(handlers ...on.Handler) ScrollNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the scroll, made by package [key]. [Root.Key]
+// gives them keys while the scroll or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n ScrollNode) Keys(handlers ...key.Handler) ScrollNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -702,6 +783,16 @@ func (n TransitionNode) ID(id ID) TransitionNode {
 // On adds mouse handlers to the transition, made by package [on].
 func (n TransitionNode) On(handlers ...on.Handler) TransitionNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the transition, made by package [key]. [Root.Key]
+// gives them keys while the transition or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n TransitionNode) Keys(handlers ...key.Handler) TransitionNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -772,6 +863,16 @@ func (n DrawableNode) On(handlers ...on.Handler) DrawableNode {
 	return n
 }
 
+// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
+// them keys while the node or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n DrawableNode) Keys(handlers ...key.Handler) DrawableNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the node one that [Focus] can move to.
 func (n DrawableNode) Focusable() DrawableNode {
 	n.focusable = true
@@ -824,6 +925,16 @@ func (n OverlayNode) ID(id ID) OverlayNode {
 // On adds mouse handlers to the overlay, made by package [on].
 func (n OverlayNode) On(handlers ...on.Handler) OverlayNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the overlay, made by package [key]. [Root.Key]
+// gives them keys while the overlay or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n OverlayNode) Keys(handlers ...key.Handler) OverlayNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -894,6 +1005,16 @@ func (n LayerNode) On(handlers ...on.Handler) LayerNode {
 	return n
 }
 
+// Keys adds key handlers to the layer, made by package [key]. [Root.Key]
+// gives them keys while the layer or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n LayerNode) Keys(handlers ...key.Handler) LayerNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the layer one that [Focus] can move to.
 func (n LayerNode) Focusable() LayerNode {
 	n.focusable = true
@@ -958,6 +1079,16 @@ func (n ListNode) ID(id ID) ListNode {
 // on the gaps between items too, such as the wheel.
 func (n ListNode) On(handlers ...on.Handler) ListNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the list, made by package [key]. [Root.Key] gives
+// them keys while the list or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n ListNode) Keys(handlers ...key.Handler) ListNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -1037,6 +1168,16 @@ func (n ViewportNode) On(handlers ...on.Handler) ViewportNode {
 	return n
 }
 
+// Keys adds key handlers to the viewport, made by package [key]. [Root.Key]
+// gives them keys while the viewport or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n ViewportNode) Keys(handlers ...key.Handler) ViewportNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the viewport one that [Focus] can move to.
 func (n ViewportNode) Focusable() ViewportNode {
 	n.focusable = true
@@ -1111,6 +1252,16 @@ func (n MarqueeNode) On(handlers ...on.Handler) MarqueeNode {
 	return n
 }
 
+// Keys adds key handlers to the marquee, made by package [key]. [Root.Key]
+// gives them keys while the marquee or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n MarqueeNode) Keys(handlers ...key.Handler) MarqueeNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the marquee one that [Focus] can move to.
 func (n MarqueeNode) Focusable() MarqueeNode {
 	n.focusable = true
@@ -1177,6 +1328,16 @@ func (n SkeletonNode) On(handlers ...on.Handler) SkeletonNode {
 	return n
 }
 
+// Keys adds key handlers to the skeleton, made by package [key]. [Root.Key]
+// gives them keys while the skeleton or a node inside it has focus, the
+// innermost first, and [Root.Bindings] lists their bindings. The handlers of
+// the outermost nodes, such as the app's own, work while nothing has focus
+// too, unless they are focusable.
+func (n SkeletonNode) Keys(handlers ...key.Handler) SkeletonNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the skeleton one that [Focus] can move to.
 func (n SkeletonNode) Focusable() SkeletonNode {
 	n.focusable = true
@@ -1240,6 +1401,16 @@ func (n MinSizeNode) ID(id ID) MinSizeNode {
 // On adds mouse handlers to the node, made by package [on].
 func (n MinSizeNode) On(handlers ...on.Handler) MinSizeNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
+// them keys while the node or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n MinSizeNode) Keys(handlers ...key.Handler) MinSizeNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
@@ -1310,6 +1481,13 @@ func (n ScrollbarNode) On(handlers ...on.Handler) ScrollbarNode {
 	return n
 }
 
+// Keys adds key handlers to the scrollbar, made by package [key], which work
+// only while it is drawn. See [Root.Key].
+func (n ScrollbarNode) Keys(handlers ...key.Handler) ScrollbarNode {
+	n.keys = with(n.keys, handlers)
+	return n
+}
+
 // Focusable makes the scrollbar one that [Focus] can move to while it is
 // drawn.
 func (n ScrollbarNode) Focusable() ScrollbarNode {
@@ -1364,6 +1542,16 @@ func (n TooltipSinkNode) ID(id ID) TooltipSinkNode {
 // On adds mouse handlers to the sink, made by package [on].
 func (n TooltipSinkNode) On(handlers ...on.Handler) TooltipSinkNode {
 	n.handlers = with(n.handlers, handlers)
+	return n
+}
+
+// Keys adds key handlers to the sink, made by package [key]. [Root.Key] gives
+// them keys while the sink or a node inside it has focus, the innermost
+// first, and [Root.Bindings] lists their bindings. The handlers of the
+// outermost nodes, such as the app's own, work while nothing has focus too,
+// unless they are focusable.
+func (n TooltipSinkNode) Keys(handlers ...key.Handler) TooltipSinkNode {
+	n.keys = with(n.keys, handlers)
 	return n
 }
 
