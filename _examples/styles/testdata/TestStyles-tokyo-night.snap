@@ -1,0 +1,33 @@
+                                                                                                            
+   bloom/style         palette Tokyo Night   depth truecolor   layer background                             
+                                                                                                            
+  ╭──────────────────────────────────────────────────────────────────────────────────────────────────────╮  
+  │ Tones × variants                                                                                     │  
+  │            solid       soft        outline     ghost       link                                      │  
+  │ neutral     Button      Button     [Button]     Button      Button                                   │  
+  │ primary     Button      Button     [Button]     Button      Button                                   │  
+  │ secondary   Button      Button     [Button]     Button      Button                                   │  
+  │ info        Button      Button     [Button]     Button      Button                                   │  
+  │ success     Button      Button     [Button]     Button      Button                                   │  
+  │ warning     Button      Button     [Button]     Button      Button                                   │  
+  │ danger      Button      Button     [Button]     Button      Button                                   │  
+  │                                                                                                      │  
+  │ States of primary                                                                                    │  
+  │            idle        hover       focus       active      selected    disabled    invalid           │  
+  │ solid       Save        Save        Save        Save        Save        Save        Save             │  
+  │ soft        Save        Save        Save        Save        Save        Save        Save             │  
+  │ outline    [Save]      [Save]      [Save]      [Save]      [Save]      [Save]      [Save]            │  
+  │ ghost       Save        Save        Save        Save        Save        Save        Save             │  
+  │ link        Save        Save        Save        Save        Save        Save        Save             │  
+  │                                                                                                      │  
+  │ Text, fields and rows                                                                                │  
+  │ Body text         idle       vault.local           secrets/              kv                          │  
+  │ Muted text        focus      admin                 database/       selected                          │  
+  │ Subtle hint       invalid    8200x                 pki/               hover                          │  
+  │ ────────────      disabled   read-only             transit/       unfocused                          │  
+  │ ✓ deployed                                         ssh/             pressed                          │  
+  │ ✗ failed                                                                                             │  
+  ╰──────────────────────────────────────────────────────────────────────────────────────────────────────╯  
+                                                                                                            
+  p palette · d depth · l layer · t tone · q quit                                                           
+                                                                                                            
