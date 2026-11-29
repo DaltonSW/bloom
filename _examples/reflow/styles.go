@@ -5,36 +5,34 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles. The model keeps them, so that nothing is a package
-// global.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles. The model keeps them, so that nothing is a package global.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
-	panel    lipgloss.Style // a rounded frame
+	panel    lipgloss.Style // a frame
 	heading  lipgloss.Style // the title at the top
 	item     lipgloss.Style // an item of the list
 	selected lipgloss.Style // the selected item
 	marker   lipgloss.Style // the marker that follows the selected item
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as a border or the selected item, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light.
+func newStyles(t *style.Theme) styles {
 	return styles{
-		fit:      f,
-		panel:    lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)),
-		heading:  f.Text(roles.Accent).Bold(true),
-		item:     f.Text(roles.Fg).Padding(0, 1),
-		selected: f.Fill(roles.Bg.Selected()).Padding(0, 1),
-		marker:   f.Text(roles.Accent2).Bold(true),
+		theme:   t,
+		panel:   t.Box(style.Idle),
+		heading: t.ToneText(style.Primary).Bold(true),
+		item:    t.Text().Padding(0, 1),
+		// The selection is a row of a list with focus, its text drawn on the
+		// selected row.
+		selected: style.Onto(t.On(style.SelectedRow).Text(), t.Row(style.Selected|style.Focus)).Padding(0, 1),
+		marker:   t.ToneText(style.Secondary).Bold(true),
 	}
 }

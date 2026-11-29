@@ -23,6 +23,12 @@
 // sends tooltips to the status line and back, esc clears the selection and
 // the focus, q quits.
 // A click on a row selects it.
+//
+// Each key is a binding with an ID, on the node it belongs to: the app's in
+// keys.go, on the outermost node, and the table's in table.go, on the
+// table. The table takes no focus, so its keys reach it wherever the focus
+// is. The status line lists the keys from the bindings, and the styles are
+// made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -30,14 +36,17 @@ import (
 	"os"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	table table
@@ -49,13 +58,18 @@ type model struct {
 }
 
 func newModel() *model {
-	m := &model{st: newStyles(tint.TintCatppuccinMocha), note: "prod-eu-1 · 6 services"}
+	m := &model{
+		st:   newStyles(theme.New(tint.TintCatppuccinMocha, colorprofile.TrueColor)),
+		keys: defaultKeys(),
+		note: "prod-eu-1 · 6 services",
+	}
+	// Root.Key moves the focus with tab, after the layout's bindings.
 	m.ui = bloom.New(
-		bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)),
+		bloom.WithColors(theme.Colors(m.st.theme)),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(m.tips),
 	)
-	m.table = table{st: m.st, selected: -1}
+	m.table = table{st: m.st, keys: defaultTableKeys(), selected: -1}
 	return m
 }
 
@@ -69,17 +83,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		cmd, ok := m.focus.Update(msg, m.ui.Frame())
-		if !ok {
-			cmd = m.key(msg)
-		}
-		cmds = append(cmds, cmd)
+		// Keys go to the bindings of the layout, and then move the focus, or
+		// press the focused button.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	// The toolbar and the table, with the status line at the bottom.
+	// The toolbar and the table, with the status line at the bottom. The
+	// app's bindings go on the outermost node.
 	v := m.ui.View(m.w, m.h, bloom.Column(
 		bloom.Box(m.st.page, bloom.Column(
 			toolbar{st: &m.st, focus: &m.focus, note: m.note, press: m.press},
@@ -87,35 +101,36 @@ func (m *model) View() tea.View {
 			&m.table,
 		)),
 		bloom.Space(),
-		statusline{st: &m.st, sink: m.sink},
-	))
+		statusline{st: &m.st, keys: &m.keys, focusKeys: m.ui.FocusKeys(), sink: m.sink},
+	).Keys(m.handlers()...))
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it, and reports focus, which tooltips close on losing.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them, and reports focus, which tooltips close on losing.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	v.ReportFocus = true
 	return v
 }
 
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return tea.Quit
-	case "esc":
-		m.table.selected = -1
-		m.focus.Clear()
-	case "t":
-		m.sink = !m.sink
-		mode := bloom.TipDefault
-		if m.sink {
-			mode = bloom.TipSink
-		}
-		m.tips.Explicit, m.tips.Truncated = mode, mode
-		m.ui.SetTooltips(m.tips)
-	default:
-		m.table.key(msg)
+// handlers are the app's bindings.
+func (m *model) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.keys.Clear, func() tea.Cmd {
+			m.table.selected = -1
+			m.focus.Clear()
+			return nil
+		}),
+		key.Do(m.keys.Tips, func() tea.Cmd {
+			m.sink = !m.sink
+			mode := bloom.TipDefault
+			if m.sink {
+				mode = bloom.TipSink
+			}
+			m.tips.Explicit, m.tips.Truncated = mode, mode
+			m.ui.SetTooltips(m.tips)
+			return nil
+		}),
 	}
-	return nil
 }
 
 // press runs the toolbar button with ID id.

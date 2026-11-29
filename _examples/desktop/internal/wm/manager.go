@@ -17,6 +17,10 @@
 // follow the pointer cell for cell while dragged, leaving Animate off then:
 // it carries on from there once the window is dropped, so a window let go
 // against an edge glides into its half of the desktop.
+//
+// The keys, in keys.go, work on the window in front: tab brings the next
+// one to the front, the arrows move it, and shift with the arrows resizes
+// it; f maximizes it, m minimizes it, and w closes it.
 package wm
 
 import (
@@ -38,8 +42,13 @@ const reach = 10
 // Manager is the window manager.
 type Manager struct {
 	st     theme.Styles
+	keys   Keys
 	frame  func() *bloom.Frame // the frame on screen, for where windows were drawn
 	status func(string)        // reports what was done, for the taskbar to show
+
+	// Active, if set, reports whether the window manager's keys work, such
+	// as not while the desktop shuts down.
+	Active func() bool
 
 	w, h    int       // the size of the desktop
 	windows []*Window // bottom to top: the last one is in front, with the focus
@@ -54,6 +63,7 @@ type Manager struct {
 // did, such as "minimized Files".
 func New(frame func() *bloom.Frame, status func(string)) *Manager {
 	return &Manager{
+		keys:    DefaultKeys(),
 		frame:   frame,
 		status:  status,
 		preview: anim.NewPresence(anim.Duration(120 * time.Millisecond)),
@@ -88,44 +98,6 @@ func (m *Manager) Update(msg tea.Msg) tea.Cmd {
 	cmd := tea.Batch(append(cmds, anim.Update(msg, anims...))...)
 	m.windows = slices.DeleteFunc(m.windows, func(w *Window) bool { return w.shut && !w.pres.Visible() })
 	return cmd
-}
-
-// Key handles the keys for the window in front: the arrows move it, and
-// shift with the arrows resizes it; f maximizes it, m minimizes it, and w
-// closes it. Tab brings the next window to the front.
-func (m *Manager) Key(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "tab" {
-		return m.Cycle()
-	}
-	w := m.Top()
-	if w == nil {
-		return nil
-	}
-	switch msg.String() {
-	case "left":
-		m.nudge(w, image.Pt(-2, 0), false)
-	case "right":
-		m.nudge(w, image.Pt(2, 0), false)
-	case "up":
-		m.nudge(w, image.Pt(0, -1), false)
-	case "down":
-		m.nudge(w, image.Pt(0, 1), false)
-	case "shift+left":
-		m.nudge(w, image.Pt(-2, 0), true)
-	case "shift+right":
-		m.nudge(w, image.Pt(2, 0), true)
-	case "shift+up":
-		m.nudge(w, image.Pt(0, -1), true)
-	case "shift+down":
-		m.nudge(w, image.Pt(0, 1), true)
-	case "f":
-		m.ToggleMax(w)
-	case "m":
-		return m.Minimize(w)
-	case "w":
-		return m.Close(w)
-	}
-	return nil
 }
 
 // Windows returns the windows, bottom to top.

@@ -15,8 +15,10 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/flex"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -118,9 +120,9 @@ func examples(st *styles) []example {
 }
 
 // render is every example, under its title, in the styles made from the
-// example's tint.
+// theme of the example's tint.
 func render() string {
-	st := newStyles(tint.TintTokyoNight)
+	st := newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor))
 	var b strings.Builder
 	for _, ex := range examples(&st) {
 		b.WriteString(st.heading.Render(ex.title))

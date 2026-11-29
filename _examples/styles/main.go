@@ -20,11 +20,12 @@ import (
 	"os"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -50,6 +51,7 @@ var layers = []style.Layer{style.Background, style.Surface, style.Raised, style.
 
 type model struct {
 	ui   *bloom.Root
+	keys keys
 	w, h int
 
 	pal, depth, layer int
@@ -60,7 +62,7 @@ type model struct {
 }
 
 func newModel() *model {
-	m := &model{ui: bloom.New(), tone: style.Primary}
+	m := &model{ui: bloom.New(), keys: defaultKeys(), tone: style.Primary}
 	m.retheme()
 	return m
 }
@@ -76,14 +78,8 @@ func (m *model) retheme() {
 		m.theme = style.New(style.Derive(style.Colors{Bg: m.termBg, Fg: m.termFg}, style.DepthOf(prof)))
 		return
 	}
-	// A tint's roles fill the palette by its role tags. Scan fails only on
-	// tags it can't read, a mistake in the program that scan_test catches.
-	f := roles.Derive(pal.tint).Fit(roles.Target{Profile: prof})
-	p := style.Palette{Depth: style.DepthOf(prof), Dark: f.Palette().Dark()}
-	if err := f.Scan(&p); err != nil {
-		panic(err)
-	}
-	m.theme = style.New(p)
+	// A tint's roles fill the palette by its role tags.
+	m.theme = theme.New(pal.tint, prof)
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
@@ -100,23 +96,25 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.termFg = msg.Color
 		m.retheme()
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "p":
-			m.pal = (m.pal + 1) % len(palettes)
-			m.retheme()
-		case "d":
-			m.depth = (m.depth + 1) % len(profiles)
-			m.retheme()
-		case "l":
-			m.layer = (m.layer + 1) % len(layers)
-		case "t":
-			tones := style.Tones()
-			m.tone = tones[(int(m.tone)+1)%len(tones)]
-		}
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
+}
+
+// handlers are the tour's key handlers, for the outermost node.
+func (m *model) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(m.keys.Palette, func() tea.Cmd { m.pal = (m.pal + 1) % len(palettes); m.retheme(); return nil }),
+		key.Do(m.keys.Depth, func() tea.Cmd { m.depth = (m.depth + 1) % len(profiles); m.retheme(); return nil }),
+		key.Do(m.keys.Layer, func() tea.Cmd { m.layer = (m.layer + 1) % len(layers); return nil }),
+		key.Do(m.keys.Tone, func() tea.Cmd {
+			tones := style.Tones()
+			m.tone = tones[(int(m.tone)+1)%len(tones)]
+			return nil
+		}),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}
 }
 
 func (m *model) View() tea.View {
@@ -126,8 +124,7 @@ func (m *model) View() tea.View {
 	v.WindowTitle = "bloom/style"
 	// A painted palette paints the whole screen; the terminal's own leaves
 	// it be.
-	v.BackgroundColor = m.theme.Palette().Background.Fill.Color
-	v.ForegroundColor = m.theme.Palette().Background.Text.Color
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
@@ -150,7 +147,7 @@ func (m *model) layout() bloom.Child {
 		m.setting("depth", style.DepthOf(profiles[m.depth]).String()),
 		m.setting("layer", layers[m.layer].String()),
 	).Gap(3)
-	keys := bloom.Text("p palette · d depth · l layer · t tone · q quit").Style(t.Subtle())
+	keys := bloom.Text(m.keys.help()).Style(t.Subtle())
 
 	scene := bloom.Box(on.Box(style.Idle).Padding(0, 1), bloom.Column(
 		m.section(on, "Tones × variants"),
@@ -164,7 +161,7 @@ func (m *model) layout() bloom.Child {
 	))
 	return bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fixed(1, head), bloom.Fixed(1, nil), scene, bloom.Space(), bloom.Fixed(1, keys),
-	))
+	)).Keys(m.handlers()...)
 }
 
 func (m *model) setting(name, value string) bloom.Child {

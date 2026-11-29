@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -23,21 +24,29 @@ var fields = map[bloom.ID]struct { //nolint:exhaustive // Only inputs have label
 	fieldLanguage: {"Language", "start typing…"},
 }
 
-// isField reports whether c is an input, rather than a button.
-func isField(c bloom.ID) bool {
-	_, ok := fields[c]
-	return ok
-}
-
 var languages = []string{
 	"Go", "Rust", "Python", "TypeScript", "Zig",
 	"Haskell", "OCaml", "Elixir", "Gleam", "Kotlin",
 }
 
+// formKeys are the form's bindings, besides the text its inputs type.
+type formKeys struct {
+	Pick key.Binding
+}
+
+func defaultFormKeys() formKeys {
+	return formKeys{
+		Pick: key.New("form.pick", "pick", "enter"),
+	}
+}
+
+var _ = key.Register(defaultFormKeys())
+
 // form is the profile form: its inputs and what was typed into them, with
 // the language input's suggestions, and its buttons.
 type form struct {
 	st     styles
+	keys   formKeys
 	focus  *bloom.Focus // the model's, which moves between the inputs and buttons
 	values map[bloom.ID]string
 	save   func() tea.Cmd // runs when the save button is pressed
@@ -57,26 +66,35 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 	).Gap(1))
 }
 
-// key edits the focused input, and enter in the language input picks the
-// first suggestion.
-func (f *form) key(msg tea.KeyPressMsg) tea.Cmd {
-	c := f.focus.Current()
-	switch msg.String() {
-	case "enter":
-		if s := f.suggestions(); c == fieldLanguage && len(s) > 0 {
-			f.values[fieldLanguage] = s[0]
+// typeKey types text into input id and deletes it, and leaves every other
+// key to the nodes around the input.
+func (f *form) typeKey(id bloom.ID) func(tea.KeyPressMsg) (tea.Cmd, bool) {
+	return func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+		switch {
+		case key.IsText(msg):
+			f.values[id] += msg.Text
+		case msg.Code == tea.KeyBackspace && msg.Mod == 0:
+			v := []rune(f.values[id])
+			f.values[id] = string(v[:max(len(v)-1, 0)])
+		default:
+			return nil, false
 		}
-	case "backspace":
-		if isField(c) {
-			v := []rune(f.values[c])
-			f.values[c] = string(v[:max(len(v)-1, 0)])
-		}
-	default:
-		if isField(c) && msg.Text != "" {
-			f.values[c] += msg.Text
-		}
+		return nil, true
 	}
-	return nil
+}
+
+// handlers are input id's bindings. It captures text, so what's typed goes
+// to it before the bindings around it, and the language input picks the
+// first suggestion with enter, while it has some.
+func (f *form) handlers(id bloom.ID) []key.Handler {
+	hs := []key.Handler{key.Captures(key.CaptureText), key.Func(f.typeKey(id))}
+	if id == fieldLanguage {
+		hs = append(hs, key.Do(f.keys.Pick, func() tea.Cmd {
+			f.values[fieldLanguage] = f.suggestions()[0]
+			return nil
+		}).When(func() bool { return len(f.suggestions()) > 0 }))
+	}
+	return hs
 }
 
 // reset empties the form.
@@ -102,7 +120,7 @@ func (f *form) field(id bloom.ID) bloom.Child {
 	if text == "" {
 		text, st = fields[id].placeholder, f.st.hint
 	}
-	in := bloom.Text(text).Style(st).ID(id).Focusable()
+	in := bloom.Text(text).Style(st).ID(id).Focusable().Keys(f.handlers(id)...)
 	if f.focus.Is(id) {
 		if f.values[id] == "" {
 			st = f.st.inputOnHint

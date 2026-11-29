@@ -5,20 +5,18 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	// On the screen's background.
 	panel    lipgloss.Style
@@ -30,7 +28,7 @@ type styles struct {
 	spark    lipgloss.Style
 	logText  lipgloss.Style
 
-	// On the raised background of the status bar, dialog, and toast.
+	// On the raised layer of the status bar, dialog, and toast.
 	status      lipgloss.Style
 	dialog      lipgloss.Style
 	dialogTitle lipgloss.Style
@@ -48,42 +46,38 @@ type styles struct {
 	tableGood string
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a raised dialog, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	raised := f.On(roles.Raised) // the roles for drawing on the status bar, dialog, and toast
-
-	onBg := f.Fill(roles.Bg)
-	panel := onBg.Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border))
-	item := onBg.Padding(0, 1)
-
-	onPanel := raised.Fill(roles.Raised)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light. The only raw colors, for the table's escape sequences, are the
+// theme's own swatches.
+func newStyles(t *style.Theme) styles {
+	raised := t.On(style.Raised) // for drawing on the status bar, dialog, and toast
+	pal := t.Palette()
+	onRaised := raised.Fill()
 
 	return styles{
-		fit: f,
+		theme: t,
 
-		panel:    panel,
-		focused:  panel.BorderForeground(f.Color(roles.Accent)),
-		header:   f.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		item:     item,
-		selected: f.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		label:    onBg.Foreground(f.Color(roles.Muted)),
-		spark:    onBg.Foreground(f.Color(roles.Success)),
-		logText:  onBg.AlignVertical(lipgloss.Bottom),
+		panel:    t.Box(style.Idle),
+		focused:  t.Box(style.Focus),
+		header:   t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		item:     t.Fill().Padding(0, 1),
+		selected: t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		label:    t.Muted(),
+		spark:    t.ToneText(style.Success),
+		logText:  t.Text().AlignVertical(lipgloss.Bottom),
 
-		status:      onPanel.Padding(0, 1),
-		dialog:      onPanel.Border(lipgloss.ThickBorder()).BorderForeground(raised.Color(roles.Warning)).Padding(1, 2),
-		dialogTitle: onPanel.Bold(true),
-		dialogText:  raised.Text(roles.Muted),
-		button:      raised.Fill(roles.Control).Padding(0, 2),
-		buttonHover: raised.Fill(roles.Control.Hover()).Padding(0, 2),
-		active:      raised.Fill(roles.Warning).Bold(true).Padding(0, 2),
-		activeHover: raised.Fill(roles.Warning.Hover()).Bold(true).Padding(0, 2),
-		toast:       onPanel.Border(lipgloss.RoundedBorder()).BorderForeground(raised.Color(roles.Success)).Padding(0, 1),
+		status:      onRaised.Padding(0, 1),
+		dialog:      raised.Frame(style.Warning, style.Idle).Border(lipgloss.ThickBorder()).Padding(1, 2),
+		dialogTitle: raised.Heading(),
+		dialogText:  raised.Muted(),
+		button:      raised.Tone(style.Neutral, style.Solid, style.Idle).Padding(0, 2),
+		buttonHover: raised.Tone(style.Neutral, style.Solid, style.Hover).Padding(0, 2),
+		active:      raised.Tone(style.Warning, style.Solid, style.Idle).Padding(0, 2),
+		activeHover: raised.Tone(style.Warning, style.Solid, style.Hover).Padding(0, 2),
+		toast:       raised.Frame(style.Success, style.Idle).Padding(0, 1),
 
-		tableDim:  ansi.NewStyle().ForegroundColor(f.Color(roles.Muted)).String(),
-		tableGood: ansi.NewStyle().ForegroundColor(f.Color(roles.Success)).String(),
+		tableDim:  ansi.NewStyle().ForegroundColor(pal.Background.Muted.Color).String(),
+		tableGood: ansi.NewStyle().ForegroundColor(pal.Background.Success.Text.Color).String(),
 	}
 }

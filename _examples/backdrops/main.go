@@ -13,7 +13,9 @@
 //
 // Keys: tab and the arrows switch the screen's backdrop, b the dialog's, d
 // opens and closes the dialog, space pauses, q quits. Click anywhere to drop
-// a ripple.
+// a ripple. They are bloom/key bindings: the app's on the outermost node, in
+// keys.go, and the dialog's on its layer, in dialog.go. The styles are made
+// from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -23,16 +25,19 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	clock   anim.Ticker
@@ -47,11 +52,17 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:    newStyles(tint.TintTokyoNight),
+		st:    newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)),
+		keys:  defaultKeys(),
 		clock: anim.NewTicker(),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
-	m.dialog = dialog{st: m.st, presence: anim.NewPresence(anim.Duration(350 * time.Millisecond))}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.dialog = dialog{
+		st:       m.st,
+		keys:     defaultDialogKeys(),
+		presence: anim.NewPresence(anim.Duration(350 * time.Millisecond)),
+		next:     func() tea.Cmd { return m.showDialog((m.backed + 1) % len(dialogs)) },
+	}
 	return m
 }
 
@@ -74,10 +85,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.trail = m.pointer
 		}
 	case tea.KeyPressMsg:
-		if k := msg.String(); k == "q" || k == "ctrl+c" {
-			return m, tea.Quit
-		}
-		cmds = append(cmds, m.key(msg))
+		// Keys go to the bindings of the layout: the dialog's while it is
+		// open, and the app's.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	return m, tea.Batch(append(cmds, anim.Update(msg, &m.clock, &m.dialog.presence))...)
 }
@@ -85,7 +96,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	// The clock slows while the terminal is not focused.
 	v.ReportFocus = true
 	// The pointer is followed everywhere, not just over hoverable nodes.
@@ -93,28 +104,25 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// key switches the backdrops, opens and closes the dialog, and pauses.
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "tab", "right", "l", "down", "j":
-		m.screen = (m.screen + 1) % len(screens)
-	case "shift+tab", "left", "h", "up", "k":
-		m.screen = (m.screen + len(screens) - 1) % len(screens)
-	case "b":
-		// The first press opens the dialog; the rest switch its backdrop.
-		next := m.backed
-		if m.dialog.presence.Shown() {
-			next = (next + 1) % len(dialogs)
+// handlers are the app's bindings, which switch the backdrops, open the
+// dialog, and pause.
+func (m *model) handlers() []key.Handler {
+	step := func(by int) func() tea.Cmd {
+		return func() tea.Cmd {
+			m.screen = (m.screen + len(screens) + by) % len(screens)
+			return nil
 		}
-		return m.showDialog(next)
-	case "d":
-		return m.dialog.presence.Toggle()
-	case "esc":
-		return m.dialog.presence.Hide()
-	case "space":
-		return m.clock.Toggle()
 	}
-	return nil
+	return []key.Handler{
+		key.Do(m.keys.Next, step(1)),
+		key.Do(m.keys.Prev, step(-1)),
+		// The first press opens the dialog; while it is open, its own b
+		// switches its backdrop.
+		key.Do(m.keys.Backdrop, func() tea.Cmd { return m.showDialog(m.backed) }),
+		key.Do(m.keys.Dialog, m.dialog.presence.Show),
+		key.Do(m.keys.Pause, m.clock.Toggle),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}
 }
 
 // pickScreen switches the screen's backdrop to i.
@@ -147,21 +155,21 @@ func (m *model) layout() bloom.Child {
 	if !m.clock.Animating() {
 		state = "paused"
 	}
-	hints := fmt.Sprintf(" %s · tab: screen backdrop · b: dialog backdrop · d: dialog · space: pause (%s) · q: quit",
-		screen.name, state)
+	footer := fmt.Sprintf(" %s · %s · %s (%s) · %s", screen.name,
+		hints(m.keys.Next, m.keys.Backdrop, m.keys.Dialog), hints(m.keys.Pause), state, hints(m.keys.Quit))
 	page := bloom.Column(
 		bloom.Fill(bloom.Centered(panel{
 			st: &m.st, screen: m.screen, backed: m.backed,
 			pickScreen: m.pickScreen, pickDialog: m.showDialog,
 		})),
-		bloom.Text(hints).Style(m.st.status).Truncate(),
+		bloom.Text(footer).Style(m.st.status).Truncate(),
 	)
 
 	// The screen's backdrop draws into the empty cells of the whole screen,
 	// behind the panel, whose own background keeps it out.
 	base := bloom.Transition(1, page, screen.effects(m)...)
 
-	return bloom.Overlay(base, m.dialog.Layer(backed, backed.effects(m)...))
+	return bloom.Overlay(base, m.dialog.Layer(backed, backed.effects(m)...)).Keys(m.handlers()...)
 }
 
 func main() {

@@ -13,11 +13,12 @@
 //
 // Each part of the desktop is a component of its own, in internal:
 //
-//   - theme: the colors and styles, made from a tint. The model and every
-//     component keep a copy, and a theme.ChangeMsg, passed down through
-//     Update, gives each the new ones.
+//   - theme: the styles, made from the bloom/style theme of a tint. The
+//     model and every component keep a copy, and a theme.ChangeMsg, passed
+//     down through Update, gives each the new ones.
 //   - wm: the window manager, which keeps the windows, draws each as a layer
-//     of the desktop's overlay, and moves, resizes, and snaps them.
+//     of the desktop's overlay, moves, resizes, and snaps them, and has the
+//     key bindings for the window in front.
 //   - apps: the apps the windows show, and the desktop's icons.
 //   - calc: the calculator app.
 //   - taskbar and startmenu: the bar along the bottom, and its start menu.
@@ -29,7 +30,8 @@
 //
 // Keys: tab brings the next window to the front; the arrows move the window
 // in front, and shift with the arrows resizes it; f maximizes it, m minimizes
-// it, and w closes it; 1 to 4 open the apps; q logs out.
+// it, and w closes it, bound by wm on the window in front; 1 to 4 open the
+// apps, and q logs out, bound in keys.go on the outermost node.
 package main
 
 import (
@@ -46,13 +48,14 @@ import (
 	"bloomfx.dev/bloom/_examples/desktop/internal/taskbar"
 	"bloomfx.dev/bloom/_examples/desktop/internal/theme"
 	"bloomfx.dev/bloom/_examples/desktop/internal/wm"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
 )
 
 type model struct {
 	ui   *bloom.Root
 	st   theme.Styles
+	keys keys
 	w, h int
 
 	splash *splash.Splash
@@ -76,10 +79,12 @@ type windowKey struct {
 }
 
 func newModel() *model {
-	m := &model{st: theme.NewStyles(theme.Tints[0])}
-	m.ui = bloom.New(bloom.WithColors(m.st.Fit.Color(roles.Fg), m.st.Fit.Color(roles.Bg)))
+	m := &model{st: theme.NewStyles(theme.Tints[0]), keys: defaultKeys()}
+	m.ui = bloom.New(bloom.WithColors(m.st.Colors()))
 	m.splash = splash.New().SetStyles(m.st)
 	m.wm = wm.New(m.ui.Frame, m.say).SetStyles(m.st)
+	// The windows take no keys while the desktop shuts down.
+	m.wm.Active = func() bool { return !m.splash.Off() }
 	m.icons = apps.NewIcons().SetStyles(m.st)
 	m.menu = startmenu.New().SetStyles(m.st)
 	m.bar = taskbar.New(m.wm, m.menu).SetStyles(m.st)
@@ -87,7 +92,8 @@ func newModel() *model {
 
 	m.start = tea.Batch(m.open(apps.Files, ""), m.open(apps.Notes, "README.md"), m.open(apps.Calc, ""))
 	m.wm.Raise(m.wm.Windows()[1])
-	m.say("drag a title to move a window, or its ◢ to resize it; tab cycles; q logs out")
+	m.say("drag a title to move a window, or its ◢ to resize it; " +
+		m.wm.Keys().Cycle.HelpKey() + " cycles; " + m.keys.Logout.HelpKey() + " logs out")
 	return m
 }
 
@@ -105,7 +111,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.wm.Resize(dw, dh)
 		m.paper = wallpaper(dw, dh)
 	case tea.KeyPressMsg:
-		cmds = append(cmds, m.key(msg))
+		// Keys go to the bindings of the layout: the window manager's, on the
+		// window in front, then the desktop's.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	case apps.LaunchMsg:
 		cmds = append(cmds, m.launch(msg.App))
 	case apps.OpenMsg:
@@ -130,39 +139,38 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	// The desktop, its icons and windows over the wallpaper, above the
 	// taskbar, behind the splash.
-	v := m.ui.View(
-		m.w, m.h,
-		m.splash.Screen(func() bloom.Child {
-			return bloom.Column(
-				bloom.Fill(bloom.Overlay(
-					bloom.Text(m.paper).Style(m.st.Paper),
-					append([]bloom.LayerNode{m.icons.Layer()}, m.wm.Layers()...)...,
-				)),
-				bloom.Fixed(1, m.bar),
-			)
-		}),
-	)
+	screen := m.splash.Screen(func() bloom.Child {
+		return bloom.Column(
+			bloom.Fill(bloom.Overlay(
+				bloom.Text(m.paper).Style(m.st.Paper),
+				append([]bloom.LayerNode{m.icons.Layer()}, m.wm.Layers()...)...,
+			)),
+			bloom.Fixed(1, m.bar),
+		)
+	})
+	// The bindings go on a slot around the screen, the outermost node, so
+	// they work behind the splash too.
+	v := m.ui.View(m.w, m.h, bloom.Fill(screen).Keys(m.handlers()...))
 	v.AltScreen = true
 	v.WindowTitle = "desktop"
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.Fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = m.st.Colors()
 	return v
 }
 
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	if m.splash.Off() && msg.String() != "ctrl+c" {
-		return nil
+// handlers are the desktop's bindings. While the desktop shuts down, only
+// quitting works.
+func (m *model) handlers() []key.Handler {
+	on := func() bool { return !m.splash.Off() }
+	hs := []key.Handler{
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.keys.Logout, m.logout).When(on),
 	}
-	switch msg.String() {
-	case "ctrl+c":
-		return tea.Quit
-	case "q":
-		return m.logout()
-	case "1", "2", "3", "4":
-		return m.launch(apps.All[msg.String()[0]-'1'])
+	for i, a := range apps.All {
+		hs = append(hs, key.Do(m.keys.Launch[i], func() tea.Cmd { return m.launch(a) }).When(on))
 	}
-	return m.wm.Key(msg)
+	return hs
 }
 
 // say shows what was done last on the taskbar.
@@ -179,11 +187,11 @@ func (m *model) launch(a apps.App) tea.Cmd {
 // open opens a window of app a, showing file f for notes, or brings the one
 // already open to the front.
 func (m *model) open(a apps.App, f string) tea.Cmd {
-	key := windowKey{app: a, file: f}
-	if w := m.wm.Find(key); w != nil {
+	wk := windowKey{app: a, file: f}
+	if w := m.wm.Find(wk); w != nil {
 		return m.wm.Restore(w)
 	}
-	w := &wm.Window{Key: key, Title: a.Name(), Glyph: a.Glyph(), Rect: a.Place(), Min: a.Min()}
+	w := &wm.Window{Key: wk, Title: a.Name(), Glyph: a.Glyph(), Rect: a.Place(), Min: a.Min()}
 	switch a {
 	case apps.Files:
 		w.Content = apps.NewFileList().SetStyles(m.st)
@@ -206,7 +214,7 @@ func (m *model) open(a apps.App, f string) tea.Cmd {
 func (m *model) setTheme(st theme.Styles) {
 	m.st = st
 	m.say("changed the theme to " + st.Tint.DisplayName)
-	m.ui.SetColors(st.Fit.Color(roles.Fg), st.Fit.Color(roles.Bg))
+	m.ui.SetColors(st.Colors())
 }
 
 // logout shuts the desktop down: it shades out to the splash, which runs

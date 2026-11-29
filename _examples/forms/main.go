@@ -13,7 +13,10 @@
 //
 // Keys: tab and shift+tab move focus, typing edits the focused input, enter
 // presses the focused button or picks the first suggestion, esc closes the
-// top dialog, ctrl+c quits. A click outside a dialog closes it.
+// top dialog, ctrl+c quits. A click outside a dialog closes it. Each key is
+// a binding with an ID, on the node it belongs to: the app's in keys.go, and
+// the form's on its inputs, which capture text, in form.go. The styles are
+// made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -23,11 +26,13 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -57,6 +62,7 @@ var (
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	form  form
@@ -72,14 +78,16 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:        newStyles(tint.TintRosePine),
+		st:        newStyles(theme.New(tint.TintRosePine, colorprofile.TrueColor)),
+		keys:      defaultKeys(),
 		confirm:   anim.NewPresence(anim.Duration(200 * time.Millisecond)),
 		overwrite: anim.NewPresence(anim.Duration(200 * time.Millisecond)),
 		drop:      anim.NewPresence(anim.Spring(9, 0.35)),
 	}
-	// Clicks move the focus, before the handler of what was clicked runs.
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)), bloom.WithFocus(&m.focus))
-	m.form = form{st: m.st, focus: &m.focus, values: make(map[bloom.ID]string), save: m.askToSave}
+	// Clicks move the focus, before the handler of what was clicked runs,
+	// and Root.Key moves it with tab, after the layout's bindings.
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	m.form = form{st: m.st, keys: defaultFormKeys(), focus: &m.focus, values: make(map[bloom.ID]string), save: m.askToSave}
 	m.toast = toast{st: m.st, presence: anim.NewPresence(anim.Duration(600*time.Millisecond), anim.Ease(anim.Linear))}
 	m.focus.Set(fieldName)
 	return m
@@ -95,12 +103,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		// Tab moves the focus, and enter and space press a focused button.
-		cmd, ok := m.focus.Update(msg, m.ui.Frame())
-		if !ok {
-			cmd = m.key(msg)
-		}
-		cmds = append(cmds, cmd)
+		// Keys go to the bindings of the layout, from the focused node out,
+		// and then move the focus, or press a focused button.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.confirm, &m.overwrite, &m.drop, &m.toast.presence))
 	return m, tea.Batch(cmds...)
@@ -109,20 +115,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
-}
-
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "ctrl+c":
-		return tea.Quit
-	case "esc":
-		return m.closeTop()
-	}
-	return m.form.key(msg)
 }
 
 // askToSave opens the dialog that confirms saving.
@@ -173,7 +169,7 @@ func (m *model) dialogs() int {
 }
 
 // layout places the form, with the status line below it, and the layers
-// over them.
+// over them. The app's bindings go on the outermost node.
 func (m *model) layout() bloom.Child {
 	status := fmt.Sprintf(
 		" focus: %s · in the form: %v · dialogs open: %d · saved %d times",
@@ -184,11 +180,14 @@ func (m *model) layout() bloom.Child {
 		bloom.Fill(bloom.Centered(bloom.Row(bloom.Fixed(60, &m.form).ID(scopeForm).Scope()))),
 		bloom.Fixed(1, bloom.Text(status).Style(m.st.statusBar)),
 	)
-	return bloom.Overlay(base, m.layers()...)
+	return bloom.Overlay(base, m.layers()...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
+// layers are the dropdown, the dialogs and the toast. Each dialog is a modal
+// layer, which keys stop at, so each closes itself with esc.
 func (m *model) layers() []bloom.LayerNode {
 	var layers []bloom.LayerNode
+	closeTop := key.Do(m.keys.Close, m.closeTop)
 
 	// The dropdown is a plain layer under the language input, not modal.
 	if menu, ok := m.form.dropdown(); ok {
@@ -214,7 +213,8 @@ func (m *model) layers() []bloom.LayerNode {
 		On(on.ClickOutside(m.closeTop)).
 		Backdrop(m.st.backdrop).
 		Shadow(1, 1, fx.Dim{Amount: 0.7}).
-		Presence(m.confirm, fx.Fade{}, fx.Slide{From: fx.Bottom})
+		Presence(m.confirm, fx.Fade{}, fx.Slide{From: fx.Bottom}).
+		Keys(closeTop)
 
 	// The spring overshoots 1, which bounces the dialog past its place. It
 	// only moves the dialog: its fade and backdrop follow an eased presence.
@@ -236,7 +236,8 @@ func (m *model) layers() []bloom.LayerNode {
 		Offset(0, drop).
 		Backdrop(m.st.backdrop).
 		Shadow(2, 1, fx.Dim{Amount: 0.7}).
-		Presence(m.overwrite, fx.Fade{})
+		Presence(m.overwrite, fx.Fade{}).
+		Keys(closeTop)
 
 	return append(layers, confirm, overwrite, m.toast.Layer())
 }

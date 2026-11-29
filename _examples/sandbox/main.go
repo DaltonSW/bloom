@@ -15,7 +15,9 @@
 // second Drawable graphing the frame times.
 //
 // Keys: 1-5 pick a material, [ and ] or the wheel size the brush, r makes it
-// rain, c clears, space pauses, q quits. Drag over the world to pour.
+// rain, c clears, space pauses, q quits. Drag over the world to pour. The
+// styles are made from a bloom/style theme in styles.go, the materials keep
+// their own colors, in draw.go, and the key bindings are in keys.go.
 package main
 
 import (
@@ -26,10 +28,12 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -46,7 +50,8 @@ const stepRate = 60
 // from.
 const worldID bloom.ID = "world"
 
-// tools are the materials to pour, in the order of their keys.
+// tools are the materials to pour, in the order of their keys (see
+// keys.Tools).
 var tools = []struct {
 	name string
 	m    material
@@ -61,6 +66,7 @@ var tools = []struct {
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	world   *world
@@ -80,12 +86,13 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:     newStyles(tint.TintRosePine),
+		st:     newStyles(theme.New(tint.TintRosePine, colorprofile.TrueColor)),
+		keys:   defaultKeys(),
 		world:  newWorld(1),
 		clock:  anim.NewTicker(anim.FPS(fps)),
 		radius: 3,
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	return m
 }
 
@@ -99,22 +106,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch k := msg.String(); k {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "1", "2", "3", "4", "5":
-			m.tool = int(k[0] - '1')
-		case "[":
-			m.resize(-1)
-		case "]":
-			m.resize(1)
-		case "r":
-			m.raining = !m.raining
-		case "c":
-			m.world.clear()
-		case "space":
-			cmds = append(cmds, m.clock.Toggle())
-		}
+		// Keys go to the bindings of the layout, here only the app's own.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.clock))
 	m.fit()
@@ -198,16 +192,35 @@ func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	m.perf.framed(time.Since(start))
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	v.WindowTitle = "bloom · sandbox"
 	return v
 }
 
+// handlers are the app's key handlers, for the outermost node.
+func (m *model) handlers() []key.Handler {
+	km := m.keys
+	hs := []key.Handler{
+		key.Do(km.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(km.Smaller, func() tea.Cmd { m.resize(-1); return nil }),
+		key.Do(km.Bigger, func() tea.Cmd { m.resize(1); return nil }),
+		key.Do(km.Rain, func() tea.Cmd { m.raining = !m.raining; return nil }),
+		key.Do(km.Clear, func() tea.Cmd { m.world.clear(); return nil }),
+		key.Do(km.Pause, m.clock.Toggle),
+	}
+	for i, b := range km.Tools {
+		hs = append(hs, key.Do(b, func() tea.Cmd { m.tool = i; return nil }))
+	}
+	return hs
+}
+
 // layout places the world beside the sidebar, which goes when the screen is
-// narrow, over the status line.
+// narrow, over the status line. The app's bindings go on the outermost
+// node, and the status line's keys are written from them.
 func (m *model) layout() bloom.Child {
+	km := m.keys
 	state := ""
 	if !m.clock.Animating() {
 		state = " (paused)"
@@ -216,15 +229,17 @@ func (m *model) layout() bloom.Child {
 	if m.raining {
 		rain = "on"
 	}
-	hints := fmt.Sprintf(" drag: pour · right drag: erase · wheel/[ ]: brush · 1-5: material · r: rain (%s) · c: clear · space: pause%s · q: quit",
-		rain, state)
+	picks := km.Tools
+	hints := fmt.Sprintf(" drag: pour · right drag: erase · wheel/%s %s: brush · %s-%s: material · %s: rain (%s) · %s: clear · %s: pause%s · %s: quit",
+		km.Smaller.HelpKey(), km.Bigger.HelpKey(), picks[0].HelpKey(), picks[len(picks)-1].HelpKey(),
+		km.Rain.HelpKey(), rain, km.Clear.HelpKey(), km.Pause.HelpKey(), state, km.Quit.HelpKey())
 	return bloom.Column(
 		bloom.Fill(bloom.Row(
 			bloom.Fill(bloom.Box(m.st.panel, m.worldNode())),
 			bloom.Fixed(30, bloom.Box(m.st.panel.Padding(0, 1), m.sidebar())).Collapsible(1),
 		)),
 		bloom.Text(hints).Style(m.st.status).Truncate(),
-	)
+	).Keys(m.handlers()...)
 }
 
 // worldNode is the world's Drawable, with its mouse handlers, which are
@@ -300,7 +315,7 @@ func (m *model) sidebar() bloom.Child {
 		}
 		rows = append(rows, bloom.Row(
 			bloom.Text(swatch).Style(st.swatch(t.m, m.hue())),
-			bloom.Fill(bloom.Text(fmt.Sprintf("%d %s", i+1, t.name)).Style(style).HoverStyle(st.hovered)),
+			bloom.Fill(bloom.Text(m.keys.Tools[i].HelpKey()+" "+t.name).Style(style).HoverStyle(st.hovered)),
 		).On(on.Click(func() tea.Cmd {
 			m.tool = i
 			return nil

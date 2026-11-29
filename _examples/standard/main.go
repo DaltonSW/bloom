@@ -10,8 +10,9 @@
 // changing the sidebar in the handler, which would only change a copy.
 //
 // The example is laid out as the others are: the styles are made from a
-// tint in styles.go, each component is in a file of its own, and this file
-// has the model, which keeps the components and places them in View.
+// bloom/style theme in styles.go, the app's key bindings are in keys.go,
+// each component is in a file of its own, and this file has the model,
+// which keeps the components and places them in View.
 package main
 
 import (
@@ -19,8 +20,10 @@ import (
 	"os"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -30,6 +33,7 @@ var pages = []string{"Home", "Settings", "About"}
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	sidebar sidebar
@@ -38,10 +42,10 @@ type model struct {
 }
 
 func newModel() *model {
-	m := &model{st: newStyles(tint.TintEverforestDarkMed)}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m := &model{st: newStyles(theme.New(tint.TintEverforestDarkMed, colorprofile.TrueColor)), keys: defaultKeys()}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.sidebar = sidebar{st: m.st}
-	m.status = statusbar{msg: "click a page, or q to quit"}
+	m.status = statusbar{st: m.st, msg: "click a page, or " + m.keys.Quit.HelpKey() + " to quit"}
 	return m
 }
 
@@ -55,9 +59,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		if msg.String() == "q" || msg.String() == "ctrl+c" {
-			return m, tea.Quit
-		}
+		// Keys go to the bindings of the layout, here only the app's own.
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	case openMsg:
 		m.sidebar.selected, m.reader.page = int(msg), int(msg)
 		m.status.msg = "opened " + pages[msg]
@@ -76,11 +80,11 @@ func (m *model) View() tea.View {
 			bloom.Fill(bloom.Box(m.st.page, bloom.View(&m.reader))).Min(30),
 		)),
 		m.status,
-	))
+	).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit })))
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 

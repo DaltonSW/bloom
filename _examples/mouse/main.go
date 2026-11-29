@@ -12,6 +12,9 @@
 // scrolled out of sight, and ctrl+c copies it. Wheel and motion events are
 // throttled with bloom.ThrottleMouse.
 //
+// The styles come from a bloom/style theme, in styles.go, and the keys are
+// bindings, in keys.go, on the outermost node, which Root.Key routes.
+//
 // Keys: ctrl+c copies the selection, or quits when there is none; esc
 // clears the selection; q quits. Everything else is the mouse.
 package main
@@ -24,9 +27,11 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/clip"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -35,6 +40,7 @@ var files = []string{"main.go", "model.go", "view.go", "update.go", "styles.go",
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	reader   reader
@@ -45,11 +51,12 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:     newStyles(tint.TintCatppuccinMocha),
+		st:     newStyles(theme.New(tint.TintCatppuccinMocha, colorprofile.TrueColor)),
+		keys:   defaultKeys(),
 		split:  22,
 		status: "hover, click, or double click a file; drag the divider or over the text",
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)), bloom.WithClipboard(clip.Write))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithClipboard(clip.Write))
 	m.reader = reader{st: m.st, buf: bloom.NewBuffer("double click a file to open it")}
 	return m
 }
@@ -64,26 +71,35 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case bloom.SelectionMsg:
-		m.status = fmt.Sprintf("selected %d lines; ctrl+c copies", strings.Count(msg.Text, "\n")+1)
+		m.status = fmt.Sprintf("selected %d lines; %s to %s", strings.Count(msg.Text, "\n")+1, m.keys.Copy.HelpKey(), m.keys.Copy.Label)
 	case bloom.CopyMsg:
 		m.status = fmt.Sprintf("copied %d characters", len(msg.Text))
 		if msg.Err != nil {
 			m.status = "copied with OSC 52 only: " + msg.Err.Error()
 		}
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "ctrl+c":
-			if copied := m.ui.CopySelection(); copied != nil {
-				return m, tea.Batch(cmd, copied)
-			}
-			return m, tea.Quit
-		case "esc":
-			m.ui.ClearSelection()
-		case "q":
-			return m, tea.Quit
-		}
+		// Keys go to the bindings of the layout, here only the app's own.
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
+}
+
+// hasSelection reports whether there is text selected, for the bindings that
+// work only then.
+func (m *model) hasSelection() bool {
+	_, ok := m.ui.Selection()
+	return ok
+}
+
+// handlers are the app's bindings. Copy comes before Quit, which shares its
+// ctrl+c, and takes it only while there is a selection.
+func (m *model) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(m.keys.Copy, m.ui.CopySelection).When(m.hasSelection),
+		key.Do(m.keys.Clear, func() tea.Cmd { m.ui.ClearSelection(); return nil }).When(m.hasSelection),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}
 }
 
 func (m *model) View() tea.View {
@@ -96,11 +112,11 @@ func (m *model) View() tea.View {
 			bloom.Fill(bloom.Box(m.st.panel, &m.reader)),
 		)),
 		bloom.Text(" "+m.status).Style(m.st.status).Truncate(),
-	))
+	).Keys(m.handlers()...))
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 

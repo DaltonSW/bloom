@@ -6,6 +6,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -16,6 +17,14 @@ const (
 	serviceWidth = 10
 	statusWidth  = 11
 	secretWidth  = 14
+)
+
+// The statuses of a deployment.
+const (
+	statusHealthy  = "healthy"
+	statusDegraded = "degraded"
+	statusRolling  = "rolling"
+	statusFailed   = "failed"
 )
 
 // deployment is a row of the table. A status that needs explaining has a
@@ -29,18 +38,33 @@ type deployment struct {
 }
 
 var deployments = []deployment{
-	{"api", "registry.internal/platform/api:v2.14.3-rc.1+build.8812", "healthy", "", "sk_live_4eC39HqLyjWDarjtT1"},
-	{"web", "registry.internal/web:v5.2.0", "healthy", "", "sk_live_9fA02LmQpZbXcVt7Rk"},
-	{"payments", "registry.internal/payments/ledger-api:2026.11.3-hotfix.2", "degraded", "2 of 3 replicas ready · restarted 4m ago", "sk_live_T7yH1nBvC3xZqW8e"},
-	{"search", "registry.internal/search:v1.9.4", "healthy", "", "sk_live_Mn5Kp2Qs8Xr4Tv1w"},
-	{"worker", "registry.internal/jobs/worker-batch:v3.0.0-beta.7-arm64", "rolling", "rolling out · 4 of 6 pods updated", "sk_live_Hb6Gc9Jd2Ke5Lf8m"},
-	{"mailer", "registry.internal/notify/mailer:v0.8.1-patch.3", "failed", "CrashLoopBackOff · exit code 137 (out of memory)", "sk_live_Qa3Wz7Ex1Rc5Tv9y"},
+	{"api", "registry.internal/platform/api:v2.14.3-rc.1+build.8812", statusHealthy, "", "sk_live_4eC39HqLyjWDarjtT1"},
+	{"web", "registry.internal/web:v5.2.0", statusHealthy, "", "sk_live_9fA02LmQpZbXcVt7Rk"},
+	{"payments", "registry.internal/payments/ledger-api:2026.11.3-hotfix.2", statusDegraded, "2 of 3 replicas ready · restarted 4m ago", "sk_live_T7yH1nBvC3xZqW8e"},
+	{"search", "registry.internal/search:v1.9.4", statusHealthy, "", "sk_live_Mn5Kp2Qs8Xr4Tv1w"},
+	{"worker", "registry.internal/jobs/worker-batch:v3.0.0-beta.7-arm64", statusRolling, "rolling out · 4 of 6 pods updated", "sk_live_Hb6Gc9Jd2Ke5Lf8m"},
+	{"mailer", "registry.internal/notify/mailer:v0.8.1-patch.3", statusFailed, "CrashLoopBackOff · exit code 137 (out of memory)", "sk_live_Qa3Wz7Ex1Rc5Tv9y"},
 }
+
+// tableKeys are the table's bindings, which move the selection.
+type tableKeys struct {
+	Up, Down key.Binding
+}
+
+func defaultTableKeys() tableKeys {
+	return tableKeys{
+		Up:   key.New("table.up", "up", "up", "k").WithHelp("↑/k"),
+		Down: key.New("table.down", "down", "down", "j").WithHelp("↓/j"),
+	}
+}
+
+var _ = key.Register(defaultTableKeys())
 
 // table is the table of deployments, a row of which can be selected, with a
 // click or the keyboard.
 type table struct {
 	st       styles
+	keys     tableKeys
 	selected int // the selected row, or -1
 }
 
@@ -51,16 +75,21 @@ func (t *table) Layout(bloom.Context) bloom.Child {
 	for i := range deployments {
 		rows = append(rows, t.deploymentRow(i))
 	}
-	return bloom.Column(rows...)
+	return bloom.Column(rows...).Keys(t.handlers()...)
 }
 
-// key moves the selection up and down.
-func (t *table) key(msg tea.KeyPressMsg) {
-	switch msg.String() {
-	case "up", "k":
-		t.selected = max(t.selected-1, 0)
-	case "down", "j":
-		t.selected = min(t.selected+1, len(deployments)-1)
+// handlers move the selection up and down. The table takes no focus, so
+// they work wherever the focus is.
+func (t *table) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(t.keys.Up, func() tea.Cmd {
+			t.selected = max(t.selected-1, 0)
+			return nil
+		}),
+		key.Do(t.keys.Down, func() tea.Cmd {
+			t.selected = min(t.selected+1, len(deployments)-1)
+			return nil
+		}),
 	}
 }
 
@@ -100,13 +129,13 @@ func (t *table) status(d deployment) bloom.TextNode {
 	var icon string
 	var opts []bloom.TipOption
 	switch d.status {
-	case "healthy":
+	case statusHealthy:
 		st, icon = t.st.healthy, "●"
-	case "degraded":
+	case statusDegraded:
 		st, icon = t.st.degraded, "◐"
-	case "rolling":
+	case statusRolling:
 		st, icon = t.st.rolling, "◌"
-	case "failed":
+	case statusFailed:
 		st, icon = t.st.failed, "✕"
 		opts = append(opts, bloom.TipStyle(t.st.failedTip))
 	}

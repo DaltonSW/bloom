@@ -10,7 +10,10 @@
 // no timers of its own.
 //
 // Keys: up/down select, b shows a banner, space pauses the motion, q quits.
-// Items can be clicked.
+// Items can be clicked. The keys are bloom/key bindings: the watchlist's on
+// it, in watchlist.go, the banner's in banner.go, and the app's on the
+// outermost node, in keys.go. The styles are made from a bloom/style theme in
+// styles.go.
 package main
 
 import (
@@ -20,9 +23,11 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -35,9 +40,11 @@ var headlines = []string{
 }
 
 type model struct {
-	ui   *bloom.Root
-	st   styles
-	w, h int
+	ui       *bloom.Root
+	st       styles
+	keys     keys
+	listKeys listKeys
+	w, h     int
 
 	selected int
 	paused   bool
@@ -51,7 +58,9 @@ type model struct {
 func newModel() *model {
 	linear := []anim.Option{anim.Ease(anim.Linear), anim.FPS(60)}
 	m := &model{
-		st:       newStyles(tint.TintNightOwl),
+		st:       newStyles(theme.New(tint.TintNightOwl, colorprofile.TrueColor)),
+		keys:     defaultKeys(),
+		listKeys: defaultListKeys(),
 		headline: anim.NewLoop(24*time.Second, anim.FPS(60)),
 		// The name waits a moment, truncated, before it starts to scroll.
 		name: anim.NewSequence(0,
@@ -64,7 +73,7 @@ func newModel() *model {
 			anim.To(0, anim.Duration(900*time.Millisecond)),
 		).With(anim.Ease(anim.InOutQuad), anim.FPS(30)),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.banner = newBanner()
 	m.banner.setStyles(m.st)
 	return m
@@ -82,7 +91,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		cmds = append(cmds, m.key(msg))
+		// Keys go to the bindings of the layout: the watchlist's, then the
+		// app's.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.headline, &m.name, &m.pulse, &m.banner.presence))
 	return m, tea.Batch(cmds...)
@@ -91,40 +103,43 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	// The loops slow down while the terminal is not focused.
 	v.ReportFocus = true
 	return v
 }
 
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return tea.Quit
-	case "up":
-		return m.selectItem((m.selected + len(stocks) - 1) % len(stocks))
-	case "down":
-		return m.selectItem((m.selected + 1) % len(stocks))
-	case "b":
-		return m.banner.show()
-	case "space":
-		m.paused = !m.paused
-		if m.paused {
-			m.headline.Stop()
-			m.name.Stop()
-			m.pulse.Stop()
-			return nil
-		}
-		return m.play()
+// handlers are the app's bindings, on the outermost node, with the
+// banner's, whose layer isn't there while it's hidden.
+func (m *model) handlers() []key.Handler {
+	return append([]key.Handler{
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.keys.Pause, m.togglePause),
+	}, m.banner.handlers()...)
+}
+
+// togglePause pauses the motion, or starts it again.
+func (m *model) togglePause() tea.Cmd {
+	m.paused = !m.paused
+	if m.paused {
+		m.headline.Stop()
+		m.name.Stop()
+		m.pulse.Stop()
+		return nil
 	}
-	return nil
+	return m.play()
 }
 
 // play starts the motion that runs for as long as the feed is live.
 func (m *model) play() tea.Cmd {
 	return tea.Batch(m.headline.Loop(), m.name.Loop(), m.pulse.Loop())
+}
+
+// stepItem moves the selection by rows, wrapping around.
+func (m *model) stepItem(by int) tea.Cmd {
+	return m.selectItem((m.selected + len(stocks) + by) % len(stocks))
 }
 
 // selectItem selects an item, whose name starts scrolling from the start.
@@ -148,7 +163,7 @@ func (m *model) phase(s *anim.Sequence) float64 {
 // layout places the title bar and the headlines over the watchlist, with
 // the keys at the bottom, and the banner over it all.
 func (m *model) layout() bloom.Child {
-	pulse := blend(m.st.dim, m.st.goodOn, m.phase(&m.pulse))
+	pulse := blend(m.st.dim, m.st.lit, m.phase(&m.pulse))
 	title := bloom.Row(
 		bloom.Fill(bloom.Text("◆ markets").Style(m.st.header)),
 		bloom.Text("•").Style(m.st.pulse.Foreground(pulse)),
@@ -162,15 +177,23 @@ func (m *model) layout() bloom.Child {
 		bloom.Fill(feed),
 	)
 
-	list := watchlist{st: &m.st, selected: m.selected, phase: m.phase(&m.name), pick: m.selectItem}
+	list := watchlist{
+		st: &m.st, keys: &m.listKeys, selected: m.selected, phase: m.phase(&m.name),
+		pick: m.selectItem, step: m.stepItem,
+	}
 	base := bloom.Column(
 		title,
 		news,
 		bloom.Fill(bloom.Box(m.st.panel, list)),
-		bloom.Text("↑↓ select · b banner · space pause · q quit").Style(m.st.status).Truncate(),
+		bloom.Text(strings.Join([]string{
+			hint("select", m.listKeys.Up, m.listKeys.Down),
+			hint(m.banner.keys.Show.Label, m.banner.keys.Show),
+			hint(m.keys.Pause.Label, m.keys.Pause),
+			hint(m.keys.Quit.Label, m.keys.Quit),
+		}, " · ")).Style(m.st.status).Truncate(),
 	)
 
-	return bloom.Overlay(base, m.banner.Layer(stocks[m.selected].name))
+	return bloom.Overlay(base, m.banner.Layer(stocks[m.selected].name)).Keys(m.handlers()...)
 }
 
 func main() {

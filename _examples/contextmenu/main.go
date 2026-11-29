@@ -10,7 +10,9 @@
 // that closes a menu still reaches what it is on, so a right click on
 // another file moves the menu there.
 //
-// Keys: esc closes the menu, q quits. Everything else is the mouse.
+// Keys: esc closes the menu, q quits. Everything else is the mouse. The
+// styles are made from a bloom/style theme in styles.go, the app's key
+// bindings are in keys.go, and the menu's are with it, in menu.go.
 package main
 
 import (
@@ -22,9 +24,11 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -36,6 +40,7 @@ type file struct {
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	menu menu
@@ -48,7 +53,8 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st: newStyles(tint.TintTokyoNightStorm),
+		st:   newStyles(theme.New(tint.TintTokyoNightStorm, colorprofile.TrueColor)),
+		keys: defaultKeys(),
 		files: []*file{
 			{"main.go", "2.1 kB"},
 			{"model.go", "4.8 kB"},
@@ -59,8 +65,8 @@ func newModel() *model {
 		},
 		status: "right click a file, or the empty space below the files",
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
-	m.menu = menu{st: m.st}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.menu = menu{st: m.st, keys: defaultMenuKeys()}
 	return m
 }
 
@@ -74,12 +80,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "esc":
-			m.menu.close()
-		}
+		// Keys go to the bindings of the layout: the menu's while it is
+		// open, then the app's.
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
 }
@@ -87,9 +91,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
@@ -134,7 +138,8 @@ func (m *model) listMenu() []action {
 }
 
 // layout places the files, with the status line under them, and the menu
-// over them while it is open.
+// over them while it is open. The app's bindings go on the outermost node,
+// and the menu's on its layer.
 func (m *model) layout() bloom.Child {
 	rows := make([]bloom.Child, 0, len(m.files)+1)
 	for i, f := range m.files {
@@ -166,10 +171,10 @@ func (m *model) layout() bloom.Child {
 	// followed between frames by where they are in the tree, so a click that
 	// closes the menu on press still finds its file on release.
 	var layers []bloom.LayerNode
-	if len(m.menu.items) > 0 {
+	if m.menu.isOpen() {
 		layers = append(layers, m.menu.Layer(m.w, m.h))
 	}
-	return bloom.Overlay(base, layers...)
+	return bloom.Overlay(base, layers...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 func main() {

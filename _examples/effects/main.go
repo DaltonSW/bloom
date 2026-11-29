@@ -8,7 +8,7 @@
 // uv.Drawable placed with bloom.Drawable. The backdrops example shows the
 // backdrop effects.
 //
-// Keys: space pauses, q quits.
+// Keys, bound in keys.go: space pauses, q quits.
 package main
 
 import (
@@ -17,10 +17,12 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -29,6 +31,7 @@ const sampleText = "The quick brown fox\njumps over the lazy\ndog. 0123456789 鉁
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	gallery []galleryCard // the cards, each with its effects
@@ -39,15 +42,19 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st: newStyles(tint.TintDracula),
+		st:   newStyles(theme.New(tint.TintDracula, colorprofile.TrueColor)),
+		keys: defaultKeys(),
 		t: anim.NewSequence(0,
 			anim.To(1), anim.Hold(700*time.Millisecond),
 			anim.To(0), anim.Hold(700*time.Millisecond),
 		).With(anim.Duration(1400*time.Millisecond), anim.Ease(anim.InOutCubic)),
 		phase: anim.NewLoop(26 * time.Second),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
-	m.gallery = newGallery(m.st.fit.Color(roles.Accent))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	// The effects blend raw colors, so they take them from the theme's
+	// swatches: the page's text, and the primary tone.
+	p := m.st.theme.Palette()
+	m.gallery = newGallery(p.Background.Text.Color, p.Background.Primary.Text.Color)
 	return m
 }
 
@@ -61,18 +68,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "space":
-			m.paused = !m.paused
-			if m.paused {
-				m.t.Stop()
-				m.phase.Stop()
-			} else {
-				cmds = append(cmds, m.t.Loop(), m.phase.Loop())
-			}
-		}
+		// Keys go to the bindings of the layout, here only the app's own.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	return m, tea.Batch(append(cmds, anim.Update(msg, &m.t, &m.phase))...)
 }
@@ -80,10 +78,21 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
+}
+
+// pause pauses the gallery, or plays it again.
+func (m *model) pause() tea.Cmd {
+	m.paused = !m.paused
+	if m.paused {
+		m.t.Stop()
+		m.phase.Stop()
+		return nil
+	}
+	return tea.Batch(m.t.Loop(), m.phase.Loop())
 }
 
 // layout places the cards in a grid, over the status line.
@@ -97,10 +106,14 @@ func (m *model) layout() bloom.Child {
 	drawing := bloom.Drawable(plasma{t: m.phase.Float()})
 	cards = append(cards, m.st.card("Drawable + Fade", bloom.Transition(t, drawing, fx.Fade{})))
 
-	hints := fmt.Sprintf(" t = %.2f 路 space: pause 路 q: quit", t)
+	hints := fmt.Sprintf(" t = %.2f 路 %s: %s 路 %s: %s", t,
+		m.keys.Pause.HelpKey(), m.keys.Pause.Label, m.keys.Quit.HelpKey(), m.keys.Quit.Label)
 	return bloom.Column(
 		bloom.Fill(bloom.Grid(3, cards...).Gap(1, 0)),
 		bloom.Text(hints).Style(m.st.status).Truncate(),
+	).Keys(
+		key.Do(m.keys.Pause, m.pause),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	)
 }
 

@@ -12,7 +12,11 @@
 // saying the window is too small in place of the layout.
 //
 // Keys: up/down pick an article, pgup/pgdown or j/k scroll, q quits. The
-// mouse wheel scrolls the reader and a click picks an article.
+// mouse wheel scrolls the reader and a click picks an article. Each key is
+// a binding with an ID, in keys.go: the app's on the outermost node, and the
+// reader's on the reader, which takes no focus, so its keys reach it as
+// they come. Below the size the reader needs, it isn't drawn, so they wait.
+// The styles are made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -20,9 +24,11 @@ import (
 	"os"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -42,6 +48,8 @@ const minWidth, minHeight = 40, 10
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
+	read readerKeys
 	w, h int
 
 	selected int
@@ -51,10 +59,12 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:   newStyles(tint.TintGruvboxDark),
+		st:   newStyles(theme.New(tint.TintGruvboxDark, colorprofile.TrueColor)),
+		keys: defaultKeys(),
+		read: defaultReaderKeys(),
 		text: bloom.NewBuffer(articles[0].body),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	return m
 }
 
@@ -68,46 +78,45 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		}
-		// The reader scrolls from where it was on screen, by its height there
-		// for a page. While it isn't on screen, as when the window is too
-		// small for it, keys that would change the layout wait.
-		v, ok := m.ui.Frame().Viewport(paneText)
-		if !ok {
-			break
-		}
-		switch msg.String() {
-		case "up":
-			m.pick(m.selected - 1)
-		case "down":
-			m.pick(m.selected + 1)
-		case "j":
-			m.at = v.Down(1)
-		case "k":
-			m.at = v.Up(1)
-		case "pgdown", "space":
-			m.at = v.PageDown()
-		case "pgup":
-			m.at = v.PageUp()
-		}
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
+}
+
+// readerHandlers are the reader's bindings. It scrolls from where it was on
+// screen, by its height there for a page.
+func (m *model) readerHandlers() []key.Handler {
+	scroll := func(to func(v bloom.ViewportView) bloom.ViewportPos) func() tea.Cmd {
+		return func() tea.Cmd {
+			if v, ok := m.ui.Frame().Viewport(paneText); ok {
+				m.at = to(v)
+			}
+			return nil
+		}
+	}
+	return []key.Handler{
+		key.Do(m.read.Prev, func() tea.Cmd { m.pick(m.selected - 1); return nil }),
+		key.Do(m.read.Next, func() tea.Cmd { m.pick(m.selected + 1); return nil }),
+		key.Do(m.read.Down, scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Down(1) })),
+		key.Do(m.read.Up, scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Up(1) })),
+		key.Do(m.read.PageDown, scroll(bloom.ViewportView.PageDown)),
+		key.Do(m.read.PageUp, scroll(bloom.ViewportView.PageUp)),
+	}
 }
 
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
 // layout places the screen, or below the size the reader needs, a note
-// saying the window is too small in its place.
+// saying the window is too small in its place. The app's bindings go on
+// the outermost node.
 func (m *model) layout() bloom.Child {
 	// The status bar says which panes fit and where the reader is. They are
 	// found with bloom.Solve, which lays out the frame about to be drawn
@@ -115,7 +124,8 @@ func (m *model) layout() bloom.Child {
 	// is the same size whatever it says.
 	status := statusbar{st: &m.st, w: m.w, h: m.h}
 	status.frame = bloom.Solve(m.w, m.h, m.screen(status))
-	return bloom.MinSize(minWidth, minHeight, m.screen(status))
+	return bloom.MinSize(minWidth, minHeight, m.screen(status)).
+		Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 // screen places the toolbar over the panes, and the status bar under them.
@@ -131,6 +141,7 @@ func (m *model) screen(status statusbar) bloom.Child {
 	reader := bloom.Fill(bloom.Box(m.st.pane, text)).
 		ID(paneReader).
 		Min(40).
+		Keys(m.readerHandlers()...).
 		On(on.Scroll(func(_, dy int) tea.Cmd {
 			if v, ok := m.ui.Frame().Viewport(paneText); ok {
 				m.at = v.Down(dy * 3)

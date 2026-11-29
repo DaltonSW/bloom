@@ -5,33 +5,42 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles. The model keeps them, so that nothing is a package
-// global.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles. The model keeps them, so that nothing is a package global.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
-	panel   lipgloss.Style // the frame of a box, padded
-	focused lipgloss.Style // the frame of the box with focus
-	hint    lipgloss.Style // the line of help under the boxes
+	panel   lipgloss.Style   // the frame of a box, padded
+	focused lipgloss.Style   // the frame of the box with focus
+	hint    lipgloss.Style   // the line of help under the boxes
+	input   textinput.Styles // the inputs' own styles
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as a border or the focused box, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	panel := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)).Padding(0, 1)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	// The inputs' text, prompt and placeholder come from the theme too,
+	// rather than the fixed colors Bubbles gives them.
+	text := textinput.StyleState{
+		Text:        t.Text(),
+		Prompt:      t.Text(),
+		Placeholder: t.Subtle(),
+		Suggestion:  t.Subtle(),
+	}
+	input := textinput.DefaultDarkStyles()
+	input.Focused, input.Blurred = text, text
+	input.Cursor.Color = t.Palette().Background.Text.Color
 	return styles{
-		fit:     f,
-		panel:   panel,
-		focused: panel.BorderForeground(f.Color(roles.Accent)),
-		hint:    f.Text(roles.Subtle).Padding(0, 1),
+		theme:   t,
+		panel:   t.Frame(style.Neutral, style.Idle).Padding(0, 1),
+		focused: t.Frame(style.Neutral, style.Focus).Padding(0, 1),
+		hint:    t.Subtle().Padding(0, 1),
+		input:   input,
 	}
 }

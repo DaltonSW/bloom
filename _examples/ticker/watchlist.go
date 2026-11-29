@@ -8,9 +8,24 @@ import (
 	"fmt"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 )
+
+// listKeys are the watchlist's bindings, on its node.
+type listKeys struct {
+	Up, Down key.Binding
+}
+
+func defaultListKeys() listKeys {
+	return listKeys{
+		Up:   key.New("watchlist.up", "up", "up").WithHelp("↑"),
+		Down: key.New("watchlist.down", "down", "down").WithHelp("↓"),
+	}
+}
+
+var _ = key.Register(defaultListKeys())
 
 type stock struct {
 	name   string
@@ -30,29 +45,33 @@ var stocks = []stock{
 }
 
 // watchlist is a row for each stock, which can be clicked. Long names are
-// cut off, except for the selected one, which scrolls.
+// cut off, except for the selected one, which scrolls. It is built afresh
+// each frame, so its keys move the selection by step, which starts from
+// the model's selection as it is when the key comes, not this frame's.
 type watchlist struct {
 	st       *styles
+	keys     *listKeys
 	selected int     // index into stocks
 	phase    float64 // 0 to 1, how far the selected name has scrolled
 
-	pick func(i int) tea.Cmd // selects stock i
+	pick func(i int) tea.Cmd  // selects stock i
+	step func(by int) tea.Cmd // moves the selection by rows, wrapping around
 }
 
 func (l watchlist) Layout(bloom.Context) bloom.Child {
 	rows := make([]bloom.Child, 0, len(stocks)+1)
 	for i, s := range stocks {
-		st, right, phase, good, bad := l.st.item, l.st.itemRight, 0.0, l.st.good, l.st.bad
+		st, right, phase, up, down := l.st.item, l.st.itemRight, 0.0, l.st.up, l.st.down
 		if i == l.selected {
-			st, right, phase, good, bad = l.st.selected, l.st.selectedRight, l.phase, l.st.goodOn, l.st.badOn
+			st, right, phase, up, down = l.st.selected, l.st.selectedRight, l.phase, l.st.upOn, l.st.downOn
 		}
-		trend := good
+		trend := up
 		if s.change < 0 {
-			trend = bad
+			trend = down
 		}
 
 		price := bloom.Text(fmt.Sprintf("%.2f", s.price)).Style(right)
-		change := bloom.Text(fmt.Sprintf("%+.1f%%", s.change)).Style(right.Foreground(trend))
+		change := bloom.Text(fmt.Sprintf("%+.1f%%", s.change)).Style(trend)
 		rows = append(rows, bloom.Row(
 			bloom.Fill(bloom.Marquee(s.name, phase).Style(st)),
 			bloom.Fixed(11, price),
@@ -60,5 +79,8 @@ func (l watchlist) Layout(bloom.Context) bloom.Child {
 		).On(on.Click(func() tea.Cmd { return l.pick(i) })))
 	}
 	rows = append(rows, bloom.Space())
-	return bloom.Column(rows...)
+	return bloom.Column(rows...).Keys(
+		key.Do(l.keys.Up, func() tea.Cmd { return l.step(-1) }),
+		key.Do(l.keys.Down, func() tea.Cmd { return l.step(1) }),
+	)
 }

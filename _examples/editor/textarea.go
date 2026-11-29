@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -32,11 +33,118 @@ const (
 	joinDelete = "delete"
 )
 
+// motion is a way to move the caret.
+type motion uint8
+
+const (
+	moveUp motion = iota
+	moveDown
+	movePageUp
+	movePageDown
+	moveLeft
+	moveRight
+	moveWordLeft
+	moveWordRight
+	moveHome
+	moveEnd
+	moveTop
+	moveBottom
+)
+
+// motionKeys are the keys that move the caret, one binding for each motion.
+type motionKeys struct {
+	Up, Down, PageUp, PageDown, Left, Right, WordLeft, WordRight, Home, End, Top, Bottom key.Binding
+}
+
+// newMotionKeys returns the keys that move the caret, or with selecting,
+// those that select as they move it: the same keys with shift.
+func newMotionKeys(selecting bool) motionKeys {
+	b := func(name, label string, keys ...string) key.Binding {
+		if !selecting {
+			return key.New("editor."+name, label, keys...)
+		}
+		for i, k := range keys {
+			// Modifiers are written ctrl, alt, shift, in that order.
+			if rest, ok := strings.CutPrefix(k, "ctrl+"); ok {
+				keys[i] = "ctrl+shift+" + rest
+			} else {
+				keys[i] = "shift+" + k
+			}
+		}
+		return key.New("editor.select-"+name, "select "+label, keys...)
+	}
+	return motionKeys{
+		Up:        b("up", "up", "up"),
+		Down:      b("down", "down", "down"),
+		PageUp:    b("page-up", "page up", "pgup"),
+		PageDown:  b("page-down", "page down", "pgdown"),
+		Left:      b("left", "left", "left"),
+		Right:     b("right", "right", "right"),
+		WordLeft:  b("word-left", "word left", "ctrl+left"),
+		WordRight: b("word-right", "word right", "ctrl+right"),
+		Home:      b("home", "row start", "home"),
+		End:       b("end", "row end", "end"),
+		Top:       b("top", "top", "ctrl+home"),
+		Bottom:    b("bottom", "bottom", "ctrl+end"),
+	}
+}
+
+// motionKey is a binding of a motionKeys, and the motion it makes.
+type motionKey struct {
+	b *key.Binding
+	m motion
+}
+
+// motions pairs each binding of km with the motion it makes.
+func (km *motionKeys) motions() []motionKey {
+	return []motionKey{
+		{&km.Up, moveUp},
+		{&km.Down, moveDown},
+		{&km.PageUp, movePageUp},
+		{&km.PageDown, movePageDown},
+		{&km.Left, moveLeft},
+		{&km.Right, moveRight},
+		{&km.WordLeft, moveWordLeft},
+		{&km.WordRight, moveWordRight},
+		{&km.Home, moveHome},
+		{&km.End, moveEnd},
+		{&km.Top, moveTop},
+		{&km.Bottom, moveBottom},
+	}
+}
+
+// textareaKeys are the text's own bindings, besides the text it types.
+type textareaKeys struct {
+	Move   motionKeys // move the caret
+	Select motionKeys // select as the caret moves
+
+	Newline, Tab, Backspace, Delete key.Binding
+	Undo, Redo, Wrap                key.Binding
+}
+
+func defaultTextareaKeys() textareaKeys {
+	return textareaKeys{
+		Move:      newMotionKeys(false),
+		Select:    newMotionKeys(true),
+		Newline:   key.New("editor.newline", "new line", "enter"),
+		Tab:       key.New("editor.tab", "tab", "tab"),
+		Backspace: key.New("editor.backspace", "delete back", "backspace"),
+		Delete:    key.New("editor.delete", "delete", "delete"),
+		Undo:      key.New("editor.undo", "undo", "ctrl+z"),
+		Redo:      key.New("editor.redo", "redo", "ctrl+y", "ctrl+shift+z"),
+		Wrap:      key.New("editor.wrap", "wrap", "alt+z"),
+	}
+}
+
+var _ = key.Register(defaultTextareaKeys())
+
 // textarea is the text being edited, in its pane: the buffer it is kept
 // in, the caret and where the viewport is scrolled to, and the undo
 // history. Its handlers change it, so it is placed by pointer.
 type textarea struct {
-	st styles
+	st   styles
+	keys textareaKeys
+	say  func(string) // puts what the text says of an edit on the status line
 
 	buf  *bloom.Buffer
 	name string // what the title calls the text
@@ -63,6 +171,8 @@ func newTextarea() textarea {
 		goal:   -1,
 		wrap:   true,
 		cursor: tea.NewCursor(0, 0),
+		keys:   defaultTextareaKeys(),
+		say:    func(string) {},
 	}
 	t.cursor.Shape = tea.CursorBar
 	// Words, for ctrl and the arrows and for a double click alike, are those
@@ -78,7 +188,82 @@ func (t *textarea) setStyles(st styles) *textarea {
 	return t
 }
 
-func (t *textarea) Layout(bloom.Context) bloom.Child {
+// typeKey types text in place of what is selected, and leaves every other
+// key to the bindings.
+func (t *textarea) typeKey(f *bloom.Frame, msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !key.IsText(msg) {
+		return nil, false
+	}
+	t.edit(f, msg.Text, joinTyping)
+	return nil, true
+}
+
+// edit replaces what is selected with text, as an edit of kind, and keeps
+// the caret in sight.
+func (t *textarea) edit(f *bloom.Frame, text, kind string) {
+	t.replace(t.sel.From(), t.sel.To(), text, kind)
+	t.goal = -1
+	t.show(f)
+}
+
+// erase deletes what is selected, or with nothing selected, the character
+// before the caret, or with forward, the one after it.
+func (t *textarea) erase(f *bloom.Frame, forward bool) {
+	from, to, kind := t.sel.From(), t.sel.To(), joinNone
+	if t.sel.Empty() {
+		kind = joinDelete
+		if forward {
+			to = t.buf.Next(from)
+		} else {
+			from = t.buf.Prev(from)
+		}
+	}
+	t.replace(from, to, "", kind)
+	t.goal = -1
+	t.show(f)
+}
+
+// handlers are the text's bindings, on its node: it captures text, so a
+// letter is typed rather than reaching a binding around it, while chords,
+// such as the app's ctrl+s, still go around it. They read the rows of the
+// text from frame, the frame on screen, which knows how its lines wrap.
+func (t *textarea) handlers(frame func() *bloom.Frame) []key.Handler {
+	hs := []key.Handler{
+		key.Captures(key.CaptureText),
+		key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) { return t.typeKey(frame(), msg) }),
+	}
+	for _, mv := range t.keys.Move.motions() {
+		hs = append(hs, key.Do(*mv.b, func() tea.Cmd { t.move(frame(), mv.m, false); return nil }))
+	}
+	for _, mv := range t.keys.Select.motions() {
+		hs = append(hs, key.Do(*mv.b, func() tea.Cmd { t.move(frame(), mv.m, true); return nil }))
+	}
+	step := func(do func() (string, bool)) func() tea.Cmd {
+		return func() tea.Cmd {
+			if s, ok := do(); ok {
+				t.say(s)
+			}
+			t.goal = -1
+			t.show(frame())
+			return nil
+		}
+	}
+	return append(hs,
+		key.Do(t.keys.Newline, func() tea.Cmd { t.edit(frame(), "\n"+t.indent(), joinNone); return nil }),
+		key.Do(t.keys.Tab, func() tea.Cmd { t.edit(frame(), "\t", joinTyping); return nil }),
+		key.Do(t.keys.Backspace, func() tea.Cmd { t.erase(frame(), false); return nil }),
+		key.Do(t.keys.Delete, func() tea.Cmd { t.erase(frame(), true); return nil }),
+		key.Do(t.keys.Undo, step(t.undoStep)),
+		key.Do(t.keys.Redo, step(t.redoStep)),
+		key.Do(t.keys.Wrap, func() tea.Cmd {
+			t.wrap = !t.wrap
+			t.say(map[bool]string{true: "wrapping at words", false: "not wrapping; lines scroll sideways"}[t.wrap])
+			return nil
+		}),
+	)
+}
+
+func (t *textarea) Layout(ctx bloom.Context) bloom.Child {
 	caretLine := t.sel.Head.Line
 	text := bloom.Viewport(t.buf).ID(paneText).At(t.pos).LineNumbers(t.st.numbers).
 		Caret(&t.sel).OnCaret(t.caretMoved).Cursor(t.cursor).
@@ -97,7 +282,7 @@ func (t *textarea) Layout(bloom.Context) bloom.Child {
 	if t.changed {
 		name += " ●"
 	}
-	pane := bloom.Box(t.st.panel, text).
+	pane := bloom.Box(t.st.panel, text).Keys(t.handlers(ctx.Frame)...).
 		Edge(bloom.Top, bloom.Start, bloom.Text(name).Style(t.st.title)).
 		Edge(bloom.Top, bloom.End, bloom.Text(count(t.buf.Len())+" lines").Style(t.st.counter)).
 		Edge(bloom.Right, bloom.Stretch, bloom.ScrollbarOf(paneText).
@@ -109,66 +294,62 @@ func (t *textarea) Layout(bloom.Context) bloom.Child {
 	return pane
 }
 
-// moveKey moves the caret for key, without shift, and with extend, the
-// Head of the selection, keeps it in sight, and reports whether key moves
-// it. Each key moves the Head, and the selection is collapsed to it unless
-// shift is held.
-func (t *textarea) moveKey(f *bloom.Frame, key string, extend bool) bool {
+// move moves the caret by mv, or with extend, the Head of the selection,
+// and keeps it in sight. Each motion moves the Head, and the selection is
+// collapsed to it unless it extends the selection.
+func (t *textarea) move(f *bloom.Frame, mv motion, extend bool) {
 	v, _ := f.Viewport(paneText)
 	sel, head, page := t.sel, t.sel.Head, max(v.Rows-1, 1)
-	switch key {
+	switch mv {
 	// Up and down keep the column the caret was at; the other keys forget it.
-	case "up", "down":
+	case moveUp, moveDown:
 		n := 1
-		if key == "up" {
+		if mv == moveUp {
 			n = -1
 		}
 		t.moveTo(v.MoveRows(sel, n, t.column(v)), extend)
 		t.show(f)
-		return true
-	case "pgup", "pgdown":
+		return
+	case movePageUp, movePageDown:
 		// A page, keeping the caret on the row of the viewport it was on.
 		n := page
-		if key == "pgup" {
+		if mv == movePageUp {
 			n = -page
 		}
 		sel, t.pos = v.ScrollRows(sel, n, t.column(v))
 		t.moveTo(sel, extend)
-		return true
+		return
 
-	case "left":
+	case moveLeft:
 		if !extend && !sel.Empty() {
 			sel = sel.WithHead(sel.From())
 		} else {
 			sel = sel.WithHead(t.buf.Prev(head))
 		}
-	case "right":
+	case moveRight:
 		if !extend && !sel.Empty() {
 			sel = sel.WithHead(sel.To())
 		} else {
 			sel = sel.WithHead(t.buf.Next(head))
 		}
-	case "ctrl+left":
+	case moveWordLeft:
 		sel = sel.WithHead(t.buf.PrevWord(head))
-	case "ctrl+right":
+	case moveWordRight:
 		sel = sel.WithHead(t.buf.NextWord(head))
 	// Home and end go to the ends of the row the caret is drawn on, end to
 	// the very end of a row the line wraps after, where the caret stays.
-	case "home":
+	case moveHome:
 		sel = v.RowStart(sel)
-	case "end":
+	case moveEnd:
 		sel = v.RowEnd(sel)
-	case "ctrl+home":
+	case moveTop:
 		sel = sel.WithHead(bloom.Pos{})
-	case "ctrl+end":
+	case moveBottom:
 		sel = sel.WithHead(t.buf.End())
-	default:
-		return false
 	}
 	t.goal = -1
 	t.moveTo(sel, extend)
 	t.show(f)
-	return true
 }
 
 // moveTo makes sel, its Head moved, what is selected, or without extend,

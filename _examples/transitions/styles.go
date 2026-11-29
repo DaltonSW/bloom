@@ -5,19 +5,17 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	card    lipgloss.Style // the frame of a card
 	name    lipgloss.Style // a card's name, and a dialog's title
@@ -29,22 +27,20 @@ type styles struct {
 	dialog  lipgloss.Style // the frame of a dialog
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a raised panel, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-
-	rowEven := f.Fill(roles.Surface)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	surface := t.On(style.Surface)
 	return styles{
-		fit:     f,
-		card:    lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)),
-		name:    f.Text(roles.Accent).Bold(true),
-		rowEven: rowEven,
-		rowOdd:  f.Fill(roles.Raised),
-		panel:   rowEven.Border(lipgloss.NormalBorder()).BorderForeground(f.On(roles.Surface).Color(roles.Accent2)).Padding(0, 1),
-		status:  f.Text(roles.Muted),
-		button:  f.Fill(roles.Accent).Padding(0, 1),
-		dialog:  lipgloss.NewStyle().Border(lipgloss.DoubleBorder()).BorderForeground(f.Color(roles.Accent)).Padding(1, 3),
+		theme:   t,
+		card:    t.Box(style.Idle),
+		name:    t.ToneText(style.Primary).Bold(true),
+		rowEven: surface.Fill(),
+		rowOdd:  t.On(style.Raised).Fill(),
+		panel:   surface.Frame(style.Secondary, style.Idle).Border(lipgloss.NormalBorder()).Padding(0, 1),
+		status:  t.Muted(),
+		button:  t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		dialog:  t.Frame(style.Primary, style.Idle).Border(lipgloss.DoubleBorder()).Padding(1, 3),
 	}
 }

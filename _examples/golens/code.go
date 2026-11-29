@@ -11,6 +11,7 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -34,54 +35,68 @@ func (m *model) openCode() tea.Cmd {
 	return m.code.Show()
 }
 
-// codeKey handles a key in the code view.
-func (m *model) codeKey(act action) tea.Cmd {
-	f := m.cur()
-	switch act {
-	case actNone:
-	case actQuit:
-		return tea.Quit
-	case actClose:
-		m.follow()
-		return m.code.Hide()
-	case actSwitch:
-		if m.focus == paneCalls && len(f.callers) > 0 {
-			m.focus = paneCallers
-		} else {
-			m.focus = paneCalls
-		}
-	case actUp:
-		m.moveCodeSel(-1)
-	case actDown:
-		m.moveCodeSel(1)
-	case actFirst:
-		m.moveCodeSel(-len(f.calls) - len(f.callers))
-	case actLast:
-		m.moveCodeSel(len(f.calls) + len(f.callers))
-	case actPageUp:
-		m.codeOff = max(m.codeOff-m.codeRows(), 0)
-	case actPageDown:
-		m.codeOff = min(m.codeOff+m.codeRows(), max(len(f.src)-1, 0))
-	case actOpen, actIn:
-		if m.focus == paneCallers {
-			if m.callerSel < len(f.callers) {
-				return m.goCaller(f.callers[m.callerSel])
+// codeHandlers are the code view's bindings, on its layer.
+func (m *model) codeHandlers() []key.Handler {
+	k := m.keys.code
+	// all is past either end of either list.
+	all := func() int { f := m.cur(); return len(f.calls) + len(f.callers) }
+	sel := func(delta func() int) func() tea.Cmd {
+		return func() tea.Cmd { m.moveCodeSel(delta()); return nil }
+	}
+	return []key.Handler{
+		key.Do(k.Up, sel(func() int { return -1 })),
+		key.Do(k.Down, sel(func() int { return 1 })),
+		key.Do(k.First, sel(func() int { return -all() })),
+		key.Do(k.Last, sel(all)),
+		key.Do(k.PageUp, func() tea.Cmd {
+			m.codeOff = max(m.codeOff-m.codeRows(), 0)
+			return nil
+		}),
+		key.Do(k.PageDown, func() tea.Cmd {
+			m.codeOff = min(m.codeOff+m.codeRows(), max(len(m.cur().src)-1, 0))
+			return nil
+		}),
+		key.Do(k.In, m.walkIn),
+		key.Do(k.Back, m.walkBack),
+		key.Do(k.Switch, func() tea.Cmd {
+			if m.focus == paneCalls && len(m.cur().callers) > 0 {
+				m.focus = paneCallers
+			} else {
+				m.focus = paneCalls
 			}
 			return nil
-		}
-		return m.goCallee(m.calleeSel)
-	case actBack:
-		if len(m.path) > 1 {
-			back := m.path[m.depth()]
-			cmd := m.walk(slices.Clone(m.path[:len(m.path)-1]), bloom.Left)
-			m.calleeSel = back
-			m.scrollToCallee()
-			return cmd
-		}
-	case actSearch:
-		return m.openSearch()
+		}),
+		key.Do(k.Close, func() tea.Cmd {
+			m.follow()
+			return m.code.Hide()
+		}),
+		key.Do(k.Search, m.openSearch),
 	}
-	return nil
+}
+
+// walkIn walks into the selected callee, or to the selected caller.
+func (m *model) walkIn() tea.Cmd {
+	f := m.cur()
+	if m.focus == paneCallers {
+		if m.callerSel < len(f.callers) {
+			return m.goCaller(f.callers[m.callerSel])
+		}
+		return nil
+	}
+	return m.goCallee(m.calleeSel)
+}
+
+// walkBack walks back to the function that called the selected one, with
+// the selected one selected among its callees.
+func (m *model) walkBack() tea.Cmd {
+	if len(m.path) < 2 {
+		return nil
+	}
+	back := m.path[m.depth()]
+	cmd := m.walk(slices.Clone(m.path[:len(m.path)-1]), bloom.Left)
+	m.calleeSel = back
+	m.scrollToCallee()
+	return cmd
 }
 
 func (m *model) moveCodeSel(delta int) {
@@ -195,7 +210,12 @@ func (m *model) codeView() bloom.Child {
 			bloom.Fixed(30, m.calls("Calls", f.calls, paneCalls, m.calleeSel)).Collapsible(2),
 		).Gap(1)),
 		bloom.Fixed(1, m.st.footer(
-			"↑↓", "select", "enter", "walk in", "←", "back", "tab", "callers", "esc", "tree", "/", "search",
+			hintFor("select", m.keys.code.Up, m.keys.code.Down),
+			hintOf(m.keys.code.In),
+			hintOf(m.keys.code.Back),
+			hintOf(m.keys.code.Switch),
+			hintOf(m.keys.code.Close),
+			hintOf(m.keys.code.Search),
 		)),
 	))
 }

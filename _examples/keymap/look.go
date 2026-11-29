@@ -5,10 +5,10 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -20,14 +20,7 @@ type look struct {
 }
 
 func newLook() *look {
-	// The tint's roles fill the theme's palette by its role tags. Scan fails
-	// only on tags it can't read, a mistake in the program.
-	f := roles.Derive(tint.TintTokyoNight).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	p := style.Palette{Depth: style.DepthOf(colorprofile.TrueColor), Dark: f.Palette().Dark()}
-	if err := f.Scan(&p); err != nil {
-		panic(err)
-	}
-	return &look{theme: style.New(p)}
+	return &look{theme: theme.New(tint.TintTokyoNight, colorprofile.TrueColor)}
 }
 
 // glyph writes the key or sequence k in the glyphs chosen.

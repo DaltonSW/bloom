@@ -2,17 +2,21 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package theme has the desktop's colors and styles, all made from one
-// bubbletint tint by NewStyles. The model and each component keep a copy of
-// their own. To change the theme, [Change] sends a [ChangeMsg] with the new
-// styles, which the model and every component take in Update.
+// Package theme has the desktop's styles, all made by NewStyles from one
+// bloom/style theme, which is made from a bubbletint tint. The model and
+// each component keep a copy of their own. To change the theme, [Change]
+// sends a [ChangeMsg] with the new styles, which the model and every
+// component take in Update.
 package theme
 
 import (
+	"image/color"
+
+	shared "bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -24,10 +28,10 @@ var Tints = []*tint.Tint{
 	tint.TintCyberdyne, tint.TintMiamiHeat,
 }
 
-// Styles are the desktop's colors and styles.
+// Styles are the desktop's styles.
 type Styles struct {
-	Tint *tint.Tint    // the tint the styles are made from, which the settings app names
-	Fit  *roles.Fitted // the tint's roles, which the desktop's colors come from
+	Tint  *tint.Tint   // the tint the styles are made from, which the settings app names
+	Theme *style.Theme // the tint's theme, which every style asks for a role
 
 	// The desktop: its wallpaper, and its icons.
 	Paper     lipgloss.Style
@@ -95,87 +99,90 @@ type Styles struct {
 	SplashWord lipgloss.Style
 }
 
-// NewStyles makes the desktop's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a window's surface,
-// from the tint, so the desktop reads on any tint, even one of a single hue.
+// NewStyles makes the desktop's styles from the theme of tint t. Every
+// style asks the theme for a role, never a color, so the desktop reads on
+// any tint, even one of a single hue. A window and the taskbar are drawn on
+// a surface, the calculator's keys and the taskbar's buttons are raised off
+// it, and the start menu is an overlay.
 func NewStyles(t *tint.Tint) Styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	win := f.On(roles.Surface)  // the roles for drawing in a window, and on the taskbar
-	key := f.On(roles.Raised)   // the roles for drawing on a key or a taskbar button
-	menu := f.On(roles.Overlay) // the roles for drawing on the start menu
+	th := shared.New(t, colorprofile.TrueColor)
+	win := th.On(style.Surface) // a window, and the taskbar
+	key := th.On(style.Raised)  // a key, and a taskbar button
+	menu := th.On(style.Overlay)
+	selected := th.On(style.SelectedRow)
 
-	frame := win.Fill(roles.Surface).Border(lipgloss.RoundedBorder()).
-		BorderForeground(win.Color(roles.Border)).BorderBackground(win.Color(roles.Surface)).Padding(0, 1)
-	title := win.Text(roles.Muted)
-	grip := win.Text(roles.BorderStrong)
-	control := win.Fill(roles.Surface)
-	body := win.Fill(roles.Surface)
-	keyEq := f.Fill(roles.Accent).Bold(true)
+	// A window is a frame, whose line shows at any depth, as its title bar
+	// is drawn on it. The window in front has the focus, which colors it.
+	frame := win.Frame(style.Neutral, style.Idle).Padding(0, 1)
 	icon := func(s lipgloss.Style) lipgloss.Style { return s.Width(12).Align(lipgloss.Center).Padding(0, 1) }
-	rowOn := f.Fill(roles.Accent2).Bold(true)
-	menuItem := f.Fill(roles.Overlay)
-	banner := f.Fill(roles.Accent).Bold(true)
-	button := f.Fill(roles.Raised) // a key, a taskbar button, and the clock
+	rowOn := style.Onto(selected.Text(), win.Row(style.Selected|style.Focus)).Bold(true)
+	banner := th.Tone(style.Primary, style.Solid, style.Idle)
+	button := key.Fill() // a key, a taskbar button, and the clock
 	line := lipgloss.NewStyle().Width(SplashWidth).Align(lipgloss.Center)
 
 	return Styles{
-		Tint: t,
-		Fit:  f,
+		Tint:  t,
+		Theme: th,
 
-		Paper:     f.Text(roles.Border),
-		Icon:      icon(f.Text(roles.Fg)),
-		IconHover: icon(f.Fill(roles.Bg.Hover())),
-		IconOn:    icon(f.Fill(roles.Accent)),
+		Paper:     th.Line(),
+		Icon:      icon(th.Text()),
+		IconHover: icon(style.Onto(th.Text(), th.Row(style.Hover))),
+		IconOn:    icon(th.Tone(style.Primary, style.Solid, style.Selected)),
 
 		Frame:   frame,
-		FrameOn: frame.BorderForeground(win.Color(roles.Accent)),
-		Title:   title,
-		TitleOn: win.Fill(roles.Accent).Bold(true),
-		Grip:    grip,
-		GripOn:  win.Text(roles.Accent),
-		Control: control,
-		CtlOver: win.Fill(roles.Accent),
-		CtlShut: win.Fill(roles.Danger),
-		Corner:  win.Text(roles.Accent),
+		FrameOn: win.Frame(style.Neutral, style.Focus).Padding(0, 1),
+		Title:   win.Muted(),
+		TitleOn: win.Tone(style.Primary, style.Solid, style.Idle),
+		Grip:    win.LineStrong(),
+		GripOn:  win.ToneText(style.Primary),
+		Control: win.Fill(),
+		CtlOver: win.Tone(style.Primary, style.Solid, style.Hover),
+		CtlShut: win.Tone(style.Danger, style.Solid, style.Hover),
+		Corner:  win.ToneText(style.Primary),
 
-		Outline: lipgloss.NewStyle().Border(lipgloss.DoubleBorder()).BorderForeground(f.Color(roles.Accent)),
+		// An outline sets its line's color, for the frame to draw.
+		Outline: th.Tone(style.Primary, style.Outline, style.Idle).Border(lipgloss.DoubleBorder()),
 
-		Body:     body,
-		Faint:    win.Text(roles.Muted),
-		Row:      body,
-		RowHover: win.Fill(roles.Surface.Hover()),
+		Body:     win.Fill(),
+		Faint:    win.Muted(),
+		Row:      win.Fill(),
+		RowHover: style.Onto(win.Text(), win.Row(style.Hover)),
 		RowOn:    rowOn,
 
-		Display:    f.Fill(roles.Sunken).Bold(true).Padding(0, 1),
+		Display:    th.On(style.Inset).Fill().Bold(true).Padding(0, 1),
 		Key:        button,
-		KeyOp:      key.Text(roles.Accent2),
-		KeyHover:   f.Fill(roles.Accent2),
-		KeyEq:      keyEq,
-		KeyEqHover: f.Fill(roles.Accent.Hover()).Bold(true),
+		KeyOp:      key.ToneText(style.Secondary),
+		KeyHover:   key.Tone(style.Secondary, style.Solid, style.Hover),
+		KeyEq:      key.Tone(style.Primary, style.Solid, style.Idle),
+		KeyEqHover: key.Tone(style.Primary, style.Solid, style.Hover),
 
-		MenuItem:   menuItem.Width(MenuWidth),
-		MenuHover:  rowOn.Width(MenuWidth),
-		MenuRule:   menu.Text(roles.Border),
+		MenuItem:   menu.Fill().Width(MenuWidth),
+		MenuHover:  style.Onto(selected.Text(), menu.Row(style.Selected|style.Focus)).Bold(true).Width(MenuWidth),
+		MenuRule:   menu.Line(),
 		Banner:     banner,
 		BannerText: banner.Width(3).Align(lipgloss.Center),
 
-		Bar:      f.Fill(roles.Surface),
+		Bar:      win.Fill(),
 		Start:    banner,
-		StartOn:  f.Fill(roles.Accent.Soft()).Bold(true),
+		StartOn:  th.Tone(style.Primary, style.Soft, style.Idle),
 		Task:     button,
 		TaskOn:   rowOn,
-		TaskMin:  win.Text(roles.Muted),
-		TaskOver: f.Fill(roles.Raised.Hover()),
-		Status:   win.Text(roles.Muted),
+		TaskMin:  win.Muted(),
+		TaskOver: style.Onto(key.Text(), key.Row(style.Hover)),
+		Status:   win.Muted(),
 		Clock:    button,
 
-		SplashLogo: line.Foreground(f.Color(roles.Accent)).Bold(true),
+		SplashLogo: line.Inherit(th.ToneText(style.Primary)).Bold(true),
 		SplashLine: line,
-		SplashDone: f.Text(roles.Accent),
-		SplashToDo: f.Text(roles.Subtle),
-		SplashWord: line.Foreground(f.Color(roles.Muted)),
+		SplashDone: th.ToneText(style.Primary),
+		SplashToDo: th.Subtle(),
+		SplashWord: line.Inherit(th.Muted()),
 	}
 }
+
+// Colors returns the text and background colors of the theme, for the root
+// and the terminal.
+func (s Styles) Colors() (fg, bg color.Color) { return shared.Colors(s.Theme) }
 
 // MenuWidth is how wide the start menu's items are.
 const MenuWidth = 18

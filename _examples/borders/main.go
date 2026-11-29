@@ -10,6 +10,9 @@
 //
 // Keys: up and down, or the mouse wheel, scroll the list; left and right
 // scroll the log; tab changes the filter; space pauses the effects; q quits.
+// Each is a bloom/key binding with an ID: the app's in keys.go, and the
+// list's and the log's in their own files. The styles are made from a
+// bloom/style theme in styles.go.
 // The scrollbars light up under the pointer, and can be dragged, or clicked
 // to jump.
 package main
@@ -21,10 +24,12 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -37,6 +42,7 @@ const (
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	list secrets
@@ -61,13 +67,14 @@ func newModel() *model {
 			i, p, 7919*i%10000, strings.Split(p, "/")[1], 3+i*7))
 	}
 	m := &model{
-		st:     newStyles(tint.TintTokyoNightStorm),
+		st:     newStyles(theme.New(tint.TintTokyoNightStorm, colorprofile.TrueColor)),
+		keys:   defaultKeys(),
 		phase:  anim.NewLoop(4 * time.Second),
 		status: "drag a scrollbar, or click an icon on the list's left side",
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
-	m.list = secrets{st: m.st, phase: &m.phase, paths: paths, listed: &bloom.Buffer{}}
-	m.log = logBox{st: m.st, lines: bloom.NewBuffer(strings.Join(log, "\n"))}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.list = secrets{st: m.st, keys: defaultSecretsKeys(), phase: &m.phase, paths: paths, listed: &bloom.Buffer{}}
+	m.log = logBox{st: m.st, keys: defaultLogKeys(), lines: bloom.NewBuffer(strings.Join(log, "\n"))}
 	m.list.setFilter(0)
 	return m
 }
@@ -82,19 +89,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "space":
-			m.paused = !m.paused
-			if m.paused {
-				m.phase.Stop()
-			} else {
-				cmds = append(cmds, m.phase.Loop())
-			}
-		}
-		m.list.key(msg, m.ui.Frame())
-		m.log.key(msg, m.ui.Frame())
+		// Keys go to the bindings of the layout: the list's, the log's, and
+		// the app's.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	case statusMsg:
 		m.status = string(msg)
 	}
@@ -107,10 +105,29 @@ func (m *model) View() tea.View {
 	v.AltScreen = true
 	// The terminal takes the theme's background, where terminals let
 	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	_, v.BackgroundColor = theme.Colors(m.st.theme)
 	// The loop slows down while the terminal is not focused.
 	v.ReportFocus = true
 	return v
+}
+
+// pause stops the effects, or starts them again.
+func (m *model) pause() tea.Cmd {
+	m.paused = !m.paused
+	if m.paused {
+		m.phase.Stop()
+		return nil
+	}
+	return m.phase.Loop()
+}
+
+// handlers are the app's bindings, on the outermost node. The list and the
+// log put theirs on their own nodes.
+func (m *model) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.keys.Pause, m.pause),
+	}
 }
 
 // layout places the list and the log, the effects beside them, and the
@@ -129,7 +146,7 @@ func (m *model) layout() bloom.Child {
 			)),
 		).Gap(1)),
 		bloom.Text(m.status).Style(m.st.label).Truncate(),
-	)
+	).Keys(m.handlers()...)
 }
 
 // effectBox is a box with one looping border effect, at phase t, described

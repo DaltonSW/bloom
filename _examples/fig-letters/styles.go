@@ -5,21 +5,22 @@
 package main
 
 import (
+	"image/color"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fig"
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	onBg    lipgloss.Style // the background, and nothing else
 	panel   lipgloss.Style // the frame of a card
@@ -34,32 +35,40 @@ type styles struct {
 	titlePaint fig.Paint
 	clockPaint fig.Paint
 	wordPaint  fig.Paint
+	lit        color.Color // the letter of the anagram under the pointer
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a running clock, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	hue := f.Color // the tint's hues, which the figures are painted in
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	// Text styles set no background, and these are drawn on a card's border
+	// too, so they paint the page's fill themselves.
+	onBg := t.Fill()
 
-	onBg := f.Fill(roles.Bg)
-	muted := onBg.Foreground(f.Color(roles.Muted))
+	// The figures are painted in the tones' colors, as text on the page,
+	// which fig blends, so it takes them from the palette.
+	g := t.Palette().Background
+	c := func(tn style.Tone) color.Color { return g.Tone(tn).Text.Color }
+
+	muted := t.Filled(t.Muted())
 	return styles{
-		fit:     f,
+		theme:   t,
 		onBg:    onBg,
-		panel:   onBg.Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)).Padding(0, 2),
-		label:   onBg.Foreground(f.Color(roles.Accent)).Bold(true),
+		panel:   t.Box(style.Idle).Padding(0, 2),
+		label:   t.Filled(t.ToneText(style.Primary).Bold(true)),
 		dim:     muted,
 		chip:    muted.Padding(0, 1),
-		chipOn:  f.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		keycap:  f.Fill(roles.Raised).Padding(0, 1),
-		running: onBg.Foreground(f.Color(roles.Success)),
-		paused:  onBg.Foreground(f.Color(roles.Warning)),
+		chipOn:  t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		keycap:  t.On(style.Raised).Fill().Padding(0, 1),
+		running: t.Filled(t.ToneText(style.Success)),
+		paused:  t.Filled(t.ToneText(style.Warning)),
 
-		titlePaint: fig.Gradient(hue(roles.Accent), hue(roles.Magenta), hue(roles.Cyan)).By(fig.ByDiagonal),
-		clockPaint: fig.Gradient(hue(roles.Cyan), hue(roles.Green)).By(fig.ByRow),
-		wordPaint:  fig.Palette(hue(roles.Magenta), hue(roles.Red), hue(roles.Yellow), hue(roles.Green), hue(roles.Cyan), hue(roles.Blue)),
+		titlePaint: fig.Gradient(c(style.Primary), c(style.Danger), c(style.Info)).By(fig.ByDiagonal),
+		clockPaint: fig.Gradient(c(style.Info), c(style.Success)).By(fig.ByRow),
+		wordPaint: fig.Palette(c(style.Secondary), c(style.Danger), c(style.Warning),
+			c(style.Success), c(style.Info), c(style.Primary)),
+		lit: g.Text.Color,
 	}
 }
 
@@ -69,13 +78,13 @@ func (st *styles) card(title string, child bloom.Child) bloom.BoxNode {
 		Edge(bloom.Top, bloom.Start, bloom.Text(" "+title+" ").Style(st.label))
 }
 
-// keys is a footer of keys and what they do, as pairs.
-func (st *styles) keys(pairs ...string) bloom.Child {
-	parts := make([]bloom.Child, 0, len(pairs))
-	for i := 0; i+1 < len(pairs); i += 2 {
+// keys is a footer of the bindings, each key and what it does.
+func (st *styles) keys(bs ...key.Binding) bloom.Child {
+	parts := make([]bloom.Child, 0, len(bs))
+	for _, b := range bs {
 		parts = append(parts, bloom.Row(
-			bloom.Text(pairs[i]).Style(st.keycap),
-			bloom.Text(" "+pairs[i+1]).Style(st.dim),
+			bloom.Text(b.HelpKey()).Style(st.keycap),
+			bloom.Text(" "+b.Label).Style(st.dim),
 		))
 	}
 	return bloom.Wrap(parts...).Gap(2, 0)

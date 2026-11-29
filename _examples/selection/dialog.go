@@ -7,12 +7,29 @@ package main
 import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
+	tea "charm.land/bubbletea/v2"
 )
+
+// dialogKeys are the dialog's bindings, on its layer, which keys go to
+// while it is open, as it is modal.
+type dialogKeys struct {
+	Close key.Binding
+}
+
+func defaultDialogKeys() dialogKeys {
+	return dialogKeys{
+		Close: key.New("dialog.close", "close", "esc"),
+	}
+}
+
+var _ = key.Register(defaultDialogKeys())
 
 // dialog is the dialog that shows an API token once it is created, over
 // the rest while it is open.
 type dialog struct {
 	st   styles
+	keys dialogKeys
 	open bool
 }
 
@@ -26,5 +43,6 @@ func (d *dialog) Layer() bloom.LayerNode {
 		secret{value: "blm_live_9Qk2Xv7rLp4TzW8nB3sHc6Yd", head: 9, tail: 4, style: d.st.token},
 		bloom.Fixed(1, nil),
 		bloom.Text("Drag over the token, then ctrl+c:\nthe whole token is copied. It is\nnot shown again.").Style(d.st.dialogText),
-	))).ID("dialog").Selectable().Modal().Backdrop(fx.Dim{Amount: 0.5})
+	))).ID("dialog").Selectable().Modal().Backdrop(fx.Dim{Amount: 0.5}).
+		Keys(key.Do(d.keys.Close, func() tea.Cmd { d.open = false; return nil }))
 }

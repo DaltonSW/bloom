@@ -8,19 +8,56 @@ import (
 	"image"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 )
+
+// inputKeys are the note's bindings, besides the text it types, on its
+// node, so they work while it types.
+type inputKeys struct {
+	Left, Right, Home, End                         key.Binding
+	SelectLeft, SelectRight, SelectHome, SelectEnd key.Binding
+	Delete, SelectAll, Done                        key.Binding
+}
+
+func defaultInputKeys() inputKeys {
+	return inputKeys{
+		Left:        key.New("note.left", "left", "left"),
+		Right:       key.New("note.right", "right", "right"),
+		Home:        key.New("note.home", "start", "home"),
+		End:         key.New("note.end", "end", "end"),
+		SelectLeft:  key.New("note.select-left", "select left", "shift+left"),
+		SelectRight: key.New("note.select-right", "select right", "shift+right"),
+		SelectHome:  key.New("note.select-home", "select to start", "shift+home"),
+		SelectEnd:   key.New("note.select-end", "select to end", "shift+end"),
+		Delete:      key.New("note.delete", "delete", "backspace"),
+		SelectAll:   key.New("note.select-all", "select all", "ctrl+a"),
+		Done:        key.New("note.done", "stop typing", "esc"),
+	}
+}
+
+var _ = key.Register(defaultInputKeys())
+
+// noteEditedMsg is the note changed, or its selection.
+type noteEditedMsg struct{}
+
+// noteDoneMsg is the note done with, as with esc.
+type noteDoneMsg struct{}
 
 // input is a one-line field of ASCII text, a byte to a cell. It implements
 // bloom.Editable: it keeps its own selection, whose Head is its caret, which
 // the arrows move and shift and the arrows extend, and which the mouse sets
 // with Select. Typing replaces what is selected. It is placed in the layout
-// by pointer, so that Select reaches it.
+// by pointer, so that Select reaches it. While it types, its node captures
+// text, so typing "q" types it rather than quitting.
 type input struct {
 	st     styles
+	keys   inputKeys
+	id     bloom.ID
+	typing bool
 	text   string
 	sel    bloom.Range
-	typing bool
 }
 
 func (f *input) View() string {
@@ -59,46 +96,89 @@ func (f *input) Select(r bloom.Range) {
 	f.sel = bloom.Range{Anchor: bloom.Pos{Col: f.col(r.Anchor)}, Head: bloom.Pos{Col: f.col(r.Head)}}
 }
 
-// key handles a key pressed while typing in the field.
-func (f *input) key(msg tea.KeyPressMsg) {
+// edited tells the app that the field changed.
+func edited() tea.Msg { return noteEditedMsg{} }
+
+// move moves the caret to col, extending the selection when extend is set.
+func (f *input) move(col int, extend bool) tea.Cmd {
+	f.sel.Head = bloom.Pos{Col: min(max(col, 0), len(f.text))}
+	if !extend {
+		f.sel.Anchor = f.sel.Head
+	}
+	return edited
+}
+
+// step moves the caret a character left, or right, onto the edge of the
+// selection when there is one.
+func (f *input) step(left bool) tea.Cmd {
 	from, to, head := f.sel.From().Col, f.sel.To().Col, f.sel.Head.Col
-	move := func(col int, extend bool) {
-		f.sel.Head = bloom.Pos{Col: min(max(col, 0), len(f.text))}
-		if !extend {
-			f.sel.Anchor = f.sel.Head
-		}
+	switch {
+	case from != to && left:
+		return f.move(from, false)
+	case from != to:
+		return f.move(to, false)
+	case left:
+		return f.move(head-1, false)
 	}
-	switch k := msg.String(); k {
-	case "left", "right":
-		left := k == "left"
-		switch {
-		case from != to && left:
-			move(from, false)
-		case from != to:
-			move(to, false)
-		case left:
-			move(head-1, false)
-		default:
-			move(head+1, false)
-		}
-	case "shift+left":
-		move(head-1, true)
-	case "shift+right":
-		move(head+1, true)
-	case "home", "shift+home":
-		move(0, k != "home")
-	case "end", "shift+end":
-		move(len(f.text), k != "end")
-	case "backspace":
-		if from == to && from > 0 {
-			from--
-		}
-		f.replace(from, to, "")
-	default:
-		if msg.Text != "" {
-			f.replace(from, to, msg.Text)
-		}
+	return f.move(head+1, false)
+}
+
+// typeKey types text over the selection, and leaves every other key to the
+// field's bindings and the nodes around it.
+func (f *input) typeKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !key.IsText(msg) {
+		return nil, false
 	}
+	f.replace(f.sel.From().Col, f.sel.To().Col, msg.Text)
+	return edited, true
+}
+
+// handlers are the field's key handlers, which work only while it types.
+func (f *input) handlers() []key.Handler {
+	km := f.keys
+	head := func() int { return f.sel.Head.Col }
+	hs := []key.Handler{
+		key.Captures(key.CaptureText),
+		key.Func(f.typeKey),
+		key.Do(km.Left, func() tea.Cmd { return f.step(true) }),
+		key.Do(km.Right, func() tea.Cmd { return f.step(false) }),
+		key.Do(km.Home, func() tea.Cmd { return f.move(0, false) }),
+		key.Do(km.End, func() tea.Cmd { return f.move(len(f.text), false) }),
+		key.Do(km.SelectLeft, func() tea.Cmd { return f.move(head()-1, true) }),
+		key.Do(km.SelectRight, func() tea.Cmd { return f.move(head()+1, true) }),
+		key.Do(km.SelectHome, func() tea.Cmd { return f.move(0, true) }),
+		key.Do(km.SelectEnd, func() tea.Cmd { return f.move(len(f.text), true) }),
+		key.Do(km.Delete, func() tea.Cmd {
+			from, to := f.sel.From().Col, f.sel.To().Col
+			if from == to && from > 0 {
+				from--
+			}
+			f.replace(from, to, "")
+			return edited
+		}),
+		// A range the field makes itself is the selection at once.
+		key.Do(km.SelectAll, func() tea.Cmd {
+			f.sel = bloom.Range{Head: bloom.Pos{Col: len(f.text)}}
+			return edited
+		}),
+		key.Do(km.Done, func() tea.Cmd {
+			f.typing = false
+			return func() tea.Msg { return noteDoneMsg{} }
+		}),
+	}
+	typing := func() bool { return f.typing }
+	for i := range hs {
+		hs[i] = hs[i].When(typing)
+	}
+	return hs
+}
+
+// Layout implements [bloom.Child]: the field draws its own cells, so it is
+// placed with bloom.View, and takes keys on its node while it types. A
+// click on it starts typing.
+func (f *input) Layout(bloom.Context) bloom.Child {
+	return bloom.Row(bloom.Fill(bloom.View(f)).ID(f.id).Keys(f.handlers()...).
+		On(on.Click(func() tea.Cmd { f.typing = true; return nil })))
 }
 
 // replace replaces the text from from up to to with s, leaving the caret

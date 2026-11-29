@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
@@ -162,8 +163,7 @@ func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
 	v.WindowTitle = "bloom/key"
-	v.BackgroundColor = m.look.theme.Palette().Background.Fill.Color
-	v.ForegroundColor = m.look.theme.Palette().Background.Text.Color
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.look.theme)
 	return v
 }
 

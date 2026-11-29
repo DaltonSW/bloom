@@ -9,14 +9,31 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/flex"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 )
+
+// confirmKeys are the dialog's bindings.
+type confirmKeys struct {
+	Switch, Accept, Cancel key.Binding
+}
+
+func defaultConfirmKeys() confirmKeys {
+	return confirmKeys{
+		Switch: key.New("confirm.switch", "switch", "left", "right", "tab").WithHelp("←→"),
+		Accept: key.New("confirm.accept", "choose", "enter"),
+		Cancel: key.New("confirm.cancel", "cancel", "esc"),
+	}
+}
+
+var _ = key.Register(defaultConfirmKeys())
 
 // confirm is the dialog that asks before restarting a service, which slides
 // up over a dimmed backdrop.
 type confirm struct {
 	st      styles
+	keys    confirmKeys
 	shown   anim.Presence
 	restart bool // the dialog's selected button
 
@@ -30,17 +47,14 @@ func (c *confirm) open() tea.Cmd {
 	return c.shown.Show()
 }
 
-// key handles a key while the dialog is shown.
-func (c *confirm) key(k string) tea.Cmd {
-	switch k {
-	case "left", "right", "tab":
-		c.restart = !c.restart
-	case "enter":
-		return c.close(c.restart)
-	case "esc":
-		return c.close(false)
+// handlers are the dialog's bindings, on its layer. The layer is modal and
+// has the focus while it's shown, so the app's keys don't reach past it.
+func (c *confirm) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(c.keys.Switch, func() tea.Cmd { c.restart = !c.restart; return nil }),
+		key.Do(c.keys.Accept, func() tea.Cmd { return c.close(c.restart) }),
+		key.Do(c.keys.Cancel, func() tea.Cmd { return c.close(false) }),
 	}
-	return nil
 }
 
 // Layer is the dialog, asking whether to restart service.
@@ -64,6 +78,7 @@ func (c *confirm) Layer(service string) bloom.LayerNode {
 	return bloom.Layer(bloom.Box(c.st.dialog, body)).
 		ID(paneDialog).
 		Modal().
+		Keys(c.handlers()...).
 		On(on.ClickOutside(func() tea.Cmd { return c.close(false) })).
 		Backdrop(fx.Dim{Amount: 0.55}, fx.Desaturate{Amount: 0.7}).
 		Shadow(2, 1, fx.Dim{Amount: 0.6}).

@@ -16,7 +16,7 @@ import (
 )
 
 // activity is a bar chart, its bars rising and falling as the loop runs, in
-// a gradient through the tint's colors.
+// a gradient through the theme's tones.
 type activity struct {
 	st   styles
 	bars anim.Sequence // loops, moving the activity bars.

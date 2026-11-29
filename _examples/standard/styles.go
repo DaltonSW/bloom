@@ -5,38 +5,36 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
-	panel    lipgloss.Style // a rounded frame
+	panel    lipgloss.Style // a frame
 	page     lipgloss.Style // the frame of the reader, padded
 	item     lipgloss.Style // a sidebar item
 	selected lipgloss.Style // the sidebar item of the page open
+	status   lipgloss.Style // the status bar
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as a border or the open page's item,
-// from the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	panel := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border))
-	item := lipgloss.NewStyle().Padding(0, 1)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	panel := t.Box(style.Idle)
 	return styles{
-		fit:      f,
+		theme:    t,
 		panel:    panel,
 		page:     panel.Padding(0, 1),
-		item:     item,
-		selected: f.Fill(roles.Accent).Padding(0, 1),
+		item:     t.Text().Padding(0, 1),
+		selected: t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		status:   t.Muted(),
 	}
 }

@@ -5,21 +5,19 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
-	panel    lipgloss.Style // a rounded frame
+	panel    lipgloss.Style // a frame
 	item     lipgloss.Style // a file
 	hovered  lipgloss.Style // a file under the pointer
 	selected lipgloss.Style // the selected file
@@ -33,30 +31,33 @@ type styles struct {
 	menuRule        lipgloss.Style // a rule between items of a menu
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as a menu or the row under the
-// pointer, from the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	// A menu has no border, so its overlay background sets it apart from
-	// the list.
-	menu := f.On(roles.Overlay) // the roles for drawing on a menu
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	// The list is the only thing that takes the selection, so its selected
+	// row is drawn as focused.
+	sel := style.Selected | style.Focus
+	selText := t.On(style.SelectedRow).Text().Bold(true)
 
-	menuItem := menu.Fill(roles.Overlay).Padding(0, 1).Width(menuWidth)
-	menuHover := menu.Fill(roles.Accent).Padding(0, 1).Width(menuWidth)
+	// A menu has no border, so the overlay's shade sets it apart from the
+	// list.
+	menu := t.On(style.Overlay)
+	// item is text style st as an item of a menu, on the menu's fill.
+	item := func(st lipgloss.Style) lipgloss.Style { return menu.Filled(st).Padding(0, 1).Width(menuWidth) }
 	return styles{
-		fit:      f,
-		panel:    lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)),
-		item:     f.Text(roles.Fg).Padding(0, 1),
-		hovered:  f.Fill(roles.Bg.Hover()).Padding(0, 1),
-		selected: f.Fill(roles.Bg.Selected()).Bold(true).Padding(0, 1),
-		selHover: f.Fill(roles.Bg.Selected().Hover()).Bold(true).Padding(0, 1),
-		status:   f.Text(roles.Muted),
+		theme:    t,
+		panel:    t.Box(style.Idle),
+		item:     t.Text().Padding(0, 1),
+		hovered:  style.Onto(t.Text(), t.Row(style.Hover)).Padding(0, 1),
+		selected: style.Onto(selText, t.Row(sel)).Padding(0, 1),
+		selHover: style.Onto(selText, t.Row(sel|style.Hover)).Padding(0, 1),
+		status:   t.Muted(),
 
-		menuItem:        menuItem,
-		menuHover:       menuHover,
-		menuDanger:      menuItem.Foreground(menu.Color(roles.Danger)),
-		menuDangerHover: menu.Fill(roles.Danger).Padding(0, 1).Width(menuWidth),
-		menuRule:        menuItem.Foreground(menu.Color(roles.Border)),
+		menuItem:        item(menu.Text()),
+		menuHover:       item(menu.Tone(style.Primary, style.Solid, style.Hover)),
+		menuDanger:      item(menu.ToneText(style.Danger)),
+		menuDangerHover: item(menu.Tone(style.Danger, style.Solid, style.Hover)),
+		menuRule:        item(menu.Line()),
 	}
 }

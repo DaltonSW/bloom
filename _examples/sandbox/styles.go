@@ -7,17 +7,14 @@ package main
 import (
 	"image/color"
 
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles. The model keeps them, so that nothing is a package
-// global.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles. The model keeps them, so that nothing is a package global.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	panel   lipgloss.Style // the frame around the world and the sidebar
 	title   lipgloss.Style // the sidebar's title
@@ -46,13 +43,11 @@ func (st *styles) swatch(m material, hue int) lipgloss.Style {
 	return s[hue%len(s)]
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or the row under the
-// pointer, from the tint, so the example reads on any tint, dark or light.
-// The materials keep their own colors, from palette.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	item := f.Text(roles.Fg).Padding(0, 1)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light. The brush and the graph take raw colors from the theme's
+// palette; the materials keep their own colors, from palette.
+func newStyles(t *style.Theme) styles {
 	var swatches [steam + 1][]lipgloss.Style
 	for m, colors := range palette {
 		step := 1
@@ -64,19 +59,19 @@ func newStyles(t *tint.Tint) styles {
 		}
 	}
 	return styles{
+		theme:    t,
 		swatches: swatches,
-		fit:      f,
-		panel:    lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)),
-		title:    f.Text(roles.Accent).Bold(true),
-		heading:  f.Text(roles.Accent2).Bold(true).MarginTop(1),
-		item:     item,
-		picked:   f.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		hovered:  f.Fill(roles.Bg.Hover()).Padding(0, 1),
-		label:    f.Text(roles.Muted),
-		value:    f.Text(roles.Fg),
-		muted:    f.Text(roles.Muted).Italic(true),
-		status:   f.Text(roles.Muted),
-		ghost:    f.Color(roles.BorderStrong),
-		ramp:     heat(64),
+		panel:    t.Box(style.Idle),
+		title:    t.ToneText(style.Primary).Bold(true),
+		heading:  t.ToneText(style.Secondary).Bold(true).MarginTop(1),
+		item:     t.Text().Padding(0, 1),
+		picked:   t.Tone(style.Primary, style.Solid, style.Selected).Padding(0, 1),
+		hovered:  style.Onto(t.Text(), t.Row(style.Hover)).Padding(0, 1),
+		label:    t.Muted(),
+		value:    t.Text(),
+		muted:    t.Muted().Italic(true),
+		status:   t.Muted(),
+		ghost:    t.Palette().Background.LineStrong.Color,
+		ramp:     heat(t, 64),
 	}
 }

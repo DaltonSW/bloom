@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -103,6 +104,26 @@ func (m *model) moveSibling(delta int) tea.Cmd {
 	return m.selectPath(append(slices.Clone(m.path[:d]), i))
 }
 
+// treeHandlers are the tree's bindings.
+func (m *model) treeHandlers() []key.Handler {
+	k := m.keys.tree
+	move := func(delta int) func() tea.Cmd {
+		return func() tea.Cmd { return m.moveSibling(delta) }
+	}
+	return []key.Handler{
+		key.Do(k.Up, move(-1)),
+		key.Do(k.Down, move(1)),
+		key.Do(k.PageUp, move(-10)),
+		key.Do(k.PageDown, move(10)),
+		key.Do(k.First, func() tea.Cmd { return m.moveSibling(-len(m.level(m.depth()))) }),
+		key.Do(k.Last, func() tea.Cmd { return m.moveSibling(len(m.level(m.depth()))) }),
+		key.Do(k.In, m.enter),
+		key.Do(k.Back, m.back),
+		key.Do(k.Open, m.openCode),
+		key.Do(k.Search, m.openSearch),
+	}
+}
+
 // enter selects the first function the selected one calls.
 func (m *model) enter() tea.Cmd {
 	if len(m.cur().calls) == 0 {
@@ -187,7 +208,7 @@ func (m *model) graphSize() (w, h int) {
 }
 
 // loading is a skeleton of the tree, shimmering while the project loads.
-func (m *model) loading() bloom.Child {
+func (m *model) loading() bloom.CenterNode {
 	t := m.shimmer.Float()
 	wires := m.st.wire.Render(" ─┬─\n  ├─\n  ├─\n  └─")
 	return bloom.Centered(bloom.Column(
@@ -227,8 +248,8 @@ func (m *model) expanded(k, i int) bool {
 
 // place adds the layers of column k, from row y, each function followed by
 // its callees when it is on the selected path, and returns the rows the
-// column takes. key is where the column is in the tree.
-func (m *model) place(layers *[]bloom.LayerNode, k int, key string, y int) int {
+// column takes. at is where the column is in the tree.
+func (m *model) place(layers *[]bloom.LayerNode, k int, at string, y int) int {
 	fs := m.level(k)
 	// The selected function's callees are a preview, revealed as it is
 	// selected.
@@ -247,7 +268,7 @@ func (m *model) place(layers *[]bloom.LayerNode, k int, key string, y int) int {
 
 	top, prev := y, y
 	for i, f := range fs {
-		id := key + "." + strconv.Itoa(i)
+		id := at + "." + strconv.Itoa(i)
 		add(bloom.Layer(m.item(k, i, f)).ID(itemIDs.Sub(id)).Offset(colX(k), y).Size(itemW, 1))
 		if k > 0 {
 			// The wire to this function, from the one above it.

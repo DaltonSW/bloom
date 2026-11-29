@@ -11,7 +11,9 @@
 // changes, and replaced by a note when the window is too small for its font.
 //
 // Keys: up/down change the font, left/right change the paint, q quits. Fonts
-// and paints can be clicked, and the wheel scrolls through the fonts.
+// and paints can be clicked, and the wheel scrolls through the fonts. Each
+// key is a binding with an ID, in keys.go, and the footer lists them; the
+// styles and paints are made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -21,10 +23,12 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fig/fonts"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -38,6 +42,7 @@ var (
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	font  int // index into gallery, the font shown
@@ -48,11 +53,12 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:     newStyles(tint.TintTokyoNight),
+		st:     newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)),
+		keys:   defaultKeys(),
 		font:   standard,
 		reveal: anim.NewValue(1, anim.Duration(300*time.Millisecond), anim.Ease(anim.OutCubic), anim.FPS(60)),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	return m
 }
 
@@ -66,10 +72,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		if k := msg.String(); k == "q" || k == "ctrl+c" {
-			return m, tea.Quit
-		}
-		cmds = append(cmds, m.key(msg))
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.reveal))
 	return m, tea.Batch(cmds...)
@@ -78,25 +82,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-// key changes the font or the paint.
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "down", "j":
-		return m.stepFont(1)
-	case "up", "k":
-		return m.stepFont(-1)
-	case "right", "l":
-		m.paint = (m.paint + 1) % len(m.st.paints)
-	case "left", "h":
-		m.paint = (m.paint + len(m.st.paints) - 1) % len(m.st.paints)
+// handlers change the font or the paint, and quit.
+func (m *model) handlers() []key.Handler {
+	n := len(m.st.paints)
+	return []key.Handler{
+		key.Do(m.keys.NextFont, func() tea.Cmd { return m.stepFont(1) }),
+		key.Do(m.keys.PrevFont, func() tea.Cmd { return m.stepFont(-1) }),
+		key.Do(m.keys.NextPaint, func() tea.Cmd { return m.pickPaint((m.paint + 1) % n) }),
+		key.Do(m.keys.PrevPaint, func() tea.Cmd { return m.pickPaint((m.paint + n - 1) % n) }),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
-	return nil
 }
 
 // pickFont shows font i, wrapping around the gallery, and reveals it.
@@ -115,7 +116,8 @@ func (m *model) pickPaint(i int) tea.Cmd {
 }
 
 // layout places the font list beside the stage, with the paints under the
-// stage and the keys at the bottom.
+// stage and the keys at the bottom. The app's bindings go on the outermost
+// node.
 func (m *model) layout() bloom.Child {
 	list := fontList{st: &m.st, font: m.font, pick: m.pickFont, step: m.stepFont}
 	shown := stage{st: &m.st, font: m.font, paint: m.st.paints[m.paint], reveal: m.reveal.Float()}
@@ -129,8 +131,13 @@ func (m *model) layout() bloom.Child {
 				paints,
 			)).Min(40),
 		)),
-		m.st.keys("↑↓", "font", "←→", "paint", "click", "pick", "q", "quit"),
-	)
+		m.st.keys(
+			pair(m.keys.PrevFont, m.keys.NextFont, "font"),
+			pair(m.keys.PrevPaint, m.keys.NextPaint, "paint"),
+			footerKey{"click", "pick"},
+			single(m.keys.Quit),
+		),
+	).Keys(m.handlers()...)
 }
 
 func main() {

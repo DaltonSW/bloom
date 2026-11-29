@@ -11,7 +11,9 @@
 // priority, and a tour spotlights each part of the screen in turn.
 //
 // Keys: t and T cycle the tints, ? steps the tour, esc ends it, and q or
-// ctrl+c quits. Everything else is the mouse.
+// ctrl+c quits. Everything else is the mouse. Each key is a bloom/key
+// binding with an ID: the app's in keys.go, and the tour's in tour.go. The
+// styles are made from a bloom/style theme of each tint in styles.go.
 package main
 
 import (
@@ -21,10 +23,13 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -47,13 +52,14 @@ const (
 	paneServices bloom.ID = "Services"
 )
 
-const hints = "drag a title to move a pane · double click it to zoom · t tint · ? tour · q quit"
-
 type model struct {
-	ui   *bloom.Root
-	st   styles
-	w, h int
-	tint int // the tint in use, an index of tints.
+	ui     *bloom.Root
+	st     styles
+	keys   keys
+	themes []*style.Theme // the theme of each of tints
+	hints  string         // the hints under the panes
+	w, h   int
+	tint   int // the tint in use, an index of tints.
 
 	order   []bloom.ID // the panes right of the sidebar, left to right.
 	zoomed  bloom.ID   // the pane taking the full width, if any.
@@ -81,20 +87,32 @@ func newModel() *model {
 		return anim.NewValue(1, anim.Duration(d), anim.Ease(anim.Linear))
 	}
 	m := &model{
-		st:    newStyles(tints[0]),
+		keys:  defaultKeys(),
 		order: []bloom.ID{paneActivity, panePalette, paneServices},
 		wave:  effect(500 * time.Millisecond),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	// Each tint's theme is made once: a theme never changes, and the
+	// sidebar draws every tint's tones.
+	for _, t := range tints {
+		m.themes = append(m.themes, theme.New(t, colorprofile.TrueColor))
+	}
+	m.st = newStyles(tints[0], m.themes[0], m.themes)
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.activity = activity{st: m.st, bars: anim.NewLoop(6 * time.Second)}
 	m.services = serviceList{st: m.st}
 	m.toast = toast{st: m.st, shown: anim.NewPresence(anim.Spring(9, 0.6)), text: effect(700 * time.Millisecond)}
-	m.tour = tour{st: m.st, shown: anim.NewPresence(anim.Duration(250 * time.Millisecond)), text: effect(800 * time.Millisecond)}
+	m.tour = tour{
+		st: m.st, keys: defaultTourKeys(),
+		shown: anim.NewPresence(anim.Duration(250 * time.Millisecond)), text: effect(800 * time.Millisecond),
+	}
+	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
+	m.hints = "drag a title to move a pane · double click it to zoom · " +
+		hint(m.keys.NextTint) + " · " + hint(m.tour.keys.Next) + " · " + hint(m.keys.Quit)
 	return m
 }
 
 // Init does not return the root's Init, which asks the terminal for its
-// colors: the tint's colors are used instead.
+// colors: the theme's colors are used instead.
 func (m *model) Init() tea.Cmd {
 	return tea.Batch(m.activity.bars.Loop(), m.wave.Play(0, 1))
 }
@@ -105,7 +123,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		cmds = append(cmds, m.key(msg))
+		// Keys go to the bindings of the layout, all on its outermost node.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, m.updateComponents(msg), anim.Update(msg, &m.wave))
 	return m, tea.Batch(cmds...)
@@ -121,28 +141,21 @@ func (m *model) updateComponents(msg tea.Msg) tea.Cmd {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the tint's background too, around and beneath the
+	// The terminal takes the theme's background too, around and beneath the
 	// layout, where terminals let programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	_, v.BackgroundColor = theme.Colors(m.st.theme)
 	// The bars slow down while the terminal is not focused.
 	v.ReportFocus = true
 	return v
 }
 
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return tea.Quit
-	case "t":
-		return m.switchTint(m.tint + 1)
-	case "T", "shift+t":
-		return m.switchTint(m.tint - 1)
-	case "?":
-		return m.tour.next()
-	case "esc":
-		return m.tour.shown.Hide()
-	}
-	return nil
+// handlers are the app's bindings, and the tour's, on the outermost node.
+func (m *model) handlers() []key.Handler {
+	return append([]key.Handler{
+		key.Do(m.keys.NextTint, func() tea.Cmd { return m.switchTint(m.tint + 1) }),
+		key.Do(m.keys.PrevTint, func() tea.Cmd { return m.switchTint(m.tint - 1) }),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}, m.tour.handlers()...)
 }
 
 // switchTint changes to tint i, wrapping around, waving the panes back in
@@ -150,21 +163,20 @@ func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
 // so that presses of t that arrive together each move on a tint.
 func (m *model) switchTint(i int) tea.Cmd {
 	m.tint = (i + len(tints)) % len(tints)
-	m.st = newStyles(tints[m.tint])
-	t := m.st.theme
+	m.st = newStyles(tints[m.tint], m.themes[m.tint], m.themes)
 
 	// Each component keeps a copy of the styles of its own, and takes the new
 	// ones from a themeMsg.
 	themed := m.updateComponents(themeMsg{st: &m.st})
 
-	// The view paints the screen with the tint's background, and the root is
-	// told the tint's colors, for effects such as the tour's spotlight that
-	// blend toward them.
-	m.ui.SetColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg))
+	// The view paints the screen with the theme's background, and the root
+	// is told the theme's colors, for effects such as the tour's spotlight
+	// that blend toward them.
+	m.ui.SetColors(theme.Colors(m.st.theme))
 	return tea.Batch(
 		themed,
 		m.wave.Play(0, 1),
-		m.toast.notify("✦ "+t.DisplayName),
+		m.toast.notify("✦ "+m.st.tint.DisplayName),
 	)
 }
 
@@ -181,7 +193,7 @@ func (m *model) layout() bloom.Child {
 		row = append(row, m.slot(id))
 	}
 
-	// Each tint's colors wave in, over the tint's own background.
+	// Each theme's colors wave in, over its own background.
 	body := bloom.Child(bloom.Box(m.st.base, bloom.Row(row...).Gap(1)))
 	if m.wave.Animating() {
 		body = bloom.Transition(m.wave.Float(), body, fx.Wave{From: fx.Left})
@@ -191,19 +203,19 @@ func (m *model) layout() bloom.Child {
 		bloom.Text("❀ bloom").Style(m.st.logo),
 		bloom.Text("showcase").Style(m.st.muted),
 		bloom.Space(),
-		bloom.Text(m.st.theme.DisplayName).Style(m.st.badge),
+		bloom.Text(m.st.tint.DisplayName).Style(m.st.badge),
 	).Gap(1)
 
 	screen := bloom.Box(m.st.screen, bloom.Column(
 		header,
 		bloom.Fill(body),
-		bloom.Text(hints).Style(m.st.muted).Truncate(),
+		bloom.Text(m.hints).Style(m.st.muted).Truncate(),
 	))
 	layers := []bloom.LayerNode{m.toast.Layer(), m.tour.Layer(m.ui.Frame())}
 	if !m.dragging.IsZero() {
 		layers = append([]bloom.LayerNode{m.dragLayer()}, layers...)
 	}
-	return bloom.Overlay(screen, layers...)
+	return bloom.Overlay(screen, layers...).Keys(m.handlers()...)
 }
 
 func main() {

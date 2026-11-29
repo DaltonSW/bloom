@@ -8,6 +8,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -18,9 +19,26 @@ var tourSteps = [...][2]string{
 	{"Errors", "Failed requests in the past hour."},
 }
 
+// tourKeys are the tour's bindings. Its layer isn't in the frame while the
+// tour is off, so they can't go on it: they go on the outermost node, as
+// handlers gives them.
+type tourKeys struct {
+	Next, End key.Binding
+}
+
+func defaultTourKeys() tourKeys {
+	return tourKeys{
+		Next: key.New("tour.next", "tour", "ctrl+t"),
+		End:  key.New("tour.end", "end tour", "esc"),
+	}
+}
+
+var _ = key.Register(defaultTourKeys())
+
 // tour spotlights each card in turn, with a note that decodes into place.
 type tour struct {
-	st styles
+	st   styles
+	keys tourKeys
 
 	step     int // the tour step: 0 is off, then 1 for the first card.
 	presence anim.Presence
@@ -40,6 +58,15 @@ func (t *tour) next() tea.Cmd {
 func (t *tour) end() tea.Cmd {
 	t.step = 0
 	return t.presence.Hide()
+}
+
+// handlers are the tour's bindings, for a node that's there while the tour
+// is off.
+func (t *tour) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(t.keys.Next, t.next),
+		key.Do(t.keys.End, t.end).When(func() bool { return t.step > 0 }),
+	}
 }
 
 // Layer is the tour's: a note at the bottom, over a backdrop that leaves

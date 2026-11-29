@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
-	"github.com/lrstanley/bubbletint/roles/v2"
 )
 
 // load is requests per second over the last minutes, oldest first.
@@ -45,7 +44,7 @@ func (c chart) Layout(ctx bloom.Context) bloom.Child {
 		// Rows toward the top, reached only under heavy load, are closer
 		// to danger.
 		t := 1 - float64(y)/float64(max(ctx.Height()-1, 1))
-		rows[y] = c.st.onBg.Foreground(blend(c.st.fit.Color(roles.Success), c.st.fit.Color(roles.Danger), t*t)).Render(b.String())
+		rows[y] = c.st.onBg.Foreground(blend(c.st.calm, c.st.alarm, t*t)).Render(b.String())
 	}
 	return bloom.Text(strings.Join(rows, "\n"))
 }

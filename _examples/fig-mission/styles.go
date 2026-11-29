@@ -9,19 +9,18 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fig"
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	onBg   lipgloss.Style // the background, and nothing else
 	panel  lipgloss.Style // the frame of a card
@@ -36,34 +35,45 @@ type styles struct {
 	bad  lipgloss.Style
 	warn lipgloss.Style
 
+	// The colors the figures and the chart are blended in, which take
+	// colors rather than styles: the body text, which the header's shine
+	// turns toward, and the tones the chart's rows go from and to.
+	shineTo, calm, alarm color.Color
+
 	headerPaint fig.Paint
 	toastPaint  fig.Paint
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a service that is
-// down, from the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	hue := f.Color // the tint's hues, which the figures are painted in
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light.
+func newStyles(t *style.Theme) styles {
+	// Everything is drawn on the background's fill, so the toast's backdrop
+	// has a color to dim.
+	onBg := t.Fill()
+	// The figures are painted in the tones' colors, from the palette.
+	g := t.Palette().Background
 
-	onBg := f.Fill(roles.Bg)
-	title := onBg.Foreground(f.Color(roles.Accent)).Bold(true)
+	title := t.Filled(t.ToneText(style.Primary).Bold(true))
 	return styles{
-		fit:    f,
+		theme:  t,
 		onBg:   onBg,
-		panel:  onBg.Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)).Padding(0, 1),
+		panel:  t.Box(style.Idle).Padding(0, 1),
 		title:  title,
 		text:   onBg,
-		dim:    onBg.Foreground(f.Color(roles.Muted)),
-		keycap: f.Fill(roles.Raised).Padding(0, 1),
+		dim:    t.Filled(t.Muted()),
+		keycap: t.On(style.Raised).Fill().Padding(0, 1),
 		plain:  title.Padding(0, 1),
-		good:   onBg.Foreground(f.Color(roles.Success)),
-		bad:    onBg.Foreground(f.Color(roles.Danger)),
-		warn:   onBg.Foreground(f.Color(roles.Warning)),
+		good:   t.Filled(t.ToneText(style.Success)),
+		bad:    t.Filled(t.ToneText(style.Danger)),
+		warn:   t.Filled(t.ToneText(style.Warning)),
 
-		headerPaint: fig.Gradient(hue(roles.Magenta), hue(roles.Blue), hue(roles.Cyan)).By(fig.ByDiagonal),
-		toastPaint:  fig.Gradient(hue(roles.Green), hue(roles.Yellow)).By(fig.ByColumn),
+		shineTo: g.Text.Color,
+		calm:    g.Success.Text.Color,
+		alarm:   g.Danger.Text.Color,
+
+		headerPaint: fig.Gradient(g.Secondary.Text.Color, g.Primary.Text.Color, g.Info.Text.Color).By(fig.ByDiagonal),
+		toastPaint:  fig.Gradient(g.Success.Text.Color, g.Warning.Text.Color).By(fig.ByColumn),
 	}
 }
 
@@ -74,13 +84,13 @@ func (st *styles) card(title, note string, child bloom.Child) bloom.BoxNode {
 		Edge(bloom.Top, bloom.End, bloom.Text(" "+note+" ").Style(st.dim))
 }
 
-// keys is a footer of keys and what they do, as pairs.
-func (st *styles) keys(pairs ...string) bloom.Child {
-	parts := make([]bloom.Child, 0, len(pairs))
-	for i := 0; i+1 < len(pairs); i += 2 {
+// keys is a footer of bindings: each one's key, and what it does.
+func (st *styles) keys(bs ...key.Binding) bloom.Child {
+	parts := make([]bloom.Child, 0, len(bs))
+	for _, b := range bs {
 		parts = append(parts, bloom.Row(
-			bloom.Text(pairs[i]).Style(st.keycap),
-			bloom.Text(" "+pairs[i+1]).Style(st.dim),
+			bloom.Text(b.HelpKey()).Style(st.keycap),
+			bloom.Text(" "+b.Label).Style(st.dim),
 		))
 	}
 	return bloom.Wrap(parts...).Gap(2, 0)

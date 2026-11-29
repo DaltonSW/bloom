@@ -21,10 +21,8 @@ type statusbar struct {
 	view      bloom.ViewportView // where the log is, in the frame on screen
 	lines     int                // how many lines the log has
 	paused    bool
+	hints     string // the keys, as the last line shows them
 }
-
-// hints are the keys, as the last line shows them.
-const hints = " ↑↓ pgup pgdn g G scroll · ←→ sideways · w wrap · # numbers · / search · n N matches · p pause · q quit"
 
 func (s statusbar) Layout(bloom.Context) bloom.Child {
 	left := " " + s.status
@@ -43,6 +41,6 @@ func (s statusbar) Layout(bloom.Context) bloom.Child {
 			bloom.Fill(bloom.Text(left).Style(s.st.status).Truncate()),
 			bloom.Text(where).Style(s.st.hint),
 		),
-		bloom.Text(hints).Style(s.st.hint).Truncate(),
+		bloom.Text(s.hints).Style(s.st.hint).Truncate(),
 	)
 }

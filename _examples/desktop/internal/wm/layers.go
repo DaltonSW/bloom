@@ -78,6 +78,9 @@ func (m *Manager) window(w *Window, focused bool) bloom.LayerNode {
 	if g := m.grab; g == nil || g.win != w || !g.moved {
 		layer = layer.Animate(anim.Spring(22, 1))
 	}
+	if focused {
+		layer = layer.Keys(m.handlers(w)...)
+	}
 	if w.slide {
 		return layer.Presence(w.pres, fx.Slide{From: bloom.Bottom}, fx.Fade{})
 	}

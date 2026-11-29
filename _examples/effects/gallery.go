@@ -28,16 +28,16 @@ var rainbow = fx.Func(func(s *canvas.Surface, t float64) {
 })
 
 // sweep is a custom effect: a bright band crosses the node diagonally,
-// leaving it as it was once it is past. The band's background is tinted
-// with accent.
-func sweep(accent color.Color) fx.Effect {
+// leaving it as it was once it is past. The band's text is lit toward
+// bright, and its background tinted with accent.
+func sweep(bright, accent color.Color) fx.Effect {
 	return fx.Func(func(s *canvas.Surface, t float64) {
 		pos := t*float64(s.Width()+s.Height()+6) - 3
 		for y := range s.Height() {
 			for x := range s.Width() {
 				if d := math.Abs(float64(x+y) - pos); d < 3 {
 					c := s.Cell(x, y)
-					c.Style.Fg = s.Mix(s.Fg(c), color.White, 1-d/3)
+					c.Style.Fg = s.Mix(s.Fg(c), bright, 1-d/3)
 					c.Style.Bg = s.Mix(s.Bg(c), accent, (1-d/3)*0.6)
 				}
 			}
@@ -52,9 +52,9 @@ type galleryCard struct {
 	effects []fx.Effect
 }
 
-// newGallery returns the gallery's cards, with the sweep effect's band
-// tinted with accent.
-func newGallery(accent color.Color) []galleryCard {
+// newGallery returns the gallery's cards, with the sweep effect's band lit
+// toward bright and tinted with accent.
+func newGallery(bright, accent color.Color) []galleryCard {
 	return []galleryCard{
 		{"Fade", []fx.Effect{fx.Fade{}}},
 		{"Slide from the left", []fx.Effect{fx.Slide{From: fx.Left}}},
@@ -63,6 +63,6 @@ func newGallery(accent color.Color) []galleryCard {
 		{"Typewriter", []fx.Effect{fx.Typewriter{}}},
 		{"Scramble + Fade", []fx.Effect{fx.Scramble{Seed: 5}, fx.Fade{}}},
 		{"Custom: rainbow", []fx.Effect{rainbow}},
-		{"Custom: sweep", []fx.Effect{sweep(accent)}},
+		{"Custom: sweep", []fx.Effect{sweep(bright, accent)}},
 	}
 }

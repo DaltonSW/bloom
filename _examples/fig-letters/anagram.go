@@ -16,7 +16,6 @@ import (
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/lrstanley/bubbletint/roles/v2"
 )
 
 // anagrams are the words shown, one after the other.
@@ -91,7 +90,7 @@ func (a *anagram) wordPaint() fig.Paint {
 	return fig.PaintFunc(func(f *fig.Figure, c fig.Cell) uv.Style {
 		st := a.st.wordPaint.Shade(f, c)
 		if c.Glyph == hover {
-			st.Fg = a.st.fit.Color(roles.Fg)
+			st.Fg = a.st.lit
 			st.Attrs |= uv.AttrBold
 		}
 		return st

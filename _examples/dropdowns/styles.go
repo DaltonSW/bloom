@@ -6,32 +6,17 @@ package main
 
 import (
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// fieldOn is the focused field, a role the example adds to bubbletint's:
-// lifted from the other fields toward the text, so the one in use stands
-// out.
-var fieldOn = roles.Define(roles.Spec{
-	Name: "field-on",
-	Kind: roles.KindSurface,
-	Derive: func(p *roles.Palette) tint.Color {
-		return p.Color(roles.Sunken).Mix(p.Color(roles.Fg), p.ByDark(0.16, 0.12))
-	},
-	Distinct: []roles.Role{roles.Sunken},
-	Fallback: roles.Fallback{Slots: []tint.Slot{tint.SlotBrightBlack}},
-})
-
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	heading       lipgloss.Style
 	text          lipgloss.Style
@@ -47,9 +32,9 @@ type styles struct {
 	status        lipgloss.Style
 	backdrop      fx.Dim
 
-	// A list's border joins its field's sides, and the edge facing the
-	// field is left open: listBelow is a list that opens below its field,
-	// and listAbove one that opens above it.
+	// A list's line joins its field's sides, and the edge facing the field
+	// is left open: listBelow is a list that opens below its field, and
+	// listAbove one that opens above it.
 	listBelow    lipgloss.Style
 	listAbove    lipgloss.Style
 	option       lipgloss.Style
@@ -57,38 +42,36 @@ type styles struct {
 	optionCursor lipgloss.Style
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as a sunken field or a floating list,
-// from the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	overlay := f.On(roles.Overlay) // the roles for drawing on a list
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	overlay := t.On(style.Overlay) // for drawing on a list
 
-	button := f.Fill(roles.Control).Padding(0, 2)
-	list := overlay.Fill(roles.Overlay).Border(lipgloss.NormalBorder()).
-		BorderForeground(overlay.Color(roles.Accent)).BorderBackground(overlay.Color(roles.Overlay))
-	option := overlay.Fill(roles.Overlay).Padding(0, 1)
+	// The list's line always shows, in the primary tone, so it reads as
+	// the field opened up.
+	list := overlay.Frame(style.Primary, style.Idle).Border(lipgloss.NormalBorder())
 	return styles{
-		fit: f,
+		theme: t,
 
-		heading:       f.Text(roles.Accent).Bold(true),
-		text:          f.Text(roles.Fg),
-		label:         f.Text(roles.Muted),
-		panel:         lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)).Padding(1, 2),
-		dialog:        lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Accent)).Padding(1, 2),
-		input:         f.Fill(roles.Sunken).Padding(0, 1),
-		inputOn:       f.Fill(fieldOn).Padding(0, 1),
-		button:        button,
-		buttonHover:   f.Fill(roles.Control.Hover()).Padding(0, 2),
-		buttonOn:      f.Fill(roles.Accent).Bold(true).Padding(0, 2),
-		buttonOnHover: f.Fill(roles.Accent.Hover()).Bold(true).Padding(0, 2),
-		status:        f.Text(roles.Muted),
+		heading:       t.ToneText(style.Primary).Bold(true),
+		text:          t.Text(),
+		label:         t.Muted(),
+		panel:         t.Box(style.Idle).Padding(1, 2),
+		dialog:        t.Box(style.Focus).Padding(1, 2),
+		input:         t.Field(style.Idle).Padding(0, 1),
+		inputOn:       t.Field(style.Focus).Padding(0, 1),
+		button:        t.Tone(style.Neutral, style.Solid, style.Idle).Padding(0, 2),
+		buttonHover:   t.Tone(style.Neutral, style.Solid, style.Hover).Padding(0, 2),
+		buttonOn:      t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 2),
+		buttonOnHover: t.Tone(style.Primary, style.Solid, style.Hover).Padding(0, 2),
+		status:        t.Muted(),
 		backdrop:      fx.Dim{Amount: 0.5},
 
 		listBelow:    list.BorderTop(false),
 		listAbove:    list.BorderBottom(false),
-		option:       option,
-		optionPicked: overlay.Text(roles.Accent).Bold(true).Padding(0, 1),
-		optionCursor: overlay.Fill(roles.Accent).Padding(0, 1),
+		option:       overlay.Text().Padding(0, 1),
+		optionPicked: overlay.ToneText(style.Primary).Bold(true).Padding(0, 1),
+		optionCursor: overlay.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
 	}
 }

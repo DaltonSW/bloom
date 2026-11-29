@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// tintList is a row for each tint, with a few of its colors, which switches
+// tintList is a row for each tint, with a few of its tones, which switches
 // to it when clicked.
 type tintList struct {
 	st      *styles

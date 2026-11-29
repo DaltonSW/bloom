@@ -8,28 +8,27 @@ import (
 	"image/color"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
+// styles are the example's colors and styles, all made from one bloom/style
+// theme by newStyles, so that nothing is a package global. The model keeps
 // them, and gives a copy to each component it keeps. A component built
 // afresh each frame borrows the styles of whatever builds it, by pointer,
 // rather than copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
-	// The colors the border effects are drawn in.
+	// The colors the border effects are drawn in, taken from the theme's
+	// tones, as effects blend colors rather than draw styles.
 	accent color.Color
 	pink   color.Color
 	warn   color.Color
 	good   color.Color
 	bad    color.Color
 
-	panel lipgloss.Style // a rounded frame
+	panel lipgloss.Style // a frame
 	pane  lipgloss.Style // the frame of the list and the log, padded
 	item  lipgloss.Style // the text inside an effect's box
 	text  lipgloss.Style // the lines of the list and the log
@@ -45,38 +44,36 @@ type styles struct {
 	onBar     bloom.ScrollbarStyle // a scrollbar's thumb under the pointer
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a border, from the
-// tint, so the example reads on any tint, dark or light. Pink is the tint's
-// magenta, which the example uses for its own sake.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	accent, pink := f.Color(roles.Accent), f.Color(roles.Magenta)
-	panel := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border))
-	tab := f.Text(roles.Muted)
-	thumb := f.Text(roles.Accent)
-	icon := f.Text(roles.Fg)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light. Pink is the theme's secondary tone, which the example uses for
+// its own sake.
+func newStyles(t *style.Theme) styles {
+	g := t.Palette().Background
+	panel := t.Box(style.Idle)
+	tab := t.Muted()
+	on := t.ToneText(style.Primary).Bold(true)
 	return styles{
-		fit:    f,
-		accent: accent,
-		pink:   pink,
-		warn:   f.Color(roles.Warning),
-		good:   f.Color(roles.Success),
-		bad:    f.Color(roles.Danger),
+		theme:  t,
+		accent: g.Primary.Text.Color,
+		pink:   g.Secondary.Text.Color,
+		warn:   g.Warning.Text.Color,
+		good:   g.Success.Text.Color,
+		bad:    g.Danger.Text.Color,
 
 		panel: panel,
 		pane:  panel.Padding(0, 1),
-		item:  f.Text(roles.Fg).Padding(0, 1),
-		text:  f.Text(roles.Fg),
-		title: f.Text(roles.Fg).Bold(true).Padding(0, 1),
-		label: f.Text(roles.Muted).Padding(0, 1),
+		item:  t.Text().Padding(0, 1),
+		text:  t.Text(),
+		title: t.Heading().Padding(0, 1),
+		label: t.Muted().Padding(0, 1),
 		tab:   tab,
-		onTab: tab.Foreground(accent).Bold(true),
-		icon:  icon,
-		onTip: icon.Foreground(accent).Bold(true),
-		side:  f.Text(roles.Magenta).Bold(true),
+		onTab: on,
+		icon:  t.Text(),
+		onTip: on,
+		side:  t.ToneText(style.Secondary).Bold(true),
 
-		scrollbar: bloom.ScrollbarStyle{ThumbStyle: thumb},
-		onBar:     bloom.ScrollbarStyle{ThumbStyle: thumb.Foreground(pink)},
+		scrollbar: bloom.ScrollbarStyle{ThumbStyle: t.ToneText(style.Primary)},
+		onBar:     bloom.ScrollbarStyle{ThumbStyle: t.ToneText(style.Secondary)},
 	}
 }

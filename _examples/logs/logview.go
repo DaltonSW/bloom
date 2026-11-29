@@ -10,16 +10,75 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
+
+// logKeys are the log's bindings, on its viewport.
+type logKeys struct {
+	Up, Down, PageUp, PageDown, Top, Bottom, Left, Right key.Binding
+	Wrap, Numbers, Search, Next, Prev, Clear             key.Binding
+}
+
+func defaultLogKeys() logKeys {
+	return logKeys{
+		Up:       key.New("log.up", "up", "up", "k").WithHelp("↑"),
+		Down:     key.New("log.down", "down", "down", "j").WithHelp("↓"),
+		PageUp:   key.New("log.page-up", "page up", "pgup"),
+		PageDown: key.New("log.page-down", "page down", "pgdown").WithHelp("pgdn"),
+		Top:      key.New("log.top", "start", "home", "g").WithHelp("g"),
+		Bottom:   key.New("log.bottom", "end", "end", "G").WithHelp("G"),
+		Left:     key.New("log.left", "left", "left", "h").WithHelp("←"),
+		Right:    key.New("log.right", "right", "right", "l").WithHelp("→"),
+		Wrap:     key.New("log.wrap", "wrap", "w"),
+		Numbers:  key.New("log.numbers", "numbers", "#"),
+		Search:   key.New("log.search", "search", "/"),
+		Next:     key.New("log.next", "next match", "n"),
+		Prev:     key.New("log.prev", "previous match", "N"),
+		Clear:    key.New("log.clear", "clear search", "esc"),
+	}
+}
+
+// searchKeys are the bindings of the query while it is typed, besides the
+// text it types. They are a scope of their own, as esc means another thing
+// there.
+type searchKeys struct {
+	Find, Cancel key.Binding
+}
+
+func defaultSearchKeys() searchKeys {
+	return searchKeys{
+		Find:   key.New("search.find", "find", "enter"),
+		Cancel: key.New("search.cancel", "cancel", "esc"),
+	}
+}
+
+var (
+	_ = key.Register(defaultLogKeys())
+	_ = key.Register(defaultSearchKeys())
+)
+
+// statusMsg is what the status line says, from the log's handlers.
+type statusMsg string
+
+// say returns the command that has the status line say s, or nil for "".
+func say(s string) tea.Cmd {
+	if s == "" {
+		return nil
+	}
+	return func() tea.Msg { return statusMsg(s) }
+}
 
 // logview is the log in its pane: the buffer it is kept in, where the
 // viewport showing it is scrolled to and how it draws its lines, and the
 // search that marks it. Its handlers change it, so it is placed by
 // pointer.
 type logview struct {
-	st styles
+	st     styles
+	ui     *bloom.Root // the model's, whose frame has where the viewport is
+	keys   logKeys
+	search searchKeys
 
 	buf     *bloom.Buffer
 	lines   int // how many lines were written, to number the next
@@ -35,8 +94,11 @@ type logview struct {
 }
 
 // newLogview returns an empty log, at its end.
-func newLogview() logview {
+func newLogview(ui *bloom.Root) logview {
 	return logview{
+		ui:      ui,
+		keys:    defaultLogKeys(),
+		search:  defaultSearchKeys(),
 		buf:     &bloom.Buffer{},
 		pos:     bloom.ViewportEnd,
 		wrap:    true,
@@ -69,7 +131,8 @@ func (l *logview) add() {
 
 func (l *logview) Layout(bloom.Context) bloom.Child {
 	log := bloom.Viewport(l.buf).ID(paneLog).At(l.pos).Follow().Selectable().
-		OnScroll(func(p bloom.ViewportPos) tea.Cmd { l.pos = p; return nil })
+		OnScroll(func(p bloom.ViewportPos) tea.Cmd { l.pos = p; return nil }).
+		Keys(l.handlers()...)
 	if l.wrap {
 		log = log.Wrap(bloom.WrapWords)
 	}
@@ -97,28 +160,88 @@ func (l *logview) Layout(bloom.Context) bloom.Child {
 	return pane
 }
 
-// typeQuery handles a key pressed while typing the query, and returns what
-// the status line says of it, if anything.
-func (l *logview) typeQuery(msg tea.KeyPressMsg, v bloom.ViewportView) string {
-	switch msg.String() {
-	case "enter":
-		l.searching = false
-		re, err := regexp.Compile("(?i)" + l.query)
-		if err != nil || l.query == "" {
-			return "not a search"
+// view is where the viewport is in the frame on screen, which knows how its
+// lines wrapped, for scrolling from.
+func (l *logview) view() bloom.ViewportView {
+	v, _ := l.ui.Frame().Viewport(paneLog)
+	return v
+}
+
+// scroll returns a handler that moves the log to where to puts it, from
+// where it is. Back at the end, the log is followed again.
+func (l *logview) scroll(to func(v bloom.ViewportView) bloom.ViewportPos) func() tea.Cmd {
+	return func() tea.Cmd {
+		following := l.pos.AtEnd()
+		l.pos = to(l.view())
+		if !following && l.pos.AtEnd() {
+			return say("following the log")
 		}
-		l.re, l.hasFound = re, false
-		return l.find(v, true)
-	case "esc":
-		l.searching = false
-	case "backspace":
+		return nil
+	}
+}
+
+// typing reports whether the query is being typed.
+func (l *logview) typing() bool { return l.searching }
+
+// handlers are the log's bindings: while the query is typed, those of the
+// query, which takes every key, as the app's ctrl+c must not quit from it,
+// and the rest otherwise.
+func (l *logview) handlers() []key.Handler {
+	k, idle := l.keys, func() bool { return !l.searching }
+	return []key.Handler{
+		key.Captures(key.CaptureAll).When(l.typing),
+		key.Do(l.search.Find, func() tea.Cmd { return say(l.findQuery()) }).When(l.typing),
+		key.Do(l.search.Cancel, func() tea.Cmd { l.searching = false; return nil }).When(l.typing),
+		key.Func(l.typeQuery).When(l.typing),
+
+		key.Do(k.Up, l.scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Up(1) })),
+		key.Do(k.Down, l.scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Down(1) })),
+		key.Do(k.PageUp, l.scroll(bloom.ViewportView.PageUp)),
+		key.Do(k.PageDown, l.scroll(bloom.ViewportView.PageDown)),
+		key.Do(k.Top, l.scroll(bloom.ViewportView.Top)),
+		key.Do(k.Bottom, l.scroll(func(bloom.ViewportView) bloom.ViewportPos { return bloom.ViewportEnd })),
+		key.Do(k.Left, l.scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Left(8) })),
+		key.Do(k.Right, l.scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Right(8) })),
+		key.Do(k.Wrap, func() tea.Cmd {
+			l.wrap = !l.wrap
+			return say(map[bool]string{true: "wrapping at words", false: "cut off; left and right scroll"}[l.wrap])
+		}),
+		key.Do(k.Numbers, func() tea.Cmd { l.numbers = !l.numbers; return nil }),
+		key.Do(k.Search, func() tea.Cmd { l.searching, l.query = true, ""; return nil }),
+		key.Do(k.Next, func() tea.Cmd { return say(l.find(l.view(), true)) }),
+		key.Do(k.Prev, func() tea.Cmd { return say(l.find(l.view(), false)) }),
+		key.Do(k.Clear, func() tea.Cmd {
+			l.re, l.hasFound = nil, false
+			l.ui.ClearSelection()
+			return say("search cleared")
+		}).When(idle),
+	}
+}
+
+// typeQuery types text into the query while it is typed, and deletes it,
+// and takes every other key too, so nothing else acts while it's typed.
+func (l *logview) typeQuery(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	switch {
+	case key.IsText(msg):
+		l.query += msg.Text
+	case msg.Code == tea.KeyBackspace && msg.Mod == 0:
 		if r := []rune(l.query); len(r) > 0 {
 			l.query = string(r[:len(r)-1])
 		}
-	default:
-		l.query += msg.Text
 	}
-	return ""
+	return nil, true
+}
+
+// findQuery ends the query, and finds its first match, returning what the
+// status line says of it.
+func (l *logview) findQuery() string {
+	l.searching = false
+	re, err := regexp.Compile("(?i)" + l.query)
+	if err != nil || l.query == "" {
+		return "not a search"
+	}
+	l.re, l.hasFound = re, false
+	return l.find(l.view(), true)
 }
 
 // find moves to the next match of the search, or the one before, from the

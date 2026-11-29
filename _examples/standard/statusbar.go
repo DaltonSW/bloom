@@ -7,6 +7,11 @@ package main
 import "bloomfx.dev/bloom"
 
 // statusbar is one line, cut to fit.
-type statusbar struct{ msg string }
+type statusbar struct {
+	st  styles
+	msg string
+}
 
-func (s statusbar) Layout(bloom.Context) bloom.Child { return bloom.Text(" " + s.msg).Truncate() }
+func (s statusbar) Layout(bloom.Context) bloom.Child {
+	return bloom.Text(" " + s.msg).Style(s.st.status).Truncate()
+}

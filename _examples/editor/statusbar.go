@@ -17,11 +17,9 @@ import (
 type statusbar struct {
 	st     *styles
 	status string
+	hints  string // the keys, as the last line shows them
 	text   *textarea
 }
-
-// hints are the keys, as the last line shows them.
-const hints = " arrows move · shift selects · ctrl+a all · ctrl+c copy · ctrl+x cut · ctrl+v paste · ctrl+z undo · ctrl+y redo · alt+z wrap · ctrl+q quit"
 
 func (s statusbar) Layout(bloom.Context) bloom.Child {
 	t := s.text
@@ -41,6 +39,6 @@ func (s statusbar) Layout(bloom.Context) bloom.Child {
 			bloom.Fill(bloom.Text(" "+s.status).Style(s.st.status).Truncate()),
 			bloom.Text(right).Style(s.st.hint),
 		),
-		bloom.Text(hints).Style(s.st.hint).Truncate(),
+		bloom.Text(s.hints).Style(s.st.hint).Truncate(),
 	)
 }

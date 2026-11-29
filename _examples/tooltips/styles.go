@@ -5,19 +5,17 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	page        lipgloss.Style
 	title       lipgloss.Style
@@ -43,37 +41,37 @@ type styles struct {
 	failedTip lipgloss.Style
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a failed deploy, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	bar := f.On(roles.Surface) // the roles for drawing on the status line
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light, and at any color depth.
+func newStyles(t *style.Theme) styles {
+	bar := t.On(style.Surface) // for drawing on the status line
 
-	tool := f.Fill(roles.Surface).Padding(0, 1)
-	statusBar := bar.Fill(roles.Surface).Padding(0, 1)
+	statusBar := bar.Fill().Padding(0, 1)
+	// The status line's muted text paints the bar's fill itself.
+	statusMuted := bar.Filled(bar.Muted())
 	return styles{
-		fit: f,
+		theme: t,
 
 		page:        lipgloss.NewStyle().Padding(1, 2, 0),
-		title:       f.Text(roles.Accent).Bold(true),
-		text:        f.Text(roles.Fg),
-		label:       f.Text(roles.Muted),
-		header:      f.Text(roles.Muted).Bold(true),
-		marker:      f.Text(roles.Accent).Bold(true),
-		tool:        tool,
-		toolHover:   f.Fill(roles.Surface.Hover()).Padding(0, 1),
-		toolOn:      f.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		toolOnHover: f.Fill(roles.Accent.Hover()).Bold(true).Padding(0, 1),
+		title:       t.ToneText(style.Primary).Bold(true),
+		text:        t.Text(),
+		label:       t.Muted(),
+		header:      t.Muted().Bold(true),
+		marker:      t.ToneText(style.Primary).Bold(true),
+		tool:        t.Tone(style.Neutral, style.Soft, style.Idle).Padding(0, 1),
+		toolHover:   t.Tone(style.Neutral, style.Soft, style.Hover).Padding(0, 1),
+		toolOn:      t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		toolOnHover: t.Tone(style.Primary, style.Solid, style.Hover).Padding(0, 1),
 		statusBar:   statusBar,
-		statusMuted: statusBar.Foreground(bar.Color(roles.Muted)),
-		hint:        statusBar.Foreground(bar.Color(roles.Muted)).Padding(0, 1, 0, 0),
+		statusMuted: statusMuted.Padding(0, 1),
+		hint:        statusMuted.Padding(0, 1, 0, 0),
 
-		healthy:  f.Text(roles.Success),
-		degraded: f.Text(roles.Warning),
-		failed:   f.Text(roles.Danger),
-		rolling:  f.Text(roles.Info),
+		healthy:  t.ToneText(style.Success),
+		degraded: t.ToneText(style.Warning),
+		failed:   t.ToneText(style.Danger),
+		rolling:  t.ToneText(style.Info),
 
-		failedTip: f.Fill(roles.Danger).Padding(0, 1),
+		failedTip: t.Tone(style.Danger, style.Solid, style.Idle).Padding(0, 1),
 	}
 }

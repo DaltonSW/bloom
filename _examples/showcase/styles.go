@@ -7,34 +7,21 @@ package main
 import (
 	"image/color"
 
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// shadow is the shadow under a dragged pane: a role the example adds to
-// bubbletint's, the background darkened by half, on a light tint too.
-var shadow = roles.Define(roles.Spec{
-	Name: "shadow",
-	Kind: roles.KindSurface,
-	Derive: func(p *roles.Palette) tint.Color {
-		return p.Color(roles.Bg).Mix(tint.Color{A: 0xff}, 0.5)
-	},
-	Distinct: []roles.Role{roles.Bg},
-	Fallback: roles.Fallback{Slots: []tint.Slot{tint.SlotBlack}},
-})
-
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
+// styles are the example's colors and styles, all made from one bloom/style
+// theme by newStyles, so that nothing is a package global. The model keeps
 // them, and gives a copy to each component it keeps. A component built
 // afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame. Only the screen,
-// and what is raised above it, set a background; the rest are drawn over
-// the screen's.
+// rather than copying them into every frame. Only the screen, the panes,
+// and what is raised above them, set a background; the rest are drawn over
+// theirs.
 type styles struct {
-	theme     *tint.Tint    // the tint the styles are made from, whose name and palette are shown
-	fit       *roles.Fitted // the tint's roles, which the example's colors come from
+	tint      *tint.Tint   // the tint the theme is made from, whose name is shown
+	theme     *style.Theme // the theme every style is made from
 	base      lipgloss.Style
 	screen    lipgloss.Style
 	text      lipgloss.Style
@@ -57,71 +44,68 @@ type styles struct {
 	status    [3]lipgloss.Style // by a service's status.
 	shadow    color.Color
 	bars      []color.Color       // the activity bars' gradient.
-	swatches  [2][]lipgloss.Style // the tint's colors, then its bright ones.
-	dots      [][]lipgloss.Style  // a few of each of tints' colors.
+	swatches  [2][]lipgloss.Style // the theme's tones, solid, then soft.
+	dots      [][]lipgloss.Style  // a few of each of the tints' tones.
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a raised toast, from
-// the tint, so the example reads on any tint, dark or light. The palette's
-// swatches, and the dots beside each tint's name, show the tints' own colors.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	raised := f.On(roles.Raised) // the roles for drawing on the toast and the tour's note
-	// The roles for drawing on a selected row under the pointer, the fill
-	// text reads least on, so it reads on the row at rest too.
-	selected := f.On(roles.Bg.Selected().Hover())
+// dotTones are the tones of the dots beside each tint's name.
+var dotTones = []style.Tone{style.Danger, style.Warning, style.Success, style.Info, style.Secondary}
 
-	fg := func(c color.Color) lipgloss.Style { return lipgloss.NewStyle().Foreground(c) }
-	bg := func(cs ...color.Color) []lipgloss.Style {
-		row := make([]lipgloss.Style, len(cs))
-		for i, c := range cs {
-			row[i] = lipgloss.NewStyle().Background(c)
-		}
-		return row
-	}
-	pane := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)).Padding(0, 1)
-	title := f.Text(roles.Accent).Bold(true).Padding(0, 1)
+// newStyles makes the example's styles from theme t, made from tint tn.
+// Every style asks the theme for a role, never a color, so the example reads
+// on any theme, dark or light. The raw colors, which effects and the bars'
+// gradient blend, are the theme's own swatches. The dots beside each tint's
+// name are drawn from that tint's theme, of those in all.
+func newStyles(tn *tint.Tint, t *style.Theme, all []*style.Theme) styles {
+	raised := t.On(style.Raised) // for drawing on the toast and the tour's note
+	// Text on the selected row is drawn from its own scope, so it reads on
+	// the row.
+	onRow := t.On(style.SelectedRow)
+	pal := t.Palette()
+
+	pane := t.Box(style.Idle).Padding(0, 1)
 	item := lipgloss.NewStyle().Padding(0, 1)
-	floating := raised.Fill(roles.Raised).BorderBackground(f.Color(roles.Bg)).Padding(0, 2)
-	dots := make([][]lipgloss.Style, len(tints))
-	for i, t := range tints {
-		for _, c := range []color.Color{t.Red, t.Yellow, t.Green, t.Blue, t.Purple} {
-			dots[i] = append(dots[i], fg(c))
+
+	tones := style.Tones()
+	var swatches [2][]lipgloss.Style
+	for _, tone := range tones {
+		swatches[0] = append(swatches[0], t.Tone(tone, style.Solid, style.Idle))
+		swatches[1] = append(swatches[1], t.Tone(tone, style.Soft, style.Idle))
+	}
+	dots := make([][]lipgloss.Style, len(all))
+	for i, th := range all {
+		for _, tone := range dotTones {
+			dots[i] = append(dots[i], th.ToneText(tone))
 		}
 	}
 	return styles{
+		tint:      tn,
 		theme:     t,
-		fit:       f,
-		base:      f.Fill(roles.Bg),
-		screen:    f.Fill(roles.Bg).Padding(0, 1),
-		text:      f.Text(roles.Fg),
-		muted:     f.Text(roles.Muted),
-		logo:      f.Text(roles.Accent).Bold(true),
-		badge:     f.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		raised:    raised.Fill(roles.Raised),
+		base:      t.Fill(),
+		screen:    t.Fill().Padding(0, 1),
+		text:      t.Text(),
+		muted:     t.Muted(),
+		logo:      t.ToneText(style.Primary).Bold(true),
+		badge:     t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		raised:    raised.Fill(),
 		pane:      pane,
-		lifted:    pane.BorderForeground(f.Color(roles.Accent)).Background(f.Color(roles.Bg)).BorderBackground(f.Color(roles.Bg)),
-		title:     title,
-		grabbed:   f.Fill(roles.Accent).Bold(true).Padding(0, 1),
+		lifted:    t.Box(style.Focus).Padding(0, 1),
+		title:     t.ToneText(style.Primary).Bold(true).Padding(0, 1),
+		grabbed:   t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
 		item:      item,
-		hovered:   item.Background(f.Color(roles.Bg.Hover())),
-		selected:  item.Background(f.Color(roles.Bg.Selected())),
-		selHover:  item.Background(f.Color(roles.Bg.Selected().Hover())),
-		highlight: f.Text(roles.Accent).Bold(true),
-		current:   selected.Text(roles.Accent).Bold(true),
-		toast:     floating.Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Accent)),
-		tour:      floating.Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Info)),
-		status:    [3]lipgloss.Style{f.Text(roles.Success), f.Text(roles.Warning), f.Text(roles.Danger)},
-		shadow:    f.Color(shadow),
-		bars:      []color.Color{f.Color(roles.Blue), f.Color(roles.Magenta), f.Color(roles.Red)},
-		swatches: [2][]lipgloss.Style{
-			bg(t.Black, t.Red, t.Green, t.Yellow, t.Blue, t.Purple, t.Cyan, t.White),
-			bg(
-				t.BrightBlack, t.BrightRed, t.BrightGreen, t.BrightYellow,
-				t.BrightBlue, t.BrightPurple, t.BrightCyan, t.BrightWhite,
-			),
-		},
-		dots: dots,
+		hovered:   t.Row(style.Hover).Padding(0, 1),
+		selected:  t.Row(style.Selected|style.Focus).Padding(0, 1),
+		selHover:  t.Row(style.Selected|style.Focus|style.Hover).Padding(0, 1),
+		highlight: t.ToneText(style.Primary).Bold(true),
+		current:   onRow.ToneText(style.Primary).Bold(true),
+		toast:     raised.Frame(style.Primary, style.Idle).Padding(0, 2),
+		tour:      raised.Frame(style.Info, style.Idle).Padding(0, 2),
+		status:    [3]lipgloss.Style{t.ToneText(style.Success), t.ToneText(style.Warning), t.ToneText(style.Danger)},
+		// The shadow under a dragged pane is the inset's shade, a step
+		// darker than the background.
+		shadow:   pal.Inset.Fill.Color,
+		bars:     []color.Color{pal.Background.Info.Text.Color, pal.Background.Secondary.Text.Color, pal.Background.Danger.Text.Color},
+		swatches: swatches,
+		dots:     dots,
 	}
 }

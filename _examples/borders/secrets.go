@@ -11,6 +11,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 )
@@ -22,11 +23,27 @@ var filters = []string{"all", "kv", "pki", "db"}
 // list's icons.
 type statusMsg string
 
+// secretsKeys are the list's bindings.
+type secretsKeys struct {
+	Up, Down, Filter key.Binding
+}
+
+func defaultSecretsKeys() secretsKeys {
+	return secretsKeys{
+		Up:     key.New("secrets.up", "up", "up").WithHelp("↑"),
+		Down:   key.New("secrets.down", "down", "down").WithHelp("↓"),
+		Filter: key.New("secrets.filter", "next filter", "tab"),
+	}
+}
+
+var _ = key.Register(defaultSecretsKeys())
+
 // secrets is the scrolled list of paths, with its title, filter tabs, and
 // position on its border, icons down its left side, and a scrollbar on its
 // right side that can be dragged.
 type secrets struct {
 	st     styles
+	keys   secretsKeys
 	phase  *anim.Sequence // the loop its border effect runs on, which the model keeps
 	filter int
 	paths  []string
@@ -34,17 +51,21 @@ type secrets struct {
 	at     bloom.ViewportPos
 }
 
-// key scrolls the list with up and down, from where it was in frame f, and
-// changes the filter with tab.
-func (s *secrets) key(msg tea.KeyPressMsg, f *bloom.Frame) {
-	list, _ := f.Viewport(paneList)
-	switch msg.String() {
-	case "up":
-		s.at = list.Up(1)
-	case "down":
-		s.at = list.Down(1)
-	case "tab":
-		s.setFilter((s.filter + 1) % len(filters))
+// handlers scroll the list with up and down, from where it was in the
+// frame on screen, and change the filter with tab. They go on the list's
+// node, which takes keys wherever the focus is, as nothing can take it.
+func (s *secrets) handlers(frame func() *bloom.Frame) []key.Handler {
+	scroll := func(to func(bloom.ViewportView) bloom.ViewportPos) func() tea.Cmd {
+		return func() tea.Cmd {
+			list, _ := frame().Viewport(paneList)
+			s.at = to(list)
+			return nil
+		}
+	}
+	return []key.Handler{
+		key.Do(s.keys.Up, scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Up(1) })),
+		key.Do(s.keys.Down, scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Down(1) })),
+		key.Do(s.keys.Filter, func() tea.Cmd { s.setFilter((s.filter + 1) % len(filters)); return nil }),
 	}
 }
 
@@ -88,7 +109,7 @@ func (s *secrets) Layout(ctx bloom.Context) bloom.Child {
 		box = box.Edge(bloom.Left, bloom.Start, bloom.Text(a.glyph).Style(s.st.icon).HoverStyle(s.st.onTip).
 			On(on.Click(on.Msg(statusMsg("clicked "+a.glyph+": "+a.does)))))
 	}
-	return box.BorderFx(s.phase.Float(), fx.Chase{From: s.st.accent, To: s.st.pink})
+	return box.BorderFx(s.phase.Float(), fx.Chase{From: s.st.accent, To: s.st.pink}).Keys(s.handlers(ctx.Frame)...)
 }
 
 // tabs are the filters, which can be clicked.

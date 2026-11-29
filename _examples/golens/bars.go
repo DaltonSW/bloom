@@ -42,15 +42,15 @@ func (m *model) topbar() bloom.Child {
 	)
 }
 
-// footer shows key hints, given as pairs of keys and what they do.
-func (st *styles) footer(hints ...string) bloom.Child {
+// footer shows key hints, made from the bindings they are about.
+func (st *styles) footer(hints ...hint) bloom.Child {
 	var b strings.Builder
 	b.WriteString(" ")
-	for i := 0; i+1 < len(hints); i += 2 {
+	for i, h := range hints {
 		if i > 0 {
 			b.WriteString(st.faint.Render("  ·  "))
 		}
-		b.WriteString(st.text.Render(hints[i]) + " " + st.muted.Render(hints[i+1]))
+		b.WriteString(st.text.Render(h.keys) + " " + st.muted.Render(h.label))
 	}
 	return bloom.Text(b.String()).Truncate()
 }

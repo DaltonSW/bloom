@@ -7,34 +7,20 @@ package main
 import (
 	"strings"
 
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
-	"github.com/charmbracelet/colorprofile"
 	"github.com/lrstanley/bubbletint/chromatint/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// trail is the path to the selected function in the tree, and the selected
-// row of a list without focus: a role the example adds to bubbletint's, a
-// step above the panel it sits on, and a step short of a row under the
-// pointer.
-var trail = roles.Define(roles.Spec{
-	Name: "trail",
-	Kind: roles.KindSurface,
-	Derive: func(p *roles.Palette) tint.Color {
-		return p.Color(roles.Surface).Mix(p.Color(roles.Surface.Hover()), 0.6)
-	},
-	Distinct: []roles.Role{roles.Surface},
-})
-
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	text   lipgloss.Style
 	muted  lipgloss.Style
@@ -99,82 +85,88 @@ type paintKey struct {
 	line   int
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or the selected row, from
-// the tint, so the example reads on any tint, dark or light. The code alone
-// is colored by the tint's own palette, through chromatint.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	raised := f.On(roles.Raised) // the roles for drawing on a dialog
-	// The tree and the code view's lists sit on panels, and search's results
-	// on its dialog, so each row's highlight steps off the surface it's on.
-	panelSel, panelHover := roles.Surface.Selected(), roles.Surface.Hover()
-	dialogSel, dialogHover := roles.Raised.Selected(), roles.Raised.Hover()
-	c := f.Color
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, such as muted text or the selected row,
+// so the example reads on any theme, dark or light. The code alone is
+// colored by the palette of tint c, the tint t was made from, through
+// chromatint, as a theme has no roles for syntax.
+func newStyles(t *style.Theme, c *tint.Tint) styles {
+	// The tree, the sidebar and the code view's lists sit on panels, and
+	// search's results on its dialog, so each row's highlight steps off the
+	// layer it's on.
+	panel, dialog := t.On(style.Surface), t.On(style.Raised)
+	onSel := t.On(style.SelectedRow).Text() // text on the selected row
+	// A list without focus marks its selection quietly, which is also how
+	// the tree marks the path to the selected function. Each takes a shade
+	// of its own under the pointer.
+	const (
+		sel     = style.Selected | style.Focus
+		selBlur = style.Selected
+	)
 
 	// A function in the tree past the selected one is drawn on a fill half
-	// way from the screen's background to a panel's.
-	p := f.Palette()
-	preview := f.Fit(p.Color(roles.Bg).Mix(p.Color(roles.Surface), 0.5), roles.Surface)
+	// way from the screen's background to a panel's. The theme has no layer
+	// between the two, so it's a blend of theirs.
+	pal := t.Palette()
+	preview := lipgloss.Blend1D(3, pal.Background.Fill.Color, pal.Surface.Fill.Color)[1]
 
-	codeStyle, err := chroma.NewStyle("golens", chromatint.StyleEntry(t, false))
+	codeStyle, err := chroma.NewStyle("golens", chromatint.StyleEntry(c, false))
 	if err != nil {
 		panic(err)
 	}
 
-	onSel := f.On(panelSel).Color(roles.Fg) // text on the selected row
-	item := f.Fill(roles.Surface).PaddingRight(1)
-	panel := f.Fill(roles.Surface).Padding(0, 1)
-	row := f.On(roles.Surface).Text(roles.Fg).Padding(0, 1)
-	rowSel := f.Fill(panelSel).Padding(0, 1)
-	rowSelBlur := row.Background(c(trail))
+	item := panel.Fill().PaddingRight(1)
+	pad := func(st lipgloss.Style) lipgloss.Style { return st.Padding(0, 1) }
 	return styles{
-		fit: f,
+		theme: t,
 
-		text:   f.Text(roles.Fg),
-		muted:  f.Text(roles.Muted),
-		faint:  f.Text(roles.Subtle),
-		bright: f.Text(roles.Fg).Bold(true),
-		accent: f.Text(roles.Accent),
+		text:   t.Text(),
+		muted:  t.Muted(),
+		faint:  t.Subtle(),
+		bright: t.Heading(),
+		accent: t.ToneText(style.Primary),
 
 		item:         item,
-		itemPath:     item.Background(c(trail)),
-		itemSel:      item.Background(c(panelSel)),
-		itemSelHover: item.Background(c(panelSel.Hover())),
+		itemPath:     style.Onto(panel.Text(), panel.Row(selBlur)).PaddingRight(1),
+		itemSel:      style.Onto(onSel, panel.Row(sel)).PaddingRight(1),
+		itemSelHover: style.Onto(onSel, panel.Row(sel|style.Hover)).PaddingRight(1),
 		itemPreview:  item.Background(preview),
-		itemHover:    item.Background(c(panelHover)),
-		bar:          f.Text(roles.Accent),
-		name:         f.Text(roles.Fg),
-		nameSel:      lipgloss.NewStyle().Foreground(onSel).Bold(true),
-		nameExternal: f.Text(roles.Muted).Italic(true),
-		meta:         f.Text(roles.Muted),
-		iconFunc:     f.Text(roles.Yellow),
-		iconMethod:   f.Text(roles.Blue),
-		iconIface:    f.Text(roles.Cyan),
-		iconExternal: f.Text(roles.Muted),
-		wire:         f.Text(roles.Border),
-		wireHot:      f.Text(roles.Accent),
+		itemHover:    style.Onto(panel.Text(), panel.Row(style.Hover)).PaddingRight(1),
+		bar:          panel.ToneText(style.Primary),
+		name:         panel.Text(),
+		nameSel:      onSel.Bold(true),
+		nameExternal: panel.Muted().Italic(true),
+		meta:         panel.Muted(),
+		// The kinds of function are told apart by hue, with no meaning
+		// beyond that: the theme's status tones stand in for the yellow, blue
+		// and cyan of the tint.
+		iconFunc:     panel.ToneText(style.Warning),
+		iconMethod:   panel.ToneText(style.Info),
+		iconIface:    panel.ToneText(style.Secondary),
+		iconExternal: panel.Muted(),
+		wire:         t.Line(),
+		wireHot:      t.ToneText(style.Primary),
 
-		screen:     f.Fill(roles.Bg),
-		panel:      panel,
-		dialog:     raised.Fill(roles.Raised).Border(lipgloss.RoundedBorder()).BorderForeground(raised.Color(roles.Border)).BorderBackground(c(roles.Raised)).Padding(0, 1),
-		row:        row,
-		rowSel:     rowSel,
-		rowSelBlur: rowSelBlur,
+		screen:     t.Fill(),
+		panel:      pad(panel.Fill()),
+		dialog:     pad(dialog.Frame(style.Neutral, style.Idle)),
+		row:        pad(panel.Text()),
+		rowSel:     pad(style.Onto(onSel, panel.Row(sel))),
+		rowSelBlur: pad(style.Onto(panel.Text(), panel.Row(selBlur))),
 
 		code:         make(map[chroma.TokenType]lipgloss.Style),
-		mark:         f.Fill(roles.Accent.Soft()).Bold(true),
-		lineNo:       f.Text(roles.Subtle),
-		lineNoMarked: f.Text(roles.Accent),
+		mark:         panel.Tone(style.Primary, style.Soft, style.Idle).Bold(true),
+		lineNo:       panel.Subtle(),
+		lineNoMarked: panel.ToneText(style.Primary),
 
-		callsPanel:      panel.Padding(0),
-		rowHover:        f.Fill(panelHover).Padding(0, 1),
-		rowSelHover:     f.Fill(panelSel.Hover()).Padding(0, 1),
-		rowSelBlurHover: f.Fill(trail.Hover()).Padding(0, 1),
-		result:          raised.Text(roles.Fg),
-		resultSel:       raised.Fill(dialogSel),
-		resultHover:     raised.Fill(dialogHover),
-		resultSelHover:  raised.Fill(dialogSel.Hover()),
+		callsPanel:      panel.Fill(),
+		rowHover:        pad(style.Onto(panel.Text(), panel.Row(style.Hover))),
+		rowSelHover:     pad(style.Onto(onSel, panel.Row(sel|style.Hover))),
+		rowSelBlurHover: pad(style.Onto(panel.Text(), panel.Row(selBlur|style.Hover))),
+		result:          dialog.Text(),
+		resultSel:       style.Onto(dialog.Text(), dialog.Row(sel)),
+		resultHover:     style.Onto(dialog.Text(), dialog.Row(style.Hover)),
+		resultSelHover:  style.Onto(dialog.Text(), dialog.Row(sel|style.Hover)),
 
 		codeStyle: codeStyle,
 		painted:   make(map[paintKey]string),

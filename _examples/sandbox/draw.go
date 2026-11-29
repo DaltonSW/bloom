@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
+	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
@@ -19,6 +21,8 @@ const sandShades = 3
 
 // palette is the colors of each material's shades, made once, as colors in
 // interfaces, so that drawing a frame doesn't allocate one for every cell.
+// They're the materials' own colors, whatever the theme: sand sweeps the
+// hues, and water is blue.
 var palette = func() (p [steam + 1][]color.Color) {
 	for h := range hues {
 		for _, l := range [sandShades]float64{0.62, 0.55, 0.48} {
@@ -143,20 +147,13 @@ func (g graph) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 }
 
-// heat returns n colors for the frame time graph, from 0 to graphScale:
-// green to 1ms, then through yellow at 2ms and orange at 3ms to red at
-// 4ms. It sweeps the hue, as blending green into yellow goes through gray.
-func heat(n int) []color.Color {
-	// The hue at each millisecond, in degrees.
-	stops := [...]float64{120, 120, 55, 30, 0}
-	out := make([]color.Color, n)
-	for i := range n {
-		at := float64(i) / float64(n-1) * float64(len(stops)-1)
-		k := min(int(at), len(stops)-2)
-		hue := stops[k] + (stops[k+1]-stops[k])*(at-float64(k))
-		out[i] = hsl(hue/360, 0.65, 0.62)
-	}
-	return out
+// heat returns n colors for the frame time graph, from 0 to graphScale,
+// from the theme's tones: success to 1ms, then through warning at 2ms, and
+// halfway to danger at 3ms, to danger at 4ms.
+func heat(t *style.Theme, n int) []color.Color {
+	g := t.Palette().Background
+	good, warn, bad := g.Success.Text.Color, g.Warning.Text.Color, g.Danger.Text.Color
+	return lipgloss.Blend1D(n, good, good, warn, lipgloss.Blend1D(3, warn, bad)[1], bad)
 }
 
 // hsl returns the color of hue h, saturation s, and lightness l, each from

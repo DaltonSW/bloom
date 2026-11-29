@@ -16,6 +16,10 @@
 // open the focused select or pick the option under the cursor, up and down
 // move the cursor, esc closes the list, then the dialog, q quits. A click
 // outside a list closes it, and one outside the dialog closes the dialog.
+// Each key is a binding with an ID, on the node it belongs to: the app's in
+// keys.go, and a select's, which its list captures every key for while
+// it's open, in select.go. The styles are made from a bloom/style theme in
+// styles.go.
 package main
 
 import (
@@ -24,11 +28,13 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -47,6 +53,7 @@ var scopeSettings = bloom.NewID("settings")
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	theme    *selectField
@@ -63,12 +70,15 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:       newStyles(tint.TintCatppuccinMacchiato),
+		st:       newStyles(theme.New(tint.TintCatppuccinMacchiato, colorprofile.TrueColor)),
+		keys:     defaultKeys(),
 		settings: anim.NewPresence(anim.Duration(200 * time.Millisecond)),
-		status:   "press s for the settings, or tab to the profile",
 	}
-	// Clicks move the focus, before the handler of what was clicked runs.
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)), bloom.WithFocus(&m.focus))
+	// Clicks move the focus, before the handler of what was clicked runs,
+	// and Root.Key moves it with tab, after the layout's bindings.
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	m.status = "press " + m.keys.Settings.HelpKey() + " for the settings, or " +
+		m.ui.FocusKeys().Next.HelpKey() + " to the profile"
 	m.theme = m.newSelect("Theme", 0, []string{
 		"Macchiato", "Mocha", "Frappé", "Latte",
 	})
@@ -90,7 +100,9 @@ func newModel() *model {
 func (m *model) newSelect(label string, value int, options []string) *selectField {
 	return &selectField{
 		st:         m.st,
+		keys:       defaultSelectKeys(),
 		focus:      &m.focus,
+		focusKeys:  m.ui.FocusKeys,
 		closeLists: m.closeLists,
 		picked: func(s *selectField) {
 			m.status = fmt.Sprintf("%s: %s", s.label, s.options[s.value])
@@ -112,15 +124,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		if s := msg.String(); s == "tab" || s == "shift+tab" {
-			m.closeLists()
-		}
-		// Tab moves the focus, and enter and space press what is focused.
-		cmd, ok := m.focus.Update(msg, m.ui.Frame())
-		if !ok {
-			cmd = m.key(msg)
-		}
-		cmds = append(cmds, cmd)
+		// Keys go to the bindings of the layout, from the focused node out,
+		// and then move the focus, or press what is focused.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.settings))
 	return m, tea.Batch(cmds...)
@@ -129,44 +136,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
-}
-
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	// The open list, if any, takes the keys that move its cursor and close
-	// it.
-	if open := m.openList(); open != nil && open.key(msg) {
-		return nil
-	}
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return tea.Quit
-	case "s":
-		if m.focus.Scope().IsZero() {
-			return m.openSettings()
-		}
-	case "esc":
-		return m.closeSettings(false)
-	}
-	return nil
 }
 
 // selects returns every select, the dialog's first.
 func (m *model) selects() []*selectField {
 	return []*selectField{m.theme, m.font, m.language, m.profile}
-}
-
-// openList returns the select whose list is open, or nil.
-func (m *model) openList() *selectField {
-	for _, s := range m.selects() {
-		if s.open {
-			return s
-		}
-	}
-	return nil
 }
 
 func (m *model) closeLists() {
@@ -202,7 +180,8 @@ func (m *model) closeSettings(save bool) tea.Cmd {
 }
 
 // layout places the about panel, the status line and the bar, with the
-// settings dialog over them.
+// settings dialog over them. The app's bindings go on the outermost node,
+// and the dialog's own on the dialog, as keys stop at a modal layer.
 func (m *model) layout() bloom.Child {
 	about := bloom.Box(m.st.panel, bloom.Column(
 		bloom.Text("Dropdowns").Style(m.st.heading),
@@ -243,8 +222,12 @@ func (m *model) layout() bloom.Child {
 		On(on.ClickOutside(func() tea.Cmd { return m.closeSettings(false) })).
 		Backdrop(m.st.backdrop).
 		Shadow(1, 1, fx.Dim{Amount: 0.7}).
-		Presence(m.settings, fx.Fade{})
-	return bloom.Overlay(base, settings)
+		Presence(m.settings, fx.Fade{}).
+		Keys(key.Do(m.keys.Close, func() tea.Cmd { return m.closeSettings(false) }))
+	return bloom.Overlay(base, settings).Keys(
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.keys.Settings, m.openSettings),
+	)
 }
 
 // row is a select in the dialog, with its label.

@@ -11,12 +11,13 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// palette shows the tint's sixteen colors, as swatches that share the width.
+// palette shows the theme's tones, solid and soft, as swatches that share
+// the width.
 type palette struct{ st *styles }
 
 // Layout is the tint's name and tone over its two rows of swatches.
 func (p palette) Layout(bloom.Context) bloom.Child {
-	t := p.st.theme
+	t := p.st.tint
 	swatches := func(sts []lipgloss.Style) bloom.Child {
 		row := make([]bloom.Child, len(sts))
 		for i := range sts {

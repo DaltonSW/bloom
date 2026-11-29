@@ -5,21 +5,19 @@
 package main
 
 import (
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
-	panel    lipgloss.Style // a rounded frame
+	panel    lipgloss.Style // a frame
 	item     lipgloss.Style // a file in the list
 	hovered  lipgloss.Style // a file under the pointer
 	selected lipgloss.Style // the selected file
@@ -32,25 +30,27 @@ type styles struct {
 	status   lipgloss.Style // the status line
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as the selected file or the row under
-// the pointer, from the tint, so the example reads on any tint, dark or
-// light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	divider := f.Text(roles.Border)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, such as the selected file or the row
+// under the pointer, so the example reads on any theme, dark or light, and
+// at any color depth.
+func newStyles(t *style.Theme) styles {
+	// The list is the only thing that takes the mouse, so its selection is
+	// always the focused one. Text on it is drawn from the selected row's
+	// layer.
+	sel, onSel := style.Selected|style.Focus, t.On(style.SelectedRow).Text()
 	return styles{
-		fit:      f,
-		panel:    lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Border)),
-		item:     f.Text(roles.Fg).Padding(0, 1),
-		hovered:  f.Fill(roles.Bg.Hover()).Padding(0, 1),
-		selected: f.Fill(roles.Bg.Selected()).Bold(true).Padding(0, 1),
-		selHover: f.Fill(roles.Bg.Selected().Hover()).Bold(true).Padding(0, 1),
-		divider:  divider,
-		grabbed:  divider.Foreground(f.Color(roles.Accent)),
-		heading:  f.Text(roles.Accent).Bold(true).Padding(0, 1),
+		theme:    t,
+		panel:    t.Frame(style.Neutral, style.Idle),
+		item:     t.Text().Padding(0, 1),
+		hovered:  style.Onto(t.Text(), t.Row(style.Hover)).Padding(0, 1),
+		selected: style.Onto(onSel, t.Row(sel)).Bold(true).Padding(0, 1),
+		selHover: style.Onto(onSel, t.Row(sel|style.Hover)).Bold(true).Padding(0, 1),
+		divider:  t.Line(),
+		grabbed:  t.ToneText(style.Primary),
+		heading:  t.ToneText(style.Primary).Bold(true).Padding(0, 1),
 		page:     lipgloss.NewStyle().Padding(0, 1),
-		code:     f.Text(roles.Fg),
-		status:   f.Text(roles.Muted),
+		code:     t.Text(),
+		status:   t.Muted(),
 	}
 }

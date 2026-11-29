@@ -14,7 +14,6 @@ import (
 	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/fig/fonts"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/lrstanley/bubbletint/roles/v2"
 )
 
 const heading = "Mission Control"
@@ -67,7 +66,7 @@ func (hd *header) shine(t float64) fig.Paint {
 		const band = 6.0
 		at := -band + t*(float64(w+2*h)+2*band)
 		if d := math.Abs(float64(c.X+2*(h-1-c.Y)) - at); d < band && st.Fg != nil {
-			st.Fg = blend(st.Fg, hd.st.fit.Color(roles.Fg), 0.85*(1-d/band))
+			st.Fg = blend(st.Fg, hd.st.shineTo, 0.85*(1-d/band))
 		}
 		return st
 	})

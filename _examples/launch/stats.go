@@ -11,6 +11,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -46,9 +47,21 @@ type (
 	statsMsg  int // the generation of the ticker that sent it.
 )
 
+// statsKeys are the cards' bindings, on their row.
+type statsKeys struct {
+	Pause key.Binding
+}
+
+func defaultStatsKeys() statsKeys {
+	return statsKeys{Pause: key.New("stats.pause", "pause", "ctrl+p")}
+}
+
+var _ = key.Register(defaultStatsKeys())
+
 // stats are the cards, side by side, and the numbers they show.
 type stats struct {
-	st styles
+	st   styles
+	keys statsKeys
 
 	loaded  bool
 	shimmer anim.Sequence // loops until the data arrives.
@@ -114,7 +127,7 @@ func (s *stats) Layout(bloom.Context) bloom.Child {
 	for i := range cards {
 		slots[i] = bloom.Fill(s.card(i)).ID(cardID.Sub(i))
 	}
-	return bloom.Row(slots...).Gap(2)
+	return bloom.Row(slots...).Gap(2).Keys(key.Do(s.keys.Pause, s.pause))
 }
 
 // card is the card for statistic i: a placeholder that shimmers until the

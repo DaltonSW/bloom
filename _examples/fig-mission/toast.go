@@ -12,21 +12,36 @@ import (
 	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/fig/fonts"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 )
+
+// toastKeys are the toast's bindings. Its layer isn't in the frame while
+// it's hidden, which is most of the time, so they go on the outermost node,
+// as handlers gives them.
+type toastKeys struct {
+	Transparency key.Binding
+}
+
+func defaultToastKeys() toastKeys {
+	return toastKeys{Transparency: key.New("toast.transparency", "transparency", "t")}
+}
+
+var _ = key.Register(defaultToastKeys())
 
 // toast is a FIGlet toast over the panels, shown for a while after a
 // deploy, sliding in from the top: a transparent layer, so the panels show
 // through between its strokes, or an opaque one.
 type toast struct {
 	st       styles
+	keys     toastKeys
 	presence anim.Presence
 	opaque   bool
 }
 
 // newToast makes the toast, hidden.
 func newToast() toast {
-	return toast{presence: anim.NewPresence(anim.Duration(450*time.Millisecond), anim.Ease(anim.OutCubic), anim.FPS(60))}
+	return toast{keys: defaultToastKeys(), presence: anim.NewPresence(anim.Duration(450*time.Millisecond), anim.Ease(anim.OutCubic), anim.FPS(60))}
 }
 
 // setStyles sets the styles the toast is drawn with, of which it keeps a copy.
@@ -37,6 +52,14 @@ func (t *toast) setStyles(st styles) *toast {
 
 // show shows the toast for a while.
 func (t *toast) show() tea.Cmd { return t.presence.ShowFor(2200 * time.Millisecond) }
+
+// handlers are the toast's bindings, for a node that's there while the
+// toast is hidden.
+func (t *toast) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(t.keys.Transparency, func() tea.Cmd { t.opaque = !t.opaque; return nil }),
+	}
+}
 
 // Layer is the toast's layer, over the screen.
 func (t *toast) Layer() bloom.LayerNode {

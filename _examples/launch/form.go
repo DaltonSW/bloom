@@ -10,6 +10,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -17,10 +18,25 @@ import (
 
 const service = "payments"
 
+// formKeys are the form's bindings, besides the text its input types.
+type formKeys struct {
+	Deploy, Reset key.Binding
+}
+
+func defaultFormKeys() formKeys {
+	return formKeys{
+		Deploy: key.New("form.deploy", "deploy", "enter"),
+		Reset:  key.New("form.reset", "reset", "ctrl+r"),
+	}
+}
+
+var _ = key.Register(defaultFormKeys())
+
 // form is the deploy form, where the service's name is typed in to confirm,
 // and what deploying sets off: the confetti, and the LIVE badge.
 type form struct {
 	st    styles
+	keys  formKeys
 	focus *bloom.Focus // the model's, which moves between the input and the button
 
 	text  string // what was typed into the input.
@@ -33,28 +49,32 @@ type form struct {
 	bursts   uint32
 }
 
-// key deploys with enter, starts over with ctrl+r, and edits the input.
-func (f *form) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "enter":
-		return f.deploy()
-	case "ctrl+r":
-		f.text, f.err, f.deployed = "", "", false
-		f.focus.Set(inputConfirm)
-		f.burst.Set(1)
-		f.badge.Set(1)
-	case "backspace":
-		if f.focus.Is(inputConfirm) && !f.deployed {
-			r := []rune(f.text)
-			f.text = string(r[:max(len(r)-1, 0)])
-		}
-	default:
-		if f.focus.Is(inputConfirm) && !f.deployed && msg.Text != "" {
-			f.text += msg.Text
-			f.err = ""
-		}
-	}
+// reset starts over: an empty input, focused, and nothing deployed.
+func (f *form) reset() tea.Cmd {
+	f.text, f.err, f.deployed = "", "", false
+	f.focus.Set(inputConfirm)
+	f.burst.Set(1)
+	f.badge.Set(1)
 	return nil
+}
+
+// typeKey types text into the input and deletes it, until deployed, and
+// leaves every other key to the nodes around the input.
+func (f *form) typeKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	if f.deployed {
+		return nil, false
+	}
+	switch {
+	case key.IsText(msg):
+		f.text += msg.Text
+		f.err = ""
+	case msg.Code == tea.KeyBackspace:
+		r := []rune(f.text)
+		f.text = string(r[:max(len(r)-1, 0)])
+	default:
+		return nil, false
+	}
+	return nil, true
 }
 
 // deploy deploys the service if its name was typed in, and shakes the input
@@ -77,7 +97,10 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 	if text == "" {
 		text, st = service, f.st.hint
 	}
-	in := bloom.Text(text).Style(st).ID(inputConfirm).Focusable()
+	// The input captures text, so typing types it, while chords, such as
+	// the app's ctrl+t, still go around it.
+	in := bloom.Text(text).Style(st).ID(inputConfirm).Focusable().
+		Keys(key.Captures(key.CaptureText), key.Func(f.typeKey))
 	if f.focus.Is(inputConfirm) {
 		if f.text == "" {
 			st = f.st.inputOnHint
@@ -110,6 +133,10 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 		bloom.Fixed(1, nil),
 		bloom.Row(bloom.Fill(field), deploy).Gap(2),
 		msg,
+	).Keys(
+		// enter deploys from the input; on the button, it presses it.
+		key.Do(f.keys.Deploy, f.deploy),
+		key.Do(f.keys.Reset, f.reset),
 	)
 }
 

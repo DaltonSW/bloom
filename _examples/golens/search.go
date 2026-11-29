@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -21,35 +22,55 @@ func (m *model) openSearch() tea.Cmd {
 	return m.search.Show()
 }
 
-func (m *model) searchKey(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "esc":
-		return m.search.Hide()
-	case "enter":
-		if m.resultSel < len(m.results) {
+// searchHandlers are the search dialog's bindings, on its layer. It
+// captures text, so every letter types into the query, while the app's
+// priority ctrl+c still quits.
+func (m *model) searchHandlers() []key.Handler {
+	k := m.keys.search
+	return []key.Handler{
+		key.Captures(key.CaptureText),
+		key.Func(m.typeQuery),
+		key.Do(k.Close, m.search.Hide),
+		key.Do(k.Pick, func() tea.Cmd {
+			if m.resultSel >= len(m.results) {
+				return nil
+			}
 			m.swapFrom = bloom.Top
 			return tea.Batch(m.search.Hide(), m.jump(m.results[m.resultSel]), m.swap.Play(0, 1))
-		}
-		return nil
-	case "up", "ctrl+p", "shift+tab":
-		m.resultSel = max(m.resultSel-1, 0)
-	case "down", "ctrl+n", "tab":
-		m.resultSel = min(m.resultSel+1, max(len(m.results)-1, 0))
-	case "backspace":
-		if q := []rune(m.query); len(q) > 0 {
-			m.query = string(q[:len(q)-1])
+		}),
+		key.Do(k.Up, func() tea.Cmd {
+			m.resultSel = max(m.resultSel-1, 0)
+			return nil
+		}),
+		key.Do(k.Down, func() tea.Cmd {
+			m.resultSel = min(m.resultSel+1, max(len(m.results)-1, 0))
+			return nil
+		}),
+		key.Do(k.Clear, func() tea.Cmd {
+			m.query = ""
 			m.runSearch()
-		}
-	case "ctrl+u":
-		m.query = ""
-		m.runSearch()
-	default:
-		if msg.Text != "" {
-			m.query += msg.Text
-			m.runSearch()
-		}
+			return nil
+		}),
 	}
-	return nil
+}
+
+// typeQuery types text into the query and deletes it, and leaves every
+// other key to the bindings after it.
+func (m *model) typeQuery(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	switch {
+	case key.IsText(msg):
+		m.query += msg.Text
+	case msg.Code == tea.KeyBackspace && msg.Mod == 0:
+		q := []rune(m.query)
+		if len(q) == 0 {
+			return nil, true
+		}
+		m.query = string(q[:len(q)-1])
+	default:
+		return nil, false
+	}
+	m.runSearch()
+	return nil, true
 }
 
 // runSearch finds the functions matching the query: names containing it

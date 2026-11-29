@@ -8,6 +8,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -22,9 +23,24 @@ var tourSteps = []struct {
 	{paneServices, "Responsive", "Narrow the terminal and panes collapse, lowest priority first."},
 }
 
+// tourKeys are the tour's bindings.
+type tourKeys struct {
+	Next, End key.Binding
+}
+
+func defaultTourKeys() tourKeys {
+	return tourKeys{
+		Next: key.New("tour.next", "tour", "?"),
+		End:  key.New("tour.end", "end tour", "esc"),
+	}
+}
+
+var _ = key.Register(defaultTourKeys())
+
 // tour spotlights each part of the screen in turn, with a note about it.
 type tour struct {
 	st    styles
+	keys  tourKeys
 	step  int // the tour step, from 1, kept while the tour fades out.
 	shown anim.Presence
 	text  anim.Value
@@ -50,6 +66,16 @@ func (t *tour) next() tea.Cmd {
 		return t.shown.Hide()
 	}
 	return tea.Batch(t.shown.Show(), t.text.Play(0, 1))
+}
+
+// handlers step the tour on, and end it while it's shown. The tour's layer
+// isn't drawn while it's hidden, and takes no keys then, so "?" couldn't
+// start it from there: the model puts them on its outermost node.
+func (t *tour) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(t.keys.Next, t.next),
+		key.Do(t.keys.End, t.shown.Hide).When(t.shown.Shown),
+	}
 }
 
 // Layer is the tour's: a note at the bottom, over a backdrop that leaves

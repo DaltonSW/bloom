@@ -15,7 +15,9 @@
 //
 // Keys: space shows the next anagram, i replays the title, p pauses the
 // clock, q quits. Letters of the anagram, and the words under it, can be
-// clicked, too.
+// clicked, too. Each key is a binding with an ID, in keys.go, and the
+// footer lists them; the styles and paints are made from a bloom/style
+// theme in styles.go.
 package main
 
 import (
@@ -24,18 +26,21 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/fig/fonts"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	intro   anim.Value // 0 to 1, the title's reveal
@@ -45,10 +50,11 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:    newStyles(tint.TintDracula),
+		st:    newStyles(theme.New(tint.TintDracula, colorprofile.TrueColor)),
+		keys:  defaultKeys(),
 		intro: anim.NewValue(0, anim.Duration(1800*time.Millisecond), anim.Ease(anim.Linear), anim.FPS(60)),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.clock = newClock()
 	m.clock.setStyles(m.st)
 	m.anagram = anagram{st: m.st, hover: -1}
@@ -69,10 +75,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tickMsg:
 		cmds = append(cmds, tick(), m.clock.advance())
 	case tea.KeyPressMsg:
-		if k := msg.String(); k == "q" || k == "ctrl+c" {
-			return m, tea.Quit
-		}
-		cmds = append(cmds, m.key(msg))
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.intro, &m.clock.morph))
 	return m, tea.Batch(cmds...)
@@ -81,27 +85,32 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-// key shows the next anagram, replays the title, or pauses the clock.
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "space":
-		m.anagram.word = (m.anagram.word + 1) % len(anagrams)
-	case "i":
-		return m.intro.Play(0, 1)
-	case "p":
-		m.clock.paused = !m.clock.paused
+// handlers show the next anagram, replay the title, pause the clock, and
+// quit.
+func (m *model) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(m.keys.Next, func() tea.Cmd {
+			m.anagram.word = (m.anagram.word + 1) % len(anagrams)
+			return nil
+		}),
+		key.Do(m.keys.Replay, func() tea.Cmd { return m.intro.Play(0, 1) }),
+		key.Do(m.keys.Pause, func() tea.Cmd {
+			m.clock.paused = !m.clock.paused
+			return nil
+		}),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
-	return nil
 }
 
 // layout places the title over the clock and the anagram, with the
-// anagrams under them and the keys at the bottom.
+// anagrams under them and the keys at the bottom. The app's bindings go on
+// the outermost node.
 func (m *model) layout() bloom.Child {
 	title := fig.Text("letters").
 		Font(fonts.Slant(), fonts.Small()).
@@ -120,8 +129,8 @@ func (m *model) layout() bloom.Child {
 		),
 		bloom.Centered(m.anagram.words()),
 		bloom.Space(),
-		m.st.keys("space", "next anagram", "i", "replay title", "p", "pause clock", "q", "quit"),
-	)
+		m.st.keys(m.keys.Next, m.keys.Replay, m.keys.Pause, m.keys.Quit),
+	).Keys(m.handlers()...)
 }
 
 func main() {

@@ -9,7 +9,8 @@
 // grows from the button that opened it, the other unfolding.
 //
 // Keys: d opens the iris dialog, u the unfolding one, esc closes it, space
-// pauses with the gallery fully shown, q quits.
+// pauses with the gallery fully shown, q quits. The styles are made from a
+// bloom/style theme in styles.go, and the key bindings are in keys.go.
 package main
 
 import (
@@ -20,10 +21,12 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -36,6 +39,8 @@ const (
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
+	dkey dialogKeys
 	w, h int
 
 	t      anim.Sequence // the gallery's progress, in and out
@@ -48,12 +53,14 @@ type model struct {
 func newModel() *model {
 	open := []anim.Option{anim.Duration(500 * time.Millisecond), anim.Ease(anim.InOutCubic)}
 	m := &model{
-		st:     newStyles(tint.TintKanagawaWave),
+		st:     newStyles(theme.New(tint.TintKanagawaWave, colorprofile.TrueColor)),
+		keys:   defaultKeys(),
+		dkey:   defaultDialogKeys(),
 		t:      progress(0, false),
 		iris:   anim.NewPresence(open...),
 		unfold: anim.NewPresence(open...),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	return m
 }
 
@@ -81,29 +88,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "space":
-			m.paused = !m.paused
-			m.t = progress(m.t.Float(), m.paused)
-			if m.paused {
-				cmds = append(cmds, m.t.Play())
-			} else {
-				cmds = append(cmds, m.t.Loop())
-			}
-		case "d":
-			if !m.iris.Visible() && !m.unfold.Visible() {
-				m.irisAt = center(m.ui.Frame(), buttonIris)
-				cmds = append(cmds, m.iris.Show())
-			}
-		case "u":
-			if !m.iris.Visible() && !m.unfold.Visible() {
-				cmds = append(cmds, m.unfold.Show())
-			}
-		case "esc":
-			cmds = append(cmds, m.iris.Hide(), m.unfold.Hide())
-		}
+		// Keys go to the bindings of the layout: an open dialog's, or the
+		// app's.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 
 	cmds = append(cmds, anim.Update(msg, &m.t, &m.iris, &m.unfold))
@@ -113,22 +101,49 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
+func (m *model) pause() tea.Cmd {
+	m.paused = !m.paused
+	m.t = progress(m.t.Float(), m.paused)
+	if m.paused {
+		return m.t.Play()
+	}
+	return m.t.Loop()
+}
+
+// closed reports whether neither dialog is open, so one can open.
+func (m *model) closed() bool { return !m.iris.Visible() && !m.unfold.Visible() }
+
+// handlers are the app's key handlers, for the outermost node.
+func (m *model) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.keys.Pause, m.pause),
+		key.Do(m.keys.Iris, func() tea.Cmd {
+			m.irisAt = center(m.ui.Frame(), buttonIris)
+			return m.iris.Show()
+		}).When(m.closed),
+		key.Do(m.keys.Unfold, m.unfold.Show).When(m.closed),
+	}
+}
+
 // layout places the gallery over the bar of buttons, and the dialogs over
-// them both.
+// them both. The app's bindings go on the outermost node, and the bar's
+// keys are written from them.
 func (m *model) layout() bloom.Child {
 	t := m.t.Float()
+	hint := func(b key.Binding) string { return b.HelpKey() + ": " + b.Label }
 	bar := bloom.Row(
-		bloom.Text("d").Style(m.st.button),
+		bloom.Text(m.keys.Iris.HelpKey()).Style(m.st.button),
 		bloom.Text("Iris dialog").ID(buttonIris),
-		bloom.Text("u").Style(m.st.button),
+		bloom.Text(m.keys.Unfold.HelpKey()).Style(m.st.button),
 		bloom.Text("Unfold dialog").ID(buttonUnfold),
-		bloom.Text(fmt.Sprintf("t = %.2f · space: pause · q: quit", t)).Style(m.st.status).Truncate(),
+		bloom.Text(fmt.Sprintf("t = %.2f · %s · %s", t, hint(m.keys.Pause), hint(m.keys.Quit))).Style(m.st.status).Truncate(),
 	).Gap(1)
 	base := bloom.Column(
 		bloom.Fill(gallery{st: &m.st, t: t}),
@@ -144,17 +159,19 @@ func (m *model) layout() bloom.Child {
 		"Opened by unfolding from\nits middle row outward.",
 	).Presence(m.unfold, fx.Unfold{})
 
-	return bloom.Overlay(base, iris, unfold)
+	return bloom.Overlay(base, iris, unfold).Keys(m.handlers()...)
 }
 
-// dialog returns a modal layer over a dimmed gallery.
+// dialog returns a modal layer over a dimmed gallery. Its bindings are on
+// it, as keys go to a modal layer and the nodes it is inside.
 func (m *model) dialog(title, text string) bloom.LayerNode {
 	content := bloom.Column(
 		bloom.Text(title).Style(m.st.name),
 		bloom.Text(strings.TrimSpace(text)),
-		bloom.Text("esc closes").Style(m.st.status),
+		bloom.Text(m.dkey.Close.HelpKey()+" closes").Style(m.st.status),
 	)
-	return bloom.Layer(bloom.Box(m.st.dialog, content)).Modal().Backdrop(fx.Dim{Amount: 0.6})
+	return bloom.Layer(bloom.Box(m.st.dialog, content)).Modal().Backdrop(fx.Dim{Amount: 0.6}).
+		Keys(key.Do(m.dkey.Close, func() tea.Cmd { return tea.Batch(m.iris.Hide(), m.unfold.Hide()) }))
 }
 
 // center returns the middle of the node with the given id in frame, or the

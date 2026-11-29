@@ -10,6 +10,11 @@
 // and a successful deploy bursts confetti from the button and glitches a
 // LIVE badge into the header.
 //
+// The styles are made from a bloom/style theme in styles.go, and the keys
+// are bloom/key bindings: the app's in keys.go, on the outermost node, and
+// each component's in its own file, on its own node. The form's input
+// captures text, so typing goes to it.
+//
 // Keys: tab and shift+tab move focus, typing edits the input, enter deploys,
 // ctrl+t steps the tour, ctrl+p pauses the numbers, ctrl+r starts over, esc
 // ends the tour, ctrl+c quits.
@@ -22,10 +27,12 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -39,6 +46,7 @@ const (
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	stats stats
@@ -54,10 +62,11 @@ func newModel() *model {
 	effect := func(d time.Duration) anim.Value {
 		return anim.NewValue(1, anim.Duration(d), anim.Ease(anim.Linear))
 	}
-	m := &model{st: newStyles(tint.TintAyuMirage)}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)), bloom.WithFocus(&m.focus))
+	m := &model{st: newStyles(theme.New(tint.TintAyuMirage, colorprofile.TrueColor)), keys: defaultKeys()}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
 	m.stats = stats{
 		st:      m.st,
+		keys:    defaultStatsKeys(),
 		shimmer: anim.NewLoop(shimmerPeriod),
 		every:   time.Second,
 		roll:    effect(700 * time.Millisecond),
@@ -67,6 +76,7 @@ func newModel() *model {
 	}
 	m.form = form{
 		st:    m.st,
+		keys:  defaultFormKeys(),
 		focus: &m.focus,
 		shake: effect(450 * time.Millisecond),
 		burst: effect(1800 * time.Millisecond),
@@ -74,6 +84,7 @@ func newModel() *model {
 	}
 	m.tour = tour{
 		st:       m.st,
+		keys:     defaultTourKeys(),
 		presence: anim.NewPresence(anim.Duration(250 * time.Millisecond)),
 		text:     effect(800 * time.Millisecond),
 	}
@@ -95,11 +106,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadedMsg, statsMsg:
 		cmds = append(cmds, m.stats.Update(msg))
 	case tea.KeyPressMsg:
-		cmd, ok := m.focus.Update(msg, m.ui.Frame())
-		if !ok {
-			cmd = m.key(msg)
-		}
-		cmds = append(cmds, cmd)
+		// Keys go to the bindings of the layout, then move the focus.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg,
 		&m.stats.shimmer, &m.stats.roll,
@@ -112,24 +121,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "ctrl+c":
-		return tea.Quit
-	case "esc":
-		return m.tour.end()
-	case "ctrl+t":
-		return m.tour.next()
-	case "ctrl+p":
-		return m.stats.pause()
-	}
-	return m.form.key(msg)
+// handlers are the app's bindings, on the outermost node, with the tour's,
+// whose layer isn't there while it's off.
+func (m *model) handlers() []key.Handler {
+	return append([]key.Handler{
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}, m.tour.handlers()...)
 }
 
 // layout places the header, the cards, the form and the keys, with the
@@ -146,9 +149,9 @@ func (m *model) layout() bloom.Child {
 	if m.stats.paused {
 		paused = " (paused)"
 	}
-	hints := fmt.Sprintf(
-		"ctrl+t tour · ctrl+p pause · ctrl+r reset · updates: %d%s · tour: %d",
-		m.stats.updates, paused, m.tour.step,
+	footer := fmt.Sprintf(
+		"%s · updates: %d%s · tour: %d",
+		hints(m.tour.keys.Next, m.stats.keys.Pause, m.form.keys.Reset), m.stats.updates, paused, m.tour.step,
 	)
 
 	base := bloom.Child(bloom.Column(
@@ -158,7 +161,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Fixed(1, nil),
 		&m.form,
 		bloom.Space(),
-		bloom.Text(hints).Style(m.st.status),
+		bloom.Text(footer).Style(m.st.status),
 	))
 
 	// Confetti bursts from the middle of the button, over everything.
@@ -169,7 +172,7 @@ func (m *model) layout() bloom.Child {
 			base = bloom.Transition(m.form.burst.Float(), base, burst)
 		}
 	}
-	return bloom.Overlay(base, m.tour.Layer(m.ui.Frame()))
+	return bloom.Overlay(base, m.tour.Layer(m.ui.Frame())).Keys(m.handlers()...)
 }
 
 func main() {

@@ -35,7 +35,10 @@
 // copies, or quits when nothing is selected; ctrl+x cuts, and ctrl+v pastes
 // what was last copied or cut; ctrl+z undoes, and ctrl+y or ctrl+shift+z
 // redoes; alt+z turns wrapping on and off; ctrl+s saves a file opened; esc
-// clears the selection; ctrl+q quits.
+// clears the selection; ctrl+q quits. Each is a bloom/key binding with an
+// ID: the text's in textarea.go, on its node, which also captures what is
+// typed, and the app's in keys.go. The styles are made from a bloom/style
+// theme in styles.go.
 package main
 
 import (
@@ -48,8 +51,10 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/clip"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -57,9 +62,11 @@ import (
 const paneText = "text"
 
 type model struct {
-	ui   *bloom.Root
-	st   styles
-	w, h int
+	ui    *bloom.Root
+	st    styles
+	keys  keys
+	hints string // the keys, as the status bar shows them
+	w, h  int
 
 	text   textarea // the text, in its pane
 	saving bool     // a save is under way, which the next waits for
@@ -71,10 +78,13 @@ type model struct {
 // newModel returns an editor of the file at path, or of the sample text
 // without one, followed by generated lines until there are lines of them.
 func newModel(path string, lines int) (*model, error) {
-	m := &model{st: newStyles(tint.TintTokyoNight), status: "type away; ctrl+q quits"}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)), bloom.WithClipboard(clip.Write))
+	m := &model{st: newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)), keys: defaultKeys()}
+	m.status = "type away; " + m.keys.Quit.HelpKey() + " quits"
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithClipboard(clip.Write))
 	m.text = newTextarea()
 	m.text.setStyles(m.st)
+	m.text.say = func(s string) { m.status = s }
+	m.hints = m.keyHints()
 	if path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -114,7 +124,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		return m, tea.Batch(cmd, m.key(msg))
+		// Keys go to the text's bindings, then to the app's.
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	case tea.PasteMsg:
 		// What the terminal pastes, such as with ctrl+shift+v.
 		m.text.replace(m.text.sel.From(), m.text.sel.To(), msg.Content, joinNone)
@@ -142,107 +154,64 @@ func (m *model) View() tea.View {
 	// The text, and the status bar under it.
 	v := m.ui.View(m.w, m.h, bloom.Column(
 		bloom.Fill(&m.text),
-		statusbar{st: &m.st, status: m.status, text: &m.text},
-	))
+		statusbar{st: &m.st, status: m.status, hints: m.hints, text: &m.text},
+	).Keys(m.handlers()...))
 	v.AltScreen = true
 	// The terminal takes the theme's background, where terminals let
 	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	_, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-// key handles a key press: the keymap.
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	// The rows of the text are those of the frame on screen, which knows
-	// how its lines wrap, worked out again for the text as it is now.
-	f := m.ui.Frame()
+// handlers are the app's bindings, on the outermost node: the clipboard,
+// through the Root, so that what is copied flashes, saving and quitting.
+func (m *model) handlers() []key.Handler {
 	t := &m.text
-	// Shift with a key that moves the caret selects as it moves.
-	name := msg.String()
-	extend := strings.Contains(name, "shift+")
-	key := strings.Replace(name, "shift+", "", 1)
-	if t.moveKey(f, key, extend) {
-		return nil
-	}
-	switch key {
-	// Editing.
-	case "enter":
-		t.replace(t.sel.From(), t.sel.To(), "\n"+t.indent(), joinNone)
-	case "tab":
-		t.replace(t.sel.From(), t.sel.To(), "\t", joinTyping)
-	case "backspace":
-		if from := t.sel.From(); t.sel.Empty() {
-			t.replace(t.buf.Prev(from), from, "", joinDelete)
-		} else {
-			t.replace(from, t.sel.To(), "", joinNone)
-		}
-	case "delete":
-		if from := t.sel.From(); t.sel.Empty() {
-			t.replace(from, t.buf.Next(from), "", joinDelete)
-		} else {
-			t.replace(from, t.sel.To(), "", joinNone)
-		}
-	case "ctrl+z":
-		// ctrl+shift+z redoes.
-		step := t.undoStep
-		if extend {
-			step = t.redoStep
-		}
-		if s, ok := step(); ok {
-			m.status = s
-		}
-	case "ctrl+y":
-		if s, ok := t.redoStep(); ok {
-			m.status = s
-		}
-
-	// The clipboard, through the Root, so that what is copied flashes.
-	case "ctrl+a":
-		m.ui.SelectAll(paneText)
-		m.status = fmt.Sprintf("selected all %s lines", count(t.buf.Len()))
-		return nil
-	case "ctrl+c":
-		text, _ := m.ui.Selection()
-		if copied := m.ui.CopySelection(); copied != nil {
+	selected := func() bool { return !t.sel.Empty() }
+	return []key.Handler{
+		key.Do(m.keys.SelectAll, func() tea.Cmd {
+			m.ui.SelectAll(paneText)
+			m.status = fmt.Sprintf("selected all %s lines", count(t.buf.Len()))
+			return nil
+		}),
+		// Copy and cut work with something selected; without, ctrl+c goes
+		// on to quit.
+		key.Do(m.keys.Copy, func() tea.Cmd {
+			text, _ := m.ui.Selection()
+			copied := m.ui.CopySelection()
+			if copied == nil {
+				return tea.Quit
+			}
 			m.clip, m.status = text, fmt.Sprintf("copied %q", preview(text))
 			return copied
-		}
-		return tea.Quit
-	case "ctrl+x":
-		text, _ := m.ui.Selection()
-		copied := m.ui.CopySelection()
-		if copied == nil {
-			return nil
-		}
-		m.clip, m.status = text, fmt.Sprintf("cut %q", preview(text))
-		t.replace(t.sel.From(), t.sel.To(), "", joinNone)
-		t.show(f)
-		return copied
-	case "ctrl+v":
-		t.replace(t.sel.From(), t.sel.To(), m.clip, joinNone)
-
-	case "alt+z":
-		t.wrap = !t.wrap
-		m.status = map[bool]string{true: "wrapping at words", false: "not wrapping; lines scroll sideways"}[t.wrap]
-		return nil
-	case "esc":
-		m.ui.ClearSelection()
-		return nil
-	case "ctrl+s":
-		return m.save()
-	case "ctrl+q":
-		return tea.Quit
-
-	default:
-		// Anything else that types text, typed in place of what is selected.
-		if msg.Text == "" || msg.Mod.Contains(tea.ModCtrl) || msg.Mod.Contains(tea.ModAlt) {
-			return nil
-		}
-		t.replace(t.sel.From(), t.sel.To(), msg.Text, joinTyping)
+		}).When(selected),
+		key.Do(m.keys.Cut, func() tea.Cmd {
+			text, _ := m.ui.Selection()
+			copied := m.ui.CopySelection()
+			if copied == nil {
+				return nil
+			}
+			m.clip, m.status = text, fmt.Sprintf("cut %q", preview(text))
+			t.edit(m.ui.Frame(), "", joinNone)
+			return copied
+		}).When(selected),
+		key.Do(m.keys.Paste, func() tea.Cmd { t.edit(m.ui.Frame(), m.clip, joinNone); return nil }),
+		key.Do(m.keys.Clear, func() tea.Cmd { m.ui.ClearSelection(); return nil }),
+		key.Do(m.keys.Save, m.save),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
-	t.goal = -1
-	t.show(f)
-	return nil
+}
+
+// keyHints are the keys, as the status bar's last line shows them, made
+// from the bindings.
+func (m *model) keyHints() string {
+	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
+	tk := m.text.keys
+	return " " + strings.Join([]string{
+		"arrows move", "shift selects",
+		hint(m.keys.SelectAll), hint(m.keys.Copy), hint(m.keys.Cut), hint(m.keys.Paste),
+		hint(tk.Undo), hint(tk.Redo), hint(tk.Wrap), hint(m.keys.Quit),
+	}, " · ")
 }
 
 // save writes the text to the file it was opened from, from a snapshot,

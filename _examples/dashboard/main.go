@@ -10,19 +10,24 @@
 //
 // Keys: up/down select, enter restarts the selected service, tab moves
 // focus, ctrl+b toggles the sidebar, 1-6 show a toast with each effect, q
-// quits. Everything can be clicked.
+// quits. Everything can be clicked. Each key is a bloom/key binding with an
+// ID: the app's in keys.go, and each component's in its own file. The
+// styles are made from a bloom/style theme in styles.go.
 package main
 
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -45,9 +50,11 @@ type tickMsg time.Time
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	focus bloom.Focus
+	hints string // the status bar's key hints
 	frame int
 	drawn time.Duration // time the last frame took to lay out and draw
 
@@ -58,23 +65,26 @@ type model struct {
 }
 
 func newModel() *model {
-	m := &model{st: newStyles(tint.TintAtomOneDark)}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)), bloom.WithFocus(&m.focus))
-	m.sidebar = sidebar{st: m.st, open: true}
+	m := &model{st: newStyles(theme.New(tint.TintAtomOneDark, colorprofile.TrueColor)), keys: defaultKeys()}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	m.sidebar = sidebar{st: m.st, keys: defaultSidebarKeys(), open: true}
 	m.logs = logs{st: m.st}
 	m.confirm = confirm{
 		st:    m.st,
+		keys:  defaultConfirmKeys(),
 		shown: anim.NewPresence(anim.Duration(220*time.Millisecond), anim.FPS(120)),
 		close: m.closeDialog,
 	}
 	m.toast = toast{
-		st: m.st,
+		st:   m.st,
+		keys: defaultToastKeys(),
 		shown: anim.NewPresence(
 			anim.Duration(500*time.Millisecond),
 			anim.Ease(anim.Linear),
 			anim.FPS(120),
 		),
 	}
+	m.hints = m.keyHints()
 	m.focus.Set(paneTable)
 	return m
 }
@@ -101,13 +111,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		cmds = append(cmds, tick())
 	case tea.KeyPressMsg:
-		if m.confirm.shown.Shown() {
-			cmds = append(cmds, m.key(msg.String()))
-		} else if cmd, ok := m.focus.Update(msg, m.ui.Frame()); ok {
-			cmds = append(cmds, cmd)
-		} else {
-			cmds = append(cmds, m.key(msg.String()))
-		}
+		// Keys go to the bindings of the layout: the dialog's while it has
+		// the focus, and otherwise the app's, then the focus keys.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.confirm.shown, &m.toast.shown))
 	return m, tea.Batch(cmds...)
@@ -120,30 +127,39 @@ func (m *model) View() tea.View {
 	v.AltScreen = true
 	// The terminal takes the theme's background, where terminals let
 	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	_, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-func (m *model) key(k string) tea.Cmd {
-	if m.confirm.shown.Shown() {
-		return m.confirm.key(k)
+// handlers are the app's bindings, with the sidebar's and the toast's,
+// which go on the outermost node too: the sidebar's pane can take focus,
+// while the selection works whichever pane has it, and the toast has no
+// node while it's hidden.
+func (m *model) handlers() []key.Handler {
+	hs := []key.Handler{
+		key.Do(m.keys.Restart, func() tea.Cmd {
+			m.focus.Push(paneDialog)
+			return m.confirm.open()
+		}),
+		key.Do(m.keys.Sidebar, func() tea.Cmd { m.sidebar.open = !m.sidebar.open; return nil }),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
-	switch k {
-	case "q", "ctrl+c":
-		return tea.Quit
-	case "up":
-		m.sidebar.selected = (m.sidebar.selected + len(services) - 1) % len(services)
-	case "down":
-		m.sidebar.selected = (m.sidebar.selected + 1) % len(services)
-	case "enter":
-		m.focus.Push(paneDialog)
-		return m.confirm.open()
-	case "ctrl+b":
-		m.sidebar.open = !m.sidebar.open
-	case "1", "2", "3", "4", "5", "6":
-		return m.toast.show(int(k[0] - '1'))
-	}
-	return nil
+	hs = append(hs, m.sidebar.handlers()...)
+	return append(hs, m.toast.handlers()...)
+}
+
+// keyHints are the key hints of the status bar, made from the bindings.
+func (m *model) keyHints() string {
+	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
+	sb := m.sidebar.keys
+	return strings.Join([]string{
+		sb.Up.HelpKey() + sb.Down.HelpKey() + " select",
+		hint(m.keys.Restart),
+		m.ui.FocusKeys().Next.HelpKey() + " focus",
+		hint(m.keys.Sidebar),
+		m.toast.hint() + " effects",
+		hint(m.keys.Quit),
+	}, " · ")
 }
 
 // closeDialog closes the restart dialog, restarting the selected service if
@@ -189,9 +205,10 @@ func (m *model) layout() bloom.Child {
 	base := bloom.Column(
 		bloom.Text(title).Style(m.st.header),
 		bloom.Fill(bloom.Row(sidebar, content).Gap(1)),
-		statusbar{st: &m.st, drawn: m.drawn},
+		statusbar{st: &m.st, hints: m.hints, drawn: m.drawn},
 	)
-	return bloom.Overlay(base, m.toast.Layer(), m.confirm.Layer(services[m.sidebar.selected]))
+	return bloom.Overlay(base, m.toast.Layer(), m.confirm.Layer(services[m.sidebar.selected])).
+		Keys(m.handlers()...)
 }
 
 // panel is the frame of pane id, which shows whether it has focus.

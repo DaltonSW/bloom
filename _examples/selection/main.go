@@ -40,7 +40,9 @@
 // selects all of the log, or of the requests; l shows the requests in the
 // log's place, and back; a turns copying as soon as text is selected on and
 // off; d opens the dialog; i types in the note, until esc; esc closes the
-// dialog, or clears the selection; q quits.
+// dialog, or clears the selection; q quits. The styles are made from a
+// bloom/style theme in styles.go, the app's key bindings are in keys.go,
+// and each component's are in its own file, on its own node.
 package main
 
 import (
@@ -50,9 +52,11 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/clip"
+	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -69,6 +73,7 @@ const (
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	log      logpane     // the log, or the requests in its place
@@ -81,9 +86,13 @@ type model struct {
 }
 
 func newModel() *model {
-	m := &model{st: newStyles(tint.TintTokyoNight), status: "drag over any text to select it"}
+	m := &model{
+		st:     newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)),
+		keys:   defaultKeys(),
+		status: "drag over any text to select it",
+	}
 	m.ui = bloom.New(
-		bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)),
+		bloom.WithColors(theme.Colors(m.st.theme)),
 		// A background alone keeps the colors of the log's levels. The
 		// dim timestamps, hard to read on it, take the theme's
 		// foreground instead.
@@ -94,8 +103,8 @@ func newModel() *model {
 	m.log.setStyles(m.st)
 	m.request = requestPane{st: m.st}
 	m.notes = &reader{lines: notesLines, numStyle: m.st.label}
-	m.note = &input{st: m.st, text: "refund 1042 retried by hand"}
-	m.dialog = dialog{st: m.st}
+	m.note = &input{st: m.st, keys: defaultInputKeys(), id: noteText, text: "refund 1042 retried by hand"}
+	m.dialog = dialog{st: m.st, keys: defaultDialogKeys()}
 	return m
 }
 
@@ -118,7 +127,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.autoCopy {
 			return m, tea.Batch(cmd, m.ui.CopySelection())
 		}
-		m.status = fmt.Sprintf("selected %q in %v; ctrl+c copies", preview(msg.Text), msg.ID)
+		m.status = fmt.Sprintf("selected %q in %v; %s copies", preview(msg.Text), msg.ID, m.keys.Copy.HelpKey())
 	case bloom.CopyMsg:
 		m.status = fmt.Sprintf("copied %q", preview(msg.Text))
 		if n := strings.Count(msg.Text, "\n") + 1; n > 1 {
@@ -128,50 +137,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status += " with OSC 52 only: " + msg.Err.Error()
 		}
 	case tea.KeyPressMsg:
-		if m.note.typing && msg.String() != "ctrl+c" {
-			m.typeKey(msg)
-			return m, cmd
+		// Keys go to the bindings of the layout: the note's while it types,
+		// the dialog's while it is open, and the app's.
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
+	case noteEditedMsg:
+		// A range the note made itself is the selection at once.
+		if text, ok := m.ui.Selection(); ok {
+			m.status = fmt.Sprintf("selected %q in the note; %s copies", preview(text), m.keys.Copy.HelpKey())
+		} else {
+			m.status = m.typingStatus()
 		}
-		switch msg.String() {
-		case "ctrl+c":
-			if copied := m.ui.CopySelection(); copied != nil {
-				return m, tea.Batch(cmd, copied)
-			}
-			return m, tea.Quit
-		case "ctrl+a":
-			switch {
-			case m.log.listed && m.ui.SelectAll(requestsList):
-				// Selecting all builds none of the rows; they are built when
-				// the text is read, as when it is copied.
-				m.status = fmt.Sprintf("selected all %d requests; ctrl+c copies", requests)
-			case !m.log.listed && m.ui.SelectAll(logText):
-				text, _ := m.ui.Selection()
-				m.status = fmt.Sprintf("selected all %d lines of the log; ctrl+c copies", strings.Count(text, "\n")+1)
-			}
-		case "l":
-			m.log.listed = !m.log.listed
-			m.status = "showing the log"
-			if m.log.listed {
-				m.status = fmt.Sprintf("showing %d requests", requests)
-			}
-		case "a":
-			m.autoCopy = !m.autoCopy
-			m.status = fmt.Sprintf("copy on select: %v", m.autoCopy)
-		case "d":
-			m.dialog.open = true
-		case "i":
-			m.note.typing = true
-			m.status = "typing in the note; shift+arrows select, esc stops"
-		case "esc":
-			if m.dialog.open {
-				m.dialog.open = false
-			} else {
-				m.ui.ClearSelection()
-				m.status = "selection cleared"
-			}
-		case "q":
-			return m, tea.Quit
-		}
+	case noteDoneMsg:
+		m.status = "stopped typing"
 	}
 	return m, cmd
 }
@@ -179,29 +157,67 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-// typeKey handles a key pressed while typing in the note.
-func (m *model) typeKey(msg tea.KeyPressMsg) {
-	switch msg.String() {
-	case "esc":
-		m.note.typing = false
-		m.status = "stopped typing"
-		return
-	case "ctrl+a":
-		m.ui.SelectAll(noteText)
-	default:
-		m.note.key(msg)
+// typingStatus is the status line while the note types.
+func (m *model) typingStatus() string {
+	return "typing in the note; shift+arrows select, " + m.note.keys.Done.HelpKey() + " stops"
+}
+
+// selected reports whether anything is selected, for copying.
+func (m *model) selected() bool {
+	_, ok := m.ui.Selection()
+	return ok
+}
+
+func (m *model) selectAll() tea.Cmd {
+	switch {
+	case m.log.listed && m.ui.SelectAll(requestsList):
+		// Selecting all builds none of the rows; they are built when the
+		// text is read, as when it is copied.
+		m.status = fmt.Sprintf("selected all %d requests; %s copies", requests, m.keys.Copy.HelpKey())
+	case !m.log.listed && m.ui.SelectAll(logText):
+		text, _ := m.ui.Selection()
+		m.status = fmt.Sprintf("selected all %d lines of the log; %s copies", strings.Count(text, "\n")+1, m.keys.Copy.HelpKey())
 	}
-	// A range the note made itself is the selection at once.
-	if text, ok := m.ui.Selection(); ok {
-		m.status = fmt.Sprintf("selected %q in the note; ctrl+c copies", preview(text))
-	} else {
-		m.status = "typing in the note; shift+arrows select, esc stops"
+	return nil
+}
+
+// handlers are the app's key handlers, for the outermost node.
+func (m *model) handlers() []key.Handler {
+	km := m.keys
+	return []key.Handler{
+		key.Do(km.Copy, m.ui.CopySelection).When(m.selected),
+		key.Do(km.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(km.SelectAll, m.selectAll),
+		key.Do(km.List, func() tea.Cmd {
+			m.log.listed = !m.log.listed
+			m.status = "showing the log"
+			if m.log.listed {
+				m.status = fmt.Sprintf("showing %d requests", requests)
+			}
+			return nil
+		}),
+		key.Do(km.AutoCopy, func() tea.Cmd {
+			m.autoCopy = !m.autoCopy
+			m.status = fmt.Sprintf("copy on select: %v", m.autoCopy)
+			return nil
+		}),
+		key.Do(km.Dialog, func() tea.Cmd { m.dialog.open = true; return nil }),
+		key.Do(km.Type, func() tea.Cmd {
+			m.note.typing = true
+			m.status = m.typingStatus()
+			return nil
+		}),
+		key.Do(km.Clear, func() tea.Cmd {
+			m.ui.ClearSelection()
+			m.status = "selection cleared"
+			return nil
+		}),
 	}
 }
 
@@ -215,7 +231,8 @@ func preview(s string) string {
 }
 
 // layout places the panes, the status line and the keys under them, and
-// the dialog over them while it is open.
+// the dialog over them while it is open. The app's bindings go on the
+// outermost node, and the keys under the panes are written from them.
 func (m *model) layout() bloom.Child {
 	// The notes scroll their own text with the wheel, and are selectable as
 	// a bloom.TextMap, without being made so. They draw their own cells, so
@@ -225,10 +242,14 @@ func (m *model) layout() bloom.Child {
 
 	// The note keeps its own selection, as a bloom.Editable, and is placed
 	// by pointer. A click on it starts typing.
-	notePane := m.st.pane("note", bloom.Row(bloom.Fill(bloom.View(m.note)).ID(noteText).
-		On(on.Click(func() tea.Cmd { m.note.typing = true; return nil }))))
+	notePane := m.st.pane("note", m.note)
 
-	hints := "ctrl+c copy · ctrl+a all · 2×/3× word/line · alt block · l list · i type · a auto-copy · d dialog · q quit"
+	km := m.keys
+	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
+	hints := strings.Join([]string{
+		hint(km.Copy), hint(km.SelectAll), "2×/3× word/line", "alt block",
+		hint(km.List), hint(km.Type), hint(km.AutoCopy), hint(km.Dialog), hint(km.Quit),
+	}, " · ")
 	base := bloom.Column(
 		bloom.Fill(bloom.Row(
 			bloom.Fill(&m.log).Min(30),
@@ -243,7 +264,7 @@ func (m *model) layout() bloom.Child {
 	if m.dialog.open {
 		layers = append(layers, m.dialog.Layer())
 	}
-	return bloom.Overlay(base, layers...)
+	return bloom.Overlay(base, layers...).Keys(m.handlers()...)
 }
 
 func main() {

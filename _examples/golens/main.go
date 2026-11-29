@@ -18,6 +18,12 @@
 //
 // dir defaults to the current directory and packages to ./... from it.
 //
+// The styles come from a bloom/style theme, in styles.go. The keys are
+// bindings, in keys.go, by scope, each on its own node: the app's on the
+// outermost, the tree's on the tree, and the code view's and search's on
+// their layers, which are modal, so while one is open, only its keys and
+// the app's priority quit reach past it.
+//
 // Keys: arrows or hjkl walk the tree, enter opens the code, tab switches
 // between callers and callees there, esc goes back, / searches, and q or
 // ctrl+c quits. Clicks select, double clicks open, and the wheel scrolls.
@@ -29,46 +35,15 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
-
-// action is what a key does in the tree and the code view.
-type action uint8
-
-const (
-	actNone action = iota
-	actQuit
-	actClose
-	actUp
-	actDown
-	actPageUp
-	actPageDown
-	actFirst
-	actLast
-	actIn   // walk into the selected callee
-	actBack // walk back to the caller
-	actOpen // open the code view, or walk into the callee there
-	actSwitch
-	actSearch
-)
-
-// keys maps keys to what they do in the tree and the code view. The search
-// dialog takes keys itself, as most are typed into its query.
-var keys = map[string]action{
-	"q": actQuit, "esc": actClose,
-	"up": actUp, "k": actUp, "down": actDown, "j": actDown,
-	"pgup": actPageUp, "pgdown": actPageDown,
-	"home": actFirst, "g": actFirst, "end": actLast, "G": actLast,
-	"right": actIn, "l": actIn, "left": actBack, "h": actBack, "backspace": actBack,
-	"enter": actOpen, "space": actOpen,
-	"tab": actSwitch, "shift+tab": actSwitch,
-	"/": actSearch,
-}
 
 type loadedMsg struct {
 	prog *program
@@ -81,6 +56,7 @@ type loadedMsg struct {
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	dir      string
@@ -115,8 +91,10 @@ func newModel(dir string, patterns ...string) *model {
 	effect := func(d time.Duration) anim.Value {
 		return anim.NewValue(1, anim.Duration(d), anim.Ease(anim.OutCubic))
 	}
+	tn := tint.TintKanagawaDragon
 	m := &model{
-		st:       newStyles(tint.TintKanagawaDragon),
+		st:       newStyles(theme.New(tn, colorprofile.TrueColor), tn),
+		keys:     defaultKeys(),
 		dir:      dir,
 		patterns: patterns,
 		shimmer:  anim.NewLoop(1400 * time.Millisecond),
@@ -126,7 +104,7 @@ func newModel(dir string, patterns ...string) *model {
 		code:     anim.NewPresence(anim.Duration(320*time.Millisecond), anim.Ease(anim.InOutCubic)),
 		search:   anim.NewPresence(anim.Duration(180 * time.Millisecond)),
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	return m
 }
 
@@ -155,7 +133,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.intro.Play(0, 1))
 		}
 	case tea.KeyPressMsg:
-		cmds = append(cmds, m.key(msg))
+		// Keys go to the bindings of the layout: the open layer's, or the
+		// tree's and the app's.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.shimmer, &m.intro, &m.reveal, &m.code, &m.swap, &m.search))
 	return m, tea.Batch(cmds...)
@@ -164,58 +145,30 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	if msg.String() == "ctrl+c" {
-		return tea.Quit
+func quit() tea.Cmd { return tea.Quit }
+
+// appHandlers are the app's bindings, on the outermost node. Until the
+// project has loaded, or when there is nothing in it, esc quits too.
+func (m *model) appHandlers() []key.Handler {
+	k := m.keys.app
+	hs := []key.Handler{key.Do(k.Quit, quit)}
+	if m.prog == nil || len(m.prog.roots) == 0 {
+		hs = append(hs, key.Do(k.Close, quit))
 	}
-	act := keys[msg.String()]
-	switch {
-	case m.prog == nil || len(m.prog.roots) == 0:
-		if act == actQuit || act == actClose {
-			return tea.Quit
-		}
-		return nil
-	case m.search.Shown():
-		return m.searchKey(msg)
-	case m.code.Shown():
-		return m.codeKey(act)
-	}
-	switch act { //nolint:exhaustive // The tree has no use for the rest.
-	case actQuit:
-		return tea.Quit
-	case actUp:
-		return m.moveSibling(-1)
-	case actDown:
-		return m.moveSibling(1)
-	case actPageUp:
-		return m.moveSibling(-10)
-	case actPageDown:
-		return m.moveSibling(10)
-	case actFirst:
-		return m.moveSibling(-len(m.level(m.depth())))
-	case actLast:
-		return m.moveSibling(len(m.level(m.depth())))
-	case actIn:
-		return m.enter()
-	case actBack:
-		return m.back()
-	case actOpen:
-		return m.openCode()
-	case actSearch:
-		return m.openSearch()
-	}
-	return nil
+	return hs
 }
 
 // layout places the bars, the sidebar, and the tree, with the code view and
 // search in layers over them. Until the project has loaded, it shows the
-// loading skeleton, or why there is nothing to show.
+// loading skeleton, or why there is nothing to show. The app's bindings go
+// on the outermost node, and the tree's on the bars and tree under the
+// layers, so the code view and search, being modal, keep keys from them.
 func (m *model) layout() bloom.Child {
 	switch {
 	case m.err != nil:
@@ -223,11 +176,11 @@ func (m *model) layout() bloom.Child {
 			bloom.Text("couldn't load "+m.dir).Style(m.st.accent),
 			bloom.Fixed(1, nil),
 			bloom.Text(m.err.Error()).Style(m.st.text),
-		)))
+		))).Keys(m.appHandlers()...)
 	case m.prog == nil:
-		return m.loading()
+		return m.loading().Keys(m.appHandlers()...)
 	case len(m.prog.roots) == 0:
-		return bloom.Centered(bloom.Text("no functions in " + m.dir).Style(m.st.muted))
+		return bloom.Centered(bloom.Text("no functions in " + m.dir).Style(m.st.muted)).Keys(m.appHandlers()...)
 	}
 
 	base := bloom.Column(
@@ -237,9 +190,13 @@ func (m *model) layout() bloom.Child {
 			bloom.Fill(m.graph()).Min(minGraph),
 		).Gap(1)),
 		bloom.Fixed(1, m.st.footer(
-			"↑↓", "move", "←→", "walk", "enter", "code", "/", "search", "q", "quit",
+			hintFor("move", m.keys.tree.Up, m.keys.tree.Down),
+			hintFor("walk", m.keys.tree.Back, m.keys.tree.In),
+			hintOf(m.keys.tree.Open),
+			hintOf(m.keys.tree.Search),
+			hintOf(m.keys.app.Quit),
 		)),
-	)
+	).Keys(m.treeHandlers()...)
 	// The code view and search are built only while they show.
 	code, search := bloom.Child(bloom.Text("")), bloom.Child(bloom.Text(""))
 	if m.code.Visible() {
@@ -253,7 +210,8 @@ func (m *model) layout() bloom.Child {
 			ID(codeID).
 			Size(m.w, m.h).
 			Modal().
-			Presence(m.code, fx.Iris{From: fx.At(m.selectedAt())}, fx.Fade{}),
+			Presence(m.code, fx.Iris{From: fx.At(m.selectedAt())}, fx.Fade{}).
+			Keys(m.codeHandlers()...),
 		bloom.Layer(search).
 			Size(min(72, m.w-4), 0).
 			Anchor(bloom.Center, bloom.Start).
@@ -261,8 +219,9 @@ func (m *model) layout() bloom.Child {
 			Modal().
 			Backdrop(fx.Dim{Amount: 0.5}).
 			Presence(m.search, fx.Fade{}, fx.Slide{From: bloom.Top}).
-			On(on.ClickOutside(m.search.Hide)),
-	)
+			On(on.ClickOutside(m.search.Hide)).
+			Keys(m.searchHandlers()...),
+	).Keys(m.appHandlers()...)
 }
 
 func main() {

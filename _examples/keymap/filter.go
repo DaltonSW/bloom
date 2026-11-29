@@ -82,7 +82,7 @@ func (f *filterInput) Layout(bloom.Context) bloom.Child {
 	field := sc.Field(state(focused))
 	text := bloom.Text("/ " + f.query).Style(field)
 	if f.query == "" && !focused {
-		text = bloom.Text("/ filter").Style(field.Inherit(sc.Subtle()))
+		text = bloom.Text("/ filter").Style(style.Onto(sc.Subtle(), field))
 	}
 	text = text.Cursor(tea.NewCursor(2+len(f.query), 0))
 	return bloom.Box(field.Padding(0, 1), text).ID(f.id).Focusable().Keys(f.handlers()...)

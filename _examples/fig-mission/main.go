@@ -9,6 +9,9 @@
 // toast over the panels, sliding in from the top: a transparent layer, so the
 // panels show through between its strokes, or an opaque one, to compare.
 //
+// The styles are made from a bloom/style theme in styles.go, and the key
+// bindings are the app's, in keys.go, and the toast's, in toast.go.
+//
 // Keys: d deploys, t toggles the toast's transparency, q quits.
 package main
 
@@ -17,15 +20,18 @@ import (
 	"os"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	version int
@@ -37,14 +43,15 @@ type model struct {
 
 func newModel() *model {
 	m := &model{
-		st:      newStyles(tint.TintCatppuccinMocha),
+		st:      newStyles(theme.New(tint.TintCatppuccinMocha, colorprofile.TrueColor)),
+		keys:    defaultKeys(),
 		version: 41,
 		deploys: []string{
 			"v1.4.35 rolled out", "v1.4.36 rolled out", "v1.4.37 rolled out", "v1.4.38 rolled out",
 			"v1.4.39 rolled back", "v1.4.40 rolled out", "v1.4.41 rolled out",
 		},
 	}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.header = newHeader()
 	m.header.setStyles(m.st)
 	m.toast = newToast()
@@ -62,16 +69,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "q", "ctrl+c":
-			return m, tea.Quit
-		case "d":
-			m.version++
-			m.deploys = append(m.deploys, fmt.Sprintf("v1.4.%d rolled out", m.version))
-			cmds = append(cmds, m.toast.show())
-		case "t":
-			m.toast.opaque = !m.toast.opaque
-		}
+		// Keys go to the bindings of the layout, here only the app's own.
+		kcmd, _ := m.ui.Key(msg)
+		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.header.shimmer, &m.toast.presence))
 	return m, tea.Batch(cmds...)
@@ -80,10 +80,26 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
+}
+
+// deploy rolls out the next version, and shows the toast.
+func (m *model) deploy() tea.Cmd {
+	m.version++
+	m.deploys = append(m.deploys, fmt.Sprintf("v1.4.%d rolled out", m.version))
+	return m.toast.show()
+}
+
+// handlers are the app's bindings, on the outermost node, with the toast's,
+// whose layer isn't there while it's hidden.
+func (m *model) handlers() []key.Handler {
+	return append([]key.Handler{
+		key.Do(m.keys.Deploy, m.deploy),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}, m.toast.handlers()...)
 }
 
 // layout places the header and a summary over the panels, with the keys at
@@ -100,7 +116,7 @@ func (m *model) layout() bloom.Child {
 	)
 
 	footer := bloom.Row(
-		bloom.Fill(m.st.keys("d", "deploy", "t", "transparency", "q", "quit")),
+		bloom.Fill(m.st.keys(m.keys.Deploy, m.toast.keys.Transparency, m.keys.Quit)),
 		bloom.Text(fmt.Sprintf("header: %s · toast: %s", headerFont(m.w), m.toast.kind())).Style(m.st.dim),
 	)
 
@@ -110,7 +126,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Fill(body),
 		footer,
 	)
-	return bloom.Overlay(base, m.toast.Layer())
+	return bloom.Overlay(base, m.toast.Layer()).Keys(m.handlers()...)
 }
 
 func main() {

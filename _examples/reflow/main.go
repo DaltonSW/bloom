@@ -7,8 +7,9 @@
 // following the selected item. The model holds only application state;
 // ID'd slots and layers use Animate to follow their layout targets.
 //
-// Keys: b toggles the sidebar, s reverses the list, r cycles the split ratio,
-// d toggles details, up/down select an item, and q or ctrl+c quits.
+// Keys, bound in keys.go: b toggles the sidebar, s reverses the list, r
+// cycles the split ratio, d toggles details, up/down select an item, and q
+// or ctrl+c quits.
 package main
 
 import (
@@ -17,23 +18,22 @@ import (
 	"slices"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
-	"github.com/lrstanley/bubbletint/roles/v2"
+	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-const (
-	sidebarText = "Workspace\n\nProjects\nActivity\nSettings"
-	previewText = "Preview\n\nChildren reflow at the current visual size.\n\nTry b, s, r and d."
-	help        = "b sidebar / s sort / r ratio / d details / up,down select / q quit"
-)
+const sidebarText = "Workspace\n\nProjects\nActivity\nSettings"
 
 var names = []string{"Atlas", "Birch", "Cedar", "Delta", "Ember"}
 
 type model struct {
 	ui   *bloom.Root
 	st   styles
+	keys keys
 	w, h int
 
 	sidebar  bool
@@ -44,8 +44,12 @@ type model struct {
 }
 
 func newModel() *model {
-	m := &model{st: newStyles(tint.TintNord), sidebar: true, details: true, ratio: 30}
-	m.ui = bloom.New(bloom.WithColors(m.st.fit.Color(roles.Fg), m.st.fit.Color(roles.Bg)))
+	m := &model{
+		st:      newStyles(theme.New(tint.TintNord, colorprofile.TrueColor)),
+		keys:    defaultKeys(),
+		sidebar: true, details: true, ratio: 30,
+	}
+	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	return m
 }
 
@@ -59,9 +63,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		if quit := m.key(msg); quit != nil {
-			return m, quit
-		}
+		// Keys go to the bindings of the layout, here only the app's own.
+		kcmd, _ := m.ui.Key(msg)
+		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
 }
@@ -69,34 +73,31 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	v := m.ui.View(m.w, m.h, m.layout())
 	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	v.BackgroundColor = m.st.fit.Color(roles.Bg)
+	// The terminal takes the theme's colors, where terminals let programs
+	// set them.
+	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
-// key handles a key press, returning tea.Quit for the keys that quit.
-func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
-	switch msg.String() {
-	case "q", "ctrl+c":
-		return tea.Quit
-	case "b":
-		m.sidebar = !m.sidebar
-	case "s":
-		m.reversed = !m.reversed
-	case "r":
-		m.ratio += 20
-		if m.ratio > 70 {
-			m.ratio = 30
-		}
-	case "d":
-		m.details = !m.details
-	case "up":
-		m.selected = (m.selected + len(names) - 1) % len(names)
-	case "down":
-		m.selected = (m.selected + 1) % len(names)
+// handlers are the app's bindings, put on the outermost node of the layout.
+func (m *model) handlers() []key.Handler {
+	do := func(b key.Binding, fn func()) key.Handler {
+		return key.Do(b, func() tea.Cmd { fn(); return nil })
 	}
-	return nil
+	return []key.Handler{
+		do(m.keys.Sidebar, func() { m.sidebar = !m.sidebar }),
+		do(m.keys.Sort, func() { m.reversed = !m.reversed }),
+		do(m.keys.Ratio, func() {
+			m.ratio += 20
+			if m.ratio > 70 {
+				m.ratio = 30
+			}
+		}),
+		do(m.keys.Details, func() { m.details = !m.details }),
+		do(m.keys.Up, func() { m.selected = (m.selected + len(names) - 1) % len(names) }),
+		do(m.keys.Down, func() { m.selected = (m.selected + 1) % len(names) }),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
+	}
 }
 
 // layout places the panes, the lines of status and help, and the marker on
@@ -118,6 +119,8 @@ func (m *model) layout() bloom.Child {
 	list := bloom.Percent(m.ratio, bloom.Box(m.st.panel, m.list())).
 		ID("list").
 		Animate()
+	previewText := fmt.Sprintf("Preview\n\nChildren reflow at the current visual size.\n\nTry %s, %s, %s and %s.",
+		m.keys.Sidebar.HelpKey(), m.keys.Sort.HelpKey(), m.keys.Ratio.HelpKey(), m.keys.Details.HelpKey())
 	preview := bloom.Fill(bloom.Box(m.st.panel, bloom.Text(previewText))).
 		ID("preview").
 		Animate()
@@ -138,7 +141,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Text("Reflow / automatic layout animations").Style(m.st.heading),
 		bloom.Fill(bloom.Row(sidebar, content)),
 		bloom.Text(status).Truncate(),
-		bloom.Text(help).Truncate(),
+		bloom.Text(m.keys.help()).Truncate(),
 	)
 
 	// The marker follows the selected item wherever it moves.
@@ -148,7 +151,7 @@ func (m *model) layout() bloom.Child {
 		ID("selection").
 		Animate(anim.Spring(20, 1))
 
-	return bloom.Overlay(base, marker)
+	return bloom.Overlay(base, marker).Keys(m.handlers()...)
 }
 
 // list is the items in their current order. Each has an ID and animates, so

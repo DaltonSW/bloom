@@ -9,6 +9,7 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -17,10 +18,32 @@ import (
 // selectWidth is the width of a select's field and of its list.
 const selectWidth = 22
 
+// selectKeys are a select's bindings, which work while its list is open.
+// Enter and space pick the option under the cursor, as they press the
+// focused field.
+type selectKeys struct {
+	Up, Down, Close key.Binding
+}
+
+func defaultSelectKeys() selectKeys {
+	return selectKeys{
+		Up:    key.New("select.up", "up", "up", "k").WithHelp("↑/k"),
+		Down:  key.New("select.down", "down", "down", "j").WithHelp("↓/j"),
+		Close: key.New("select.close", "close", "esc"),
+	}
+}
+
+var _ = key.Register(defaultSelectKeys())
+
 // selectField is a field that opens a list of options to pick one from.
 type selectField struct {
 	st    styles
+	keys  selectKeys
 	focus *bloom.Focus // the model's, to show when the field has it
+
+	// focusKeys are the root's focus keys, which close the list as the
+	// focus leaves the field.
+	focusKeys func() bloom.FocusKeyMap
 
 	// closeLists closes every select's list, and runs before this one's
 	// opens, so only one is open at a time. picked runs after an option is
@@ -61,7 +84,8 @@ func (s *selectField) Layout(bloom.Context) bloom.Child {
 		On(on.Press(func() tea.Cmd {
 			s.toggle()
 			return nil
-		}))
+		})).
+		Keys(s.handlers()...)
 
 	var layers []bloom.LayerNode
 	if s.open {
@@ -76,20 +100,31 @@ func (s *selectField) Layout(bloom.Context) bloom.Child {
 	}))
 }
 
-// key moves the cursor of the open list with up and down, and closes it with
-// esc. It reports whether it used the key.
-func (s *selectField) key(msg tea.KeyPressMsg) bool {
-	switch msg.String() {
-	case "up", "k":
-		s.cursor = (s.cursor + len(s.options) - 1) % len(s.options)
-	case "down", "j":
-		s.cursor = (s.cursor + 1) % len(s.options)
-	case "esc":
+// handlers are the field's bindings. While its list is open, the field
+// captures every key, so the list takes up, down and esc before the dialog
+// around it does, and moving the focus away closes it: the focus keys run
+// here first, and pass, so the focus still moves.
+func (s *selectField) handlers() []key.Handler {
+	open := func() bool { return s.open }
+	closing := func() tea.Cmd {
 		s.open = false
-	default:
-		return false
+		return on.Pass
 	}
-	return true
+	fk := s.focusKeys()
+	return []key.Handler{
+		key.Captures(key.CaptureAll).When(open),
+		key.Do(s.keys.Up, func() tea.Cmd {
+			s.cursor = (s.cursor + len(s.options) - 1) % len(s.options)
+			return nil
+		}).When(open),
+		key.Do(s.keys.Down, func() tea.Cmd {
+			s.cursor = (s.cursor + 1) % len(s.options)
+			return nil
+		}).When(open),
+		key.Do(s.keys.Close, func() tea.Cmd { s.open = false; return nil }).When(open),
+		key.Do(fk.Next, closing).When(open),
+		key.Do(fk.Prev, closing).When(open),
+	}
 }
 
 // toggle opens the list of s, or picks the option under its cursor and

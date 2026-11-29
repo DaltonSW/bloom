@@ -5,22 +5,22 @@
 package main
 
 import (
+	"image/color"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles, so that nothing is a package global. The model keeps them, and
+// gives a copy to each component it keeps. A component built afresh each
+// frame borrows the styles of whatever builds it, by pointer, rather than
+// copying them into every frame.
 type styles struct {
-	fit *roles.Fitted // the tint's roles, which the example's colors come from
+	theme *style.Theme
 
 	card     lipgloss.Style // the frame of the panel
 	title    lipgloss.Style // the panel's title
@@ -39,51 +39,61 @@ type styles struct {
 	dialogTitle lipgloss.Style // the dialog's title
 	dialogText  lipgloss.Style // what the dialog's backdrop does, and blank lines
 	dialogDim   lipgloss.Style // the dialog's notes
-}
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as muted text or a raised dialog, from
-// the tint, so the example reads on any tint, dark or light.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	panel := f.On(roles.Surface) // the roles for drawing on the panel
-	raised := f.On(roles.Raised) // the roles for drawing on the dialog
-
-	onPanel := panel.Fill(roles.Surface)
-	onDialog := raised.Fill(roles.Raised)
-	dim := panel.Text(roles.Muted)
-	item := onPanel.Padding(0, 1)
-	return styles{
-		fit:      f,
-		card:     onPanel.Border(lipgloss.RoundedBorder()).BorderForeground(panel.Color(roles.Border)).BorderBackground(panel.Color(roles.Surface)).Padding(1, 3),
-		title:    panel.Text(roles.Accent).Bold(true),
-		text:     onPanel,
-		dim:      dim,
-		label:    dim.Width(8),
-		item:     item,
-		selected: panel.Fill(roles.Accent2).Bold(true).Padding(0, 1),
-		selHover: panel.Fill(roles.Accent2.Hover()).Bold(true).Padding(0, 1),
-		picked:   panel.Fill(roles.Accent).Bold(true).Padding(0, 1),
-		pickHov:  panel.Fill(roles.Accent.Hover()).Bold(true).Padding(0, 1),
-		hover:    item.Background(panel.Color(roles.Surface.Hover())),
-		status:   f.Text(roles.Muted),
-
-		dialog:      onDialog.Border(lipgloss.RoundedBorder()).BorderForeground(raised.Color(roles.Accent)).BorderBackground(raised.Color(roles.Raised)).Padding(1, 4),
-		dialogTitle: raised.Text(roles.Accent).Bold(true),
-		dialogText:  onDialog,
-		dialogDim:   raised.Text(roles.Muted),
+	// fx are the colors the effects draw in, which take colors rather than
+	// styles, from the palette's roles.
+	fx struct {
+		text, primary, info, success, line, inset color.Color
 	}
 }
 
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light.
+func newStyles(t *style.Theme) styles {
+	panel := t.On(style.Surface) // for drawing on the panel
+	raised := t.On(style.Raised) // for drawing on the dialog
+
+	dim := panel.Muted()
+	tab := func(tone style.Tone, v style.Variant, st style.State) lipgloss.Style {
+		return panel.Tone(tone, v, st).Padding(0, 1)
+	}
+	s := styles{
+		theme:    t,
+		card:     panel.Box(style.Idle).Padding(1, 3),
+		title:    panel.ToneText(style.Primary).Bold(true),
+		text:     panel.Fill(),
+		dim:      dim,
+		label:    dim.Width(8),
+		item:     tab(style.Neutral, style.Ghost, style.Idle),
+		selected: tab(style.Secondary, style.Solid, style.Idle),
+		selHover: tab(style.Secondary, style.Solid, style.Hover),
+		picked:   tab(style.Primary, style.Solid, style.Idle),
+		pickHov:  tab(style.Primary, style.Solid, style.Hover),
+		hover:    tab(style.Neutral, style.Ghost, style.Hover),
+		status:   t.Muted(),
+
+		// The dialog's line always shows, in the primary tone.
+		dialog:      raised.Frame(style.Primary, style.Idle).Padding(1, 4),
+		dialogTitle: raised.ToneText(style.Primary).Bold(true),
+		dialogText:  raised.Fill(),
+		dialogDim:   raised.Muted(),
+	}
+	g := t.Palette().Background
+	s.fx.text, s.fx.primary, s.fx.info = g.Text.Color, g.Primary.Text.Color, g.Info.Text.Color
+	s.fx.success, s.fx.line, s.fx.inset = g.Success.Text.Color, g.Line.Color, g.Inset.Color
+	return s
+}
+
 // tabs is a row of clickable backdrop names after name, with current drawn
-// in style, and in hover under the pointer.
-func (st *styles) tabs(name string, list []backdrop, current int, style, hover lipgloss.Style, pick func(i int) tea.Cmd) bloom.Child {
+// in sel, and in hover under the pointer.
+func (st *styles) tabs(name string, list []backdrop, current int, sel, hover lipgloss.Style, pick func(i int) tea.Cmd) bloom.Child {
 	items := make([]bloom.Child, 0, len(list)+1)
 	items = append(items, bloom.Text(name).Style(st.label))
 	for i, d := range list {
 		s, h := st.item, st.hover
 		if i == current {
-			s, h = style, hover
+			s, h = sel, hover
 		}
 		items = append(items, bloom.Text(d.name).Style(s).HoverStyle(h).On(on.Click(func() tea.Cmd { return pick(i) })))
 	}

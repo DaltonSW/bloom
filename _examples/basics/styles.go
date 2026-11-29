@@ -6,15 +6,13 @@ package main
 
 import (
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/colorprofile"
-	"github.com/lrstanley/bubbletint/roles/v2"
-	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bubbletint
-// tint by newStyles. render makes them, and passes them to the examples, so
-// that nothing is a package global.
+// styles are the example's styles, all made from one bloom/style theme by
+// newStyles. render makes them, and passes them to the examples, so that
+// nothing is a package global.
 type styles struct {
 	border    lipgloss.Style // a rounded frame
 	padded    lipgloss.Style // the rounded frame, padded, around the paragraph
@@ -24,21 +22,20 @@ type styles struct {
 	prose     lipgloss.Style // the paragraph's text
 }
 
-// newStyles makes the example's styles from tint t. bubbletint's roles
-// derive what each color is for, such as an accent or body text, from the
-// tint, so the example reads on any tint, dark or light. The headings are the
-// tint's yellow, apart from the frames and chips they title.
-func newStyles(t *tint.Tint) styles {
-	f := roles.Derive(t).Fit(roles.Target{Profile: colorprofile.TrueColor})
-	border := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(f.Color(roles.Accent))
-	chip := f.Fill(roles.Accent2).Padding(0, 1)
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color, so the example reads on any theme, dark
+// or light. The frames are in the primary tone and the chips in the
+// secondary, and the headings are plain bold text, apart from both.
+func newStyles(t *style.Theme) styles {
+	border := t.Frame(style.Primary, style.Idle)
+	chip := t.Tone(style.Secondary, style.Solid, style.Idle).Padding(0, 1)
 	return styles{
 		border:    border,
 		padded:    border.Padding(1, 2),
 		chip:      chip,
 		stretched: chip.Align(lipgloss.Center, lipgloss.Center),
-		heading:   f.Text(roles.Yellow).Bold(true),
-		prose:     f.Text(roles.Fg),
+		heading:   t.Heading(),
+		prose:     t.Text(),
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 )
@@ -26,9 +27,24 @@ type action struct {
 
 var rule = action{}
 
+// menuKeys are the menu's bindings, on its layer, so they work while it is
+// open.
+type menuKeys struct {
+	Close key.Binding
+}
+
+func defaultMenuKeys() menuKeys {
+	return menuKeys{
+		Close: key.New("menu.close", "close", "esc"),
+	}
+}
+
+var _ = key.Register(defaultMenuKeys())
+
 // menu is the right click menu, a layer that is open while it has items.
 type menu struct {
 	st    styles
+	keys  menuKeys
 	items []action    // the open menu's items, or none while it is closed
 	at    image.Point // where the right button came up for the menu
 }
@@ -37,6 +53,8 @@ func (mn *menu) open(at image.Point, items ...action) tea.Cmd {
 	mn.items, mn.at = items, at
 	return nil
 }
+
+func (mn *menu) isOpen() bool { return len(mn.items) > 0 }
 
 func (mn *menu) close() tea.Cmd {
 	mn.items = nil
@@ -75,5 +93,6 @@ func (mn *menu) Layer(w, h int) bloom.LayerNode {
 		Anchor(bloom.Start, bloom.Start).
 		Offset(max(min(at.X, w-mw), 0), max(min(at.Y, h-mh), 0)).
 		Shadow(1, 1, fx.Dim{Amount: 0.6}).
-		On(on.ClickOutside(mn.close))
+		On(on.ClickOutside(mn.close)).
+		Keys(key.Do(mn.keys.Close, mn.close))
 }
