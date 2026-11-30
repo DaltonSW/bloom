@@ -40,6 +40,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -81,10 +82,9 @@ type model struct {
 	swap      anim.Value
 	swapFrom  bloom.Direction // where the code slides in from as it changes
 
-	search    anim.Presence
-	query     string
-	results   []*fn
-	resultSel int
+	search  anim.Presence
+	query   string
+	results *collection.Model // made once the project has loaded
 }
 
 func newModel(dir string, patterns ...string) *model {

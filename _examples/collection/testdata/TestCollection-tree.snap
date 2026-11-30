@@ -1,0 +1,26 @@
+                                                                                          
+   collection    look bar   density compact   selection multiple                          
+                                                                                          
+   / filter                                                                               
+                                                                                          
+                                                                                          
+    ▎ [ ] ▸ archive                                                                  ┃    
+      [ ]   bufio                                                                    ┃    
+      [ ]   bytes                                                                    ┃    
+      [ ]   cmp                                                                      ┃    
+      [ ] ▸ compress                                                                 ┃    
+      [ ] ▸ container                                                                ┃    
+      [ ]   context                                                                       
+      [ ] ▸ crypto                                                                        
+      [ ] ▸ database                                                                      
+      [ ]   embed                                                                         
+      [ ] ▸ encoding                                                                      
+      [ ]   errors                                                                        
+      [ ]   flag                                                                          
+      [ ]   fmt                                                                           
+      [ ] ▸ go                                                                            
+      [ ] ▸ hash                                                                          
+      [ ] ▸ html                                                                          
+                                                                                          
+  / filters · space marks · enter opens        v look · z density · s selection · q quit  
+                                                                                          

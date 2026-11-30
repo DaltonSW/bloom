@@ -5,24 +5,24 @@
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           files                                                       
-     README.md                      [⌃P] / [↑]              up                                  
-     go.mod                         [⌃N] / [↓]              down                                
-     bloom.go                       [⌥<] / [home]           first                               
-     focus.go                       [⌥>] / [end]            last                                
-     keys.go                        [↵]                     open                                
-     layer.go                       [d]                     delete                              
-     mouse.go                                                                                   
-     root.go                        app                                                         
-     text.go                        [⌃X] then [⌃C]          quit                                
-     viewport.go                    [⌃S]                    filter                              
+    ▎ README.md                     [⌃P] / [↑]              up                                  
+      go.mod                        [⌃N] / [↓]              down                                
+      bloom.go                      [⇞]                     page up                             
+      focus.go                      [⇟]                     page down                           
+      keys.go                       [⌥<] / [home]           first                               
+      layer.go                      [⌥>] / [end]            last                                
+      mouse.go                      [↵]                     open                                
+      root.go                       [d]                     delete                              
+      text.go                                                                                   
+      viewport.go                   app                                                         
+                                    [⌃X] then [⌃C]          quit                                
+                                    [⌃S]                    filter                              
                                     [⌃X] then [d]           files                               
                                     [⌃K]                    keymap  priority                    
                                     [⌃G]                    glyphs  priority                    
                                     [⌃L]                    key style  priority                 
                                     [⇥]                     next                                
                                     [⇧⇥]                    previous                            
-                                                                                                
-                                                                                                
                                                                                                 
                                                                                                 
                                                                                                 

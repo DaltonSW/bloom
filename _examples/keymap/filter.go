@@ -25,9 +25,6 @@ func defaultFilterKeys() filterKeys {
 
 var _ = key.Register(defaultFilterKeys())
 
-// queryMsg is the filter's text, once it changes.
-type queryMsg string
-
 // filterDoneMsg is the filter done with, as with esc.
 type filterDoneMsg struct{}
 
@@ -40,15 +37,19 @@ type filterInput struct {
 	focus *bloom.Focus
 	keys  filterKeys
 	query string
+	// onChange is given the query each time it changes, as the key that
+	// changed it is handled, so what it filters is drawn with it.
+	onChange func(query string)
 }
 
-func newFilterInput(id bloom.ID, lk *look, focus *bloom.Focus) *filterInput {
-	return &filterInput{id: id, look: lk, focus: focus, keys: defaultFilterKeys()}
+func newFilterInput(id bloom.ID, lk *look, focus *bloom.Focus, onChange func(query string)) *filterInput {
+	return &filterInput{id: id, look: lk, focus: focus, keys: defaultFilterKeys(), onChange: onChange}
 }
 
-func (f *filterInput) changed() tea.Cmd {
-	q := f.query
-	return func() tea.Msg { return queryMsg(q) }
+// setQuery sets the query, and gives it to onChange.
+func (f *filterInput) setQuery(q string) {
+	f.query = q
+	f.onChange(q)
 }
 
 // typeKey types text and deletes it, and leaves every other key to the
@@ -56,20 +57,20 @@ func (f *filterInput) changed() tea.Cmd {
 func (f *filterInput) typeKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	switch {
 	case key.IsText(msg):
-		f.query += msg.Text
+		f.setQuery(f.query + msg.Text)
 	case msg.Code == tea.KeyBackspace && f.query != "":
-		f.query = f.query[:len(f.query)-1]
+		f.setQuery(f.query[:len(f.query)-1])
 	default:
 		return nil, false
 	}
-	return f.changed(), true
+	return nil, true
 }
 
 func (f *filterInput) handlers() []key.Handler {
 	return []key.Handler{
 		key.Captures(key.CaptureText),
 		key.Func(f.typeKey),
-		key.Do(f.keys.Clear, func() tea.Cmd { f.query = ""; return f.changed() }).
+		key.Do(f.keys.Clear, func() tea.Cmd { f.setQuery(""); return nil }).
 			When(func() bool { return f.query != "" }),
 		key.Do(f.keys.Done, func() tea.Cmd { return func() tea.Msg { return filterDoneMsg{} } }),
 	}

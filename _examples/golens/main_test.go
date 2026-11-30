@@ -17,6 +17,15 @@ import (
 	"getsteep.dev/steep/reel/effects"
 )
 
+// TestMain loads testdata's module as a program of its own, apart from any
+// workspace the repository is in, which wouldn't list it.
+func TestMain(m *testing.M) {
+	if err := os.Setenv("GOWORK", "off"); err != nil {
+		panic(err)
+	}
+	os.Exit(m.Run())
+}
+
 func TestAnalyze(t *testing.T) {
 	t.Parallel()
 
@@ -146,9 +155,10 @@ func TestGoLens(t *testing.T) {
 	step("tab")
 	h.Key("esc").WaitNot("Called by").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// Search jumps anywhere, by the shortest path from main.
+	// Search jumps anywhere, by the shortest path from main, finding a
+	// function by its name, or with its package.
 	h.Key("/").Sleep(demo.Hold(300 * time.Millisecond))
-	h.Type("wrap", reel.Delay(120*time.Millisecond)).Wait("example.com/notes/render").Sleep(demo.Hold(500 * time.Millisecond))
+	h.Type("render.wrap", reel.Delay(120*time.Millisecond)).Wait("example.com/notes/render").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("enter").Wait("wrap breaks s").Sleep(1200 * time.Millisecond)
 	h.AssertSnapshot()
 

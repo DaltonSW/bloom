@@ -5,50 +5,62 @@
 package main
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
-	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 // openSearch opens the search dialog, with the last query.
 func (m *model) openSearch() tea.Cmd {
-	m.runSearch()
+	if m.results == nil {
+		m.results = m.newResults()
+	}
 	return m.search.Show()
+}
+
+// newResults is the functions search finds, as a collection that filters
+// them as the query is typed, fuzzily, the best matches first, local
+// functions before others that match as well. Its keys are search's, and
+// enter, or a click, jumps to the function under the cursor.
+func (m *model) newResults() *collection.Model {
+	k := m.keys.search
+	km := collection.DefaultKeyMap()
+	km.Up, km.Down, km.Activate = k.Up, k.Down, k.Pick
+	// Each is its name with its package's, as fmt.Println or main.main, and
+	// where it is, which a query matches any of, keyed by where it is in
+	// all, since two functions can share a name, as init functions do.
+	items := make(collection.Items, len(m.prog.all))
+	for i, f := range m.prog.all {
+		items[i] = collection.Item{Key: strconv.Itoa(i), Text: f.qualified() + " " + f.pkgPath}
+	}
+	return collection.New(items).
+		KeyMap(km).
+		Empty("no matches").
+		Styles(m.st.results).
+		Render(m.resultRow).
+		OnActivate(func(e collection.Event) tea.Cmd {
+			m.swapFrom = bloom.Top
+			return tea.Batch(m.search.Hide(), m.jump(m.prog.all[e.Index]), m.swap.Play(0, 1))
+		})
 }
 
 // searchHandlers are the search dialog's bindings, on its layer. It
 // captures text, so every letter types into the query, while the app's
-// priority ctrl+c still quits.
+// priority ctrl+c still quits. Moving and picking are the results'.
 func (m *model) searchHandlers() []key.Handler {
 	k := m.keys.search
 	return []key.Handler{
 		key.Captures(key.CaptureText),
 		key.Func(m.typeQuery),
 		key.Do(k.Close, m.search.Hide),
-		key.Do(k.Pick, func() tea.Cmd {
-			if m.resultSel >= len(m.results) {
-				return nil
-			}
-			m.swapFrom = bloom.Top
-			return tea.Batch(m.search.Hide(), m.jump(m.results[m.resultSel]), m.swap.Play(0, 1))
-		}),
-		key.Do(k.Up, func() tea.Cmd {
-			m.resultSel = max(m.resultSel-1, 0)
-			return nil
-		}),
-		key.Do(k.Down, func() tea.Cmd {
-			m.resultSel = min(m.resultSel+1, max(len(m.results)-1, 0))
-			return nil
-		}),
 		key.Do(k.Clear, func() tea.Cmd {
 			m.query = ""
-			m.runSearch()
+			m.results.Filter("")
 			return nil
 		}),
 	}
@@ -69,92 +81,49 @@ func (m *model) typeQuery(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	default:
 		return nil, false
 	}
-	m.runSearch()
+	m.results.Filter(strings.TrimSpace(m.query))
 	return nil, true
 }
 
-// runSearch finds the functions matching the query: names containing it
-// first, then names with its letters in order.
-func (m *model) runSearch() {
-	m.resultSel = 0
-	q := strings.ToLower(strings.TrimSpace(m.query))
-	type hit struct {
-		f     *fn
-		score int
-	}
-	var hits []hit
-	for _, f := range m.prog.all {
-		name := strings.ToLower(f.qualified())
-		score := 0
-		switch i := strings.Index(name, q); {
-		case q == "":
-		case i >= 0:
-			score = i
-			if !strings.Contains(strings.ToLower(f.name), q) {
-				score += 100 // matched only with the package
-			}
-		case fuzzy(name, q):
-			score = 1000
-		default:
-			continue
+// resultRow is a result's content: its icon, its name, and where it is,
+// with the letters the query matched in each.
+func (m *model) resultRow(r collection.Row) bloom.Child {
+	f := m.prog.all[r.Index]
+	icon, iconSt := m.st.icon(f)
+	// The matches are into the package's name, which isn't shown, the
+	// function's after its dot, then the path after a space.
+	at, end := len(f.pkg)+1, len(f.pkg)+1+len(f.name)
+	var name, path []int
+	for _, p := range r.Matches {
+		switch {
+		case p >= at && p < end:
+			name = append(name, p-at)
+		case p > end:
+			path = append(path, p-end-1)
 		}
-		if !f.local() {
-			score += 10000
-		}
-		hits = append(hits, hit{f, score})
 	}
-	slices.SortStableFunc(hits, func(a, b hit) int { return a.score - b.score })
-	m.results = m.results[:0]
-	for _, h := range hits {
-		m.results = append(m.results, h.f)
-	}
-}
-
-// fuzzy reports whether the letters of q appear in s in order.
-func fuzzy(s, q string) bool {
-	for _, r := range q {
-		i := strings.IndexRune(s, r)
-		if i < 0 {
-			return false
-		}
-		s = s[i+len(string(r)):]
-	}
-	return true
+	return bloom.Row(
+		bloom.Text(icon+" ").Style(iconSt),
+		bloom.Fill(bloom.Text(collection.Highlight(f.name, name, r.Ink.Text, r.Ink.Match)).Truncate()),
+		bloom.Text(" "+collection.Highlight(f.pkgPath, path, r.Ink.Muted, r.Ink.Match)),
+	)
 }
 
 // searchView is the search dialog: a query and the functions matching it.
 func (m *model) searchView() bloom.Child {
-	rows := min(max(len(m.results), 1), 12)
+	rows := min(max(m.results.Len(), 1), 12)
 	w := min(72, m.w-4) // as the layer is
 	q := m.query
 	input := bloom.Row(
 		bloom.Text("/ ").Style(m.st.accent),
 		bloom.Fill(bloom.Text(q).Style(m.st.bright).Cursor(tea.NewCursor(ansi.StringWidth(q), 0))),
-		bloom.Text(strconv.Itoa(len(m.results))).Style(m.st.muted),
+		bloom.Text(strconv.Itoa(m.results.Len())).Style(m.st.muted),
 	)
-	var list bloom.Child = bloom.Text("no matches").Style(m.st.muted)
-	if len(m.results) > 0 {
-		list = bloom.List(len(m.results), func(i int) bloom.Child {
-			f := m.results[i]
-			st, hover := m.st.result, m.st.resultHover
-			if i == m.resultSel {
-				st, hover = m.st.resultSel, m.st.resultSelHover
-			}
-			icon, iconSt := m.st.icon(f)
-			return bloom.Box(st, bloom.Row(
-				bloom.Text(" "+icon+" ").Style(iconSt),
-				bloom.Fill(bloom.Text(f.name).Truncate()),
-				bloom.Text(" "+f.pkgPath+" ").Style(m.st.muted),
-			)).HoverStyle(hover).On(on.Click(func() tea.Cmd {
-				return tea.Batch(m.search.Hide(), m.jump(f))
-			}))
-		}).Keep(m.resultSel)
-	}
 	return bloom.Box(m.st.dialog, bloom.Column(
 		bloom.Fixed(1, input),
 		// On a terminal narrower than the dialog's frame there is no room for
 		// the rule, rather than a negative count, which would panic.
 		bloom.Fixed(1, bloom.Text(strings.Repeat("─", max(w-m.st.dialog.GetHorizontalFrameSize(), 0))).Style(m.st.faint)),
-		bloom.Fixed(rows, list),
+		bloom.Fixed(rows, m.results),
 	))
 }

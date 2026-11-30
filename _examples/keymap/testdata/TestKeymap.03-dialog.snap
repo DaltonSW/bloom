@@ -5,16 +5,16 @@
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           confirm (modal)                                             
-     README.md                       y  /  enter            open                                
-     go.mod                          n  /  esc              cancel                              
-     bloom.go                        tab                    next                                
-     focus.go                        shift+tab              previous                            
-     keys.go                                                                                    
-     layer.go                                                                                   
-     mouse.go                         Open README.md?         ymap  priority                    
-     root.go                                                  yphs  priority                    
-     text.go                           y open    n cancel     y style  priority                 
-     viewport.go                                                                                
+    ▎ README.md                      y  /  enter            open                                
+      go.mod                         n  /  esc              cancel                              
+      bloom.go                       tab                    next                                
+      focus.go                       shift+tab              previous                            
+      keys.go                                                                                   
+      layer.go                                                                                  
+      mouse.go                        Open README.md?         ymap  priority                    
+      root.go                                                 yphs  priority                    
+      text.go                          y open    n cancel     y style  priority                 
+      viewport.go                                                                               
                                                                                                 
                                                                                                 
                                                                                                 

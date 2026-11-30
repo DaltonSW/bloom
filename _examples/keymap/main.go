@@ -119,7 +119,7 @@ func newModel() *model {
 	// read.
 	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithKeymap(m.km), bloom.WithKeyTimeout(2*time.Second))
 	m.files = newFileList(paneFiles, m.look, &m.focus, startFiles)
-	m.filter = newFilterInput(paneFilter, m.look, &m.focus)
+	m.filter = newFilterInput(paneFilter, m.look, &m.focus, m.files.SetQuery)
 	m.dialog = newConfirmDialog(dialogOpen, m.look)
 	m.help = &helpPanel{ui: m.ui, look: m.look}
 	m.which = &whichKey{ui: m.ui, look: m.look}
@@ -142,8 +142,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(cmd, kcmd)
 
 	// What the components tell the app.
-	case queryMsg:
-		m.files.SetQuery(string(msg))
 	case filterDoneMsg:
 		m.focus.Set(paneFiles)
 	case openMsg:

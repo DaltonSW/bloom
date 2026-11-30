@@ -5,15 +5,15 @@
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           filter                                                      
-     go.mod                          ctrl+u                 clear                               
-     bloom.go                        esc  /  enter          done                                
-     focus.go                                                                                   
-     keys.go                        app                                                         
-     layer.go                        q                      quit                                
-     mouse.go                        space  then  f  /  /   filter                              
-     root.go                         space  then  e         files                               
-     text.go                         ctrl+k                 keymap  priority                    
-     viewport.go                     ctrl+g                 glyphs  priority                    
+    ▎ go.mod                         ctrl+u                 clear                               
+      bloom.go                       esc  /  enter          done                                
+      focus.go                                                                                  
+      keys.go                       app                                                         
+      layer.go                       q                      quit                                
+      mouse.go                       space  then  f  /  /   filter                              
+      root.go                        space  then  e         files                               
+      text.go                        ctrl+k                 keymap  priority                    
+      viewport.go                    ctrl+g                 glyphs  priority                    
                                      ctrl+l                 key style  priority                 
                                      tab                    next                                
                                      shift+tab              previous                            

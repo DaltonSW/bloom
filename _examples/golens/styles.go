@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/collection"
 	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/lrstanley/bubbletint/chromatint/v2"
@@ -63,10 +64,7 @@ type styles struct {
 	rowHover        lipgloss.Style
 	rowSelHover     lipgloss.Style
 	rowSelBlurHover lipgloss.Style
-	result          lipgloss.Style
-	resultSel       lipgloss.Style
-	resultHover     lipgloss.Style
-	resultSelHover  lipgloss.Style
+	results         collection.Styles
 
 	// codeStyle is the chroma style made from the tint by chromatint,
 	// without backgrounds, so the code takes its pane's.
@@ -163,10 +161,7 @@ func newStyles(t *style.Theme, c *tint.Tint) styles {
 		rowHover:        pad(style.Onto(panel.Text(), panel.Row(style.Hover))),
 		rowSelHover:     pad(style.Onto(onSel, panel.Row(sel|style.Hover))),
 		rowSelBlurHover: pad(style.Onto(panel.Text(), panel.Row(selBlur|style.Hover))),
-		result:          dialog.Text(),
-		resultSel:       style.Onto(dialog.Text(), dialog.Row(sel)),
-		resultHover:     style.Onto(dialog.Text(), dialog.Row(style.Hover)),
-		resultSelHover:  style.Onto(dialog.Text(), dialog.Row(sel|style.Hover)),
+		results:         collection.StylesFor(dialog, collection.Inverted, collection.Compact),
 
 		codeStyle: codeStyle,
 		painted:   make(map[paintKey]string),

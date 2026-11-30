@@ -2,10 +2,14 @@ module bloomfx.dev/bloom/_examples
 
 go 1.27.3
 
-replace bloomfx.dev/bloom => ../
+replace (
+	bloomfx.dev/bloom => ../
+	bloomfx.dev/petals => ../petals
+)
 
 require (
 	bloomfx.dev/bloom v0.0.0-alpha.18
+	bloomfx.dev/petals v0.0.0-alpha.18
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1
