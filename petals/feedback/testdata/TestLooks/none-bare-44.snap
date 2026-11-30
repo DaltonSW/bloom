@@ -1,0 +1,6 @@
+allowed     \x1b[1md\x1b[m \x1b[2mdelete\x1b[m      Delete secret     
+unknown     \x1b[1md?\x1b[m \x1b[2mdelete\x1b[m     Delete secret     
+denied      \x1b[2;3m⊘ d\x1b[m \x1b[2;3mdelete\x1b[m    \x1b[2;3m⊘ Delete secret\x1b[m   
+unavailable \x1b[2;3m∅ d\x1b[m \x1b[2;3mdelete\x1b[m    \x1b[2;3m∅ Delete secret\x1b[m   
+read-only   ◇ \x1b[2;3md\x1b[m \x1b[2;3mdelete\x1b[m    ◇ \x1b[2;3mDelete secret\x1b[m   
+pending     ⧗ \x1b[1md\x1b[m \x1b[2mdelete\x1b[m    ⧗ Delete secret   
