@@ -21,14 +21,15 @@ import (
 // term is a program around a collection, for steep to drive through a
 // terminal: a Root routes its keys and the mouse, and the line under it
 // says where the cursor is and what the collection last sent, or a
-// string message a test's hook sent. Tests read
-// the collection only from the screen, as the program runs apart from
-// them.
+// string message a test's hook sent, and with focus set, whether the
+// collection has focus. Tests read the collection only from the screen,
+// as the program runs apart from them.
 type term struct {
-	ui   *bloom.Root
-	list *Model
-	w, h int
-	last string
+	ui    *bloom.Root
+	list  *Model
+	w, h  int
+	last  string
+	focus bool
 }
 
 func (a *term) Init() tea.Cmd { return nil }
@@ -61,6 +62,9 @@ func (a *term) View() tea.View {
 	if a.last != "" {
 		last = a.last
 	}
+	if a.focus {
+		last += map[bool]string{true: " | focused", false: " | blurred"}[a.list.Focused()]
+	}
 	status := bloom.Text("on " + at + " | " + last)
 	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
 }
@@ -75,7 +79,20 @@ func drive(t *testing.T, m *Model, w, h int) *steep.Harness {
 // driveIn is [drive], with m in ui.
 func driveIn(t *testing.T, ui *bloom.Root, m *Model, w, h int) *steep.Harness {
 	t.Helper()
-	hs := steep.NewHarness(t, &term{ui: ui, list: m},
+	return driveTerm(t, &term{ui: ui, list: m}, w, h)
+}
+
+// driveFocus is [driveIn], with the status line saying whether m has
+// focus.
+func driveFocus(t *testing.T, ui *bloom.Root, m *Model, w, h int) *steep.Harness {
+	t.Helper()
+	return driveTerm(t, &term{ui: ui, list: m, focus: true}, w, h)
+}
+
+// driveTerm runs a in a w×h terminal, as [drive] does.
+func driveTerm(t *testing.T, a *term, w, h int) *steep.Harness {
+	t.Helper()
+	hs := steep.NewHarness(t, a,
 		steep.WithWindowSize(w, h+1), steep.WithTimeout(5*time.Second))
 	t.Cleanup(func() { hs.QuitProgram() })
 	return hs
@@ -183,46 +200,43 @@ func TestMouseCheckAfterReload(t *testing.T) {
 	h.WaitNot("bravo").Wait("| -")
 }
 
-func TestMouseFocuses(t *testing.T) {
+func TestMouseKeepsOwnFocus(t *testing.T) {
 	t.Parallel()
 
-	// A click only moves the cursor, so the focus is all it reports.
-	m := New(Strings("alpha", "bravo")).ActivateOnDoubleClick(true).OnFocus(func() tea.Cmd {
-		return func() tea.Msg { return "focused" }
-	})
+	// A collection with its own focus is focused only by the program: a
+	// click moves the cursor, and leaves it blurred.
+	m := New(Strings("alpha", "bravo")).ActivateOnDoubleClick(true)
 	m.Blur()
-	h := drive(t, m, 40, 2)
+	h := driveFocus(t, bloom.New(), m, 40, 2)
 	h.Locate(reel.Contains("bravo")).LeftClick()
-	h.Wait("on bravo | focused")
+	h.Wait("on bravo | - | blurred")
 }
 
 func TestMouseFocusesFromRoot(t *testing.T) {
 	t.Parallel()
 
-	// The Root focuses the collection as the button goes down, before the
-	// click: it's a click that focused it all the same.
+	// With the model's focus, the Root focuses the collection for a click.
 	var focus bloom.Focus
-	m := New(Strings("alpha", "bravo")).SetID("list").FocusFrom(&focus).ActivateOnDoubleClick(true).
-		OnFocus(func() tea.Cmd { return func() tea.Msg { return "focused" } })
-	h := driveIn(t, bloom.New(bloom.WithFocus(&focus)), m, 40, 2)
+	m := New(Strings("alpha", "bravo")).SetID("list").FocusFrom(&focus).ActivateOnDoubleClick(true)
+	h := driveFocus(t, bloom.New(bloom.WithFocus(&focus)), m, 40, 2)
+	h.Wait("on alpha | - | blurred")
 	h.Locate(reel.Contains("bravo")).LeftClick()
-	h.Wait("on bravo | focused")
+	h.Wait("on bravo | - | focused")
 }
 
 func TestMouseFocusOutsideScope(t *testing.T) {
 	t.Parallel()
 
 	// The focus is confined to a dialog's scope, which the collection isn't
-	// in: a press on it doesn't take the focus there.
+	// in: a click on it doesn't take the focus there.
 	var focus bloom.Focus
 	focus.Push("dialog")
-	m := New(Strings("alpha", "bravo")).SetID("list").FocusFrom(&focus).ActivateOnDoubleClick(true).
-		OnFocus(func() tea.Cmd { return func() tea.Msg { return "focused" } })
-	h := driveIn(t, bloom.New(bloom.WithFocus(&focus)), m, 40, 2)
+	m := New(Strings("alpha", "bravo")).SetID("list").FocusFrom(&focus).ActivateOnDoubleClick(true)
+	h := driveFocus(t, bloom.New(bloom.WithFocus(&focus)), m, 40, 2)
 	h.Locate(reel.Contains("bravo")).LeftClick()
-	h.Wait("on bravo | -").WaitSettle()
-	if got := h.View(); strings.Contains(got, "focused") {
-		t.Fatalf("the press took the focus:\n%s", got)
+	h.Wait("on bravo | - | blurred").WaitSettle()
+	if got := h.View(); strings.Contains(got, "| focused") {
+		t.Fatalf("the click took the focus:\n%s", got)
 	}
 }
 

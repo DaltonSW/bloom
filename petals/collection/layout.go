@@ -65,16 +65,9 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 			body = bloom.Row(bloom.Fill(list), bloom.Fixed(1, m.scrollbar(ctx, &st)))
 		}
 	}
-	// A press anywhere on it focuses it, as the button goes down, which is
-	// when a Root focuses a node that can be. Whether it was focused is as
-	// it was drawn, for the press on what was drawn.
-	was := m.Focused()
-	node := bloom.Box(lipgloss.NewStyle(), body).ID(m.id).Keys(m.handlers(ctx.Frame)...).
-		On(on.Down(func() tea.Cmd {
-			cmd := m.focusByPress(was)
-			was = m.Focused() // for a press before the next frame
-			return cmd
-		}))
+	node := bloom.Box(lipgloss.NewStyle(), body).ID(m.id).Keys(m.handlers(ctx.Frame)...)
+	// A click on it focuses it, with the model's focus: the Root moves that
+	// as the button goes down.
 	if m.focus != nil {
 		node = node.Focusable()
 	}
@@ -294,7 +287,7 @@ func (m *Model) resolve(j int, k string) int {
 }
 
 // click handles a click on row j, of the item with key k: it moves the
-// cursor there, focusing the collection, and activates the item, or in a
+// cursor there, and activates the item, or in a
 // selection, selects it; with shift, in a multiple selection, it marks
 // every row from where marking started.
 func (m *Model) click(ctx bloom.Context, j int, k string, e on.Event) tea.Cmd {
@@ -317,10 +310,9 @@ func (m *Model) click(ctx bloom.Context, j int, k string, e on.Event) tea.Cmd {
 }
 
 // target moves the cursor, with move, or onto the row, to the item with
-// key k, which was on row j when the rows were laid out, the press before
-// the click having focused the collection. It reports whether the cursor
-// is on that item after, since the hooks focusing and moving run can
-// change the rows, so a click acts only on the item clicked.
+// key k, which was on row j when the rows were laid out. It reports whether
+// the cursor is on that item after, since the hook moving runs can change
+// the rows, so a click acts only on the item clicked.
 func (m *Model) target(ctx bloom.Context, j int, k string, move func(at int) tea.Cmd) (tea.Cmd, bool) {
 	m.sync(ctx.Frame())
 	at := m.resolve(j, k)

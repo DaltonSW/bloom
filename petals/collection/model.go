@@ -83,7 +83,6 @@ type Model struct {
 	onMove, onActive func(Event) tea.Cmd
 	onExpand         func(ExpandMsg) tea.Cmd
 	onSelect         func(SelectMsg) tea.Cmd
-	onFocus          func() tea.Cmd
 }
 
 // New returns a collection of src, focused, with the cursor on its first
@@ -227,8 +226,10 @@ func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = f
 
 // FocusFrom has the collection take focus from f, the model's focus: it's
 // focused while f has its ID, and its node can be focused, so [bloom.Root]
-// routes keys to it only then. Without it, the collection keeps its own,
-// with [Model.Focus] and [Model.Blur].
+// routes keys to it only then, and a click focuses it, with
+// [bloom.WithFocus]. Without it, the collection keeps its own, which only
+// [Model.Focus] and [Model.Blur] move: share the model's focus once
+// anything else on screen can take it.
 func (m *Model) FocusFrom(f *bloom.Focus) *Model { m.focus = f; return m }
 
 // Focus focuses the collection.
@@ -254,29 +255,6 @@ func (m *Model) Focused() bool {
 		return m.focus.Is(m.id)
 	}
 	return m.focused
-}
-
-// OnFocus sets fn to run when a press of the mouse focuses the collection,
-// such as for a form to move its focus to it. Focus the program moves, as
-// with tab, it knows of already.
-func (m *Model) OnFocus(fn func() tea.Cmd) *Model { m.onFocus = fn; return m }
-
-// focusByPress focuses the collection for a press on it, and runs OnFocus
-// if the press focused it: if it has the focus now and didn't, was, when it
-// was drawn. A Root focuses a node as the button goes down, before its Down
-// runs.
-func (m *Model) focusByPress(was bool) tea.Cmd {
-	// With the program's focus, the Root decides what a press focuses, which
-	// may be something in a row, or nothing outside the focus's scope.
-	if m.focus == nil {
-		// Its own focus is as it is now, whatever was drawn.
-		was = m.Focused()
-		m.Focus()
-	}
-	if was || !m.Focused() || m.onFocus == nil {
-		return nil
-	}
-	return m.onFocus()
 }
 
 // Len returns how many rows are shown, which a filter or collapsed
