@@ -2,7 +2,7 @@
 version: "3"
 
 vars:
-  MODULES: [".", _examples, _integration]
+  MODULES: [".", petals, _examples, _integration]
   MODRELEASE: github.com/lrstanley/x/cmd/modrelease@latest
 
 method: timestamp
@@ -14,6 +14,14 @@ tasks:
     desc: add license headers
     cmds:
       - curl -sL https://liam.sh/-/gh/g/license-header.sh | bash -s
+  # CI runs this before testing and linting, through lrstanley/.github's go
+  # workflows. The modules build against each other through the workspace,
+  # not replace directives, which a released module can't have.
+  go-prepare:
+    desc: set up a go workspace of every module, so they build against each other
+    cmds:
+      - test -f go.work || go work init
+      - go work use{{range .MODULES}} {{.}}{{end}}
   tidy:
     desc: run go mod tidy
     cmds:

@@ -1,0 +1,80 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+// Package collection is the model behind every list-like petal: items, a
+// cursor over them, a selection, a filter, and rows laid out only while
+// they're in sight, so lists, selects, menus, trees, tables and the command
+// palette move, scroll and filter the same way. It is a petal of its own
+// too, a list of the items' text, which the others build on by drawing
+// their own rows with [Model.Render].
+//
+//	files := collection.New(collection.Strings("go.mod", "main.go", "README.md")).
+//		Selection(collection.SelectMultiple).
+//		StylesFunc(func() collection.Styles { return listStyles(theme) })
+//
+// # Items
+//
+// A [Source] is a count of items and each of them, read only as they're
+// needed, so a source can hold far more than is ever built at once. An
+// [Item] has a key, text for typing ahead and filtering, can be disabled
+// with a reason, dangerous, or inert, such as a heading, and can have
+// children, which make it a branch of a tree. [Items], [Strings] and [Of]
+// are sources of what the program has.
+//
+// Keys are stable: the cursor, the selection and what's expanded follow
+// them as [Model.SetSource] replaces the items, such as when a listing is
+// read again.
+//
+// # The cursor and scrolling
+//
+// One cursor, which keys, clicks, the mouse wheel and the scrollbar all
+// move, scrolling the rows as little as it can to keep it in sight. Rows
+// can be any height; only those in sight are laid out, with [bloom.List].
+//
+// # Selection
+//
+// [SelectNone] only activates items, [SelectSingle] selects the one
+// activated, and [SelectMultiple] marks any number, with ranges from shift
+// and a move or a click.
+//
+// # Filtering
+//
+// [Model.Filter] shows the items whose text matches a query, best first,
+// with where they matched for highlighting. [Fuzzy] is the default
+// [Matcher], and [Contains] the plain one. [Model.Typeahead] moves the
+// cursor to the item starting with what's typed.
+//
+// # Keys
+//
+// The keys are bound by ID, for [key.Map] to rebind them:
+//
+//	collection.up               up, k, ctrl+p
+//	collection.down             down, j, ctrl+n
+//	collection.page-up          pgup
+//	collection.page-down        pgdown
+//	collection.home             home
+//	collection.end              end
+//	collection.expand           right, l (trees)
+//	collection.collapse         left, h (trees)
+//	collection.activate         enter
+//	collection.toggle           space (with a selection)
+//	collection.extend-up        shift+up (multiple selection)
+//	collection.extend-down      shift+down (multiple selection)
+//	collection.extend-home      shift+home (multiple selection)
+//	collection.extend-end       shift+end (multiple selection)
+//	collection.select-all       ctrl+a (multiple selection)
+//	collection.clear-selection  esc (multiple selection, with marks)
+//
+// They're on the collection's node, for [bloom.Root.Key] to route to it,
+// and [Model.Update] handles them for a program that routes keys itself.
+//
+// # Styles
+//
+// [Styles] is how rows look, from a [style.Scope]: [DefaultStyles], or
+// [StylesFor] a [Look] (a soft [Bar], [Inverted], or an [Arrow]) at a
+// [Density].
+//
+// [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
+// [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
+package collection
