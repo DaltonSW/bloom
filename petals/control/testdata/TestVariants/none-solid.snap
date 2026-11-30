@@ -1,0 +1,4 @@
+\x1b[1;7m Idle \x1b[m \x1b[1;3;7m Hovered \x1b[m \x1b[1;3;7m Focused \x1b[m \x1b[1;3;7m Pressed \x1b[m                            
+\x1b[1;7m ▶ Run \x1b[22mctrl+s\x1b[1m \x1b[m \x1b[1;7m \x1b[4mS\x1b[24mave \x1b[m                                           
+\x1b[2;3m Off \x1b[m \x1b[2;3m ⊘ Deploy \x1b[m \x1b[1;7m Maybe \x1b[22mctrl+s\x1b[1m? \x1b[m                                
+\x1b[1;7m ? Loading \x1b[m \x1b[1;7m Hold to\x1b[27m delete \x1b[m                                    

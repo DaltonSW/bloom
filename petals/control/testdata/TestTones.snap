@@ -1,0 +1,5 @@
+\x1b[1;7m neutral \x1b[m \x1b[34;1;7m primary \x1b[m \x1b[35;1;7m secondary \x1b[m \x1b[36;1;7m info \x1b[m \x1b[32;1;7m success \x1b[m \x1b[33;1;7m warning \x1b[m \x1b[31;1;7m danger \x1b[m             
+\x1b[1m neutral \x1b[m \x1b[34;1m primary \x1b[m \x1b[35;1m secondary \x1b[m \x1b[36;1m info \x1b[m \x1b[32;1m success \x1b[m \x1b[33;1m warning \x1b[m \x1b[31;1m danger \x1b[m             
+\x1b[90m[\x1b[m neutral \x1b[90m]\x1b[m \x1b[34m[ primary ]\x1b[m \x1b[35m[ secondary ]\x1b[m \x1b[36m[ info ]\x1b[m \x1b[32m[ success ]\x1b[m \x1b[33m[ warning ]\x1b[m \x1b[31m[ danger \x1b[m
+ neutral  \x1b[34m primary \x1b[m \x1b[35m secondary \x1b[m \x1b[36m info \x1b[m \x1b[32m success \x1b[m \x1b[33m warning \x1b[m \x1b[31m danger \x1b[m             
+\x1b[4mneutral\x1b[m \x1b[34;4mprimary\x1b[m \x1b[35;4msecondary\x1b[m \x1b[36;4minfo\x1b[m \x1b[32;4msuccess\x1b[m \x1b[33;4mwarning\x1b[m \x1b[31;4mdanger\x1b[m                           
