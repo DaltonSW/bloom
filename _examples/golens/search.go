@@ -10,17 +10,41 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // openSearch opens the search dialog, with the last query.
 func (m *model) openSearch() tea.Cmd {
 	if m.results == nil {
 		m.results = m.newResults()
+		m.query = m.newQuery()
 	}
 	return m.search.Show()
+}
+
+// newQuery is the input the query is typed into, which filters the results
+// as it changes, and shows how many there are after it. It captures text,
+// so every letter types into it, while the app's priority ctrl+c still
+// quits. Enter, and the keys that move through the results, are theirs, and
+// esc is the dialog's.
+func (m *model) newQuery() *input.Text {
+	km := input.DefaultKeyMap()
+	km.Submit = km.Submit.WithDisabled(true)
+	km.Clear = m.keys.search.Clear
+	st := input.StylesFor(m.st.theme.On(style.Raised), input.Inline)
+	st.Prefix, st.Suffix = m.st.accent, m.st.muted
+	// Clearing is ctrl+u's alone: a × beside the count would read as one.
+	st.Clear = ""
+	return input.NewText().KeyMap(km).Styles(st).Clearable(true).
+		Prefix("/").Suffix(strconv.Itoa(m.results.Len())).
+		OnChange(func(msg input.ChangeMsg) tea.Cmd {
+			m.results.Filter(strings.TrimSpace(msg.Value))
+			m.query.Suffix(strconv.Itoa(m.results.Len()))
+			return nil
+		})
 }
 
 // newResults is the functions search finds, as a collection that filters
@@ -49,40 +73,10 @@ func (m *model) newResults() *collection.Model {
 		})
 }
 
-// searchHandlers are the search dialog's bindings, on its layer. It
-// captures text, so every letter types into the query, while the app's
-// priority ctrl+c still quits. Moving and picking are the results'.
+// searchHandlers are the search dialog's bindings, on its layer. Typing is
+// the query's, and moving and picking are the results'.
 func (m *model) searchHandlers() []key.Handler {
-	k := m.keys.search
-	return []key.Handler{
-		key.Captures(key.CaptureText),
-		key.Func(m.typeQuery),
-		key.Do(k.Close, m.search.Hide),
-		key.Do(k.Clear, func() tea.Cmd {
-			m.query = ""
-			m.results.Filter("")
-			return nil
-		}),
-	}
-}
-
-// typeQuery types text into the query and deletes it, and leaves every
-// other key to the bindings after it.
-func (m *model) typeQuery(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	switch {
-	case key.IsText(msg):
-		m.query += msg.Text
-	case msg.Code == tea.KeyBackspace && msg.Mod == 0:
-		q := []rune(m.query)
-		if len(q) == 0 {
-			return nil, true
-		}
-		m.query = string(q[:len(q)-1])
-	default:
-		return nil, false
-	}
-	m.results.Filter(strings.TrimSpace(m.query))
-	return nil, true
+	return []key.Handler{key.Do(m.keys.search.Close, m.search.Hide)}
 }
 
 // resultRow is a result's content: its icon, its name, and where it is,
@@ -113,14 +107,8 @@ func (m *model) resultRow(r collection.Row) bloom.Child {
 func (m *model) searchView() bloom.Child {
 	rows := min(max(m.results.Len(), 1), 12)
 	w := min(72, m.w-4) // as the layer is
-	q := m.query
-	input := bloom.Row(
-		bloom.Text("/ ").Style(m.st.accent),
-		bloom.Fill(bloom.Text(q).Style(m.st.bright).Cursor(tea.NewCursor(ansi.StringWidth(q), 0))),
-		bloom.Text(strconv.Itoa(m.results.Len())).Style(m.st.muted),
-	)
 	return bloom.Box(m.st.dialog, bloom.Column(
-		bloom.Fixed(1, input),
+		bloom.Fixed(1, m.query),
 		// On a terminal narrower than the dialog's frame there is no room for
 		// the rule, rather than a negative count, which would panic.
 		bloom.Fixed(1, bloom.Text(strings.Repeat("─", max(w-m.st.dialog.GetHorizontalFrameSize(), 0))).Style(m.st.faint)),

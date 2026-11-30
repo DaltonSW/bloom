@@ -11,12 +11,15 @@
 // back to where it was. The top dialog recolors everything beneath it, as
 // vex does, and the second one springs into place.
 //
+// The inputs are the input petal's, which edit, place the cursor, and take
+// the mouse themselves; text the terminal pastes goes to the focused one.
+//
 // Keys: tab and shift+tab move focus, typing edits the focused input, enter
 // presses the focused button or picks the first suggestion, esc closes the
 // top dialog, ctrl+c quits. A click outside a dialog closes it. Each key is
 // a binding with an ID, on the node it belongs to: the app's in keys.go, and
-// the form's on its inputs, which capture text, in form.go. The styles are
-// made from a bloom/style theme in styles.go.
+// the form's around the language input, in form.go. The styles are made
+// from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -65,7 +68,7 @@ type model struct {
 	keys keys
 	w, h int
 
-	form  form
+	form  *form
 	toast toast
 
 	focus bloom.Focus
@@ -87,7 +90,7 @@ func newModel() *model {
 	// Clicks move the focus, before the handler of what was clicked runs,
 	// and Root.Key moves it with tab, after the layout's bindings.
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
-	m.form = form{st: m.st, keys: defaultFormKeys(), focus: &m.focus, values: make(map[bloom.ID]string), save: m.askToSave}
+	m.form = newForm(m.st, &m.focus, m.askToSave)
 	m.toast = toast{st: m.st, presence: anim.NewPresence(anim.Duration(600*time.Millisecond), anim.Ease(anim.Linear))}
 	m.focus.Set(fieldName)
 	return m
@@ -107,6 +110,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// and then move the focus, or press a focused button.
 		kcmd, _ := m.ui.Key(msg)
 		cmds = append(cmds, kcmd)
+	default:
+		// Text the terminal pastes goes to the input with focus.
+		if in, ok := m.form.inputs[m.focus.Current()]; ok {
+			icmd, _ := in.Update(msg, m.ui.Frame())
+			cmds = append(cmds, icmd)
+		}
 	}
 	cmds = append(cmds, anim.Update(msg, &m.confirm, &m.overwrite, &m.drop, &m.toast.presence))
 	return m, tea.Batch(cmds...)
@@ -177,7 +186,7 @@ func (m *model) layout() bloom.Child {
 	)
 
 	base := bloom.Column(
-		bloom.Fill(bloom.Centered(bloom.Row(bloom.Fixed(60, &m.form).ID(scopeForm).Scope()))),
+		bloom.Fill(bloom.Centered(bloom.Row(bloom.Fixed(60, m.form).ID(scopeForm).Scope()))),
 		bloom.Fixed(1, bloom.Text(status).Style(m.st.statusBar)),
 	)
 	return bloom.Overlay(base, m.layers()...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
@@ -195,7 +204,7 @@ func (m *model) layers() []bloom.LayerNode {
 	}
 
 	profile := fmt.Sprintf("%s <%s>, %s",
-		m.form.values[fieldName], m.form.values[fieldEmail], m.form.values[fieldLanguage])
+		m.form.value(fieldName), m.form.value(fieldEmail), m.form.value(fieldLanguage))
 	confirmBody := bloom.Column(
 		bloom.Text("Save profile?").Style(m.st.heading),
 		bloom.Text(profile),

@@ -12,21 +12,20 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const service = "payments"
 
-// formKeys are the form's bindings, besides the text its input types.
+// formKeys are the form's bindings, besides its input's.
 type formKeys struct {
-	Deploy, Reset key.Binding
+	Reset key.Binding
 }
 
 func defaultFormKeys() formKeys {
 	return formKeys{
-		Deploy: key.New("form.deploy", "deploy", "enter"),
-		Reset:  key.New("form.reset", "reset", "ctrl+r"),
+		Reset: key.New("form.reset", "reset", "ctrl+r"),
 	}
 }
 
@@ -39,8 +38,7 @@ type form struct {
 	keys  formKeys
 	focus *bloom.Focus // the model's, which moves between the input and the button
 
-	text  string // what was typed into the input.
-	err   string
+	in    *input.Text // where the name is typed; enter in it deploys
 	shake anim.Value
 
 	deployed bool
@@ -49,67 +47,45 @@ type form struct {
 	bursts   uint32
 }
 
+// newConfirm returns the input the service's name is typed into, which
+// deploys once enter is pressed in it.
+func (f *form) newConfirm() *input.Text {
+	return input.NewText().SetID(inputConfirm).FocusFrom(f.focus).
+		Placeholder(service).
+		Styles(input.DefaultStyles(f.st.theme.Scope)).
+		OnSubmit(func(input.SubmitMsg) tea.Cmd { return f.deploy() })
+}
+
 // reset starts over: an empty input, focused, and nothing deployed.
 func (f *form) reset() tea.Cmd {
-	f.text, f.err, f.deployed = "", "", false
+	f.deployed = false
+	f.in.Disabled(false).SetValue("")
 	f.focus.Set(inputConfirm)
 	f.burst.Set(1)
 	f.badge.Set(1)
 	return nil
 }
 
-// typeKey types text into the input and deletes it, until deployed, and
-// leaves every other key to the nodes around the input.
-func (f *form) typeKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	if f.deployed {
-		return nil, false
-	}
-	switch {
-	case key.IsText(msg):
-		f.text += msg.Text
-		f.err = ""
-	case msg.Code == tea.KeyBackspace:
-		r := []rune(f.text)
-		f.text = string(r[:max(len(r)-1, 0)])
-	default:
-		return nil, false
-	}
-	return nil, true
-}
-
-// deploy deploys the service if its name was typed in, and shakes the input
-// if not.
+// deploy deploys the service if its name was typed in, and shakes the input,
+// showing why, if not. The error lasts until the name is next edited.
 func (f *form) deploy() tea.Cmd {
 	if f.deployed {
 		return nil
 	}
-	if f.text != service {
-		f.err = fmt.Sprintf("✗ type %q to confirm", service)
+	if f.in.Value() != service {
+		f.in.SetErr(fmt.Errorf("type %q to confirm", service))
 		return f.shake.Play(0, 1)
 	}
-	f.deployed, f.err = true, ""
+	f.deployed = true
+	f.in.Disabled(true)
 	f.bursts++
 	return tea.Batch(f.burst.Play(0, 1), f.badge.Play(0, 1))
 }
 
 func (f *form) Layout(bloom.Context) bloom.Child {
-	text, st := f.text, f.st.input
-	if text == "" {
-		text, st = service, f.st.hint
-	}
 	// The input captures text, so typing types it, while chords, such as
 	// the app's ctrl+t, still go around it.
-	in := bloom.Text(text).Style(st).ID(inputConfirm).Focusable().
-		Keys(key.Captures(key.CaptureText), key.Func(f.typeKey))
-	if f.focus.Is(inputConfirm) {
-		if f.text == "" {
-			st = f.st.inputOnHint
-		} else {
-			st = f.st.inputOn
-		}
-		in = in.Style(st).Cursor(tea.NewCursor(1+ansi.StringWidth(f.text), 0))
-	}
-	field := bloom.Child(in)
+	field := bloom.Child(f.in)
 	if f.shake.Animating() {
 		field = bloom.Transition(f.shake.Float(), field, fx.Shake{Amount: 3, Times: 3})
 	}
@@ -119,11 +95,8 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 		btn, hover = f.st.buttonOn, f.st.buttonOnHover
 	}
 	msg := bloom.Text(" ")
-	switch {
-	case f.deployed:
+	if f.deployed {
 		msg = bloom.Text("✓ " + service + " is live").Style(f.st.success)
-	case f.err != "":
-		msg = bloom.Text(f.err).Style(f.st.failure)
 	}
 	deploy := bloom.Text("deploy").Style(btn).HoverStyle(hover).ID(buttonDeploy).Focusable().On(on.Press(f.deploy))
 
@@ -131,13 +104,10 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 		bloom.Text("Deploy "+service+" to production").Style(f.st.heading),
 		bloom.Text("Type the service name to confirm.").Style(f.st.label),
 		bloom.Fixed(1, nil),
-		bloom.Row(bloom.Fill(field), deploy).Gap(2),
+		// The button keeps its own height beside the error under the input.
+		bloom.Row(bloom.Fill(field), bloom.Auto(bloom.Column(bloom.Auto(deploy)))).Gap(2),
 		msg,
-	).Keys(
-		// enter deploys from the input; on the button, it presses it.
-		key.Do(f.keys.Deploy, f.deploy),
-		key.Do(f.keys.Reset, f.reset),
-	)
+	).Keys(key.Do(f.keys.Reset, f.reset))
 }
 
 // badgeNode is the badge in the header: STAGED, then LIVE once deployed,

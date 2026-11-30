@@ -35,6 +35,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/overlay"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -75,7 +76,7 @@ type model struct {
 	menu   *overlay.Float // the menu of task menuRow, beside it
 	row    int
 
-	cmd    string
+	cmd    *input.Text    // the command line
 	comps  *overlay.Float // the completions, at the command line's cursor
 	cursor int            // the completion under the cursor
 
@@ -108,6 +109,7 @@ func newModel() *model {
 	// At most 10 rows, its box's padding included, so it shows 8 commands
 	// at once, as a shell's completions do.
 	m.comps = float(cmdID).Side(bloom.Bottom, bloom.Start).Max(0, 10)
+	m.cmd = m.newCommandLine()
 	m.focus.Set(cmdID)
 	return m
 }
@@ -133,6 +135,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyPressMsg:
 		kcmd, _ := m.ui.Key(msg)
 		cmds = append(cmds, kcmd)
+	case tea.PasteMsg, tea.ClipboardMsg:
+		// Text the terminal pastes goes to the command line, while it has
+		// focus.
+		ccmd, _ := m.cmd.Update(msg, m.ui.Frame())
+		cmds = append(cmds, ccmd)
 	case overlay.ClosedMsg:
 		// What the app closed itself, it has said why already.
 		if msg.Reason != overlay.Closed {
@@ -246,40 +253,48 @@ func (m *model) taskMenu() bloom.LayerNode {
 	))
 }
 
+// newCommandLine returns the command line's input. Its completions move to
+// its cursor as it changes, and while they're open, it takes every key, so
+// their keys come before the rest. Enter, as tab, takes one.
+func (m *model) newCommandLine() *input.Text {
+	km := input.DefaultKeyMap()
+	km.Submit = km.Submit.WithDisabled(true)
+	return input.NewText().SetID(cmdID).FocusFrom(&m.focus).KeyMap(km).
+		Styles(input.DefaultStyles(m.st.theme.Scope)).
+		OnChange(func(input.ChangeMsg) tea.Cmd { return m.typed() }).
+		Keys(m.cmdKeys()...)
+}
+
 // commandLine is the command line, with its completions at its cursor
 // while it starts with "/".
 func (m *model) commandLine() bloom.Child {
-	st := m.st.input
-	if m.focus.Is(cmdID) {
-		st = m.st.inputOn
-	}
-	in := bloom.Text(m.cmd).Style(st).ID(cmdID).Focusable().Keys(m.cmdKeys()...)
-	if m.focus.Is(cmdID) {
-		in = in.Cursor(tea.NewCursor(m.col(), 0))
-	}
 	return bloom.Row(
 		bloom.Fixed(2, bloom.Text(">").Style(m.st.muted)),
-		bloom.Fixed(30, m.comps.Attach(in, completions{m: m})),
+		bloom.Fixed(30, m.comps.Attach(m.cmd, completions{m: m})),
 	)
 }
 
 // matches are the commands that start with what's typed.
 func (m *model) matches() []string {
-	if !strings.HasPrefix(m.cmd, "/") {
+	cmd := m.cmd.Value()
+	if !strings.HasPrefix(cmd, "/") {
 		return nil
 	}
 	var out []string
 	for _, c := range commands {
-		if strings.HasPrefix(c, m.cmd) && c != m.cmd {
+		if strings.HasPrefix(c, cmd) && c != cmd {
 			out = append(out, c)
 		}
 	}
 	return out
 }
 
-// col is the command line's cursor's column: after the text, past the
-// input's padding.
-func (m *model) col() int { return 1 + ansi.StringWidth(m.cmd) }
+// col is the command line's cursor's column, past the input's padding. A
+// command is short enough that the input never scrolls.
+func (m *model) col() int {
+	v := m.cmd.Value()
+	return 1 + ansi.StringWidth(v[:min(m.cmd.Editor().Cursor().Col, len(v))])
+}
 
 // typed moves the completions to the cursor, and opens them while there
 // are some, and closes them once there are none.
@@ -297,25 +312,12 @@ func (m *model) typed() tea.Cmd {
 	return nil
 }
 
-// cmdKeys are the command line's: it takes text first, and every key while
-// its completions are open, so their keys come before the rest.
+// cmdKeys are the completions' keys, on the command line's node after its
+// own, while the completions are open.
 func (m *model) cmdKeys() []key.Handler {
 	open := m.comps.IsOpen
 	return []key.Handler{
-		key.Captures(key.CaptureText),
 		key.Captures(key.CaptureAll).When(open),
-		key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-			switch {
-			case key.IsText(msg):
-				m.cmd += msg.Text
-			case msg.Code == tea.KeyBackspace && msg.Mod == 0:
-				r := []rune(m.cmd)
-				m.cmd = string(r[:max(len(r)-1, 0)])
-			default:
-				return nil, false
-			}
-			return m.typed(), true
-		}),
 		key.Do(m.keys.Up, func() tea.Cmd {
 			m.cursor = max(m.cursor-1, 0)
 			return nil
@@ -334,7 +336,8 @@ func (m *model) accept(i int) tea.Cmd {
 	if i >= len(ms) {
 		return nil
 	}
-	m.cmd, m.status = ms[i], "completed "+ms[i]
+	m.cmd.SetValue(ms[i])
+	m.status = "completed " + ms[i]
 	return m.comps.Close()
 }
 

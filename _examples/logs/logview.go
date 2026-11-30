@@ -11,6 +11,7 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -41,15 +42,13 @@ func defaultLogKeys() logKeys {
 }
 
 // searchKeys are the bindings of the query while it is typed, besides the
-// text it types. They are a scope of their own, as esc means another thing
-// there.
+// input's. They are a scope of their own, as esc means another thing there.
 type searchKeys struct {
-	Find, Cancel key.Binding
+	Cancel key.Binding
 }
 
 func defaultSearchKeys() searchKeys {
 	return searchKeys{
-		Find:   key.New("search.find", "find", "enter"),
 		Cancel: key.New("search.cancel", "cancel", "esc"),
 	}
 }
@@ -72,7 +71,7 @@ func say(s string) tea.Cmd {
 
 // logview is the log in its pane: the buffer it is kept in, where the
 // viewport showing it is scrolled to and how it draws its lines, and the
-// search that marks it. Its handlers change it, so it is placed by
+// search that marks it. Its handlers change it, so it is kept and placed by
 // pointer.
 type logview struct {
 	st     styles
@@ -86,16 +85,16 @@ type logview struct {
 	wrap    bool
 	numbers bool
 
-	searching bool   // the query is being typed
-	query     string // what was typed
-	re        *regexp.Regexp
-	found     bloom.Match
-	hasFound  bool
+	query    *input.Text // focused while it's typed, in the status bar
+	term     string      // the query last searched for
+	re       *regexp.Regexp
+	found    bloom.Match
+	hasFound bool
 }
 
 // newLogview returns an empty log, at its end.
-func newLogview(ui *bloom.Root) logview {
-	return logview{
+func newLogview(ui *bloom.Root) *logview {
+	l := &logview{
 		ui:      ui,
 		keys:    defaultLogKeys(),
 		search:  defaultSearchKeys(),
@@ -104,12 +103,36 @@ func newLogview(ui *bloom.Root) logview {
 		wrap:    true,
 		numbers: true,
 	}
+	// The query takes every key while it's typed, as the app's ctrl+c must
+	// not quit from it: what the input doesn't use, the last handler does.
+	// Enter finds it, and esc goes back to the log.
+	l.query = input.NewText().Prefix("/").
+		OnSubmit(func(input.SubmitMsg) tea.Cmd { return say(l.findQuery()) }).
+		Keys(
+			key.Captures(key.CaptureAll),
+			key.Do(l.search.Cancel, func() tea.Cmd { l.stopSearch(); return nil }),
+			key.Func(func(tea.KeyPressMsg) (tea.Cmd, bool) { return nil, true }),
+		)
+	l.query.Blur()
+	return l
 }
 
 // setStyles sets the styles the log is drawn with, of which it keeps a copy.
 func (l *logview) setStyles(st styles) *logview {
 	l.st = st
+	l.query.Styles(input.StylesFor(st.theme.Scope, input.Inline))
 	return l
+}
+
+// startSearch starts typing a new query.
+func (l *logview) startSearch() tea.Cmd {
+	l.query.SetValue("")
+	return l.query.Focus()
+}
+
+// stopSearch stops typing the query.
+func (l *logview) stopSearch() {
+	l.query.Blur()
 }
 
 // preload adds n lines to the log at once. Its lines are colored with its
@@ -180,20 +203,11 @@ func (l *logview) scroll(to func(v bloom.ViewportView) bloom.ViewportPos) func()
 	}
 }
 
-// typing reports whether the query is being typed.
-func (l *logview) typing() bool { return l.searching }
-
-// handlers are the log's bindings: while the query is typed, those of the
-// query, which takes every key, as the app's ctrl+c must not quit from it,
-// and the rest otherwise.
+// handlers are the log's bindings. While the query is typed, its input
+// takes every key first.
 func (l *logview) handlers() []key.Handler {
-	k, idle := l.keys, func() bool { return !l.searching }
+	k, idle := l.keys, func() bool { return !l.query.Focused() }
 	return []key.Handler{
-		key.Captures(key.CaptureAll).When(l.typing),
-		key.Do(l.search.Find, func() tea.Cmd { return say(l.findQuery()) }).When(l.typing),
-		key.Do(l.search.Cancel, func() tea.Cmd { l.searching = false; return nil }).When(l.typing),
-		key.Func(l.typeQuery).When(l.typing),
-
 		key.Do(k.Up, l.scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Up(1) })),
 		key.Do(k.Down, l.scroll(func(v bloom.ViewportView) bloom.ViewportPos { return v.Down(1) })),
 		key.Do(k.PageUp, l.scroll(bloom.ViewportView.PageUp)),
@@ -207,7 +221,7 @@ func (l *logview) handlers() []key.Handler {
 			return say(map[bool]string{true: "wrapping at words", false: "cut off; left and right scroll"}[l.wrap])
 		}),
 		key.Do(k.Numbers, func() tea.Cmd { l.numbers = !l.numbers; return nil }),
-		key.Do(k.Search, func() tea.Cmd { l.searching, l.query = true, ""; return nil }),
+		key.Do(k.Search, l.startSearch),
 		key.Do(k.Next, func() tea.Cmd { return say(l.find(l.view(), true)) }),
 		key.Do(k.Prev, func() tea.Cmd { return say(l.find(l.view(), false)) }),
 		key.Do(k.Clear, func() tea.Cmd {
@@ -218,29 +232,15 @@ func (l *logview) handlers() []key.Handler {
 	}
 }
 
-// typeQuery types text into the query while it is typed, and deletes it,
-// and takes every other key too, so nothing else acts while it's typed.
-func (l *logview) typeQuery(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-	switch {
-	case key.IsText(msg):
-		l.query += msg.Text
-	case msg.Code == tea.KeyBackspace && msg.Mod == 0:
-		if r := []rune(l.query); len(r) > 0 {
-			l.query = string(r[:len(r)-1])
-		}
-	}
-	return nil, true
-}
-
 // findQuery ends the query, and finds its first match, returning what the
 // status line says of it.
 func (l *logview) findQuery() string {
-	l.searching = false
-	re, err := regexp.Compile("(?i)" + l.query)
-	if err != nil || l.query == "" {
+	l.stopSearch()
+	re, err := regexp.Compile("(?i)" + l.query.Value())
+	if err != nil || l.query.Value() == "" {
 		return "not a search"
 	}
-	l.re, l.hasFound = re, false
+	l.re, l.hasFound, l.term = re, false, l.query.Value()
 	return l.find(l.view(), true)
 }
 
@@ -271,11 +271,11 @@ func (l *logview) find(v bloom.ViewportView, forward bool) string {
 		wrapped = ", from the bottom"
 	}
 	if !ok {
-		return fmt.Sprintf("no match for %q", l.query)
+		return fmt.Sprintf("no match for %q", l.term)
 	}
 	l.found, l.hasFound = found, true
 	l.pos = v.Reveal(found.Line)
-	return fmt.Sprintf("%q on line %d%s", l.query, found.Line+1, wrapped)
+	return fmt.Sprintf("%q on line %d%s", l.term, found.Line+1, wrapped)
 }
 
 // marks marks every match of the search in a line, and the one found in

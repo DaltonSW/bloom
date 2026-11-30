@@ -22,10 +22,6 @@ type styles struct {
 	heading       lipgloss.Style
 	headingWarn   lipgloss.Style // the heading of the overwrite dialog
 	label         lipgloss.Style
-	input         lipgloss.Style
-	inputOn       lipgloss.Style
-	inputOnHint   lipgloss.Style // the focused input, while it shows its placeholder
-	hint          lipgloss.Style
 	button        lipgloss.Style
 	buttonHover   lipgloss.Style
 	buttonOn      lipgloss.Style
@@ -45,11 +41,6 @@ type styles struct {
 func newStyles(t *style.Theme) styles {
 	overlay := t.On(style.Overlay) // for drawing on the dropdown
 
-	// An input is inset into the page, and the focused one's well takes the
-	// focus shade, so the one being typed in stands out.
-	input, inputOn := t.Field(style.Idle), t.Field(style.Focus)
-	placeholder := t.On(style.Inset).Subtle()
-
 	// The dialogs are framed in a heavy line, which always shows: the
 	// primary tone's, or, for the dialog that warns, the danger tone's.
 	thick := lipgloss.ThickBorder()
@@ -61,10 +52,6 @@ func newStyles(t *style.Theme) styles {
 		heading:       t.ToneText(style.Primary).Bold(true),
 		headingWarn:   t.ToneText(style.Danger).Bold(true),
 		label:         t.Muted(),
-		input:         input.Padding(0, 1),
-		inputOn:       inputOn.Padding(0, 1),
-		inputOnHint:   style.Onto(placeholder, inputOn).Padding(0, 1),
-		hint:          style.Onto(placeholder, input).Padding(0, 1),
 		button:        t.Tone(style.Neutral, style.Solid, style.Idle).Padding(0, 2),
 		buttonHover:   t.Tone(style.Neutral, style.Solid, style.Hover).Padding(0, 2),
 		buttonOn:      t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 2),

@@ -23,9 +23,9 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
-	"github.com/charmbracelet/x/ansi"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
@@ -50,15 +50,14 @@ func defaultAppKeys() appKeys {
 	}
 }
 
-// filterKeys are the filter's, besides the text it types.
+// filterKeys are the filter's, besides the input's own.
 type filterKeys struct {
-	Clear, Done key.Binding
+	Done key.Binding
 }
 
 func defaultFilterKeys() filterKeys {
 	return filterKeys{
-		Clear: key.New("filter.clear", "clear", "ctrl+u"),
-		Done:  key.New("filter.done", "done", "esc", "enter", "down"),
+		Done: key.New("filter.done", "done", "esc", "enter", "down"),
 	}
 }
 
@@ -84,7 +83,7 @@ type model struct {
 	w, h  int
 
 	list   *collection.Model
-	query  string
+	filter *input.Text
 	status string
 
 	look, density, mode int
@@ -113,6 +112,17 @@ func newModel() *model {
 			return nil
 		})
 	m.list.SetExpanded("net", true).SetExpanded("net/http", true)
+	// The filter's enter is done's, which goes back to the list.
+	fkm := input.DefaultKeyMap()
+	fkm.Submit = fkm.Submit.WithDisabled(true)
+	m.filter = input.NewText().SetID(paneFilter).FocusFrom(&m.focus).KeyMap(fkm).
+		Keys(key.Do(m.fk.Done, func() tea.Cmd { m.focus.Set(paneList); return nil })).
+		Prefix("/").Placeholder("filter").
+		StylesFunc(func() input.Styles { return input.DefaultStyles(m.theme.Scope) }).
+		OnChange(func(msg input.ChangeMsg) tea.Cmd {
+			m.list.Filter(strings.TrimSpace(msg.Value))
+			return nil
+		})
 	m.focus.Set(paneList)
 	return m
 }
@@ -137,7 +147,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		kcmd, _ := m.ui.Key(msg)
 		return m, tea.Batch(cmd, kcmd)
 	}
-	return m, cmd
+	// Text the terminal pastes goes to the filter, while it has focus.
+	fcmd, _ := m.filter.Update(msg, m.ui.Frame())
+	return m, tea.Batch(cmd, fcmd)
 }
 
 func (m *model) View() tea.View {
@@ -170,44 +182,9 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// filterHandlers type into the query, capturing text so q types rather
-// than quits.
-func (m *model) filterHandlers() []key.Handler {
-	set := func(q string) {
-		m.query = q
-		m.list.Filter(strings.TrimSpace(q))
-	}
-	return []key.Handler{
-		key.Captures(key.CaptureText),
-		key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-			switch {
-			case key.IsText(msg):
-				set(m.query + msg.Text)
-				return nil, true
-			case msg.Code == tea.KeyBackspace && m.query != "":
-				q := []rune(m.query)
-				set(string(q[:len(q)-1]))
-				return nil, true
-			}
-			return nil, false
-		}),
-		key.Do(m.fk.Clear, func() tea.Cmd { set(""); return nil }).When(func() bool { return m.query != "" }),
-		key.Do(m.fk.Done, func() tea.Cmd { m.focus.Set(paneList); return nil }),
-	}
-}
-
 func (m *model) layout() bloom.Child {
 	t := m.theme
 	panel := t.On(style.Surface)
-	inset := t.On(style.Inset)
-
-	focused := m.focus.Is(paneFilter)
-	field := inset.Field(state(focused))
-	input := bloom.Text("/ " + m.query).Style(field).Cursor(tea.NewCursor(2+ansi.StringWidth(m.query), 0))
-	if m.query == "" && !focused {
-		input = bloom.Text("/ filter").Style(style.Onto(inset.Subtle(), field))
-	}
-	filter := bloom.Box(field.Padding(0, 1), input).ID(paneFilter).Focusable().Keys(m.filterHandlers()...)
 
 	setting := func(name, value string) bloom.Child {
 		return bloom.Row(bloom.Text(name+" ").Style(t.Muted()), bloom.Text(value).Style(t.Heading()))
@@ -227,7 +204,7 @@ func (m *model) layout() bloom.Child {
 	return bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fixed(1, head),
 		bloom.Fixed(1, nil),
-		bloom.Fixed(1, filter),
+		bloom.Fixed(1, m.filter),
 		bloom.Fixed(1, nil),
 		bloom.Fill(list),
 		bloom.Fixed(1, footer),

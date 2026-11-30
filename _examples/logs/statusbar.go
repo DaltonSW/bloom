@@ -17,7 +17,7 @@ type statusbar struct {
 	st        *styles
 	status    string
 	searching bool               // the query is being typed
-	query     string             // what was typed
+	query     bloom.Child        // where it's typed
 	view      bloom.ViewportView // where the log is, in the frame on screen
 	lines     int                // how many lines the log has
 	paused    bool
@@ -25,9 +25,9 @@ type statusbar struct {
 }
 
 func (s statusbar) Layout(bloom.Context) bloom.Child {
-	left := " " + s.status
+	left := bloom.Child(bloom.Text(" " + s.status).Style(s.st.status).Truncate())
 	if s.searching {
-		left = " /" + s.query + "█"
+		left = bloom.Row(bloom.Text(" "), bloom.Fill(s.query))
 	}
 	where := fmt.Sprintf("line %d of %d · %d%% ", s.view.First+1, s.lines, int(s.view.Percent()*100))
 	switch {
@@ -38,7 +38,7 @@ func (s statusbar) Layout(bloom.Context) bloom.Child {
 	}
 	return bloom.Column(
 		bloom.Row(
-			bloom.Fill(bloom.Text(left).Style(s.st.status).Truncate()),
+			bloom.Fill(left),
 			bloom.Text(where).Style(s.st.hint),
 		),
 		bloom.Text(s.hints).Style(s.st.hint).Truncate(),

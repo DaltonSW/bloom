@@ -10,8 +10,8 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // fields are the labels and placeholders of the form's inputs.
@@ -42,15 +42,36 @@ func defaultFormKeys() formKeys {
 
 var _ = key.Register(defaultFormKeys())
 
-// form is the profile form: its inputs and what was typed into them, with
-// the language input's suggestions, and its buttons.
+// form is the profile form: its inputs, with the language input's
+// suggestions, and its buttons.
 type form struct {
 	st     styles
 	keys   formKeys
 	focus  *bloom.Focus // the model's, which moves between the inputs and buttons
-	values map[bloom.ID]string
+	inputs map[bloom.ID]*input.Text
 	save   func() tea.Cmd // runs when the save button is pressed
 }
+
+// newForm returns the form, its inputs taking focus from focus.
+func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
+	f := &form{st: st, keys: defaultFormKeys(), focus: focus, inputs: map[bloom.ID]*input.Text{}, save: save}
+	for _, id := range []bloom.ID{fieldName, fieldEmail, fieldLanguage} {
+		f.inputs[id] = input.NewText().SetID(id).FocusFrom(focus).Placeholder(fields[id].placeholder).
+			Styles(input.DefaultStyles(st.theme.Scope))
+	}
+	// The language input's enter picks a suggestion, with the form's binding
+	// on its node, rather than submitting.
+	km := input.DefaultKeyMap()
+	km.Submit = km.Submit.WithDisabled(true)
+	f.inputs[fieldLanguage].KeyMap(km).Keys(key.Do(f.keys.Pick, func() tea.Cmd {
+		f.inputs[fieldLanguage].SetValue(f.suggestions()[0])
+		return nil
+	}).When(func() bool { return len(f.suggestions()) > 0 }))
+	return f
+}
+
+// value is what was typed into input id.
+func (f *form) value(id bloom.ID) string { return f.inputs[id].Value() }
 
 func (f *form) Layout(bloom.Context) bloom.Child {
 	return bloom.Box(f.st.panel, bloom.Column(
@@ -66,46 +87,17 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 	).Gap(1))
 }
 
-// typeKey types text into input id and deletes it, and leaves every other
-// key to the nodes around the input.
-func (f *form) typeKey(id bloom.ID) func(tea.KeyPressMsg) (tea.Cmd, bool) {
-	return func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
-		switch {
-		case key.IsText(msg):
-			f.values[id] += msg.Text
-		case msg.Code == tea.KeyBackspace && msg.Mod == 0:
-			v := []rune(f.values[id])
-			f.values[id] = string(v[:max(len(v)-1, 0)])
-		default:
-			return nil, false
-		}
-		return nil, true
-	}
-}
-
-// handlers are input id's bindings. It captures text, so what's typed goes
-// to it before the bindings around it, and the language input picks the
-// first suggestion with enter, while it has some.
-func (f *form) handlers(id bloom.ID) []key.Handler {
-	hs := []key.Handler{key.Captures(key.CaptureText), key.Func(f.typeKey(id))}
-	if id == fieldLanguage {
-		hs = append(hs, key.Do(f.keys.Pick, func() tea.Cmd {
-			f.values[fieldLanguage] = f.suggestions()[0]
-			return nil
-		}).When(func() bool { return len(f.suggestions()) > 0 }))
-	}
-	return hs
-}
-
 // reset empties the form.
 func (f *form) reset() tea.Cmd {
-	clear(f.values)
+	for _, in := range f.inputs {
+		in.SetValue("")
+	}
 	f.focus.Set(fieldName)
 	return nil
 }
 
 func (f *form) suggestions() []string {
-	q := strings.ToLower(f.values[fieldLanguage])
+	q := strings.ToLower(f.value(fieldLanguage))
 	var out []string
 	for _, l := range languages {
 		if q != "" && strings.Contains(strings.ToLower(l), q) && !strings.EqualFold(l, q) {
@@ -115,23 +107,11 @@ func (f *form) suggestions() []string {
 	return out
 }
 
+// field is input id, with its label in a column of their own.
 func (f *form) field(id bloom.ID) bloom.Child {
-	text, st := f.values[id], f.st.input
-	if text == "" {
-		text, st = fields[id].placeholder, f.st.hint
-	}
-	in := bloom.Text(text).Style(st).ID(id).Focusable().Keys(f.handlers(id)...)
-	if f.focus.Is(id) {
-		if f.values[id] == "" {
-			st = f.st.inputOnHint
-		} else {
-			st = f.st.inputOn
-		}
-		in = in.Style(st).Cursor(tea.NewCursor(1+ansi.StringWidth(f.values[id]), 0))
-	}
 	return bloom.Row(
 		bloom.Fixed(10, bloom.Text(fields[id].label).Style(f.st.label)),
-		bloom.Fill(in),
+		bloom.Fill(f.inputs[id]),
 	)
 }
 
@@ -145,7 +125,7 @@ func (f *form) dropdown() (bloom.LayerNode, bool) {
 	opts := make([]bloom.Child, len(s))
 	for i, l := range s {
 		opts[i] = bloom.Text(l).Style(f.st.option).On(on.Click(func() tea.Cmd {
-			f.values[fieldLanguage] = l
+			f.inputs[fieldLanguage].SetValue(l)
 			return nil
 		}))
 	}

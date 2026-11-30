@@ -26,8 +26,6 @@ type styles struct {
 	row      lipgloss.Style
 	rowHover lipgloss.Style
 	rowOpen  lipgloss.Style // the row whose menu is open
-	input    lipgloss.Style
-	inputOn  lipgloss.Style
 	item     lipgloss.Style // an item of a menu or of the completions
 	itemOn   lipgloss.Style // under the pointer, or the completions' cursor
 	cardPad  lipgloss.Style // inside a card's box
@@ -55,8 +53,6 @@ func newStyles(t *style.Theme) styles {
 		row:      t.Text().Padding(0, 1),
 		rowHover: style.Onto(t.Text(), t.Row(style.Hover)).Padding(0, 1),
 		rowOpen:  style.Onto(t.On(style.SelectedRow).Text(), t.Row(style.Selected)).Padding(0, 1),
-		input:    t.Field(style.Idle).Padding(0, 1),
-		inputOn:  t.Field(style.Focus).Padding(0, 1),
 		item:     item(over.Text()),
 		itemOn:   item(over.Tone(style.Primary, style.Solid, style.Hover)),
 		cardPad:  lipgloss.NewStyle().Padding(0, 1),

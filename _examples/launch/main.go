@@ -82,6 +82,7 @@ func newModel() *model {
 		burst: effect(1800 * time.Millisecond),
 		badge: effect(700 * time.Millisecond),
 	}
+	m.form.in = m.form.newConfirm()
 	m.tour = tour{
 		st:       m.st,
 		keys:     defaultTourKeys(),
@@ -109,6 +110,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Keys go to the bindings of the layout, then move the focus.
 		kcmd, _ := m.ui.Key(msg)
 		cmds = append(cmds, kcmd)
+	default:
+		// Text the terminal pastes goes to the input, while it has focus.
+		icmd, _ := m.form.in.Update(msg, m.ui.Frame())
+		cmds = append(cmds, icmd)
 	}
 	cmds = append(cmds, anim.Update(msg,
 		&m.stats.shimmer, &m.stats.roll,

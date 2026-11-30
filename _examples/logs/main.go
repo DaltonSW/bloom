@@ -60,7 +60,7 @@ type model struct {
 	keys keys
 	w, h int
 
-	log    logview
+	log    *logview
 	paused bool
 	status string
 }
@@ -104,6 +104,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Keys go to the bindings of the layout: the log's, then the app's.
 		kcmd, _ := m.ui.Key(msg)
 		return m, tea.Batch(cmd, kcmd)
+	case tea.PasteMsg, tea.ClipboardMsg:
+		// Text the terminal pastes goes to the query, while it's typed.
+		qcmd, _ := m.log.query.Update(msg, m.ui.Frame())
+		return m, tea.Batch(cmd, qcmd)
 	}
 	return m, cmd
 }
@@ -163,11 +167,11 @@ func preview(s string) string {
 // layout places the log, and the status bar under it.
 func (m *model) layout() bloom.Child {
 	return bloom.Column(
-		bloom.Fill(&m.log),
+		bloom.Fill(m.log),
 		statusbar{
 			st:        &m.st,
 			status:    m.status,
-			searching: m.log.searching,
+			searching: m.log.query.Focused(),
 			query:     m.log.query,
 			view:      m.log.view(),
 			lines:     m.log.buf.Len(),

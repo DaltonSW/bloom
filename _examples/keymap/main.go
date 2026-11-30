@@ -28,6 +28,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -102,7 +103,7 @@ type model struct {
 	status         string
 
 	files  *fileList
-	filter *filterInput
+	filter *input.Text
 	dialog *confirmDialog
 	help   *helpPanel
 	which  *whichKey
@@ -119,7 +120,7 @@ func newModel() *model {
 	// read.
 	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithKeymap(m.km), bloom.WithKeyTimeout(2*time.Second))
 	m.files = newFileList(paneFiles, m.look, &m.focus, startFiles)
-	m.filter = newFilterInput(paneFilter, m.look, &m.focus, m.files.SetQuery)
+	m.filter = newFilter(paneFilter, m.look, &m.focus, m.files.SetQuery)
 	m.dialog = newConfirmDialog(dialogOpen, m.look)
 	m.help = &helpPanel{ui: m.ui, look: m.look}
 	m.which = &whichKey{ui: m.ui, look: m.look}
@@ -140,6 +141,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// key before this, or handle what's left after it.
 		kcmd, _ := m.ui.Key(msg)
 		return m, tea.Batch(cmd, kcmd)
+	case tea.PasteMsg, tea.ClipboardMsg:
+		// Text the terminal pastes goes to the filter, while it has focus.
+		fcmd, _ := m.filter.Update(msg, m.ui.Frame())
+		return m, tea.Batch(cmd, fcmd)
 
 	// What the components tell the app.
 	case filterDoneMsg:

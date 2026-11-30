@@ -1,0 +1,22 @@
+                                                                
+  inset · prefix · ghost completion (tab or → accepts)          
+   ⌕ kubectl rollout status deploy/api              [tab]       
+                                                                
+  underline · label · digits only · counter · validation        
+  Port                                                 0/5      
+       ───────────────────────────────────────────────────      
+                                                                
+  boxed · label and counter in the border · clear button        
+  ╭─ Branch ───────────────────────────────────── 11/40 ─╮      
+  │ ⎇ feat/petals                                      × │      
+  ╰──────────────────────────────────────────────────────╯      
+                                                                
+  inline · placeholder · lowercase, digits and dashes           
+  name: enter a service name                                    
+                                                                
+                                                                
+                                                                
+                                                                
+                                                                
+                                                                
+ command changed to "kubectl ro" · tab to move · ctrl+c to quit 

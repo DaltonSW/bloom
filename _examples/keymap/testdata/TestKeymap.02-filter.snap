@@ -1,29 +1,29 @@
                                                                                                 
    bloom/key    keymap defaults   glyphs text   keys chips                                      
                                                                                                 
-   / go                                                                                         
+   / go                       ×                                                                 
                                     Bindings, innermost first                                   
                                                                                                 
     Files                           filter                                                      
-    ▎ go.mod                         ctrl+u                 clear                               
-      bloom.go                       esc  /  enter          done                                
-      focus.go                                                                                  
-      keys.go                       app                                                         
-      layer.go                       q                      quit                                
-      mouse.go                       space  then  f  /  /   filter                              
-      root.go                        space  then  e         files                               
-      text.go                        ctrl+k                 keymap  priority                    
-      viewport.go                    ctrl+g                 glyphs  priority                    
+    ▎ go.mod                         tab                    accept  inactive                    
+      bloom.go                       ctrl+u                 clear                               
+      focus.go                       alt+a                  select all                          
+      keys.go                        ctrl+w  /  alt+backspa…delete word back                    
+      layer.go                       ctrl+u                 delete to line start  shadowed      
+      mouse.go                       ctrl+z                 undo                                
+      root.go                        ctrl+y  /  ctrl+shift+…redo  inactive                      
+      text.go                        ctrl+x                 cut  inactive                       
+      viewport.go                    ctrl+v                 paste                               
+                                     esc  /  enter          done                                
+                                                                                                
+                                    app                                                         
+                                     q                      quit                                
+                                     space  then  f  /  /   filter                              
+                                     space  then  e         files                               
+                                     ctrl+k                 keymap  priority                    
+                                     ctrl+g                 glyphs  priority                    
                                      ctrl+l                 key style  priority                 
                                      tab                    next                                
-                                     shift+tab              previous                            
-                                                                                                
-                                                                                                
-                                                                                                
-                                                                                                
-                                                                                                
-                                                                                                
-                                                                                                
                                                                                                 
                                                                                                 
   tab moves the focus · the panel shows what works now                                          

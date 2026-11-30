@@ -41,6 +41,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -83,7 +84,7 @@ type model struct {
 	swapFrom  bloom.Direction // where the code slides in from as it changes
 
 	search  anim.Presence
-	query   string
+	query   *input.Text       // made with the results
 	results *collection.Model // made once the project has loaded
 }
 
@@ -137,6 +138,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// tree's and the app's.
 		kcmd, _ := m.ui.Key(msg)
 		cmds = append(cmds, kcmd)
+	case tea.PasteMsg, tea.ClipboardMsg:
+		// Text the terminal pastes goes to the query, while search shows.
+		if m.search.Visible() {
+			qcmd, _ := m.query.Update(msg, m.ui.Frame())
+			cmds = append(cmds, qcmd)
+		}
 	}
 	cmds = append(cmds, anim.Update(msg, &m.shimmer, &m.intro, &m.reveal, &m.code, &m.swap, &m.search))
 	return m, tea.Batch(cmds...)
