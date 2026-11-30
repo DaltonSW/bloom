@@ -32,6 +32,15 @@ type entry struct {
 	isList                  bool
 	vp                      ViewportView
 	isVP                    bool
+	// For a [ScrollNode], the offsets it was drawn at, and whether it
+	// scrolls sideways.
+	scrollAt          image.Point
+	isScroll, scrollX bool
+	// scrolled is set inside a scroll, which can bring the node into sight,
+	// so it can take focus while out of it. offscreen is set for a node a
+	// scroll moved wholly out of sight, which has an entry only for focus,
+	// scopes, and [Frame.Reveal], and takes no input of its own.
+	scrolled, offscreen bool
 }
 
 // nodeKey is what a node is followed by from frame to frame: its ID, or
@@ -64,6 +73,11 @@ func (r *renderer) addEntry(i int, vis, clip image.Rectangle, parent int) int {
 	if l := r.viewportOf(i); l != nil {
 		e.vp, e.isVP = l.view, true
 	}
+	// Out of an effect pass, it is in sight in what it is in; through one,
+	// it can be cut off by a node it is in, which the scroll can't bring
+	// into sight.
+	e.scrolled = r.scrolls > 0 && (r.open == 0 || b.rect.Overlaps(r.scrollReach(i)))
+	e.scrollAt, e.isScroll, e.scrollX = scrollOf(b)
 	if b.modal {
 		e.block = clip
 	}
@@ -81,6 +95,15 @@ func (r *renderer) addEntry(i int, vis, clip image.Rectangle, parent int) int {
 		r.tips = append(r.tips, tipAt{entry: len(r.entries) - 1, tip: b.meta.tip, pinned: b.meta.tipOpen})
 	}
 	return len(r.entries) - 1
+}
+
+// scrollOf returns the offsets box b, a [ScrollNode], is drawn at, and
+// whether it scrolls sideways, with ok set, or nothing for any other box.
+func scrollOf(b *box) (at image.Point, ok, sideways bool) {
+	if s, isScroll := b.child.(ScrollNode); isScroll {
+		return image.Pt(s.x, s.y), true, s.horizontal
+	}
+	return image.Point{}, false, false
 }
 
 // hasEntry reports whether box b needs an entry in the frame. A node with a
@@ -132,6 +155,9 @@ func needsOf(entries []entry, handlers [][]on.Handler, tips []tipAt) mouseNeeds 
 	}
 	for i := range entries {
 		e := &entries[i]
+		if e.offscreen {
+			continue // nothing of it is on screen to point at
+		}
 		switch {
 		case e.hoverable || has(handlers[i], hovers):
 			n |= needsMotion
@@ -158,7 +184,8 @@ func (f *Frame) mouseMode(clickFocus bool) tea.MouseMode {
 }
 
 // Rect returns where the node with ID id was laid out, which may be partly
-// off screen, and whether it is in the frame. Retained layout animations
+// off screen, or for one that can be focused, a scope, or a [Scroll], wholly
+// scrolled out of sight, and whether it is in the frame. Retained layout animations
 // report the visual rectangle drawn this frame, except for a node moving
 // with effects, such as with [SlotNode.MoveWith], which is laid out where it
 // goes from the start.
@@ -186,6 +213,66 @@ func (f *Frame) List(id ID) (ListView, bool) {
 		return f.entries[i].list, true
 	}
 	return ListView{}, false
+}
+
+// Reveal returns the offsets to give the [Scroll] with ID scroll, as its
+// offset and [ScrollNode.X]'s, that show the node with ID id whole,
+// moving it as little as they can from where the frame drew it, and
+// whether both are in the frame, with id inside scroll. A node taller or
+// wider than the scroll is shown from its top or left edge, and a scroll
+// that doesn't scroll sideways keeps an X of zero.
+//
+// The node can be one the scroll moved out of sight, if it can be
+// focused, as the focus moves to those too. Reveal the focused node as
+// the focus moves, at the end of Update (see [Focus]):
+//
+//	if !m.focus.Holds(m.seen) {
+//		if at, ok := m.ui.Frame().Reveal(paneForm, m.focus.Current()); ok {
+//			m.formY = at.Y
+//		}
+//		m.seen = m.focus.Session()
+//	}
+func (f *Frame) Reveal(scroll, id ID) (image.Point, bool) {
+	s := f.index(scroll)
+	if s < 0 || !f.entries[s].isScroll {
+		return image.Point{}, false
+	}
+	i := f.index(id)
+	if i < 0 {
+		return image.Point{}, false
+	}
+	rect, in := f.entries[i].rect, f.entries[i].parent
+	for in >= 0 && in != s {
+		in = f.entries[in].parent
+	}
+	if in != s {
+		return image.Point{}, false
+	}
+	// The view is the part of the scroll on screen, which a scroll it is in
+	// may cut, or all of it, when that scroll moved it wholly out of sight:
+	// that one can reveal it in turn.
+	e := &f.entries[s]
+	at, view := e.scrollAt, e.vis
+	if view.Empty() {
+		view = e.rect
+	}
+	at.Y = max(at.Y+revealBy(view.Min.Y, view.Max.Y, rect.Min.Y, rect.Max.Y), 0)
+	if e.scrollX {
+		at.X = max(at.X+revealBy(view.Min.X, view.Max.X, rect.Min.X, rect.Max.X), 0)
+	}
+	return at, true
+}
+
+// revealBy returns how far to scroll a view from lo to hi along an axis to
+// show the span from a to b whole, or from a if it's longer than the view.
+func revealBy(lo, hi, a, b int) int {
+	switch {
+	case a < lo:
+		return a - lo
+	case b > hi:
+		return min(b-hi, a-lo)
+	}
+	return 0
 }
 
 // Viewport returns where the [Viewport] with ID id was scrolled to, and
@@ -306,10 +393,13 @@ func checkIDs(entries []entry) {
 // find returns the entry of the node with key k, or -1.
 func (f *Frame) find(k nodeKey) int { return findKey(f.entries, k) }
 
-// findKey returns the entry of the node with key k, or -1.
+// findKey returns the entry of the node with key k, or -1. A node a scroll
+// moved wholly out of sight is not found, as it takes no input: what
+// follows a node by its key, such as a hover, a drag, or a tooltip, has it
+// leave the frame.
 func findKey(entries []entry, k nodeKey) int {
 	for i := range entries {
-		if entries[i].key == k {
+		if entries[i].key == k && !entries[i].offscreen {
 			return i
 		}
 	}

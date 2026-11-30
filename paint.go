@@ -110,6 +110,8 @@ type renderer struct {
 	keys     [][]key.Handler // by entry
 	hovered  []mouseTarget   // the hoverable nodes under the pointer, kept by Root
 
+	scrolls int // how many scrolls the box being painted is inside
+
 	dragged  *mouseTarget   // the node being dragged, if any, kept by Root
 	cursor   *tea.Cursor    // the cursor shown, picked from placed
 	placed   []placedCursor // the cursors painted this frame that may be shown
@@ -299,6 +301,7 @@ func (r *renderer) paintTree(w, h int, c Child) int {
 	clear(r.keys)
 	clear(r.tips)
 	r.ops, r.entries, r.handlers, r.keys, r.fxs, r.cursor = r.ops[:0], r.entries[:0], r.handlers[:0], r.keys[:0], r.fxs[:0], nil
+	r.scrolls = 0
 	r.placed = r.placed[:0]
 	r.tips, r.sinks = r.tips[:0], r.sinks[:0]
 	r.floats, r.open = r.floats[:0], 0
@@ -340,6 +343,19 @@ func (r *renderer) placeEntries() {
 				s.vis = s.vis.Add(o.offset).Intersect(o.clip)
 			}
 		}
+	}
+	// A node an effect pass drew out of a scroll's sight is as one the
+	// scroll moved out of it outright: it keeps its place for the focus,
+	// and takes no input.
+	cut := false
+	for j := range r.entries {
+		if e := &r.entries[j]; e.scrolled && !e.offscreen && e.vis.Empty() {
+			e.offscreen, cut = true, true
+			r.handlers[j], r.keys[j] = nil, nil
+		}
+	}
+	if cut {
+		r.tips = slices.DeleteFunc(r.tips, func(t tipAt) bool { return r.entries[t.entry].offscreen })
 	}
 	r.pickCursor(nil)
 }
@@ -466,6 +482,67 @@ func (r *renderer) paint(i int, clip image.Rectangle, parent int) {
 	}
 }
 
+// everywhere is a rectangle bigger than any frame, which clips nothing.
+var everywhere = image.Rect(-1<<30, -1<<30, 1<<30, 1<<30)
+
+// scrollReach returns where box i, inside a scroll, could be seen were the
+// scroll moved: the rectangles of the boxes it is in, out to the nearest
+// scroll, each of which clips what is in it, as [renderer.paintBox] does.
+func (r *renderer) scrollReach(i int) image.Rectangle {
+	reach := everywhere
+	for p := r.boxes[i].parent; p >= 0 && !isScroll(&r.boxes[p]); p = r.boxes[p].parent {
+		reach = reach.Intersect(r.boxes[p].rect)
+	}
+	return reach
+}
+
+// addOffscreen adds entries for the nodes of box i, inside entry parent,
+// that a scroll moved wholly out of sight, but that it could bring into
+// sight inside reach: those with an ID that can be focused, scopes, and
+// scrolls, for the focus and [Frame.Reveal]. They take no input of their
+// own. The layers of an overlay are left out, as they are placed apart from
+// what they are in.
+func (r *renderer) addOffscreen(i, parent int, reach image.Rectangle) {
+	if i < 0 {
+		return
+	}
+	b := &r.boxes[i]
+	if reach = reach.Intersect(b.rect); b.hidden || b.inert || reach.Empty() {
+		return
+	}
+	if !b.meta.id.IsZero() && (b.meta.focusable || b.meta.scope || isScroll(b)) {
+		e := entry{
+			id: b.meta.id, key: b.key(), rect: b.rect, parent: parent,
+			focusable: b.meta.focusable, scope: b.meta.scope, scrolled: true, offscreen: true,
+		}
+		e.scrollAt, e.isScroll, e.scrollX = scrollOf(b)
+		r.entries = append(r.entries, e)
+		r.handlers = append(r.handlers, nil)
+		r.keys = append(r.keys, nil)
+		parent = len(r.entries) - 1
+	}
+	switch b.child.(type) {
+	case OverlayNode:
+		r.addOffscreen(r.firstKid(i), parent, reach)
+		return
+	case ScrollNode:
+		// What a scroll in it holds can be moved into its view too.
+		reach = everywhere
+	}
+	for _, k := range r.kidsOf(i) {
+		r.addOffscreen(k, parent, reach)
+	}
+	if b.laid {
+		r.addOffscreen(b.expanded, parent, reach)
+	}
+}
+
+// isScroll reports whether box b is a [ScrollNode].
+func isScroll(b *box) bool {
+	_, ok := b.child.(ScrollNode)
+	return ok
+}
+
 // paintBox adds the ops and entries for box i, as [renderer.paint] does,
 // without the selection.
 func (r *renderer) paintBox(i int, clip image.Rectangle, parent int) {
@@ -475,6 +552,9 @@ func (r *renderer) paintBox(i int, clip image.Rectangle, parent int) {
 	// in sight, though where it goes may not be.
 	travels := b.moving && b.from.Overlaps(clip)
 	if b.hidden || (vis.Empty() && !travels) {
+		if !b.hidden && r.scrolls > 0 {
+			r.addOffscreen(i, parent, r.scrollReach(i))
+		}
 		return
 	}
 	from, own := len(r.entries), -1
@@ -483,17 +563,23 @@ func (r *renderer) paintBox(i int, clip image.Rectangle, parent int) {
 		own = parent
 	}
 	if b.moving {
-		r.moves = append(r.moves, deferredMove{box: i, clip: clip, parent: parent})
+		r.moves = append(r.moves, deferredMove{box: i, clip: clip, parent: parent, scrolls: r.scrolls})
 		return
 	}
 
 	switch n := b.child.(type) {
 	case TextNode:
 		r.paintText(i, &n, vis, clip, parent, own)
-	case SlotNode, FlexNode, GridNode, WrapNode, ScrollNode, ListNode, CenterNode:
+	case SlotNode, FlexNode, GridNode, WrapNode, ListNode, CenterNode:
 		for _, k := range r.kidsOf(i) {
 			r.paint(k, vis, parent)
 		}
+	case ScrollNode:
+		r.scrolls++
+		for _, k := range r.kidsOf(i) {
+			r.paint(k, vis, parent)
+		}
+		r.scrolls--
 	case BoxNode:
 		if b.cramped {
 			return
@@ -878,8 +964,8 @@ func blankCell(c *uv.Cell) bool {
 // pass over its neighbors: box i, inside clip, its container's visible area,
 // and its nearest ancestor with an entry.
 type deferredMove struct {
-	box, parent int
-	clip        image.Rectangle
+	box, parent, scrolls int
+	clip                 image.Rectangle
 }
 
 // paintMoves paints the slots moving with effects deferred since mark, each
@@ -892,7 +978,11 @@ func (r *renderer) paintMoves(mark int) {
 		n, _ := b.child.(SlotNode)
 		push, from := r.beginTravel(b, mv.clip), len(r.entries)
 		inner := len(r.moves)
+		// It is painted after the scrolls it is in, but is still inside them.
+		scrolls := r.scrolls
+		r.scrolls = mv.scrolls
 		r.paint(r.firstKid(mv.box), b.rect, mv.parent)
+		r.scrolls = scrolls
 		r.paintMoves(inner)
 		if r.selected(b) {
 			// Drawn into the slot's own cells, so it moves with them.

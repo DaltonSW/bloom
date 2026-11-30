@@ -161,6 +161,36 @@ no button down, to follow the pointer.
 
 A scrollbar with no `OnScroll` takes no mouse, so it doesn't change.
 
+## Focus inside a scroll
+
+<kbd>tab</kbd> moves to [focusable](/input/focus) nodes inside a `Scroll` even when the scroll has moved them out
+of sight, in their place in the tab order. The offset is yours, so bring the focused node into view yourself.
+Give the scroll an ID, and [`Frame.Reveal`](https://pkg.go.dev/bloomfx.dev/bloom#Frame.Reveal) returns the
+offsets that show the node whole, scrolling as little as they can from where the last frame drew it. A node taller
+than the scroll is shown from its top, and with `X`, one wider than it from its left edge:
+
+```go
+bloom.Fixed(10, bloom.Scroll(form, m.formY).ID(paneForm))
+```
+
+```go
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// ...
+	if !m.focus.Holds(m.seen) {
+		if at, ok := m.ui.Frame().Reveal(paneForm, m.focus.Current()); ok {
+			m.formY = at.Y
+		}
+		m.seen = m.focus.Session()
+	}
+	return m, cmd
+}
+```
+
+Checking at the end of `Update` covers every way focus moves (see
+[React when focus moves](/input/focus#react-when-focus-moves)), and scrolls only as it moves, so the wheel can
+still scroll away from the focused node. To keep the node in view instead, reveal it on every `Update`. With
+`X`, `at.X` is the sideways offset to show it.
+
 ## Select text in a scroll
 
 A selectable node inside a `Scroll` takes the text scrolled out of sight too, and the selection stays on its text as

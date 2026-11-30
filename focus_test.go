@@ -6,9 +6,11 @@ package bloom
 
 import (
 	"image"
+	"slices"
 	"testing"
 
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -103,6 +105,359 @@ func TestFocusAll(t *testing.T) {
 	f.Set("")
 	if !f.Current().IsZero() {
 		t.Fatalf("Set(\"\") left %q focused", f.Current())
+	}
+}
+
+// TestFocusSession checks that a session holds until the focus moves, by
+// any of the ways it moves, and that focusing the focused node again, or
+// clearing no focus, doesn't move it.
+func TestFocusSession(t *testing.T) {
+	t.Parallel()
+
+	var f Focus
+	if f.Holds(FocusSession{}) {
+		t.Fatal("the zero session holds")
+	}
+	none := f.Session()
+	if !f.Holds(none) || !none.ID().IsZero() {
+		t.Fatalf("a session of no focus doesn't hold, or has %q", none.ID())
+	}
+	f.Clear()
+	if !f.Holds(none) {
+		t.Fatal("clearing no focus moved it")
+	}
+
+	r := New(WithFocus(&f))
+	r.Render(20, 5, focusTree(false))
+	f.Set("a")
+	if f.Holds(none) {
+		t.Fatal("a session of no focus holds once a node is focused")
+	}
+	s := f.Session()
+	f.Set("a")
+	if !f.Holds(s) || s.ID() != "a" {
+		t.Fatalf("focusing a again ended its session, or it has %q", s.ID())
+	}
+
+	moves := []struct {
+		name string
+		move func()
+	}{
+		{"Set", func() { f.Set("b") }},
+		{"Clear", f.Clear},
+		{"Next", func() { f.Next(r.Frame()) }},
+		{"Prev", func() { f.Prev(r.Frame()) }},
+		{"Push", func() { f.Push("dialog") }},
+		{"a click on b", func() { r.ClickAt(0, 1) }},
+	}
+	for _, mv := range moves {
+		f.Set("a")
+		before := f.Session()
+		mv.move()
+		if f.Holds(before) {
+			t.Fatalf("%s left a's session holding, with %q focused", mv.name, f.Current())
+		}
+		for f.Scope() != "" {
+			f.Pop()
+		}
+	}
+
+	// Away and back is a move, though the focus is where it was.
+	f.Set("a")
+	s = f.Session()
+	f.Push("dialog")
+	f.Pop()
+	if !f.Is("a") || f.Holds(s) {
+		t.Fatalf("a's session held through Push and Pop, with %q focused", f.Current())
+	}
+}
+
+// scrolledForm is fields a to f, one to a row, in a scroll with ID "form"
+// showing from row y, inside the scope "panel", after a field "top" outside
+// it and before "end".
+func scrolledForm(y int) Child {
+	var rows []Child
+	for _, id := range []ID{"a", "b", "c", "d", "e", "f"} {
+		rows = append(rows, Text(string(id)).ID(id).Focusable())
+	}
+	return Column(
+		Text("top").ID("top").Focusable(),
+		Fixed(2, Scroll(Column(rows...), y).ID("form")).ID("panel").Scope(),
+		Text("end").ID("end").Focusable(),
+	)
+}
+
+// TestFocusScrolledOut checks that the focus moves to fields a scroll moved
+// out of sight, in their place in the tab order, and that scopes and
+// Within count them.
+func TestFocusScrolledOut(t *testing.T) {
+	t.Parallel()
+
+	var f Focus
+	r := New(WithFocus(&f))
+	r.Render(10, 5, scrolledForm(2)) // c and d in sight
+	var order []ID
+	for range 9 {
+		f.Next(r.Frame())
+		order = append(order, f.Current())
+	}
+	want := []ID{"top", "a", "b", "c", "d", "e", "f", "end", "top"}
+	if !slices.Equal(order, want) {
+		t.Fatalf("tab order is %v, want %v", order, want)
+	}
+	f.Prev(r.Frame())
+	if !f.Is("end") {
+		t.Fatalf("Prev from top focused %q, want end", f.Current())
+	}
+
+	f.Set("f")
+	if !f.Within(r.Frame(), "panel") {
+		t.Fatal("f, out of sight in the panel, isn't within it")
+	}
+	f.Push("panel")
+	order = order[:0]
+	for range 7 {
+		f.Next(r.Frame())
+		order = append(order, f.Current())
+	}
+	if inside := []ID{"a", "b", "c", "d", "e", "f", "a"}; !slices.Equal(order, inside) {
+		t.Fatalf("tab order inside the panel is %v, want %v", order, inside)
+	}
+}
+
+// TestFrameReveal checks the offsets Reveal gives to bring a node into a
+// scroll's view, from where it was drawn.
+func TestFrameReveal(t *testing.T) {
+	t.Parallel()
+
+	r := New()
+	r.Render(10, 5, scrolledForm(2)) // c and d in sight
+	tests := []struct {
+		id   ID
+		want int
+		ok   bool
+	}{
+		{"c", 2, true}, // in sight already
+		{"d", 2, true},
+		{"e", 3, true}, // below, as little as it can
+		{"f", 4, true},
+		{"b", 1, true}, // above
+		{"a", 0, true},
+		{"top", 0, false}, // outside the scroll
+		{"nope", 0, false},
+	}
+	for _, tt := range tests {
+		at, ok := r.Frame().Reveal("form", tt.id)
+		if ok != tt.ok || at.Y != tt.want || at.X != 0 {
+			t.Errorf("Reveal(form, %s) = %v, %v; want y %d, %v", tt.id, at, ok, tt.want, tt.ok)
+		}
+	}
+	if _, ok := r.Frame().Reveal("panel", "c"); ok {
+		t.Error("Reveal found a scroll in a slot")
+	}
+
+	// Scrolled to where Reveal says, the node is in sight.
+	at, _ := r.Frame().Reveal("form", "f")
+	r.Render(10, 5, scrolledForm(at.Y))
+	if rect, ok := r.Frame().Rect("f"); !ok || !rect.In(image.Rect(0, 1, 10, 3)) {
+		t.Fatalf("f is at %v, %v once revealed", rect, ok)
+	}
+
+	// A node taller than the view shows from its top, and one wider, with
+	// X, from its left edge.
+	tall := Scroll(Column(Text("x\nx\nx\nx").ID("tall"), Text("y").ID("y")), 1).X(0).ID("s")
+	r.Render(2, 2, tall)
+	at, ok := r.Frame().Reveal("s", "tall")
+	if !ok || at != image.Pt(0, 0) {
+		t.Fatalf("Reveal(s, tall) = %v, %v; want (0,0)", at, ok)
+	}
+	r.Render(2, 2, Scroll(Text("abcdef").ID("wide"), 0).X(1).ID("s"))
+	if at, ok = r.Frame().Reveal("s", "wide"); !ok || at != image.Pt(0, 0) {
+		t.Fatalf("Reveal(s, wide) = %v, %v; want (0,0)", at, ok)
+	}
+
+	// An outer scroll shows the first two rows of a four-row one, so its
+	// fourth row is two rows past the part in sight.
+	inner := Fixed(4, Scroll(Column(
+		Text("1").ID("1").Focusable(), Text("2").ID("2").Focusable(),
+		Text("3").ID("3").Focusable(), Text("4").ID("4").Focusable(),
+		Text("5").ID("5").Focusable(),
+	), 0).ID("inner"))
+	r.Render(10, 2, Fixed(2, Scroll(Column(inner, Text("after")), 0).ID("outer")))
+	if at, ok = r.Frame().Reveal("inner", "4"); !ok || at.Y != 2 {
+		t.Fatalf("Reveal(inner, 4) = %v, %v; want y 2", at, ok)
+	}
+	if at, ok = r.Frame().Reveal("outer", "inner"); !ok || at.Y != 0 {
+		t.Fatalf("Reveal(outer, inner) = %v, %v; want y 0", at, ok)
+	}
+
+	// Wholly out of the outer one's sight, the inner scroll shows its
+	// second row already, wherever the outer one goes.
+	r.Render(10, 1, Fixed(1, Scroll(Column(Text("top"), inner), 0).ID("outer")))
+	if at, ok = r.Frame().Reveal("inner", "2"); !ok || at.Y != 0 {
+		t.Fatalf("Reveal(inner, 2) out of sight = %v, %v; want y 0", at, ok)
+	}
+	r.Render(10, 1, Fixed(1, Scroll(Transition(1, Column(Text("top"), inner), fx.Fade{}), 0).ID("outer")))
+	if at, ok = r.Frame().Reveal("inner", "2"); !ok || at.Y != 0 {
+		t.Fatalf("Reveal(inner, 2) out of sight through an effect = %v, %v; want y 0", at, ok)
+	}
+}
+
+// TestFocusScrolledOutNodes checks what the focus finds out of a scroll's
+// sight: a scope wholly out of it, fields drawn through an effect, and not a
+// field that something other than the scroll cuts off.
+func TestFocusScrolledOutNodes(t *testing.T) {
+	t.Parallel()
+
+	tab := func(f *Focus, r *Root, n int) []ID {
+		var out []ID
+		for range n {
+			f.Next(r.Frame())
+			out = append(out, f.Current())
+		}
+		return out
+	}
+
+	t.Run("scope", func(t *testing.T) {
+		t.Parallel()
+		// The scope "lower" is wholly below the scroll's view.
+		var f Focus
+		r := New(WithFocus(&f))
+		r.Render(10, 2, Fixed(2, Scroll(Column(
+			Text("a").ID("a").Focusable(),
+			Text("b").ID("b").Focusable(),
+			Fixed(2, Column(Text("c").ID("c").Focusable(), Text("d").ID("d").Focusable())).ID("lower").Scope(),
+		), 0)))
+		f.Set("d")
+		if !f.Within(r.Frame(), "lower") {
+			t.Fatal("d isn't within its scope, out of sight")
+		}
+		f.Push("lower")
+		if got, want := tab(&f, r, 3), []ID{"c", "d", "c"}; !slices.Equal(got, want) {
+			t.Fatalf("tab order in the scope out of sight is %v, want %v", got, want)
+		}
+	})
+
+	t.Run("effect", func(t *testing.T) {
+		t.Parallel()
+		// Drawn through an effect, the fields below the view still count.
+		var f Focus
+		r := New(WithFocus(&f))
+		r.Render(10, 2, Fixed(2, Scroll(Transition(1, Column(
+			Text("a").ID("a").Focusable(),
+			Text("b").ID("b").Focusable(),
+			Text("c").ID("c").Focusable(),
+		), fx.Fade{}), 0)))
+		if got, want := tab(&f, r, 4), []ID{"a", "b", "c", "a"}; !slices.Equal(got, want) {
+			t.Fatalf("tab order through an effect is %v, want %v", got, want)
+		}
+
+		// Like one out of sight outright, c takes no keys of its own.
+		var used bool
+		x := key.New("test.x", "x", "x")
+		r.Render(10, 2, Fixed(2, Scroll(Transition(1, Column(
+			Text("a").ID("a").Focusable(),
+			Text("b").ID("b").Focusable(),
+			Text("c").ID("c").Focusable().Keys(key.Do(x, func() tea.Cmd { used = true; return nil })),
+		), fx.Fade{}), 0)))
+		f.Set("c")
+		r.Key(keyPress("x"))
+		if used {
+			t.Fatal("c, drawn out of sight through an effect, took a key")
+		}
+	})
+
+	t.Run("cut", func(t *testing.T) {
+		t.Parallel()
+		// A one-row list at the top of the scroll's view shows one row of
+		// its two-row item wherever the scroll goes, so the second is cut
+		// off by the list, while c below the view can be scrolled to.
+		var f Focus
+		r := New(WithFocus(&f))
+		item := func(int) Child {
+			return Column(Text("b").ID("b").Focusable(), Text("cut").ID("cut").Focusable())
+		}
+		r.Render(10, 1, Fixed(1, Scroll(Column(
+			Fixed(1, List(1, item)),
+			Text("c").ID("c").Focusable(),
+		), 0)))
+		if got, want := tab(&f, r, 3), []ID{"b", "c", "b"}; !slices.Equal(got, want) {
+			t.Fatalf("tab order past a list's edge is %v, want %v", got, want)
+		}
+
+		// Drawn through an effect, the row is still cut off.
+		faded := func(i int) Child { return Transition(1, item(i), fx.Fade{}) }
+		r.Render(10, 1, Fixed(1, Scroll(Column(
+			Fixed(1, List(1, faded)),
+			Text("c").ID("c").Focusable(),
+		), 0)))
+		f.Clear()
+		if got, want := tab(&f, r, 3), []ID{"b", "c", "b"}; !slices.Equal(got, want) {
+			t.Fatalf("tab order past a list's edge, through an effect, is %v, want %v", got, want)
+		}
+	})
+}
+
+// TestFocusScrolledOutKeys checks that keys pressed while the focus is out
+// of a scroll's sight go to the nodes it is in.
+func TestFocusScrolledOutKeys(t *testing.T) {
+	t.Parallel()
+
+	var f Focus
+	r := New(WithFocus(&f))
+	pressed := false
+	x := key.New("test.x", "x", "x")
+	tree := Fixed(1, Scroll(Column(
+		Text("a").ID("a").Focusable(),
+		Text("b").ID("b").Focusable(),
+	), 0)).ID("pane").Focusable().Keys(key.Do(x, func() tea.Cmd { pressed = true; return nil }))
+	r.Render(10, 1, tree)
+	f.Set("b")
+	if _, used := r.Key(keyPress("x")); !used || !pressed {
+		t.Fatalf("x pressed with b out of sight: used %v, pane's binding ran %v", used, pressed)
+	}
+}
+
+// TestFocusScrolledOutHover checks that a node a scroll moves out of sight
+// under the pointer is told the pointer left, as one that leaves the frame
+// is.
+func TestFocusScrolledOutHover(t *testing.T) {
+	t.Parallel()
+
+	var hovered []bool
+	tree := func(y int) Child {
+		return Fixed(1, Scroll(Column(
+			Text("f").ID("f").Focusable().On(on.Hover(func(over bool) tea.Cmd {
+				hovered = append(hovered, over)
+				return nil
+			})),
+			Text("g"),
+		), y))
+	}
+	r := New()
+	r.Render(10, 1, tree(0))
+	r.Update(tea.MouseMotionMsg{X: 0, Y: 0})
+	r.Render(10, 1, tree(1))
+	r.Update(nil)
+	if !slices.Equal(hovered, []bool{true, false}) {
+		t.Fatalf("f was told %v, want [true false]", hovered)
+	}
+}
+
+// TestFocusScrolledOutSelectAll checks that SelectAll doesn't take a node a
+// scroll moved out of sight, which draws none of its text, for the node
+// around it.
+func TestFocusScrolledOutSelectAll(t *testing.T) {
+	t.Parallel()
+
+	r := New()
+	r.Render(10, 1, Fixed(1, Scroll(Column(
+		Text("a"),
+		Text("b").ID("b").Focusable().Selectable(),
+	).Selectable(), 0)))
+	if r.SelectAll("b") {
+		text, _ := r.Selection()
+		t.Fatalf("SelectAll took b, out of sight, selecting %q", text)
 	}
 }
 

@@ -1745,11 +1745,13 @@ func (r *Root) ClearSelection() {
 func (r *Root) SelectAll(id ID) bool {
 	f := r.r.frame
 	i := f.index(id)
-	if i >= 0 {
-		r.checkHeld()
-		if h := r.heldIn(f, i); h != nil {
-			return r.selectAllHeld(f, f.find(h.leaf.key), h)
-		}
+	if i < 0 || f.entries[i].offscreen {
+		// One a scroll moved out of sight draws none of its text.
+		return false
+	}
+	r.checkHeld()
+	if h := r.heldIn(f, i); h != nil {
+		return r.selectAllHeld(f, f.find(h.leaf.key), h)
 	}
 	for i >= 0 && !f.entries[i].selectable {
 		i = f.entries[i].parent

@@ -37,10 +37,48 @@ import (
 //		if msg.String() == "tab" {
 //			m.focus.Next(m.ui.Frame())
 //		}
+//
+// Focus is state, read where it's needed rather than reported as it changes:
+// a node's style, the keys it takes, and the cursor it shows follow it, as
+// the frame is drawn. State that only lasts while the focus stays put, such
+// as an open dropdown's list or an edit in progress, keeps a
+// [FocusSession], and is gone as soon as the focus moves, whatever moved
+// it:
+//
+//	func (n *nameField) edit() { n.editing = n.focus.Session() }
+//	func (n *nameField) Editing() bool {
+//		return n.focus.Is(n.id) && n.focus.Holds(n.editing)
+//	}
+//
+// A program that acts as the focus moves, such as to check a field the
+// focus left, keeps a session too, and looks at the end of Update, by which
+// time a click, a key, and the program itself have each moved the focus,
+// and no frame has been drawn since:
+//
+//	if !m.focus.Holds(m.seen) {
+//		if m.seen.ID() == fieldEmail {
+//			m.checkEmail()
+//		}
+//		m.seen = m.focus.Session()
+//	}
 type Focus struct {
 	current ID
 	scopes  []focusScope
+	moves   uint64 // how many times current has changed, for FocusSession
 }
+
+// FocusSession is the focus as [Focus.Session] found it, which
+// [Focus.Holds] tells whether it still is. The zero FocusSession never
+// holds.
+type FocusSession struct {
+	id    ID
+	moves uint64
+	ok    bool
+}
+
+// ID returns the ID of the node that was focused when the session began,
+// or "" when none was.
+func (s FocusSession) ID() ID { return s.id }
 
 type focusScope struct {
 	id, prev ID
@@ -52,11 +90,29 @@ func (f *Focus) Current() ID { return f.current }
 // Is reports whether the node with ID id is focused.
 func (f *Focus) Is(id ID) bool { return !id.IsZero() && f.current == id }
 
-// Set focuses the node with ID id. Setting "" clears the focus.
-func (f *Focus) Set(id ID) { f.current = id }
+// Set focuses the node with ID id. Setting "" clears the focus. Setting
+// the focused node again doesn't move the focus, so sessions still hold.
+func (f *Focus) Set(id ID) {
+	if id != f.current {
+		f.current = id
+		f.moves++
+	}
+}
+
+// Session begins a session of the focus as it is now, which holds until
+// the focus moves.
+func (f *Focus) Session() FocusSession {
+	return FocusSession{id: f.current, moves: f.moves, ok: true}
+}
+
+// Holds reports whether the focus hasn't moved since s began: it's on the
+// node it was on then, or on none, and hasn't been anywhere else between,
+// such as away and back with tab, or into a scope and out with
+// [Focus.Push] and [Focus.Pop].
+func (f *Focus) Holds(s FocusSession) bool { return s.ok && s.moves == f.moves && s.id == f.current }
 
 // Clear removes the focus.
-func (f *Focus) Clear() { f.current = "" }
+func (f *Focus) Clear() { f.Set("") }
 
 // Push confines focus to the scope with ID scope, clearing it until a node
 // there is focused, and remembers the focus to go back to on [Focus.Pop].
@@ -71,7 +127,7 @@ func (f *Focus) Push(scope ID) {
 // pushed.
 func (f *Focus) Pop() {
 	if n := len(f.scopes); n > 0 {
-		f.current = f.scopes[n-1].prev
+		f.Set(f.scopes[n-1].prev)
 		f.scopes = f.scopes[:n-1]
 	}
 }
@@ -96,7 +152,8 @@ func (f *Focus) Within(frame *Frame, scope ID) bool {
 
 // Next focuses the next node that can be focused, in the order of frame,
 // inside the innermost scope pushed, wrapping around. It reports whether
-// there was one.
+// there was one. A node a [Scroll] moved out of sight can be focused too,
+// for the program to scroll to with [Frame.Reveal].
 func (f *Focus) Next(frame *Frame) bool { return f.step(frame, 1) }
 
 // Prev focuses the previous node that can be focused, as [Focus.Next] does.
@@ -144,10 +201,11 @@ func (f *Focus) click(frame *Frame, chain []int) {
 }
 
 // focusable reports whether entry i of frame can take focus now: it can be
-// focused, has an ID, is on screen, and is inside the innermost scope pushed.
+// focused, has an ID, is on screen or in a scroll that can bring it there,
+// and is inside the innermost scope pushed.
 func (f *Focus) focusable(frame *Frame, i int) bool {
 	e := &frame.entries[i]
-	if e.id.IsZero() || !e.focusable || e.vis.Empty() {
+	if e.id.IsZero() || !e.focusable || (e.vis.Empty() && !e.scrolled) {
 		return false
 	}
 	scope := f.Scope()

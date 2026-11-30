@@ -320,7 +320,9 @@ type ScrollNode struct {
 // Scroll gives child as much height as it wants and shows it from row
 // offset, clipped to the space the scroll is given. The child is measured
 // and drawn whole, so content far larger than the screen, such as a long
-// log, is best windowed by the component itself.
+// log, is best windowed by the component itself. The focus moves to the
+// nodes in it that it scrolled out of sight too, which [Frame.Reveal]
+// finds the offset to show.
 func Scroll(child Child, offset int) ScrollNode {
 	return ScrollNode{child: child, y: max(offset, 0)}
 }
