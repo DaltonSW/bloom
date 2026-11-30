@@ -11,8 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Handler is what a bloom node does with keys, made by [Do], [Show], [Func]
-// or [Captures], and given to the node with its Keys method. A node's
+// Handler is what a bloom node does with keys, made by [Do], [Show], [Func],
+// [Swallow] or [Captures], and given to the node with its Keys method. A node's
 // handlers take a key in the order they were given.
 type Handler struct {
 	kind    handlerKind
@@ -21,6 +21,7 @@ type Handler struct {
 	fn      func(tea.KeyPressMsg) (tea.Cmd, bool)
 	when    func() bool
 	capture Capture
+	swallow bool
 }
 
 type handlerKind uint8
@@ -55,6 +56,26 @@ func Show(b Binding) Handler { return Handler{kind: kindShow, b: b} }
 //	key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) { return in.Update(msg, frame) })
 func Func(fn func(tea.KeyPressMsg) (tea.Cmd, bool)) Handler {
 	return Handler{kind: kindFunc, fn: fn}
+}
+
+// Swallow takes every key that reaches it, in its turn among the node's
+// handlers, so none goes on to the handlers after it or the nodes around
+// it, such as for a search field that keeps the app's keys from running
+// while it's typed in:
+//
+//	search.Keys(
+//		key.Captures(key.CaptureAll),
+//		key.Do(cancel, stopSearch),
+//		key.Swallow(), // every other key stops here
+//	)
+//
+// Unlike a [Func] that uses every key, which help can't see into, it says
+// so: bloom's Root.Bindings lists the bindings it keeps keys from as
+// shadowed, so help doesn't offer them. A [Binding.Priority] binding takes
+// its keys before it, unless the node captures every key
+// ([CaptureAll]).
+func Swallow() Handler {
+	return Handler{kind: kindFunc, fn: func(tea.KeyPressMsg) (tea.Cmd, bool) { return nil, true }, swallow: true}
 }
 
 // Capture is how far ahead of the nodes around it a node takes keys, while
@@ -132,8 +153,12 @@ func (h Handler) Handle(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	return h.fn(msg)
 }
 
-// IsFunc reports whether h was made by [Func].
+// IsFunc reports whether h was made by [Func], or by [Swallow], which is
+// one.
 func (h Handler) IsFunc() bool { return h.kind == kindFunc }
+
+// Swallows reports whether h was made by [Swallow].
+func (h Handler) Swallows() bool { return h.swallow }
 
 // pass is where the code of [on.Pass] is.
 var pass = reflect.ValueOf(on.Pass).Pointer()

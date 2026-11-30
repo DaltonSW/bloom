@@ -38,6 +38,24 @@ type Binding struct {
 	// Hidden leaves the binding out of help, while it still works, as for a
 	// second way to press something already shown.
 	Hidden bool
+	// Secondary leaves the binding out of short help, such as a footer, which
+	// has room for the keys that matter most, while full help, such as a
+	// list of every key, still lists it, as for undo in a text input.
+	Secondary bool
+	// Group names the bindings that short help shows as one hint, of each
+	// one's key, labeled Group, such as "move" for up and down: "↑↓ move".
+	// Full help lists each on its own.
+	Group string
+	// Order is where help lists the binding among those it lists with it,
+	// lowest first, and those of the same Order in the order keys reach
+	// them, as all are by default, at zero: such as -1 for the keys that
+	// move, to lead a footer, or 1 for quit, to end it.
+	Order int
+	// Weight is how much the binding matters to short help, such as a
+	// footer, too narrow for all of them: those of the lowest Weight are
+	// left out first. It's zero by default; quit, kept the longest, might
+	// be 1.
+	Weight int
 	// Priority lets the binding take its keys before the focused node does,
 	// such as ctrl+s to save from inside a text input. A text input still
 	// takes plain text first (see [CaptureText]), and an open popup takes
@@ -73,6 +91,33 @@ func (b Binding) WithPriority() Binding {
 // WithHidden returns b left out of help.
 func (b Binding) WithHidden() Binding {
 	b.Hidden = true
+	return b
+}
+
+// WithSecondary returns b as a [Binding.Secondary] binding, listed in full
+// help only.
+func (b Binding) WithSecondary() Binding {
+	b.Secondary = true
+	return b
+}
+
+// WithGroup returns b in the [Binding.Group] named group, which short help
+// shows as one hint, labeled group.
+func (b Binding) WithGroup(group string) Binding {
+	b.Group = group
+	return b
+}
+
+// WithOrder returns b listed in help at [Binding.Order] n, lowest first.
+func (b Binding) WithOrder(n int) Binding {
+	b.Order = n
+	return b
+}
+
+// WithWeight returns b of [Binding.Weight] n, kept in short help over
+// those of lower weight.
+func (b Binding) WithWeight(n int) Binding {
+	b.Weight = n
 	return b
 }
 

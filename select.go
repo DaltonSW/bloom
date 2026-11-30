@@ -1705,7 +1705,15 @@ func (r *Root) selectAllHeld(f *Frame, i int, h *heldLeaf) bool {
 // The selection may be the range of an [Editable], or of a viewport given
 // [ViewportNode.Caret], made with the mouse or by the program, which is
 // read from it: a range made since the last frame is seen at once.
+//
+// Called while a frame is laid out, such as by a [key.Handler.When] that
+// help lists, it reports the selection of the frame on screen, with its
+// text only if that was read since the frame was drawn, as the text is
+// read from a frame being replaced then.
 func (r *Root) Selection() (string, bool) {
+	if r.drawSel.on {
+		return r.drawSel.text, r.drawSel.ok
+	}
 	r.checkHeld()
 	s := &r.sel
 	if s.ok && s.held {
@@ -1715,6 +1723,30 @@ func (r *Root) Selection() (string, bool) {
 		return "", false
 	}
 	return r.r.selectedText()
+}
+
+// shownSelection reports whether the frame on screen has a selection, and
+// its text where it was read already, without reading it.
+func (r *Root) shownSelection() (string, bool) {
+	r.checkHeld()
+	s := &r.sel
+	if s.ok && s.held {
+		h := r.heldAt(s.key)
+		if h == nil {
+			return "", false
+		}
+		rg := h.get()
+		if rg.Empty() {
+			return "", false
+		}
+		text, _ := r.r.selMemo.Get(textKey{seq: s.seq, rg: rg})
+		return text, true
+	}
+	if !s.ok || !s.active || r.r.rngSeq != s.seq || !r.r.rng.show {
+		return "", false
+	}
+	text, _ := r.r.selMemo.Get(textKey{seq: r.r.rngSeq})
+	return text, true
 }
 
 // ClearSelection clears the text selected with the mouse, if any, such as

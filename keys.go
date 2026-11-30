@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
@@ -27,11 +28,12 @@ type FocusKeyMap struct {
 }
 
 // DefaultFocusKeyMap returns the focus keys: tab and shift+tab move the
-// focus, and enter and space press the focused node.
+// focus, and enter and space press the focused node. Short help leaves
+// shift+tab out, as tab's other way (see [key.Binding.Secondary]).
 func DefaultFocusKeyMap() FocusKeyMap {
 	return FocusKeyMap{
 		Next:  key.New("focus.next", "next", "tab"),
-		Prev:  key.New("focus.prev", "previous", "shift+tab"),
+		Prev:  key.New("focus.prev", "previous", "shift+tab").WithSecondary(),
 		Press: key.New("focus.press", "press", "enter", "space"),
 	}
 }
@@ -191,7 +193,10 @@ type KeyBinding struct {
 	// [key.Handler.When], if any, reports true. Help shows only these.
 	Active bool
 	// Shadowed reports whether a binding before it, in the order keys go,
-	// takes every one of its keys.
+	// takes every one of its keys, or a focused node that captures text
+	// types them, or a [key.Swallow] before it takes every key. Where only
+	// some are taken, Keys holds the rest, those that reach it, without its
+	// [key.Binding.Help], so help shows a key that works.
 	Shadowed bool
 }
 
@@ -232,7 +237,14 @@ func (r *Root) bindings() []KeyScope {
 	kr := r.keyRoute(f)
 	steps := r.keySteps(&kr, false)
 
-	rows := keyRows(steps)
+	// A node that captures text types it before the nodes outside it see
+	// it, so their bindings on text alone never run from the keyboard.
+	var typed func(entry int) bool
+	if kr.capture >= 0 && kr.level == key.CaptureText {
+		at := kr.path[kr.capture]
+		typed = func(entry int) bool { return entry < 0 || !f.within(entry, at) }
+	}
+	rows := keyRows(steps, typed)
 
 	// The focus keys that move it go at the end of the home node's, or alone
 	// when there is none.
@@ -320,17 +332,26 @@ func (r *Root) bindings() []KeyScope {
 }
 
 // keyRows returns the bindings of steps as Bindings lists them, by step.
-func keyRows(steps []keyStep) []KeyBinding {
+// typed, if it isn't nil, reports whether a node that captures text takes
+// the text keys of the entry's bindings first.
+func keyRows(steps []keyStep, typed func(entry int) bool) []KeyBinding {
 	// What a key reaches first shadows what it reaches later, and so does a
 	// node in an earlier turn taking the start of a sequence, which never
 	// waits for the rest then. A binding only shown takes no keys, so it
 	// shadows nothing.
 	seen := map[string]int{} // the turn that takes each key
+	swallowed := false       // whether a handler before takes every key
 	rows := make([]KeyBinding, len(steps))
 	for n, st := range steps {
 		kb := KeyBinding{Binding: st.b, Active: st.b.Enabled() && st.h.Active()}
-		if kb.Active && !st.h.IsFunc() {
-			kb.Shadowed = true
+		switch {
+		case st.h.Swallows():
+			swallowed = swallowed || st.h.Active()
+		case swallowed && kb.Active && !st.h.IsFunc():
+			kb.Shadowed = len(kb.Keys) > 0
+		case kb.Active && !st.h.IsFunc():
+			text := typed != nil && typed(st.entry)
+			var reach []string // the keys nothing before takes
 			for _, k := range kb.Keys {
 				strokes := strings.Fields(k)
 				norm := strings.Join(strokes, " ")
@@ -339,15 +360,34 @@ func keyRows(steps []keyStep) []KeyBinding {
 					t, ok := seen[strings.Join(strokes[:i], " ")]
 					taken = ok && t != st.turn
 				}
-				kb.Shadowed = kb.Shadowed && taken
+				if !taken && (!text || !typesText(k)) {
+					reach = append(reach, k)
+				}
 				if _, ok := seen[norm]; !ok && !st.h.Shows() {
 					seen[norm] = st.turn
 				}
+			}
+			kb.Shadowed = len(reach) == 0 && len(kb.Keys) > 0
+			if !kb.Shadowed && len(reach) < len(kb.Keys) {
+				// Listed by the keys that reach it, as help shows them.
+				kb.Keys, kb.Help = reach, ""
 			}
 		}
 		rows[n] = kb
 	}
 	return rows
+}
+
+// typesText reports whether k starts with a key that types text, such as
+// "q", "G", "space" or "space f", which a node that captures text takes, so
+// a sequence it starts never does.
+func typesText(k string) bool {
+	strokes, err := key.Parse(k)
+	if err != nil || len(strokes) == 0 {
+		return false
+	}
+	s := strokes[0]
+	return s.Mod&^tea.ModShift == 0 && (s.Key == "space" || utf8.RuneCountInString(s.Key) == 1)
 }
 
 // Run runs the binding with id that keys reach in the last frame drawn,
@@ -367,6 +407,32 @@ func (r *Root) Run(id string) (tea.Cmd, bool) {
 		}
 	}
 	return nil, false
+}
+
+// runNextMsg runs the binding with id as root's Update gets it.
+type runNextMsg struct {
+	root *Root
+	id   string
+}
+
+// RunNext returns a command that runs the binding with id, as [Root.Run]
+// does, once [Root.Update] gets its message, in the frame drawn by then
+// rather than the one on screen: Bubble Tea draws the model again between
+// the message that asked for it and that one. Run a binding with it from
+// what closes as it does, such as a command palette or help over the
+// screen, whose modal layer keeps keys from the binding until it has gone.
+func (r *Root) RunNext(id string) tea.Cmd {
+	msg := runNextMsg{root: r, id: id}
+	return func() tea.Msg { return msg }
+}
+
+// runNext runs the binding a command of [Root.RunNext] asked for.
+func (r *Root) runNext(msg tea.Msg) tea.Cmd {
+	if m, ok := msg.(runNextMsg); ok && m.root == r {
+		cmd, _ := r.Run(m.id)
+		return cmd
+	}
+	return nil
 }
 
 // keyRoute is the path keys take in a frame.

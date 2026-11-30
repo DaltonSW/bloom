@@ -42,8 +42,9 @@
 //
 // Bindings reach the action they run through a [Handler] on a bloom node:
 // [Do] runs a function, [Show] only lists the binding, [Func] takes raw key
-// presses, as a text input does, and [Captures] says how far ahead of the
-// nodes around it a node takes keys. bloom's Root.Key gives a key press to
+// presses, as a text input does, [Swallow] takes every key that gets that
+// far, and [Captures] says how far ahead of the nodes around it a node takes
+// keys. bloom's Root.Key gives a key press to
 // the focused node, then to the nodes it is inside, up to the modal layer or
 // the root, and Root.Bindings lists what is bound along that path.
 //

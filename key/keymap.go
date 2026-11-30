@@ -346,6 +346,22 @@ func All(km any) []Binding {
 	return out
 }
 
+// Each calls fn with each binding of the keymap km points to, as [All]
+// walks them, for fn to change it in place, such as to hide every binding
+// of a widget's keymap from help:
+//
+//	key.Each(&km.Edit, func(b *key.Binding) { *b = b.WithHidden() })
+//
+// Slices of bindings are copied first, so a keymap km was copied from
+// keeps its own.
+func Each(km any, fn func(*Binding)) {
+	v := reflect.ValueOf(km)
+	if v.Kind() != reflect.Pointer || v.IsNil() || !isKeymap(v.Elem().Type()) {
+		panic(fmt.Sprintf("key: %T is not a pointer to a keymap", km))
+	}
+	each(v.Elem(), true, fn)
+}
+
 var bindingType = reflect.TypeFor[Binding]()
 
 // isKeymap reports whether t holds bindings, as [All] walks them.

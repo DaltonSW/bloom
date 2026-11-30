@@ -552,3 +552,61 @@ func TestKeymapLists(t *testing.T) {
 		t.Error("resolving changed the widget's own keymap")
 	}
 }
+
+// Each changes a keymap's bindings in place, but not those of the keymap it
+// was copied from.
+func TestEach(t *testing.T) {
+	t.Parallel()
+	type keymap struct {
+		Up   Binding
+		More []Binding
+		In   struct{ Down Binding }
+	}
+	own := keymap{Up: New("t.up", "up", "up"), More: []Binding{New("t.x", "x", "x")}}
+	own.In.Down = New("t.down", "down", "down")
+	km := own
+	n := 0
+	Each(&km, func(b *Binding) { *b = b.WithHidden(); n++ })
+	if n != 3 || !km.Up.Hidden || !km.More[0].Hidden || !km.In.Down.Hidden {
+		t.Fatalf("Each visited %d bindings: %+v", n, km)
+	}
+	if own.More[0].Hidden {
+		t.Fatal("Each changed the slice of the keymap km was copied from")
+	}
+	defer func() {
+		if recover() == nil {
+			t.Fatal("Each took a keymap that isn't a pointer")
+		}
+	}()
+	Each(km, func(*Binding) {})
+}
+
+// Rebinding keeps what help shows of a binding but its keys.
+func TestResolveKeepsHelpClass(t *testing.T) {
+	t.Parallel()
+
+	b := Register(New("class.down", "down", "down").WithHelp("↓").WithGroup("move").WithSecondary().WithOrder(-1).WithWeight(2))
+	m, err := NewMap(map[string][]string{"class.down": {"w"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b = m.Resolve(b)
+	if b.Group != "move" || !b.Secondary || b.Order != -1 || b.Weight != 2 || b.Help != "" || b.Keys[0] != "w" {
+		t.Fatalf("resolved: %+v", b)
+	}
+}
+
+// Swallow takes every key, so the handlers after it get none.
+func TestSwallow(t *testing.T) {
+	t.Parallel()
+
+	s := Swallow()
+	if !s.Swallows() || !s.IsFunc() || Func(nil).Swallows() {
+		t.Fatalf("Swallows %v, IsFunc %v", s.Swallows(), s.IsFunc())
+	}
+	ran := false
+	after := Do(New("t.q", "q", "q"), func() tea.Cmd { ran = true; return nil })
+	if _, used := Run(tea.KeyPressMsg{Code: 'q', Text: "q"}, s, after); !used || ran {
+		t.Fatalf("used %v, ran the handler after it %v", used, ran)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -1715,5 +1716,40 @@ func TestSelectEveryNode(t *testing.T) {
 				t.Fatalf("SelectionMsg = %+v, want %q in node", msg, tt.want)
 			}
 		})
+	}
+}
+
+// TestSelectionWhileLaidOut checks that Selection, read as a frame is laid
+// out, such as by a binding's When that help lists, is the selection of the
+// frame on screen, rather than none.
+func TestSelectionWhileLaidOut(t *testing.T) {
+	t.Parallel()
+
+	var during []bool
+	tree := func() Child {
+		return Column(
+			Text("alpha beta").ID("text").Selectable(),
+			LayoutFunc(func(Context) Child { return nil }),
+		)
+	}
+	r := New()
+	selectDrag(r, 10, 2, tree, 0, [2]int{0, 0}, [2]int{4, 0})
+	probe := func() Child {
+		return Column(
+			Text("alpha beta").ID("text").Selectable(),
+			LayoutFunc(func(Context) Child {
+				_, ok := r.Selection()
+				during = append(during, ok)
+				return nil
+			}),
+		)
+	}
+	r.Render(10, 2, probe())
+	r.Render(10, 2, probe())
+	if len(during) == 0 || slices.Contains(during, false) {
+		t.Fatalf("Selection while laid out: %v, want true", during)
+	}
+	if got, ok := r.Selection(); !ok || got != "alpha" {
+		t.Fatalf("Selection after: %q %v", got, ok)
 	}
 }

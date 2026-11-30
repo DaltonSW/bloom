@@ -37,6 +37,12 @@ type Root struct {
 	mouse     mouse
 	tip       tipState
 	keys      keyState
+	// drawSel is the selection of the frame on screen, which Selection
+	// reports while the next is laid out.
+	drawSel struct {
+		text   string
+		ok, on bool
+	}
 
 	// What text is selected with the mouse, and what was copied last,
 	// while the band sweeping across it is drawn.
@@ -195,7 +201,8 @@ func (r *Root) SetColors(fg, bg color.Color) {
 // handler of [Root.View] did not see, such as when the view is built some
 // other way, and runs [on.Hover] handlers as nodes move under the pointer or
 // the window loses focus. It also ends the wait for the next key of a
-// sequence (see [Root.Key]).
+// sequence (see [Root.Key]), and runs the bindings [Root.RunNext] asked
+// for.
 func (r *Root) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.BackgroundColorMsg:
@@ -214,6 +221,7 @@ func (r *Root) Update(msg tea.Msg) tea.Cmd {
 		r.takeHeldCmds(),
 		r.tipUpdate(msg),
 		r.keyTimeout(msg),
+		r.runNext(msg),
 	)
 }
 
@@ -295,7 +303,13 @@ func (r *Root) draw(w, h int, c Child) string {
 	r.noteFocus()
 	// A layer can start entering or exiting only on a frame another follows.
 	r.r.presence.follow = r.pending
+	// The frame is laid out from scratch, which forgets where the selection
+	// is until it's painted: while it is, [Root.Selection] reports the
+	// frame on screen's, as a [key.Handler.When] read from Layout asks.
+	r.drawSel.text, r.drawSel.ok = r.shownSelection()
+	r.drawSel.on = true
 	out := r.r.render(w, h, c)
+	r.drawSel.on = false
 	// Where the selection starts and ends is found in the frame, and
 	// followed from frame to frame by the text it is in, unless the text it
 	// was in was set again.

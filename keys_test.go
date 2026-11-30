@@ -1012,3 +1012,155 @@ func TestKeyRunMatchesRoot(t *testing.T) {
 		t.Error("key.Run took the first key of a sequence")
 	}
 }
+
+// TestKeyBindingsShadowText checks that a binding on text alone, outside a
+// focused node that captures text, is listed shadowed, as it types instead,
+// and that chords and the node's own bindings aren't.
+func TestKeyBindingsShadowText(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	field := key.New("test.field", "clear", "?")
+	h.layout = func() Child {
+		return Column(
+			Text("input").ID("in").Focusable().Keys(
+				h.log.do(field, "field"),
+				key.Captures(key.CaptureText),
+				h.log.typed("type"),
+			),
+		).ID("app").Keys(
+			h.log.do(kbQuit, "quit"),
+			h.log.do(key.New("test.space", "space", "space"), "space"),
+			h.log.do(key.New("test.save", "save", "ctrl+s"), "save"),
+			h.log.do(key.New("test.mixed", "mixed", "x", "f2"), "mixed"),
+			h.log.do(key.New("test.leader", "leader", "space f"), "leader"),
+			h.log.do(key.New("test.chord", "chord", "ctrl+x f"), "chord"),
+			h.log.do(key.New("test.both", "both", "Q", "ctrl+q").WithHelp("Q"), "both"),
+		)
+	}
+	shadowed := func() map[string]bool {
+		h.draw()
+		out := map[string]bool{}
+		for _, s := range h.r.Bindings() {
+			for _, b := range s.Bindings {
+				out[b.ID] = b.Shadowed
+			}
+		}
+		return out
+	}
+
+	h.focus.Set("in")
+	got := shadowed()
+	want := map[string]bool{"test.field": false, "test.quit": true, "test.space": true, "test.save": false, "test.mixed": false, "test.leader": true, "test.chord": false}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("focused on the input, %s shadowed %v, want %v", id, got[id], w)
+		}
+	}
+	for _, s := range h.r.Bindings() {
+		for _, b := range s.Bindings {
+			if b.ID == "test.both" && (b.Shadowed || !slices.Equal(b.Keys, []string{"ctrl+q"}) || b.Help != "") {
+				t.Errorf("a binding whose q types is listed by %v, help %q, shadowed %v, want ctrl+q alone", b.Keys, b.Help, b.Shadowed)
+			}
+		}
+	}
+	h.key("q")
+	if log := h.log.take(); !slices.Equal(log, []string{"type:q"}) {
+		t.Errorf("q, listed shadowed, ran %v rather than typing", log)
+	}
+
+	// Without the focus, the input captures nothing.
+	h.focus.Set("")
+	if shadowed()["test.quit"] {
+		t.Error("q is shadowed with the input unfocused")
+	}
+}
+
+// TestKeyBindingsSwallow checks that the bindings after a key.Swallow, in
+// the order keys go, are listed shadowed, but for priority ones before it,
+// and that it takes their keys.
+func TestKeyBindingsSwallow(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	cancel := key.New("test.cancel", "cancel", "esc")
+	swallowing := true
+	h.layout = func() Child {
+		return Column(
+			Text("search").ID("in").Focusable().Keys(
+				h.log.do(cancel, "cancel"),
+				key.Swallow().When(func() bool { return swallowing }),
+				h.log.do(key.New("test.after", "after", "f3"), "after"),
+			),
+		).ID("app").Keys(
+			h.log.do(kbQuit, "quit"),
+			h.log.do(key.New("test.save", "save", "ctrl+s").WithPriority(), "save"),
+			h.log.do(key.New("test.off", "off", "f4"), "off").When(func() bool { return false }),
+		)
+	}
+	shadowed := func() map[string]bool {
+		h.draw()
+		out := map[string]bool{}
+		for _, s := range h.r.Bindings() {
+			for _, b := range s.Bindings {
+				out[b.ID] = b.Shadowed
+			}
+		}
+		return out
+	}
+
+	h.focus.Set("in")
+	got := shadowed()
+	want := map[string]bool{"test.cancel": false, "test.after": true, "test.quit": true, "test.save": false, "focus.next": true, "test.off": false}
+	for id, w := range want {
+		if got[id] != w {
+			t.Errorf("%s shadowed %v, want %v", id, got[id], w)
+		}
+	}
+	h.key("q")
+	h.key("f3")
+	h.key("ctrl+s")
+	h.key("esc")
+	if log := h.log.take(); !slices.Equal(log, []string{"save", "cancel"}) {
+		t.Errorf("ran %v, want the priority binding and the one before the swallow", log)
+	}
+
+	// While it's off, it takes nothing.
+	swallowing = false
+	if shadowed()["test.quit"] {
+		t.Error("q is shadowed by a swallow that's off")
+	}
+	h.key("q")
+	if log := h.log.take(); !slices.Equal(log, []string{"quit"}) {
+		t.Errorf("with the swallow off, q ran %v", log)
+	}
+}
+
+// TestRunNext checks that RunNext runs a binding as Root.Update gets its
+// message, in the frame drawn by then.
+func TestRunNext(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	open := true
+	h.layout = func() Child {
+		var layers []LayerNode
+		if open {
+			layers = append(layers, Layer(Text("dialog")).Modal())
+		}
+		return Overlay(Text("page"), layers...).ID("app").Keys(h.log.do(kbQuit, "quit"))
+	}
+	h.draw()
+	if _, ran := h.r.Run(kbQuit.ID); ran {
+		t.Fatal("Run reached a binding under a modal layer")
+	}
+	msg := h.r.RunNext(kbQuit.ID)()
+	open = false
+	h.draw()
+	h.r.Update(msg)
+	if log := h.log.take(); !slices.Equal(log, []string{"quit"}) {
+		t.Fatalf("RunNext ran %v, want quit", log)
+	}
+	// Another root's message is not its to run.
+	New().Update(msg)
+	if log := h.log.take(); len(log) > 0 {
+		t.Fatalf("another root ran %v", log)
+	}
+}
