@@ -391,6 +391,24 @@ func TestKeys(t *testing.T) {
 	}
 }
 
+// Intercept's handlers come before the input's own, so one takes a letter
+// it would type, while its When holds.
+func TestIntercept(t *testing.T) {
+	closed := 0
+	in := NewText()
+	in.Intercept(key.Do(key.New("test.close", "close", "?"), func() tea.Cmd { closed++; return nil }).
+		When(func() bool { return in.Value() == "" }))
+	hs := newHarness(t, in, 20)
+	hs.typed("?")
+	if closed != 1 || in.Value() != "" {
+		t.Fatalf("? on an empty input: closed %d, value %q", closed, in.Value())
+	}
+	hs.typed("a?")
+	if closed != 1 || in.Value() != "a?" {
+		t.Fatalf("? after text: closed %d, value %q", closed, in.Value())
+	}
+}
+
 func TestMouse(t *testing.T) {
 	var focus bloom.Focus
 	in := NewText().SetID("path").FocusFrom(&focus).SetValue("secret/team-a")

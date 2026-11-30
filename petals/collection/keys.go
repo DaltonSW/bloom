@@ -33,25 +33,28 @@ type KeyMap struct {
 // DefaultKeyMap returns the arrows, j and k, and ctrl+n and ctrl+p to move,
 // the usual paging keys, right and left (l and h) to expand and collapse,
 // enter to activate, space to select, shift with a move to mark a range,
-// ctrl+a to mark all, and esc to clear the selection.
+// ctrl+a to mark all, and esc to clear the selection. Short help shows up
+// and down as one hint, "↑↓ move", first, and leaves the paging keys and
+// those of a multiple selection but space to full help (see
+// [key.Binding.Group], [key.Binding.Order] and [key.Binding.Secondary]).
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
-		Up:             key.New("collection.up", "up", "up", "k", "ctrl+p").WithHelp("↑/k"),
-		Down:           key.New("collection.down", "down", "down", "j", "ctrl+n").WithHelp("↓/j"),
-		PageUp:         key.New("collection.page-up", "page up", "pgup"),
-		PageDown:       key.New("collection.page-down", "page down", "pgdown"),
-		Home:           key.New("collection.home", "first", "home"),
-		End:            key.New("collection.end", "last", "end"),
+		Up:             key.New("collection.up", "up", "up", "k", "ctrl+p").WithHelp("↑/k").WithGroup("move").WithOrder(-1),
+		Down:           key.New("collection.down", "down", "down", "j", "ctrl+n").WithHelp("↓/j").WithGroup("move").WithOrder(-1),
+		PageUp:         key.New("collection.page-up", "page up", "pgup").WithSecondary(),
+		PageDown:       key.New("collection.page-down", "page down", "pgdown").WithSecondary(),
+		Home:           key.New("collection.home", "first", "home").WithSecondary(),
+		End:            key.New("collection.end", "last", "end").WithSecondary(),
 		Expand:         key.New("collection.expand", "expand", "right", "l").WithHelp("→/l"),
 		Collapse:       key.New("collection.collapse", "collapse", "left", "h").WithHelp("←/h"),
 		Activate:       key.New("collection.activate", "open", "enter"),
 		Toggle:         key.New("collection.toggle", "select", "space"),
-		ExtendUp:       key.New("collection.extend-up", "select up", "shift+up"),
-		ExtendDown:     key.New("collection.extend-down", "select down", "shift+down"),
-		ExtendHome:     key.New("collection.extend-home", "select to first", "shift+home"),
-		ExtendEnd:      key.New("collection.extend-end", "select to last", "shift+end"),
-		SelectAll:      key.New("collection.select-all", "select all", "ctrl+a"),
-		ClearSelection: key.New("collection.clear-selection", "select none", "esc"),
+		ExtendUp:       key.New("collection.extend-up", "select up", "shift+up").WithSecondary(),
+		ExtendDown:     key.New("collection.extend-down", "select down", "shift+down").WithSecondary(),
+		ExtendHome:     key.New("collection.extend-home", "select to first", "shift+home").WithSecondary(),
+		ExtendEnd:      key.New("collection.extend-end", "select to last", "shift+end").WithSecondary(),
+		SelectAll:      key.New("collection.select-all", "select all", "ctrl+a").WithSecondary(),
+		ClearSelection: key.New("collection.clear-selection", "select none", "esc").WithSecondary(),
 	}
 }
 

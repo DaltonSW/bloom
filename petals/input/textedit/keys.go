@@ -42,7 +42,9 @@ type KeyMap struct {
 }
 
 // DefaultKeyMap returns the keys most terminal programs share: the arrows,
-// readline's ctrl and alt keys, shift to select, and ctrl+z to undo.
+// readline's ctrl and alt keys, shift to select, and ctrl+z to undo. Help
+// lists the editing keys a reminder is worth, such as undo and ctrl+w,
+// leaving them out of short help, as [key.Binding.Secondary] ones.
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Left:      key.New("textedit.left", "left", "left", "ctrl+b").WithHidden(),
@@ -66,20 +68,20 @@ func DefaultKeyMap() KeyMap {
 		SelectLineEnd:   key.New("textedit.select-line-end", "select to line end", "shift+end").WithHidden(),
 		SelectUp:        key.New("textedit.select-up", "select up", "shift+up").WithHidden(),
 		SelectDown:      key.New("textedit.select-down", "select down", "shift+down").WithHidden(),
-		SelectAll:       key.New("textedit.select-all", "select all", "alt+a"),
+		SelectAll:       key.New("textedit.select-all", "select all", "alt+a").WithSecondary(),
 
 		Backspace:         key.New("textedit.backspace", "delete back", "backspace", "ctrl+h", "shift+backspace").WithHidden(),
 		Delete:            key.New("textedit.delete", "delete", "delete", "ctrl+d").WithHidden(),
-		DeleteWordBack:    key.New("textedit.delete-word-back", "delete word back", "ctrl+w", "alt+backspace", "ctrl+backspace"),
+		DeleteWordBack:    key.New("textedit.delete-word-back", "delete word back", "ctrl+w", "alt+backspace", "ctrl+backspace").WithSecondary(),
 		DeleteWordForward: key.New("textedit.delete-word-forward", "delete word", "alt+delete", "alt+d", "ctrl+delete").WithHidden(),
-		DeleteToLineStart: key.New("textedit.delete-to-line-start", "delete to line start", "ctrl+u"),
+		DeleteToLineStart: key.New("textedit.delete-to-line-start", "delete to line start", "ctrl+u").WithSecondary(),
 		DeleteToLineEnd:   key.New("textedit.delete-to-line-end", "delete to line end", "ctrl+k").WithHidden(),
 		Newline:           key.New("textedit.newline", "new line", "enter", "shift+enter").WithHidden(),
 
-		Undo:  key.New("textedit.undo", "undo", "ctrl+z"),
-		Redo:  key.New("textedit.redo", "redo", "ctrl+y", "ctrl+shift+z"),
-		Cut:   key.New("textedit.cut", "cut", "ctrl+x"),
-		Paste: key.New("textedit.paste", "paste", "ctrl+v"),
+		Undo:  key.New("textedit.undo", "undo", "ctrl+z").WithSecondary(),
+		Redo:  key.New("textedit.redo", "redo", "ctrl+y", "ctrl+shift+z").WithSecondary(),
+		Cut:   key.New("textedit.cut", "cut", "ctrl+x").WithSecondary(),
+		Paste: key.New("textedit.paste", "paste", "ctrl+v").WithSecondary(),
 	}
 }
 

@@ -35,8 +35,10 @@
 //
 // The key takes keys as long as no node the button is inside has focus, or
 // one of them does, and [bloom.Root.Bindings] lists it, by its label, for
-// help. [Button.ShowKey] shows a key bound elsewhere, such as on the
-// dialog the button is in.
+// help, as a [key.Binding.Secondary] one: as the button shows it, short
+// help, such as a footer, leaves it out. [Button.ShowKey] shows a key bound
+// elsewhere, such as on the dialog the button is in; mark that one
+// secondary where it's bound, for the same.
 //
 // The button's own bindings, in [DefaultKeyMap], by ID, which press it
 // while it has focus:

@@ -243,7 +243,12 @@ func TestKey(t *testing.T) {
 	var listed bool
 	for _, sc := range h.r.Bindings() {
 		for _, kb := range sc.Bindings {
-			listed = listed || kb.ID == "app.save"
+			if kb.ID == "app.save" {
+				listed = true
+				if !kb.Secondary {
+					t.Error("the button's key, which it shows, isn't secondary")
+				}
+			}
 		}
 	}
 	if !listed {

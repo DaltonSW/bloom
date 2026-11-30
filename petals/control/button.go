@@ -177,8 +177,9 @@ func (b *Button) Rebind(lk key.Lookup) *Button {
 // them does. The key shows as a part of the button, after its label, or
 // with [Button.Mnemonic], as a letter of its label. Its label is what help
 // lists it as, with the nearest node around the button that has an ID (see
-// [bloom.Root.Bindings]). For a key bound elsewhere, such as on the dialog
-// the button is in, see [Button.ShowKey].
+// [bloom.Root.Bindings]), as [key.Binding.Secondary]: the button shows it,
+// so short help, such as a footer, leaves it out. For a key bound
+// elsewhere, such as on the dialog the button is in, see [Button.ShowKey].
 func (b *Button) Key(kb key.Binding) *Button {
 	b.shortcut.Set(kb)
 	b.bindKey = true
@@ -535,6 +536,8 @@ func (b *Button) pressKey() key.Handler {
 }
 
 func (b *Button) ownKey(sk key.Binding) key.Handler {
+	// It shows on the button, so short help doesn't repeat it.
+	sk.Secondary = true
 	return key.Do(sk, b.keyDown).When(b.active)
 }
 

@@ -67,6 +67,7 @@ type Text struct {
 	onChange func(ChangeMsg) tea.Cmd
 	onSubmit func(SubmitMsg) tea.Cmd
 	extra    []key.Handler
+	first    []key.Handler // run before the input's own, from Intercept
 
 	pos bloom.ViewportPos // where the text is scrolled to, sideways
 }
@@ -326,6 +327,13 @@ func (m *Text) OnSubmit(fn func(SubmitMsg) tea.Cmd) *Text { m.onSubmit = fn; ret
 // [KeyMap] Submit or Clear disabled, or with a [key.Handler.When].
 func (m *Text) Keys(hs ...key.Handler) *Text { m.extra = hs; return m }
 
+// Intercept adds hs to the field's node before the input's own handlers,
+// so they take keys it would otherwise use, such as a letter it would
+// type. They take keys only while the input has focus. Give them a
+// [key.Handler.When], such as one that closes a filter on "?" while it's
+// empty, so the input types the key otherwise.
+func (m *Text) Intercept(hs ...key.Handler) *Text { m.first = hs; return m }
+
 // Value returns the text in the input.
 func (m *Text) Value() string { return m.ed.Value() }
 
@@ -421,8 +429,9 @@ func (m *Text) handlers(frame func() *bloom.Frame) []key.Handler {
 	km := m.km()
 	after := m.after(frame)
 	ghost := func() bool { return m.Ghost() != "" }
-	hs := []key.Handler{
-		key.Captures(key.CaptureText),
+	hs := []key.Handler{key.Captures(key.CaptureText)}
+	hs = append(hs, m.first...)
+	hs = append(hs,
 		key.Do(km.Accept, func() tea.Cmd { return m.accept(frame) }).When(ghost),
 		// Right and end take the ghost text too, at the end of the value,
 		// as shells do, before the editor's bindings of the same keys, which
@@ -433,7 +442,7 @@ func (m *Text) handlers(frame func() *bloom.Frame) []key.Handler {
 		key.Do(km.Clear, func() tea.Cmd { return m.clear(frame) }).When(func() bool {
 			return m.clearable && !m.ed.Empty()
 		}),
-	}
+	)
 	hs = append(hs, m.ed.Handlers(after)...)
 	return append(hs, m.extra...)
 }
