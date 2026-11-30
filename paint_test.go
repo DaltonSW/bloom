@@ -11,10 +11,12 @@ import (
 	"testing"
 	"unsafe"
 
-	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/fx"
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"getsteep.dev/steep/snapshot"
+
+	"bloomfx.dev/bloom/canvas"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -242,4 +244,16 @@ func TestTransitionKeepsBackground(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestBackdrop(t *testing.T) {
+	t.Parallel()
+
+	base := Text(strings.Repeat("base text \n", 4)).Style(lipgloss.NewStyle().Foreground(lipgloss.Color("#ff8800")))
+	tree := Overlay(base,
+		Layer(Box(border, Text("vex"))).
+			Backdrop(fx.Recolor{Fg: lipgloss.Color("#666666"), Bg: lipgloss.Color("#111111")}).
+			Shadow(1, 1, fx.Dim{Amount: 1}),
+	)
+	snapshot.RequireEqual(t, New().Render(14, 6, tree))
 }

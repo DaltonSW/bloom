@@ -2,7 +2,7 @@
 version: "3"
 
 vars:
-  MODULES: [".", petals, _examples, _integration]
+  MODULES: [".", petals, _examples]
   MODRELEASE: github.com/lrstanley/x/cmd/modrelease@latest
 
 method: timestamp

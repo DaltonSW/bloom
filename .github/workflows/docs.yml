@@ -8,11 +8,11 @@ name: docs
 on:
   pull_request:
     branches: [master]
-    paths-ignore: ["_integration/**", ".gitignore", "**/*.md", ".github/ISSUE_TEMPLATE/**"]
+    paths-ignore: [".gitignore", "**/*.md", ".github/ISSUE_TEMPLATE/**"]
     types: [opened, edited, reopened, synchronize, unlocked]
   push:
     branches: [master]
-    paths-ignore: ["_integration/**", ".gitignore", "**/*.md", ".github/ISSUE_TEMPLATE/**"]
+    paths-ignore: [".gitignore", "**/*.md", ".github/ISSUE_TEMPLATE/**"]
   workflow_dispatch: {}
 
 concurrency:

@@ -6,15 +6,21 @@ package bloom
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"io"
 	"runtime"
 	"slices"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 	"unsafe"
+
+	"bloomfx.dev/bloom/anim"
+	"getsteep.dev/steep"
+	"github.com/charmbracelet/x/ansi"
 
 	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/fx"
@@ -453,4 +459,126 @@ func TestBubbleTeaSameContent(t *testing.T) {
 		<-done
 		t.Fatalf("the second click ran the first handler again (swapped %t)", m.swapped)
 	}
+}
+
+// itemID is the ID of the sidebar's items: itemID.Sub(i) is item i.
+const itemID ID = "item"
+
+// app is a small program using every part of the package together: a
+// collapsible sidebar of clickable, focusable items, and a modal help dialog
+// that slides in over a dimmed backdrop and closes on a click outside it.
+type app struct {
+	ui       *Root
+	w, h     int
+	selected int
+	focus    Focus
+	help     anim.Presence
+}
+
+func newApp() *app {
+	m := &app{selected: -1, help: anim.NewPresence(anim.Duration(120 * time.Millisecond))}
+	m.ui = New(WithFocus(&m.focus))
+	return m
+}
+
+func (m *app) Init() tea.Cmd { return m.ui.Init() }
+
+func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	cmd := m.ui.Update(msg)
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.w, m.h = msg.Width, msg.Height
+	case tea.KeyPressMsg:
+		switch msg.String() {
+		case "q":
+			return m, tea.Quit
+		case "tab":
+			m.focus.Next(m.ui.Frame())
+		case "?":
+			return m, tea.Batch(cmd, m.toggleHelp())
+		}
+	}
+	return m, tea.Batch(cmd, m.help.Update(msg))
+}
+
+func (m *app) toggleHelp() tea.Cmd {
+	if m.help.Shown() {
+		m.focus.Pop()
+	} else {
+		m.focus.Push("help")
+	}
+	return m.help.Toggle()
+}
+
+func (m *app) View() tea.View {
+	items := make([]Child, 0, 5)
+	focus := "none"
+	for i := range 4 {
+		label := fmt.Sprintf(" item %02d", i)
+		if m.focus.Is(itemID.Sub(i)) {
+			label = ">" + label[1:]
+			focus = strconv.Itoa(i)
+		}
+		items = append(items, Text(label).ID(itemID.Sub(i)).Focusable().
+			On(on.Click(func() tea.Cmd { m.selected = i; return nil })))
+	}
+	items = append(items, Space())
+
+	base := Column(
+		Fill(Row(
+			Fixed(14, Box(rounded, Column(items...))).ID("sidebar").Collapsible(1),
+			Fill(Box(rounded, Text(fmt.Sprintf("selected: %d", m.selected)))).Min(24),
+		)),
+		Text("focus: "+focus),
+	)
+
+	var layers []LayerNode
+	if m.help.Visible() {
+		layers = append(layers, Layer(Box(rounded.Padding(0, 1), Text("Keyboard help\n\ntab  focus\n?    close"))).
+			ID("help").
+			Modal().
+			On(on.ClickOutside(m.toggleHelp)).
+			Backdrop(fx.Dim{Amount: 0.5}).
+			Transition(m.help.Progress(), fx.Slide{From: fx.Bottom}, fx.Fade{}))
+	}
+
+	v := m.ui.View(m.w, m.h, Overlay(base, layers...))
+	v.AltScreen = true
+	return v
+}
+
+func TestApp(t *testing.T) {
+	t.Parallel()
+
+	h := steep.NewHarness(t, newApp(), steep.WithWindowSize(50, 12), steep.WithTimeout(10*time.Second))
+	h.Wait("item 03")
+
+	// The sidebar's border is the first row and column, so item 2 is at 2,3.
+	h.LeftClick(3, 3).Wait("selected: 2").Wait("focus: 2")
+
+	h.Key("tab").Wait(">item 03")
+	h.Key("tab").Wait(">item 00")
+
+	// The dialog slides in from the bottom, and is only beside item 02 once
+	// it's in place: settling alone can stop on a frame of the slide when
+	// the machine is busy.
+	h.Key("?").Wait("│ item 02    ││ ╭───────────────╮").WaitSettle()
+	h.AssertSnapshot()
+
+	// Focus is confined to the dialog, which has nothing to focus. Opening
+	// it already shows "focus: none", so a wait would pass before the tab is
+	// handled: settle, then check the tab did not leave the dialog.
+	h.Key("tab").WaitSettle().Assert("focus: none")
+
+	// A click on the backdrop closes the dialog and gives focus back.
+	h.LeftClick(1, 1).WaitNot("Keyboard help").Wait("focus: 0")
+
+	// The harness has no pseudo-terminal to signal a resize with, so it is
+	// reported in band, as steep's own resize tests do.
+	if _, err := h.Session().Write([]byte(ansi.SetModeInBandResize)); err != nil {
+		t.Fatal(err)
+	}
+	h.Resize(30, 12).WaitNot("item 00").Wait("selected: 2")
+	h.QuitProgram()
+	h.WaitFinished()
 }
