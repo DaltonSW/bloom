@@ -1,0 +1,13 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+// Package petals is bloom's library of ready-made widgets, each in a package
+// of its category: [bloomfx.dev/petals/collection], the model behind every
+// list-like petal, [bloomfx.dev/petals/overlay] for what floats over the
+// rest, and more to come.
+//
+// Every petal is drawn from [bloomfx.dev/bloom/style] roles, never colors,
+// takes its keys from a [bloomfx.dev/bloom/key] keymap with stable IDs, and
+// is placed in a layout like any other bloom child.
+package petals
