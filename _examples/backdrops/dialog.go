@@ -5,15 +5,19 @@
 package main
 
 import (
+	"time"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 )
 
-// dialogKeys are the dialog's bindings, on its layer, which keys go to
+// dialogKeys are the dialog's bindings, on its buttons, which keys go to
 // while it is open.
 type dialogKeys struct {
 	Next, Close key.Binding
@@ -31,10 +35,21 @@ var _ = key.Register(defaultDialogKeys())
 // dialog is a modal dialog about one of the dialogs' backdrops, which
 // changes the screen beneath it as it fades in and out.
 type dialog struct {
-	st       styles
-	keys     dialogKeys
-	presence anim.Presence
-	next     func() tea.Cmd // switches to the next backdrop
+	st          styles
+	presence    anim.Presence
+	next, close *control.Button // each with its key, and a click
+}
+
+// newDialog returns the dialog, whose next button runs next, switching to
+// the next backdrop.
+func newDialog(st styles, next func() tea.Cmd) *dialog {
+	d := &dialog{st: st, presence: anim.NewPresence(anim.Duration(350 * time.Millisecond))}
+	keys, raised := defaultDialogKeys(), st.theme.On(style.Raised)
+	d.next = control.NewButton("next backdrop").Key(keys.Next).OnPress(next).
+		Styles(control.StylesFor(raised, style.Primary, style.Soft))
+	d.close = control.NewButton("close").Key(keys.Close).OnPress(d.presence.Hide).
+		Styles(control.StylesFor(raised, style.Neutral, style.Soft))
+	return d
 }
 
 // Layer is the dialog's layer, about backdrop b, with b's effects as its
@@ -46,15 +61,11 @@ func (d *dialog) Layer(b backdrop, effects ...fx.Effect) bloom.LayerNode {
 		bloom.Text(" ").Style(d.st.dialogText),
 		bloom.Text(b.about).Style(d.st.dialogText),
 		bloom.Text(" ").Style(d.st.dialogText),
-		bloom.Text(hints(d.keys.Next, d.keys.Close)).Style(d.st.dialogDim),
+		bloom.Row(d.next, d.close).Gap(2),
 	))).Modal().
 		Anchor(bloom.Center, bloom.End).
 		Margin(2).
 		Backdrop(effects...).
 		Presence(d.presence, fx.Fade{}).
-		On(on.ClickOutside(func() tea.Cmd { return d.presence.Hide() })).
-		Keys(
-			key.Do(d.keys.Next, d.next),
-			key.Do(d.keys.Close, d.presence.Hide),
-		)
+		On(on.ClickOutside(func() tea.Cmd { return d.presence.Hide() }))
 }

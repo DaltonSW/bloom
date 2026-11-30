@@ -8,8 +8,8 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 )
 
 // confirmKeys are the confirm dialog's bindings.
@@ -35,14 +35,22 @@ type answerMsg struct {
 // confirmDialog asks whether to open a file. It's a modal layer: while it's
 // open, keys stop at it, but for priority bindings.
 type confirmDialog struct {
-	id   bloom.ID
-	look *look
-	keys confirmKeys
-	name string // the file asked about, or "" while closed
+	id      bloom.ID
+	look    *look
+	keys    confirmKeys
+	name    string          // the file asked about, or "" while closed
+	yes, no *control.Button // each with its key, and a click answers too
 }
 
 func newConfirmDialog(id bloom.ID, lk *look) *confirmDialog {
-	return &confirmDialog{id: id, look: lk, keys: defaultConfirmKeys()}
+	d := &confirmDialog{id: id, look: lk, keys: defaultConfirmKeys()}
+	// The buttons have the keys, which help lists with the dialog's layer.
+	sc := lk.theme.On(style.Raised)
+	d.yes = control.NewButton("open").Key(d.keys.Yes).OnPress(d.answer(true)).
+		Styles(control.StylesFor(sc, style.Primary, style.Solid))
+	d.no = control.NewButton("cancel").Key(d.keys.No).OnPress(d.answer(false)).
+		Styles(control.StylesFor(sc, style.Neutral, style.Soft))
+	return d
 }
 
 // Ask opens the dialog, asking about name.
@@ -63,25 +71,16 @@ func (d *confirmDialog) answer(yes bool) func() tea.Cmd {
 
 // Layer is the dialog, for the app's overlay, while it's open.
 func (d *confirmDialog) Layer() bloom.LayerNode {
-	return bloom.Layer(d).ID(d.id).Modal().Shadow(1, 1).Keys(
-		key.Do(d.keys.Yes, d.answer(true)),
-		key.Do(d.keys.No, d.answer(false)),
-	)
+	return bloom.Layer(d).ID(d.id).Modal().Shadow(1, 1)
 }
 
 // Layout implements [bloom.Child].
 func (d *confirmDialog) Layout(bloom.Context) bloom.Child {
 	sc := d.look.theme.On(style.Raised)
-	button := func(b key.Binding, label string, st lipgloss.Style) bloom.Child {
-		return bloom.Text(" " + b.Glyph() + " " + label + " ").Style(st)
-	}
 	body := bloom.Column(
 		bloom.Text("Open "+d.name+"?").Style(sc.Heading()),
 		bloom.Fixed(1, nil),
-		bloom.Row(
-			button(d.keys.Yes, "open", sc.Tone(style.Primary, style.Solid, style.Idle)),
-			button(d.keys.No, "cancel", sc.Tone(style.Neutral, style.Soft, style.Idle)),
-		).Gap(2),
+		bloom.Row(d.yes, d.no).Gap(2),
 	)
 	return bloom.Box(sc.Box(style.Focus).Padding(1, 3), body)
 }

@@ -5,24 +5,27 @@
 package main
 
 import (
+	"time"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/flex"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 )
 
-// confirmKeys are the dialog's bindings.
+// confirmKeys are the dialog's bindings, besides its buttons', which enter
+// and space press. Cancel is the cancel button's own, which shows on it.
 type confirmKeys struct {
-	Switch, Accept, Cancel key.Binding
+	Switch, Cancel key.Binding
 }
 
 func defaultConfirmKeys() confirmKeys {
 	return confirmKeys{
 		Switch: key.New("confirm.switch", "switch", "left", "right", "tab").WithHelp("←→"),
-		Accept: key.New("confirm.accept", "choose", "enter"),
 		Cancel: key.New("confirm.cancel", "cancel", "esc"),
 	}
 }
@@ -32,47 +35,58 @@ var _ = key.Register(defaultConfirmKeys())
 // confirm is the dialog that asks before restarting a service, which slides
 // up over a dimmed backdrop.
 type confirm struct {
-	st      styles
-	keys    confirmKeys
-	shown   anim.Presence
-	restart bool // the dialog's selected button
+	st              styles
+	keys            confirmKeys
+	shown           anim.Presence
+	restart, cancel *control.Button // they take the model's focus
 
 	// close closes the dialog, restarting the service if restart is true.
 	close func(restart bool) tea.Cmd
 }
 
-// open shows the dialog, with restart selected.
+// newConfirm returns the dialog, whose buttons take focus from focus, and
+// which closes with done.
+func newConfirm(st styles, focus *bloom.Focus, done func(restart bool) tea.Cmd) confirm {
+	button := func(label string, s control.Styles, restart bool) *control.Button {
+		return control.NewButton(label).Styles(s).FocusFrom(focus).
+			OnPress(func() tea.Cmd { return done(restart) })
+	}
+	keys := defaultConfirmKeys()
+	return confirm{
+		st:      st,
+		keys:    keys,
+		shown:   anim.NewPresence(anim.Duration(220*time.Millisecond), anim.FPS(120)),
+		restart: button("restart", st.restart, true),
+		cancel:  button("cancel", st.cancel, false).Key(keys.Cancel),
+		close:   done,
+	}
+}
+
+// open shows the dialog, with restart focused.
 func (c *confirm) open() tea.Cmd {
-	c.restart = true
-	return c.shown.Show()
+	return tea.Batch(c.restart.Focus(), c.shown.Show())
 }
 
 // handlers are the dialog's bindings, on its layer. The layer is modal and
 // has the focus while it's shown, so the app's keys don't reach past it.
 func (c *confirm) handlers() []key.Handler {
 	return []key.Handler{
-		key.Do(c.keys.Switch, func() tea.Cmd { c.restart = !c.restart; return nil }),
-		key.Do(c.keys.Accept, func() tea.Cmd { return c.close(c.restart) }),
-		key.Do(c.keys.Cancel, func() tea.Cmd { return c.close(false) }),
+		key.Do(c.keys.Switch, func() tea.Cmd {
+			if c.restart.Focused() {
+				return c.cancel.Focus()
+			}
+			return c.restart.Focus()
+		}),
 	}
 }
 
 // Layer is the dialog, asking whether to restart service.
 func (c *confirm) Layer(service string) bloom.LayerNode {
-	restart, restartHover := c.st.button, c.st.buttonHover
-	cancel, cancelHover := c.st.active, c.st.activeHover
-	if c.restart {
-		restart, restartHover, cancel, cancelHover = cancel, cancelHover, restart, restartHover
-	}
-
 	body := bloom.Column(
 		bloom.Text("Restart "+service+"?").Style(c.st.dialogTitle),
 		bloom.Text("In-flight requests will be drained first.").Style(c.st.dialogText),
 		bloom.Fixed(1, nil),
-		bloom.Row(
-			bloom.Text("restart").Style(restart).HoverStyle(restartHover).On(on.Click(func() tea.Cmd { return c.close(true) })),
-			bloom.Text("cancel").Style(cancel).HoverStyle(cancelHover).On(on.Click(func() tea.Cmd { return c.close(false) })),
-		).Gap(2).Justify(flex.End),
+		bloom.Row(c.restart, c.cancel).Gap(2).Justify(flex.End),
 	)
 
 	return bloom.Layer(bloom.Box(c.st.dialog, body)).

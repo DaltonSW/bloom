@@ -38,6 +38,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -50,6 +51,7 @@ type model struct {
 	w, h int
 
 	table table
+	tools []*control.Button
 
 	focus bloom.Focus
 	tips  bloom.Tooltips
@@ -70,6 +72,7 @@ func newModel() *model {
 		bloom.WithTooltips(m.tips),
 	)
 	m.table = table{st: m.st, keys: defaultTableKeys(), selected: -1}
+	m.tools = newTools(m.st.theme, &m.focus, m.press)
 	return m
 }
 
@@ -96,7 +99,7 @@ func (m *model) View() tea.View {
 	// app's bindings go on the outermost node.
 	v := m.ui.View(m.w, m.h, bloom.Column(
 		bloom.Box(m.st.page, bloom.Column(
-			toolbar{st: &m.st, focus: &m.focus, note: m.note, press: m.press},
+			toolbar{st: &m.st, buttons: m.tools, note: m.note},
 			bloom.Fixed(1, nil),
 			&m.table,
 		)),

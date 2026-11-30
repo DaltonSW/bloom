@@ -24,6 +24,7 @@ import (
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/feedback"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -78,6 +79,8 @@ type action struct {
 	write  bool
 	// done is what it reports once it has run.
 	done string
+	// button is its button, for those that have one.
+	button *control.Button
 }
 
 func newActions(k actionKeys) []*action {
@@ -148,6 +151,16 @@ func newModel() *model {
 		// Items aren't disabled, so what can't run is still activated, and
 		// says why.
 		OnActivate(func(e collection.Event) tea.Cmd { return m.use(m.find(e.Key)) })
+	// The actions that write have buttons in their tones.
+	for _, b := range []struct {
+		id   string
+		tone style.Tone
+	}{{"secret.edit", style.Primary}, {"secret.delete", style.Danger}, {"secret.promote", style.Warning}} {
+		a := m.find(b.id)
+		a.button = control.NewButton(a.b.Label).
+			Styles(control.StylesFor(m.theme.Scope, b.tone, style.Solid)).
+			OnPress(func() tea.Cmd { return m.use(a) })
+	}
 	m.focus.Set(paneMenu)
 	return m
 }
@@ -229,23 +242,15 @@ func (m *model) legend(sc style.Scope) bloom.Child {
 	return bloom.Column(rows...)
 }
 
-// buttons are the actions that write, as buttons in their tones: dimmed
-// where they can't run, with their mark before their label.
+// buttons are the actions' buttons, marked by their status: dimmed where
+// they can't run, with their mark before their label, and why in their
+// tooltip, which a click on one that can't run pins open.
 func (m *model) buttons() bloom.Child {
-	t := m.theme
-	fs := m.styles(t.Scope)
 	var out []bloom.Child
-	for _, b := range []struct {
-		id   string
-		tone style.Tone
-	}{{"secret.edit", style.Primary}, {"secret.delete", style.Danger}, {"secret.promote", style.Warning}} {
-		a := m.find(b.id)
-		st, why := m.check(a)
-		state := fs.State(st)
-		btn := t.Tone(b.tone, style.Solid, state).Padding(0, 1)
-		hover := t.Tone(b.tone, style.Solid, state|style.Hover).Padding(0, 1)
-		out = append(out, bloom.Text(fs.Mark(st).Prefix+a.b.Label).Style(btn).HoverStyle(hover).
-			Tooltip(feedback.Tip(st, why)).On(on.Click(func() tea.Cmd { return m.use(a) })))
+	for _, a := range m.actions {
+		if a.button != nil {
+			out = append(out, a.button.Status(m.check(a)))
+		}
 	}
 	return bloom.Row(out...).Gap(2)
 }

@@ -10,6 +10,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 )
@@ -45,16 +46,19 @@ var _ = key.Register(defaultFormKeys())
 // form is the profile form: its inputs, with the language input's
 // suggestions, and its buttons.
 type form struct {
-	st     styles
-	keys   formKeys
-	focus  *bloom.Focus // the model's, which moves between the inputs and buttons
-	inputs map[bloom.ID]*input.Text
-	save   func() tea.Cmd // runs when the save button is pressed
+	st      styles
+	keys    formKeys
+	focus   *bloom.Focus // the model's, which moves between the inputs and buttons
+	inputs  map[bloom.ID]*input.Text
+	buttons struct{ reset, save *control.Button }
 }
 
-// newForm returns the form, its inputs taking focus from focus.
+// newForm returns the form, its inputs and buttons taking focus from focus.
+// Its save button runs save.
 func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
-	f := &form{st: st, keys: defaultFormKeys(), focus: focus, inputs: map[bloom.ID]*input.Text{}, save: save}
+	f := &form{st: st, keys: defaultFormKeys(), focus: focus, inputs: map[bloom.ID]*input.Text{}}
+	f.buttons.reset = newButton(st.button, focus, buttonReset, f.reset)
+	f.buttons.save = newButton(st.buttonMain, focus, buttonSave, save)
 	for _, id := range []bloom.ID{fieldName, fieldEmail, fieldLanguage} {
 		f.inputs[id] = input.NewText().SetID(id).FocusFrom(focus).Placeholder(fields[id].placeholder).
 			Styles(input.DefaultStyles(st.theme.Scope))
@@ -79,11 +83,7 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 		f.field(fieldName),
 		f.field(fieldEmail),
 		f.field(fieldLanguage),
-		bloom.Row(
-			bloom.Space(),
-			button(&f.st, f.focus, buttonReset, f.reset),
-			button(&f.st, f.focus, buttonSave, f.save),
-		).Gap(2),
+		bloom.Row(bloom.Space(), f.buttons.reset, f.buttons.save).Gap(2),
 	).Gap(1))
 }
 

@@ -82,7 +82,7 @@ func newModel() *model {
 		burst: effect(1800 * time.Millisecond),
 		badge: effect(700 * time.Millisecond),
 	}
-	m.form.in = m.form.newConfirm()
+	m.form.in, m.form.button = m.form.newConfirm(), m.form.newButton()
 	m.tour = tour{
 		st:       m.st,
 		keys:     defaultTourKeys(),

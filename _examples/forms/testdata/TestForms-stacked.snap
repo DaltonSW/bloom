@@ -12,9 +12,9 @@
                     │      ┃   ┃   Overwrite the saved profile?     ┃  ┃       │                    
                     │  Emai┃   ┃   It was saved 1 time(s) before.   ┃  ┃       │                    
                     │      ┃   ┃                                    ┃  ┃       │                    
-                    │  Lang┃   ┃            back      overwrite     ┃  ┃       │                    
+                    │  Lang┃   ┃          back  esc    overwrite    ┃  ┃       │                    
                     │      ┃   ┃                                    ┃  ┃       │                    
-                    │      ┗━━━┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛━━┛ave    │                    
+                    │      ┗━━━┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛━━┛save   │                    
                     │                                                          │                    
                     ╰──────────────────────────────────────────────────────────╯                    
                                                                                                     

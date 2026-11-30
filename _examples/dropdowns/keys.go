@@ -6,10 +6,11 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the app's own bindings. Quit and Settings go on the outermost
-// node, so they work wherever the focus is, and Close on the settings
-// dialog, a modal layer, which keys stop at. Quit is a priority binding,
-// so it reaches past the dialog too.
+// keys are the app's own bindings. Quit goes on the outermost node, and
+// Settings is the settings button's own key, so they work wherever the
+// focus is, and Close is the settings dialog's cancel button's, which works
+// while the dialog, a modal layer that keys stop at, is open. Quit is a
+// priority binding, so it reaches past the dialog too.
 type keys struct {
 	Quit, Settings, Close key.Binding
 }

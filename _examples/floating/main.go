@@ -5,7 +5,8 @@
 // Command floating is a tour of overlay.Float, the one way petals place
 // what floats next to something else, and keep it on screen.
 //
-// The toolbar's buttons each open a card of their own, drawn four ways:
+// The toolbar's buttons, from the control petal, each toggle a card of their
+// own, drawn four ways:
 // flush against the button, a cell away from it, with a triangle in the gap
 // pointing at it, and pointing at it with an arrow joined to the card's
 // border. The one at the right edge is shifted along it to stay on screen.
@@ -21,8 +22,8 @@
 // the focus back to what opened it, ctrl+c quits. A click outside what's
 // open closes it, and so does the focus moving out of it, such as with tab
 // from a button whose card is open. Each key is a binding with an ID: the
-// app's in keys.go, and each float's own, overlay.close. The styles are
-// made from a bloom/style theme in styles.go.
+// app's in keys.go, each float's own, overlay.close, and each button's,
+// button.press. The styles are made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -35,6 +36,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/overlay"
 	tea "charm.land/bubbletea/v2"
@@ -57,9 +59,10 @@ var commands = []string{
 
 // card is a toolbar button and the card it opens.
 type card struct {
-	label string
-	text  string
-	float *overlay.Float
+	label  string
+	text   string
+	float  *overlay.Float
+	button *control.Button
 }
 
 type model struct {
@@ -98,6 +101,10 @@ func newModel() *model {
 		{label: "gap", text: "a cell away, centered", float: float("btn-gap").Side(bloom.Bottom, bloom.Center).Gap(1)},
 		{label: "triangle", text: "a ▲ in the gap", float: float("btn-triangle").Styles(m.st.triangle).Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true)},
 		{label: "arrow", text: "pointing at its button", float: float("btn-arrow").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true)},
+	}
+	for _, c := range m.cards {
+		c.button = control.NewButton(c.label).SetID(bloom.ID("btn-" + c.label)).
+			FocusFrom(&m.focus).OnPress(c.float.Toggle)
 	}
 	for i := range 30 {
 		m.tasks = append(m.tasks, fmt.Sprintf("task %02d", i+1))
@@ -189,19 +196,17 @@ func (m *model) layout() bloom.Child {
 	return bloom.Overlay(base, layers...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// button is c's button, with its card below it while open.
+// button is c's button, on while its card is open, with the card below it.
 func (m *model) button(c *card) bloom.Child {
-	id := bloom.ID("btn-" + c.label)
 	st := m.st.button
-	if m.focus.Is(id) || c.float.IsOpen() {
+	if c.float.IsOpen() {
 		st = m.st.buttonOn
 	}
-	b := bloom.Text(c.label).Style(st).ID(id).Focusable().On(on.Press(c.float.Toggle))
 	body := bloom.Column(
 		bloom.Text(strings.ToUpper(c.label[:1])+c.label[1:]).Style(m.st.cardHead),
 		bloom.Text(c.text).Style(m.st.cardText),
 	)
-	return c.float.Attach(b, bloom.Box(m.st.cardPad, body))
+	return c.float.Attach(c.button.Styles(st), bloom.Box(m.st.cardPad, body))
 }
 
 // taskList is the tasks, in a scroll that the wheel and page keys move.

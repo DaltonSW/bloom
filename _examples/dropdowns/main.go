@@ -12,14 +12,19 @@
 // list reads from its Context which side of its field it opened on, to
 // leave the edge facing the field open.
 //
+// The buttons are the control petal's, which take enter, space and a click
+// themselves, and flash as they're pressed. The settings button shows its
+// key, s, as the letter of its label, underlined.
+//
 // Keys: s opens the settings, tab and shift+tab move focus, enter and space
-// open the focused select or pick the option under the cursor, up and down
-// move the cursor, esc closes the list, then the dialog, q quits. A click
-// outside a list closes it, and one outside the dialog closes the dialog.
-// Each key is a binding with an ID, on the node it belongs to: the app's in
-// keys.go, and a select's, which its list captures every key for while
-// it's open, in select.go. The styles are made from a bloom/style theme in
-// styles.go.
+// press the focused button, open the focused select or pick the option
+// under the cursor, up and down move the cursor, esc closes the list, then
+// the dialog, q quits. A click outside a list closes it, and one outside
+// the dialog closes the dialog. Each key is a binding with an ID, on the
+// node it belongs to: the app's in keys.go, on the outermost node, the
+// settings button and the dialog, and a select's, which its list captures
+// every key for while it's open, in select.go. The styles are made from a
+// bloom/style theme in styles.go.
 package main
 
 import (
@@ -33,6 +38,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -60,6 +66,7 @@ type model struct {
 	font     *selectField
 	language *selectField
 	profile  *selectField
+	buttons  struct{ settings, cancel, save *control.Button }
 
 	focus  bloom.Focus
 	status string
@@ -91,6 +98,13 @@ func newModel() *model {
 	m.profile = m.newSelect("Profile", 0, []string{
 		"default", "work", "presentation", "focus",
 	})
+	button := func(id bloom.ID, st control.Styles, press func() tea.Cmd) *control.Button {
+		return control.NewButton(string(id)).SetID(id).Styles(st).FocusFrom(&m.focus).OnPress(press)
+	}
+	m.buttons.settings = button(buttonSettings, m.st.button, m.openSettings).Key(m.keys.Settings).Mnemonic(true)
+	m.buttons.cancel = button(buttonCancel, m.st.button, func() tea.Cmd { return m.closeSettings(false) }).
+		Key(m.keys.Close)
+	m.buttons.save = button(buttonSave, m.st.buttonMain, func() tea.Cmd { return m.closeSettings(true) })
 	m.focus.Set(buttonSettings)
 	return m
 }
@@ -189,7 +203,7 @@ func (m *model) layout() bloom.Child {
 	))
 
 	bar := bloom.Row(
-		m.button(buttonSettings, m.openSettings),
+		m.buttons.settings,
 		bloom.Space(),
 		bloom.Text(m.profile.label).Style(m.st.label),
 		bloom.Fixed(selectWidth, m.profile),
@@ -206,11 +220,7 @@ func (m *model) layout() bloom.Child {
 		m.row(m.theme),
 		m.row(m.font),
 		m.row(m.language),
-		bloom.Row(
-			bloom.Space(),
-			m.button(buttonCancel, func() tea.Cmd { return m.closeSettings(false) }),
-			m.button(buttonSave, func() tea.Cmd { return m.closeSettings(true) }),
-		).Gap(2),
+		bloom.Row(bloom.Space(), m.buttons.cancel, m.buttons.save).Gap(2),
 	).Gap(1)
 	settings := bloom.Layer(bloom.Box(m.st.dialog, body)).
 		ID(scopeSettings).
@@ -218,12 +228,8 @@ func (m *model) layout() bloom.Child {
 		On(on.ClickOutside(func() tea.Cmd { return m.closeSettings(false) })).
 		Backdrop(m.st.backdrop).
 		Shadow(1, 1, fx.Dim{Amount: 0.7}).
-		Presence(m.settings, fx.Fade{}).
-		Keys(key.Do(m.keys.Close, func() tea.Cmd { return m.closeSettings(false) }))
-	return bloom.Overlay(base, settings).Keys(
-		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
-		key.Do(m.keys.Settings, m.openSettings),
-	)
+		Presence(m.settings, fx.Fade{})
+	return bloom.Overlay(base, settings).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 // row is a select in the dialog, with its label.
@@ -232,15 +238,6 @@ func (m *model) row(s *selectField) bloom.Child {
 		bloom.Fixed(12, bloom.Text(s.label).Style(m.st.label)),
 		bloom.Fixed(selectWidth, s),
 	)
-}
-
-// button is a button labeled with its ID, which runs press when pressed.
-func (m *model) button(id bloom.ID, press func() tea.Cmd) bloom.Child {
-	st, hover := m.st.button, m.st.buttonHover
-	if m.focus.Is(id) {
-		st, hover = m.st.buttonOn, m.st.buttonOnHover
-	}
-	return bloom.Text(string(id)).Style(st).HoverStyle(hover).ID(id).Focusable().On(on.Press(press))
 }
 
 func main() {

@@ -38,7 +38,6 @@ type styles struct {
 	dialog      lipgloss.Style // the frame of the dialog
 	dialogTitle lipgloss.Style // the dialog's title
 	dialogText  lipgloss.Style // what the dialog's backdrop does, and blank lines
-	dialogDim   lipgloss.Style // the dialog's notes
 
 	// fx are the colors the effects draw in, which take colors rather than
 	// styles, from the palette's roles.
@@ -77,7 +76,6 @@ func newStyles(t *style.Theme) styles {
 		dialog:      raised.Frame(style.Primary, style.Idle).Padding(1, 4),
 		dialogTitle: raised.ToneText(style.Primary).Bold(true),
 		dialogText:  raised.Fill(),
-		dialogDim:   raised.Muted(),
 	}
 	g := t.Palette().Background
 	s.fx.text, s.fx.primary, s.fx.info = g.Text.Color, g.Primary.Text.Color, g.Info.Text.Color

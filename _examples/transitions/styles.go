@@ -6,6 +6,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
 )
 
@@ -23,7 +24,7 @@ type styles struct {
 	rowOdd  lipgloss.Style // the odd rows of a list
 	panel   lipgloss.Style // the bordered panel a card transitions
 	status  lipgloss.Style // quieter text, such as the status line
-	button  lipgloss.Style // a key that opens a dialog
+	button  control.Styles // a button that opens a dialog
 	dialog  lipgloss.Style // the frame of a dialog
 }
 
@@ -40,7 +41,7 @@ func newStyles(t *style.Theme) styles {
 		rowOdd:  t.On(style.Raised).Fill(),
 		panel:   surface.Frame(style.Secondary, style.Idle).Border(lipgloss.NormalBorder()).Padding(0, 1),
 		status:  t.Muted(),
-		button:  t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
+		button:  control.StylesFor(t.Scope, style.Primary, style.Solid),
 		dialog:  t.Frame(style.Primary, style.Idle).Border(lipgloss.DoubleBorder()).Padding(1, 3),
 	}
 }

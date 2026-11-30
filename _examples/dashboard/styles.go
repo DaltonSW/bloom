@@ -6,6 +6,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -33,10 +34,8 @@ type styles struct {
 	dialog      lipgloss.Style
 	dialogTitle lipgloss.Style
 	dialogText  lipgloss.Style
-	button      lipgloss.Style
-	buttonHover lipgloss.Style
-	active      lipgloss.Style
-	activeHover lipgloss.Style
+	restart     control.Styles
+	cancel      control.Styles
 	toast       lipgloss.Style
 
 	// The escape sequences that start the table's dim and green text. The
@@ -71,10 +70,8 @@ func newStyles(t *style.Theme) styles {
 		dialog:      raised.Frame(style.Warning, style.Idle).Border(lipgloss.ThickBorder()).Padding(1, 2),
 		dialogTitle: raised.Heading(),
 		dialogText:  raised.Muted(),
-		button:      raised.Tone(style.Neutral, style.Solid, style.Idle).Padding(0, 2),
-		buttonHover: raised.Tone(style.Neutral, style.Solid, style.Hover).Padding(0, 2),
-		active:      raised.Tone(style.Warning, style.Solid, style.Idle).Padding(0, 2),
-		activeHover: raised.Tone(style.Warning, style.Solid, style.Hover).Padding(0, 2),
+		restart:     control.StylesFor(raised, style.Warning, style.Solid),
+		cancel:      control.StylesFor(raised, style.Neutral, style.Solid),
 		toast:       raised.Frame(style.Success, style.Idle).Padding(0, 1),
 
 		tableDim:  ansi.NewStyle().ForegroundColor(pal.Background.Muted.Color).String(),

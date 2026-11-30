@@ -13,13 +13,16 @@
 //
 // The inputs are the input petal's, which edit, place the cursor, and take
 // the mouse themselves; text the terminal pastes goes to the focused one.
+// The buttons are the control petal's, which take enter, space and a click
+// themselves, and flash as they're pressed.
 //
 // Keys: tab and shift+tab move focus, typing edits the focused input, enter
-// presses the focused button or picks the first suggestion, esc closes the
-// top dialog, ctrl+c quits. A click outside a dialog closes it. Each key is
-// a binding with an ID, on the node it belongs to: the app's in keys.go, and
-// the form's around the language input, in form.go. The styles are made
-// from a bloom/style theme in styles.go.
+// or space presses the focused button, enter picks the first suggestion, esc
+// closes the top dialog, ctrl+c quits. A click outside a dialog closes it.
+// Each key is a binding with an ID, on the node it belongs to: the app's in
+// keys.go, the form's around the language input, in form.go, and a
+// button's on it. The styles are made from a bloom/style theme in
+// styles.go.
 package main
 
 import (
@@ -34,6 +37,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -68,8 +72,9 @@ type model struct {
 	keys keys
 	w, h int
 
-	form  *form
-	toast toast
+	form    *form
+	toast   toast
+	buttons struct{ cancel, confirm, back, overwrite *control.Button } // the dialogs'
 
 	focus bloom.Focus
 	saved int
@@ -91,6 +96,11 @@ func newModel() *model {
 	// and Root.Key moves it with tab, after the layout's bindings.
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
 	m.form = newForm(m.st, &m.focus, m.askToSave)
+	// Each dialog's button that backs out of it has esc, which shows on it.
+	m.buttons.cancel = newButton(m.st.button, &m.focus, buttonCancel, m.closeTop).Key(m.keys.Close)
+	m.buttons.confirm = newButton(m.st.buttonMain, &m.focus, buttonConfirm, m.confirmSave)
+	m.buttons.back = newButton(m.st.button, &m.focus, buttonBack, m.closeTop).Key(m.keys.Close)
+	m.buttons.overwrite = newButton(m.st.buttonDanger, &m.focus, buttonOverwrite, m.save)
 	m.toast = toast{st: m.st, presence: anim.NewPresence(anim.Duration(600*time.Millisecond), anim.Ease(anim.Linear))}
 	m.focus.Set(fieldName)
 	return m
@@ -193,10 +203,9 @@ func (m *model) layout() bloom.Child {
 }
 
 // layers are the dropdown, the dialogs and the toast. Each dialog is a modal
-// layer, which keys stop at, so each closes itself with esc.
+// layer, which keys stop at, so each closes with esc on its own button.
 func (m *model) layers() []bloom.LayerNode {
 	var layers []bloom.LayerNode
-	closeTop := key.Do(m.keys.Close, m.closeTop)
 
 	// The dropdown is a plain layer under the language input, not modal.
 	if menu, ok := m.form.dropdown(); ok {
@@ -209,11 +218,7 @@ func (m *model) layers() []bloom.LayerNode {
 		bloom.Text("Save profile?").Style(m.st.heading),
 		bloom.Text(profile),
 		bloom.Fixed(1, nil),
-		bloom.Row(
-			bloom.Space(),
-			button(&m.st, &m.focus, buttonCancel, m.closeTop),
-			button(&m.st, &m.focus, buttonConfirm, m.confirmSave),
-		).Gap(2),
+		bloom.Row(bloom.Space(), m.buttons.cancel, m.buttons.confirm).Gap(2),
 	)
 
 	confirm := bloom.Layer(bloom.Box(m.st.dialog, confirmBody)).
@@ -222,8 +227,7 @@ func (m *model) layers() []bloom.LayerNode {
 		On(on.ClickOutside(m.closeTop)).
 		Backdrop(m.st.backdrop).
 		Shadow(1, 1, fx.Dim{Amount: 0.7}).
-		Presence(m.confirm, fx.Fade{}, fx.Slide{From: fx.Bottom}).
-		Keys(closeTop)
+		Presence(m.confirm, fx.Fade{}, fx.Slide{From: fx.Bottom})
 
 	// The spring overshoots 1, which bounces the dialog past its place. It
 	// only moves the dialog: its fade and backdrop follow an eased presence.
@@ -232,11 +236,7 @@ func (m *model) layers() []bloom.LayerNode {
 		bloom.Text("Overwrite the saved profile?").Style(m.st.headingWarn),
 		bloom.Text(fmt.Sprintf("It was saved %d time(s) before.", m.saved)),
 		bloom.Fixed(1, nil),
-		bloom.Row(
-			bloom.Space(),
-			button(&m.st, &m.focus, buttonBack, m.closeTop),
-			button(&m.st, &m.focus, buttonOverwrite, m.save),
-		).Gap(2),
+		bloom.Row(bloom.Space(), m.buttons.back, m.buttons.overwrite).Gap(2),
 	)
 	overwrite := bloom.Layer(bloom.Box(m.st.danger, overwriteBody)).
 		ID(scopeOverwrite).
@@ -245,20 +245,15 @@ func (m *model) layers() []bloom.LayerNode {
 		Offset(0, drop).
 		Backdrop(m.st.backdrop).
 		Shadow(2, 1, fx.Dim{Amount: 0.7}).
-		Presence(m.overwrite, fx.Fade{}).
-		Keys(closeTop)
+		Presence(m.overwrite, fx.Fade{})
 
 	return append(layers, confirm, overwrite, m.toast.Layer())
 }
 
-// button is a button labeled with its ID, which runs press when pressed. It
-// is highlighted while it has focus.
-func button(st *styles, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) bloom.Child {
-	s, hover := st.button, st.buttonHover
-	if focus.Is(id) {
-		s, hover = st.buttonOn, st.buttonOnHover
-	}
-	return bloom.Text(string(id)).Style(s).HoverStyle(hover).ID(id).Focusable().On(on.Press(press))
+// newButton returns a button with ID id, labeled with it, drawn with st,
+// which takes focus from focus and runs press when pressed.
+func newButton(st control.Styles, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) *control.Button {
+	return control.NewButton(string(id)).SetID(id).Styles(st).FocusFrom(focus).OnPress(press)
 }
 
 func main() {

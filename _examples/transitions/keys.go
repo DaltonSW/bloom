@@ -6,8 +6,9 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, which go on the outermost node.
-// Quit has priority, so it reaches past an open dialog, which is modal.
+// keys are the example's own bindings, which go on the outermost node, but
+// for Iris and Unfold, which press the buttons they're on. Quit has
+// priority, so it reaches past an open dialog, which is modal.
 type keys struct {
 	Quit, Pause, Iris, Unfold key.Binding
 }

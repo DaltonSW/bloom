@@ -17,19 +17,15 @@ import (
 type styles struct {
 	theme *style.Theme
 
-	card          lipgloss.Style
-	heading       lipgloss.Style
-	label         lipgloss.Style
-	big           lipgloss.Style
-	button        lipgloss.Style // the deploy button while it isn't focused
-	buttonHover   lipgloss.Style
-	buttonOn      lipgloss.Style
-	buttonOnHover lipgloss.Style // the focused deploy button, under the pointer
-	staged        lipgloss.Style
-	live          lipgloss.Style
-	success       lipgloss.Style
-	tour          lipgloss.Style
-	status        lipgloss.Style
+	card    lipgloss.Style
+	heading lipgloss.Style
+	label   lipgloss.Style
+	big     lipgloss.Style
+	staged  lipgloss.Style
+	live    lipgloss.Style
+	success lipgloss.Style
+	tour    lipgloss.Style
+	status  lipgloss.Style
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -39,17 +35,13 @@ func newStyles(t *style.Theme) styles {
 	return styles{
 		theme: t,
 
-		card:          t.Box(style.Idle).Padding(0, 2),
-		heading:       t.ToneText(style.Primary).Bold(true),
-		label:         t.Muted(),
-		big:           t.Heading(),
-		button:        t.Tone(style.Neutral, style.Solid, style.Idle).Padding(0, 2),
-		buttonHover:   t.Tone(style.Neutral, style.Solid, style.Hover).Padding(0, 2),
-		buttonOn:      t.Tone(style.Primary, style.Solid, style.Focus).Padding(0, 2),
-		buttonOnHover: t.Tone(style.Primary, style.Solid, style.Focus|style.Hover).Padding(0, 2),
-		staged:        t.Muted().Padding(0, 1),
-		live:          t.Tone(style.Success, style.Solid, style.Idle).Padding(0, 1),
-		success:       t.ToneText(style.Success),
+		card:    t.Box(style.Idle).Padding(0, 2),
+		heading: t.ToneText(style.Primary).Bold(true),
+		label:   t.Muted(),
+		big:     t.Heading(),
+		staged:  t.Muted().Padding(0, 1),
+		live:    t.Tone(style.Success, style.Solid, style.Idle).Padding(0, 1),
+		success: t.ToneText(style.Success),
 		// The tour's note is a box in the primary tone, in a heavier line.
 		tour:   t.Box(style.Focus).Border(lipgloss.ThickBorder()).Padding(0, 2),
 		status: t.Muted(),

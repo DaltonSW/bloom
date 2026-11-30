@@ -6,7 +6,8 @@ package main
 
 import (
 	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -35,32 +36,32 @@ var tools = []toolButton{
 	{id: actionSettings, icon: "⚙", tip: "Settings", opts: []bloom.TipOption{bloom.TipSide(bloom.Right)}},
 }
 
+// newTools returns the toolbar's buttons, icons with tooltips, which take
+// focus from focus and run press with their IDs.
+func newTools(t *style.Theme, focus *bloom.Focus, press func(id bloom.ID) tea.Cmd) []*control.Button {
+	st := control.StylesFor(t.Scope, style.Neutral, style.Soft)
+	out := make([]*control.Button, len(tools))
+	for i, tb := range tools {
+		out[i] = control.NewButton(tb.icon).SetID(tb.id).Styles(st).FocusFrom(focus).
+			Tooltip(tb.tip, tb.opts...).
+			OnPress(func() tea.Cmd { return press(tb.id) })
+	}
+	return out
+}
+
 // toolbar is the line at the top: the title, the buttons, and a note of what
 // was done last. The model builds it each frame.
 type toolbar struct {
-	st    *styles
-	focus *bloom.Focus // the model's, which moves along the buttons
-	note  string
-	press func(id bloom.ID) tea.Cmd // runs the button with ID id
+	st      *styles
+	buttons []*control.Button
+	note    string
 }
 
 func (b toolbar) Layout(bloom.Context) bloom.Child {
 	bar := []bloom.Child{bloom.Text("Deployments").Style(b.st.title), bloom.Fixed(1, nil)}
-	for _, t := range tools {
-		bar = append(bar, b.button(t))
+	for _, btn := range b.buttons {
+		bar = append(bar, btn)
 	}
 	bar = append(bar, bloom.Space(), bloom.Text(b.note).Style(b.st.label))
 	return bloom.Row(bar...).Gap(1)
-}
-
-// button is a button of the toolbar, an icon with a tooltip.
-func (b toolbar) button(t toolButton) bloom.Child {
-	st, hover := b.st.tool, b.st.toolHover
-	if b.focus.Is(t.id) {
-		st, hover = b.st.toolOn, b.st.toolOnHover
-	}
-	return bloom.Text(t.icon).Style(st).HoverStyle(hover).
-		ID(t.id).Focusable().
-		On(on.Press(func() tea.Cmd { return b.press(t.id) })).
-		Tooltip(t.tip, t.opts...)
 }

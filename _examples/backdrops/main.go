@@ -14,7 +14,7 @@
 // Keys: tab and the arrows switch the screen's backdrop, b the dialog's, d
 // opens and closes the dialog, space pauses, q quits. Click anywhere to drop
 // a ripple. They are bloom/key bindings: the app's on the outermost node, in
-// keys.go, and the dialog's on its layer, in dialog.go. The styles are made
+// keys.go, and the dialog's on its buttons, in dialog.go. The styles are made
 // from a bloom/style theme in styles.go.
 package main
 
@@ -47,7 +47,7 @@ type model struct {
 	hovered bool // whether the pointer has moved since starting
 	screen  int  // index into screens
 	backed  int  // index into dialogs
-	dialog  dialog
+	dialog  *dialog
 }
 
 func newModel() *model {
@@ -57,12 +57,7 @@ func newModel() *model {
 		clock: anim.NewTicker(),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.dialog = dialog{
-		st:       m.st,
-		keys:     defaultDialogKeys(),
-		presence: anim.NewPresence(anim.Duration(350 * time.Millisecond)),
-		next:     func() tea.Cmd { return m.showDialog((m.backed + 1) % len(dialogs)) },
-	}
+	m.dialog = newDialog(m.st, func() tea.Cmd { return m.showDialog((m.backed + 1) % len(dialogs)) })
 	return m
 }
 

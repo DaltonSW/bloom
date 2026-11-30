@@ -11,9 +11,9 @@
       focus.go                       shift+tab              previous                            
       keys.go                                                                                   
       layer.go                                                                                  
-      mouse.go                        Open README.md?         ymap  priority                    
-      root.go                                                 yphs  priority                    
-      text.go                          y open    n cancel     y style  priority                 
+      mouse.go                       Open README.md?           map  priority                    
+      root.go                                                  phs  priority                    
+      text.go                         open  y    cancel  n      style  priority                 
       viewport.go                                                                               
                                                                                                 
                                                                                                 

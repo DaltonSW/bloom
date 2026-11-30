@@ -69,12 +69,7 @@ func newModel() *model {
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
 	m.sidebar = sidebar{st: m.st, keys: defaultSidebarKeys(), open: true}
 	m.logs = logs{st: m.st}
-	m.confirm = confirm{
-		st:    m.st,
-		keys:  defaultConfirmKeys(),
-		shown: anim.NewPresence(anim.Duration(220*time.Millisecond), anim.FPS(120)),
-		close: m.closeDialog,
-	}
+	m.confirm = newConfirm(m.st, &m.focus, m.closeDialog)
 	m.toast = toast{
 		st:   m.st,
 		keys: defaultToastKeys(),

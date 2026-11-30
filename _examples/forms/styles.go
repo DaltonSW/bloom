@@ -7,6 +7,7 @@ package main
 import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
 )
 
@@ -18,21 +19,22 @@ import (
 type styles struct {
 	theme *style.Theme
 
-	panel         lipgloss.Style
-	heading       lipgloss.Style
-	headingWarn   lipgloss.Style // the heading of the overwrite dialog
-	label         lipgloss.Style
-	button        lipgloss.Style
-	buttonHover   lipgloss.Style
-	buttonOn      lipgloss.Style
-	buttonOnHover lipgloss.Style // the focused button, under the pointer
-	dropdown      lipgloss.Style
-	option        lipgloss.Style
-	dialog        lipgloss.Style
-	danger        lipgloss.Style
-	toastBox      lipgloss.Style
-	statusBar     lipgloss.Style
-	backdrop      fx.Recolor
+	panel       lipgloss.Style
+	heading     lipgloss.Style
+	headingWarn lipgloss.Style // the heading of the overwrite dialog
+	label       lipgloss.Style
+	dropdown    lipgloss.Style
+	option      lipgloss.Style
+	dialog      lipgloss.Style
+	danger      lipgloss.Style
+	toastBox    lipgloss.Style
+	statusBar   lipgloss.Style
+	backdrop    fx.Recolor
+
+	// button is a plain button, such as cancel, buttonMain the one that does
+	// what the form or dialog is for, and buttonDanger the one that
+	// overwrites.
+	button, buttonMain, buttonDanger control.Styles
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -48,20 +50,20 @@ func newStyles(t *style.Theme) styles {
 	return styles{
 		theme: t,
 
-		panel:         t.Box(style.Idle).Padding(1, 2),
-		heading:       t.ToneText(style.Primary).Bold(true),
-		headingWarn:   t.ToneText(style.Danger).Bold(true),
-		label:         t.Muted(),
-		button:        t.Tone(style.Neutral, style.Solid, style.Idle).Padding(0, 2),
-		buttonHover:   t.Tone(style.Neutral, style.Solid, style.Hover).Padding(0, 2),
-		buttonOn:      t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 2),
-		buttonOnHover: t.Tone(style.Primary, style.Solid, style.Hover).Padding(0, 2),
-		dropdown:      overlay.Frame(style.Primary, style.Idle).Border(lipgloss.NormalBorder()),
-		option:        overlay.Text().Padding(0, 1),
-		dialog:        t.Frame(style.Primary, style.Idle).Border(thick).Padding(1, 3),
-		danger:        t.Frame(style.Danger, style.Idle).Border(thick).Padding(1, 3),
-		toastBox:      t.Frame(style.Success, style.Idle).Padding(0, 1),
-		statusBar:     t.Muted(),
-		backdrop:      fx.Recolor{Fg: p.Line.Color, Bg: p.Inset.Color},
+		panel:       t.Box(style.Idle).Padding(1, 2),
+		heading:     t.ToneText(style.Primary).Bold(true),
+		headingWarn: t.ToneText(style.Danger).Bold(true),
+		label:       t.Muted(),
+		dropdown:    overlay.Frame(style.Primary, style.Idle).Border(lipgloss.NormalBorder()),
+		option:      overlay.Text().Padding(0, 1),
+		dialog:      t.Frame(style.Primary, style.Idle).Border(thick).Padding(1, 3),
+		danger:      t.Frame(style.Danger, style.Idle).Border(thick).Padding(1, 3),
+		toastBox:    t.Frame(style.Success, style.Idle).Padding(0, 1),
+		statusBar:   t.Muted(),
+		backdrop:    fx.Recolor{Fg: p.Line.Color, Bg: p.Inset.Color},
+
+		button:       control.DefaultStyles(t.Scope),
+		buttonMain:   control.StylesFor(t.Scope, style.Primary, style.Solid),
+		buttonDanger: control.StylesFor(t.Scope, style.Danger, style.Solid),
 	}
 }

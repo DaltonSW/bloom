@@ -11,7 +11,8 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
-	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 )
@@ -38,8 +39,9 @@ type form struct {
 	keys  formKeys
 	focus *bloom.Focus // the model's, which moves between the input and the button
 
-	in    *input.Text // where the name is typed; enter in it deploys
-	shake anim.Value
+	in     *input.Text     // where the name is typed; enter in it deploys
+	button *control.Button // deploys too
+	shake  anim.Value
 
 	deployed bool
 	burst    anim.Value
@@ -54,6 +56,13 @@ func (f *form) newConfirm() *input.Text {
 		Placeholder(service).
 		Styles(input.DefaultStyles(f.st.theme.Scope)).
 		OnSubmit(func(input.SubmitMsg) tea.Cmd { return f.deploy() })
+}
+
+// newButton returns the deploy button, which confetti bursts from.
+func (f *form) newButton() *control.Button {
+	return control.NewButton("deploy").SetID(buttonDeploy).FocusFrom(f.focus).
+		Styles(control.StylesFor(f.st.theme.Scope, style.Primary, style.Solid)).
+		OnPress(f.deploy)
 }
 
 // reset starts over: an empty input, focused, and nothing deployed.
@@ -90,22 +99,17 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 		field = bloom.Transition(f.shake.Float(), field, fx.Shake{Amount: 3, Times: 3})
 	}
 
-	btn, hover := f.st.button, f.st.buttonHover
-	if f.focus.Is(buttonDeploy) {
-		btn, hover = f.st.buttonOn, f.st.buttonOnHover
-	}
 	msg := bloom.Text(" ")
 	if f.deployed {
 		msg = bloom.Text("✓ " + service + " is live").Style(f.st.success)
 	}
-	deploy := bloom.Text("deploy").Style(btn).HoverStyle(hover).ID(buttonDeploy).Focusable().On(on.Press(f.deploy))
 
 	return bloom.Column(
 		bloom.Text("Deploy "+service+" to production").Style(f.st.heading),
 		bloom.Text("Type the service name to confirm.").Style(f.st.label),
 		bloom.Fixed(1, nil),
 		// The button keeps its own height beside the error under the input.
-		bloom.Row(bloom.Fill(field), bloom.Auto(bloom.Column(bloom.Auto(deploy)))).Gap(2),
+		bloom.Row(bloom.Fill(field), bloom.Auto(bloom.Column(f.button))).Gap(2),
 		msg,
 	).Keys(key.Do(f.keys.Reset, f.reset))
 }

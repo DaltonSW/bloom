@@ -7,6 +7,7 @@ package main
 import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/overlay"
 	"charm.land/lipgloss/v2"
 )
@@ -21,8 +22,8 @@ type styles struct {
 
 	heading  lipgloss.Style
 	muted    lipgloss.Style
-	button   lipgloss.Style
-	buttonOn lipgloss.Style // focused, or with its float open
+	button   control.Styles
+	buttonOn control.Styles // with its float open
 	row      lipgloss.Style
 	rowHover lipgloss.Style
 	rowOpen  lipgloss.Style // the row whose menu is open
@@ -48,8 +49,8 @@ func newStyles(t *style.Theme) styles {
 		triangle: tri,
 		heading:  t.Heading(),
 		muted:    t.Muted(),
-		button:   t.Tone(style.Neutral, style.Outline, style.Idle).Padding(0, 1),
-		buttonOn: t.Tone(style.Primary, style.Solid, style.Focus).Padding(0, 1),
+		button:   control.StylesFor(t.Scope, style.Neutral, style.Outline),
+		buttonOn: control.StylesFor(t.Scope, style.Primary, style.Solid),
 		row:      t.Text().Padding(0, 1),
 		rowHover: style.Onto(t.Text(), t.Row(style.Hover)).Padding(0, 1),
 		rowOpen:  style.Onto(t.On(style.SelectedRow).Text(), t.Row(style.Selected)).Padding(0, 1),

@@ -1,0 +1,22 @@
+                                                                                
+  variants: solid soft outline ghost link                                       
+   solid    soft   [ outline ]   ghost   link                                   
+                                                                                
+  tones                                                                         
+   neutral    primary    secondary    info    success    warning    danger      
+                                                                                
+  with a key: a part of the button, or a letter of its label                    
+   ▶ Run  ctrl+r    Save  ctrl+s    Open                                        
+                                                                                
+  boxed                                                                         
+  ╭──────╮  ╭─────────╮                                                         
+  │ Save │  │ Ship it │                                                         
+  ╰──────╯  ╰─────────╯                                                         
+                                                                                
+  loading      can't run, and says why   hold to confirm                        
+   ⇡ Deploy     ⊘ Promote                 Hold to delete                        
+       Needs a green build on main                                              
+                                                                                
+                                                                                
+                                                                                
+ deployed · tab to move · ctrl+c to quit                                        

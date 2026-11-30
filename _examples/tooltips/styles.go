@@ -23,10 +23,6 @@ type styles struct {
 	label       lipgloss.Style
 	header      lipgloss.Style
 	marker      lipgloss.Style
-	tool        lipgloss.Style
-	toolHover   lipgloss.Style
-	toolOn      lipgloss.Style
-	toolOnHover lipgloss.Style // the focused tool, under the pointer
 	statusBar   lipgloss.Style
 	statusMuted lipgloss.Style // the status line's hint, while tooltips float
 	hint        lipgloss.Style
@@ -59,10 +55,6 @@ func newStyles(t *style.Theme) styles {
 		label:       t.Muted(),
 		header:      t.Muted().Bold(true),
 		marker:      t.ToneText(style.Primary).Bold(true),
-		tool:        t.Tone(style.Neutral, style.Soft, style.Idle).Padding(0, 1),
-		toolHover:   t.Tone(style.Neutral, style.Soft, style.Hover).Padding(0, 1),
-		toolOn:      t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
-		toolOnHover: t.Tone(style.Primary, style.Solid, style.Hover).Padding(0, 1),
 		statusBar:   statusBar,
 		statusMuted: statusMuted.Padding(0, 1),
 		hint:        statusMuted.Padding(0, 1, 0, 0),

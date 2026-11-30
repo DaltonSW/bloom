@@ -36,10 +36,10 @@ func TestFeedback(t *testing.T) {
 	h.Key("r").Wait("rotated: the server allowed it").WaitNot("r?")
 	beat(1200)
 
-	// The delete button is on row 13: its tooltip says why it can't run.
-	h.Mouse(vt.MouseMotion, vt.MouseUnknown, 13, 13).Wait("Your token needs delete on secret/app/db")
+	// The delete button is on row 13: a click on it can't delete, and its
+	// tooltip says why at once.
+	h.LeftClick(13, 13).Wait("Your token needs delete on secret/app/db")
 	beat(1400)
-	h.LeftClick(13, 13).Wait("can't delete")
 	h.Mouse(vt.MouseMotion, vt.MouseUnknown, 60, 15)
 	beat(600)
 

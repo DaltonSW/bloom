@@ -8,9 +8,10 @@
 // Two dialogs open with transitions of their own: one with an iris that
 // grows from the button that opened it, the other unfolding.
 //
-// Keys: d opens the iris dialog, u the unfolding one, esc closes it, space
-// pauses with the gallery fully shown, q quits. The styles are made from a
-// bloom/style theme in styles.go, and the key bindings are in keys.go.
+// Keys: d opens the iris dialog, u the unfolding one, as a click on its
+// button does, esc closes it, space pauses with the gallery fully shown, q
+// quits. The styles are made from a bloom/style theme in styles.go, and the
+// key bindings are in keys.go.
 package main
 
 import (
@@ -25,6 +26,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -48,6 +50,8 @@ type model struct {
 	unfold anim.Presence
 	irisAt image.Point // frame coordinates of the button that opened the iris
 	paused bool
+
+	irisButton, unfoldButton *control.Button
 }
 
 func newModel() *model {
@@ -61,6 +65,16 @@ func newModel() *model {
 		unfold: anim.NewPresence(open...),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	// One dialog opens at once: the other's button waits until it's gone,
+	// as it closes.
+	button := func(label string, id bloom.ID, kb key.Binding, press func() tea.Cmd) *control.Button {
+		return control.NewButton(label).SetID(id).Key(kb).Styles(m.st.button).When(m.closed).OnPress(press)
+	}
+	m.irisButton = button("Iris dialog", buttonIris, m.keys.Iris, func() tea.Cmd {
+		m.irisAt = center(m.ui.Frame(), buttonIris)
+		return m.iris.Show()
+	})
+	m.unfoldButton = button("Unfold dialog", buttonUnfold, m.keys.Unfold, m.unfold.Show)
 	return m
 }
 
@@ -124,25 +138,18 @@ func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.keys.Pause, m.pause),
-		key.Do(m.keys.Iris, func() tea.Cmd {
-			m.irisAt = center(m.ui.Frame(), buttonIris)
-			return m.iris.Show()
-		}).When(m.closed),
-		key.Do(m.keys.Unfold, m.unfold.Show).When(m.closed),
 	}
 }
 
 // layout places the gallery over the bar of buttons, and the dialogs over
-// them both. The app's bindings go on the outermost node, and the bar's
-// keys are written from them.
+// them both. The app's bindings go on the outermost node, but for those of
+// the buttons, which are on them.
 func (m *model) layout() bloom.Child {
 	t := m.t.Float()
 	hint := func(b key.Binding) string { return b.HelpKey() + ": " + b.Label }
 	bar := bloom.Row(
-		bloom.Text(m.keys.Iris.HelpKey()).Style(m.st.button),
-		bloom.Text("Iris dialog").ID(buttonIris),
-		bloom.Text(m.keys.Unfold.HelpKey()).Style(m.st.button),
-		bloom.Text("Unfold dialog").ID(buttonUnfold),
+		m.irisButton,
+		m.unfoldButton,
 		bloom.Text(fmt.Sprintf("t = %.2f · %s · %s", t, hint(m.keys.Pause), hint(m.keys.Quit))).Style(m.st.status).Truncate(),
 	).Gap(1)
 	base := bloom.Column(
