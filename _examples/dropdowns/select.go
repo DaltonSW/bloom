@@ -11,7 +11,9 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/overlay"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -20,16 +22,15 @@ const selectWidth = 22
 
 // selectKeys are a select's bindings, which work while its list is open.
 // Enter and space pick the option under the cursor, as they press the
-// focused field.
+// focused field, and esc closes the list, as the list's float binds it.
 type selectKeys struct {
-	Up, Down, Close key.Binding
+	Up, Down key.Binding
 }
 
 func defaultSelectKeys() selectKeys {
 	return selectKeys{
-		Up:    key.New("select.up", "up", "up", "k").WithHelp("↑/k"),
-		Down:  key.New("select.down", "down", "down", "j").WithHelp("↓/j"),
-		Close: key.New("select.close", "close", "esc"),
+		Up:   key.New("select.up", "up", "up", "k").WithHelp("↑/k"),
+		Down: key.New("select.down", "down", "down", "j").WithHelp("↓/j"),
 	}
 }
 
@@ -55,25 +56,37 @@ type selectField struct {
 	label   string
 	options []string
 	value   int
-	open    bool
 	cursor  int // the option under the cursor while open
+
+	// list is the float the list is in, below the field, or above it when
+	// there's no room below.
+	list *overlay.Float
 }
 
-// Layout is the field of s, and its list while it is open. Both are in an
-// overlay of their own, with the list in a layer that floats: the list is
-// placed against the whole screen, and drawn over what the select is in,
-// such as the dialog, rather than cut off at its edges.
-//
-// The click outside handler is on what holds both, as a click on the list is
-// inside what the list is declared in, wherever the list is drawn. So a click
-// on the field to close the list doesn't open it again.
+// newList returns the float for the list of the select with ID id, which
+// gives the focus back to focus's field as it closes. The list draws its
+// own box, whose edge facing the field is open, so the float draws none.
+func newList(st styles, id bloom.ID, focus *bloom.Focus) *overlay.Float {
+	fst := overlay.DefaultStyles(st.theme)
+	fst.Box = lipgloss.NewStyle()
+	return overlay.New(id).Styles(fst).Focus(focus).Decorate(func(l bloom.LayerNode) bloom.LayerNode {
+		return l.Shadow(1, 1, fx.Dim{Amount: 0.6})
+	})
+}
+
+// Layout is the field of s, and its list while it is open. The float keeps
+// both in an overlay of their own, with the list in a layer that floats: it
+// is placed against the whole screen, and drawn over what the select is in,
+// such as the dialog, rather than cut off at its edges. A click on neither
+// closes the list, so a click on the field to close it doesn't open it
+// again.
 func (s *selectField) Layout(bloom.Context) bloom.Child {
 	st := s.st.input
 	if s.focus.Is(s.id) {
 		st = s.st.inputOn
 	}
 	arrow := "▾"
-	if s.open {
+	if s.list.IsOpen() {
 		arrow = "▴"
 	}
 	// The value, then the arrow at the end of the field, inside its padding.
@@ -86,28 +99,18 @@ func (s *selectField) Layout(bloom.Context) bloom.Child {
 			return nil
 		})).
 		Keys(s.handlers()...)
-
-	var layers []bloom.LayerNode
-	if s.open {
-		layers = append(layers, bloom.Layer(optionList{s: s}).
-			AnchorTo(s.id, bloom.Bottom).
-			Float().
-			Shadow(1, 1, fx.Dim{Amount: 0.6}))
-	}
-	return bloom.Row(bloom.Overlay(in, layers...)).On(on.ClickOutside(func() tea.Cmd {
-		s.open = false
-		return nil
-	}))
+	return s.list.Attach(in, optionList{s: s})
 }
 
 // handlers are the field's bindings. While its list is open, the field
-// captures every key, so the list takes up, down and esc before the dialog
-// around it does, and moving the focus away closes it: the focus keys run
-// here first, and pass, so the focus still moves.
+// captures every key, so the list takes up and down before the dialog
+// around it does, and esc reaches the list's float before the dialog, and
+// moving the focus away closes it: the focus keys run here first, and
+// pass, so the focus still moves.
 func (s *selectField) handlers() []key.Handler {
-	open := func() bool { return s.open }
+	open := s.list.IsOpen
 	closing := func() tea.Cmd {
-		s.open = false
+		s.list.Close()
 		return on.Pass
 	}
 	fk := s.focusKeys()
@@ -121,7 +124,6 @@ func (s *selectField) handlers() []key.Handler {
 			s.cursor = (s.cursor + 1) % len(s.options)
 			return nil
 		}).When(open),
-		key.Do(s.keys.Close, func() tea.Cmd { s.open = false; return nil }).When(open),
 		key.Do(fk.Next, closing).When(open),
 		key.Do(fk.Prev, closing).When(open),
 	}
@@ -130,17 +132,19 @@ func (s *selectField) handlers() []key.Handler {
 // toggle opens the list of s, or picks the option under its cursor and
 // closes it.
 func (s *selectField) toggle() {
-	if s.open {
+	if s.list.IsOpen() {
 		s.pick(s.cursor)
 		return
 	}
 	s.closeLists()
-	s.open, s.cursor = true, s.value
+	s.list.Open()
+	s.cursor = s.value
 }
 
 // pick picks option i, and closes the list.
 func (s *selectField) pick(i int) {
-	s.value, s.open = i, false
+	s.value = i
+	s.list.Close()
 	s.picked(s)
 }
 

@@ -4,13 +4,13 @@
 
 // Command dropdowns is a settings dialog of select fields, each of which
 // keeps its list of options next to it: a select lays out its field and its
-// list together, in an overlay of its own, with the list in a layer that
-// floats. The program never gathers the lists into its top-level overlay,
-// yet a list is drawn whole past the edge of the dialog it is in, and over
-// it. The select on the bar at the bottom of the screen opens its list
-// above it, as there is no room below, and each list reads from its Context
-// which side of its field it opened on, to leave the edge facing the field
-// open.
+// list together, in an overlay of its own, with the list in an
+// overlay.Float, a layer that floats. The program never gathers the lists
+// into its top-level overlay, yet a list is drawn whole past the edge of
+// the dialog it is in, and over it. The select on the bar at the bottom of
+// the screen opens its list above it, as there is no room below, and each
+// list reads from its Context which side of its field it opened on, to
+// leave the edge facing the field open.
 //
 // Keys: s opens the settings, tab and shift+tab move focus, enter and space
 // open the focused select or pick the option under the cursor, up and down
@@ -98,6 +98,7 @@ func newModel() *model {
 // newSelect makes a select showing options[value]. Opening its list closes
 // the others, and picking an option says so in the status line.
 func (m *model) newSelect(label string, value int, options []string) *selectField {
+	id := bloom.NewID("select")
 	return &selectField{
 		st:         m.st,
 		keys:       defaultSelectKeys(),
@@ -107,10 +108,11 @@ func (m *model) newSelect(label string, value int, options []string) *selectFiel
 		picked: func(s *selectField) {
 			m.status = fmt.Sprintf("%s: %s", s.label, s.options[s.value])
 		},
-		id:      bloom.NewID("select"),
+		id:      id,
 		label:   label,
 		options: options,
 		value:   value,
+		list:    newList(m.st, id, &m.focus),
 	}
 }
 
@@ -149,7 +151,7 @@ func (m *model) selects() []*selectField {
 
 func (m *model) closeLists() {
 	for _, s := range m.selects() {
-		s.open = false
+		s.list.Close()
 	}
 }
 

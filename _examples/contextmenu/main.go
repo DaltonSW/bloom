@@ -3,16 +3,16 @@
 // the LICENSE file.
 
 // Command contextmenu is a mock file list with right click menus: one for
-// a file, and one for the empty space below the files. A menu is a layer
-// that opens where the right button came up, flipping to the left of or
-// above the pointer when it would run off the screen, and closes on a click
-// outside it, on escape, or once one of its items is clicked. The click
-// that closes a menu still reaches what it is on, so a right click on
+// a file, and one for the empty space below the files. A menu is an
+// overlay.Float that opens where the right button came up, flipping to the
+// left of or above the pointer when it would run off the screen, and closes
+// on a click outside it, on escape, or once one of its items is clicked. The
+// click that closes a menu still reaches what it is on, so a right click on
 // another file moves the menu there.
 //
 // Keys: esc closes the menu, q quits. Everything else is the mouse. The
 // styles are made from a bloom/style theme in styles.go, the app's key
-// bindings are in keys.go, and the menu's are with it, in menu.go.
+// bindings are in keys.go, and the menu, in menu.go, takes the float's.
 package main
 
 import (
@@ -31,6 +31,9 @@ import (
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
+
+// screenID is the whole screen's, which the menu is placed in.
+const screenID bloom.ID = "screen"
 
 type file struct {
 	name string
@@ -66,7 +69,7 @@ func newModel() *model {
 		status: "right click a file, or the empty space below the files",
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.menu = menu{st: m.st, keys: defaultMenuKeys()}
+	m.menu = newMenu(m.st, screenID)
 	return m
 }
 
@@ -172,9 +175,9 @@ func (m *model) layout() bloom.Child {
 	// closes the menu on press still finds its file on release.
 	var layers []bloom.LayerNode
 	if m.menu.isOpen() {
-		layers = append(layers, m.menu.Layer(m.w, m.h))
+		layers = append(layers, m.menu.Layer())
 	}
-	return bloom.Overlay(base, layers...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
+	return bloom.Overlay(base.ID(screenID), layers...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 func main() {

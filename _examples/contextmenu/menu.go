@@ -10,9 +10,10 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
-	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/overlay"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // menuWidth is the width of a menu and its items.
@@ -27,44 +28,36 @@ type action struct {
 
 var rule = action{}
 
-// menuKeys are the menu's bindings, on its layer, so they work while it is
-// open.
-type menuKeys struct {
-	Close key.Binding
-}
-
-func defaultMenuKeys() menuKeys {
-	return menuKeys{
-		Close: key.New("menu.close", "close", "esc"),
-	}
-}
-
-var _ = key.Register(defaultMenuKeys())
-
-// menu is the right click menu, a layer that is open while it has items.
+// menu is the right click menu, a float that opens where the right button
+// came up, and flips to the left of or above it near the screen's edges.
 type menu struct {
 	st    styles
-	keys  menuKeys
-	items []action    // the open menu's items, or none while it is closed
-	at    image.Point // where the right button came up for the menu
+	float *overlay.Float
+	items []action // the open menu's items
 }
 
+func newMenu(st styles, screen bloom.ID) menu {
+	// The items are filled with the overlay's shade, which sets the menu
+	// apart from the list, so the float draws no box of its own.
+	fst := overlay.DefaultStyles(st.theme)
+	fst.Box = lipgloss.NewStyle()
+	return menu{st: st, float: overlay.New(screen).Side(bloom.BottomRight, bloom.Start).Styles(fst)}
+}
+
+// open opens the menu with items, with its top-left corner at the cell at,
+// on screen, where the right button came up.
 func (mn *menu) open(at image.Point, items ...action) tea.Cmd {
-	mn.items, mn.at = items, at
-	return nil
+	mn.items = items
+	mn.float.At(image.Rectangle{Min: at, Max: at})
+	return mn.float.Open()
 }
 
-func (mn *menu) isOpen() bool { return len(mn.items) > 0 }
+func (mn *menu) isOpen() bool { return mn.float.IsOpen() }
 
-func (mn *menu) close() tea.Cmd {
-	mn.items = nil
-	return nil
-}
+func (mn *menu) close() tea.Cmd { return mn.float.Close() }
 
-// Layer is the open menu, with its top-left corner where the right
-// button came up, unless it would run off the screen, such as after the
-// terminal shrinks. The screen is w×h.
-func (mn *menu) Layer(w, h int) bloom.LayerNode {
+// Layer is the open menu. Esc or a click outside it closes it.
+func (mn *menu) Layer() bloom.LayerNode {
 	items := make([]bloom.Child, len(mn.items))
 	for i, a := range mn.items {
 		if a.run == nil {
@@ -80,19 +73,5 @@ func (mn *menu) Layer(w, h int) bloom.LayerNode {
 			return mn.close()
 		}))
 	}
-
-	mw, mh := menuWidth, len(mn.items)
-	at := mn.at
-	if at.X+mw > w {
-		at.X -= mw - 1
-	}
-	if at.Y+mh > h {
-		at.Y -= mh - 1
-	}
-	return bloom.Layer(bloom.Column(items...)).
-		Anchor(bloom.Start, bloom.Start).
-		Offset(max(min(at.X, w-mw), 0), max(min(at.Y, h-mh), 0)).
-		Shadow(1, 1, fx.Dim{Amount: 0.6}).
-		On(on.ClickOutside(mn.close)).
-		Keys(key.Do(mn.keys.Close, mn.close))
+	return mn.float.Layer(bloom.Column(items...)).Shadow(1, 1, fx.Dim{Amount: 0.6})
 }

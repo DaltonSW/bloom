@@ -103,6 +103,10 @@ tasks:
       - "../{anim,canvas,fig,flex,fx,internal,key,on,style}/**/*.go"
       - "../go.{mod,sum}"
       - exclude: "../{*,{anim,canvas,fig,flex,fx,internal,key,on,style}/**/*}_test.go"
+      # and the petals, but their tests.
+      - "../petals/**/*.go"
+      - "../petals/go.{mod,sum}"
+      - exclude: "../petals/**/*_test.go"
       - "../fig/fonts/data/*"
       - "**/*"
     generates:
