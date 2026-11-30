@@ -65,6 +65,9 @@ type Focus struct {
 	current ID
 	scopes  []focusScope
 	moves   uint64 // how many times current has changed, for FocusSession
+	// clicked is set once a click focused the current node, until a key is
+	// pressed or moves the focus, for Visible.
+	clicked bool
 }
 
 // FocusSession is the focus as [Focus.Session] found it, which
@@ -86,6 +89,27 @@ type focusScope struct {
 
 // Current returns the ID of the focused node, or "" when no node is focused.
 func (f *Focus) Current() ID { return f.current }
+
+// Visible reports whether the focus should be drawn, as a browser's
+// :focus-visible does: not once a click focused the node, until a key is
+// pressed, and otherwise so, as after tab moved it there. Focus moved with
+// Set, Push or Pop keeps whichever it was, so a dialog a click opened
+// doesn't mark the node it focuses, and one a key opened does. It decides
+// only how the focus looks: keys reach the focused node either way. A text
+// input, which a click focuses to type in, shows its focus whatever this
+// says, as it does in a browser.
+//
+//	look := st.Idle
+//	if m.focus.Is(id) && m.focus.Visible() {
+//		look = st.Focused
+//	}
+//
+// Clicks move the focus with [WithFocus], and [Root.Key] and [Focus.Update]
+// see the keys.
+func (f *Focus) Visible() bool { return !f.clicked }
+
+// sawKey notes a key pressed, which shows the focus again.
+func (f *Focus) sawKey() { f.clicked = false }
 
 // Is reports whether the node with ID id is focused.
 func (f *Focus) Is(id ID) bool { return !id.IsZero() && f.current == id }
@@ -186,6 +210,7 @@ func (f *Focus) step(frame *Frame, dir int) bool {
 		at = len(order) - 1
 	}
 	f.Set(order[at])
+	f.clicked = false
 	return true
 }
 
@@ -195,6 +220,7 @@ func (f *Focus) click(frame *Frame, chain []int) {
 	for _, i := range chain {
 		if f.focusable(frame, i) {
 			f.Set(frame.entries[i].id)
+			f.clicked = true
 			return
 		}
 	}
@@ -226,6 +252,7 @@ func (f *Focus) Update(msg tea.Msg, frame *Frame) (tea.Cmd, bool) {
 	if !ok {
 		return nil, false
 	}
+	f.sawKey()
 	switch km := &defaultFocusKeys; {
 	case km.Next.Matches(k):
 		f.Next(frame)

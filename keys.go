@@ -132,6 +132,9 @@ func (r *Root) Key(msg tea.Msg) (tea.Cmd, bool) {
 	if !ok || r.r.frame == nil {
 		return nil, false
 	}
+	if r.r.focus != nil {
+		r.r.focus.sawKey()
+	}
 	if len(r.keys.pending) == 0 {
 		return r.press([]tea.KeyPressMsg{k})
 	}

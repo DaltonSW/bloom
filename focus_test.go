@@ -111,6 +111,53 @@ func TestFocusAll(t *testing.T) {
 // TestFocusSession checks that a session holds until the focus moves, by
 // any of the ways it moves, and that focusing the focused node again, or
 // clearing no focus, doesn't move it.
+// TestFocusVisible checks that a click hides the focus it moves, until a
+// key is pressed, and that a key moving it, or focus set in code after a
+// key, shows it.
+func TestFocusVisible(t *testing.T) {
+	t.Parallel()
+
+	var f Focus
+	r := New(WithFocus(&f))
+	tree := Row(Text("a").ID("a").Focusable(), Text("b").ID("b").Focusable()).Gap(1)
+	r.Render(10, 1, tree)
+	if !f.Visible() {
+		t.Fatal("the zero focus isn't visible")
+	}
+
+	r.ClickAt(2, 0)
+	if !f.Is("b") || f.Visible() {
+		t.Fatalf("a click focused %q, visible %v", f.Current(), f.Visible())
+	}
+	f.Set("a") // in code, after a click
+	if f.Visible() {
+		t.Fatal("focus set in code after a click shows")
+	}
+	r.Key(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	if !f.Visible() {
+		t.Fatal("a key press doesn't show the focus")
+	}
+
+	r.ClickAt(0, 0)
+	r.Key(tea.KeyPressMsg{Code: tea.KeyTab})
+	if !f.Is("b") || !f.Visible() {
+		t.Fatalf("tab focused %q, visible %v", f.Current(), f.Visible())
+	}
+
+	// A click on nothing that takes focus leaves it as it was.
+	r.ClickAt(9, 0)
+	if !f.Visible() {
+		t.Fatal("a click on nothing hid the focus")
+	}
+
+	// Focus.Update sees keys too.
+	r.ClickAt(0, 0)
+	f.Update(tea.KeyPressMsg{Code: tea.KeyTab}, r.Frame())
+	if !f.Is("b") || !f.Visible() {
+		t.Fatalf("Focus.Update's tab focused %q, visible %v", f.Current(), f.Visible())
+	}
+}
+
 func TestFocusSession(t *testing.T) {
 	t.Parallel()
 
