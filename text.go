@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/internal/linebuf"
 	"bloomfx.dev/bloom/internal/same"
+	"bloomfx.dev/bloom/internal/textfit"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -61,7 +62,7 @@ func (n TextNode) Style(style lipgloss.Style) TextNode {
 // it as its tooltip, unless it has NoTooltip, and [Frame.Truncated] reports
 // whether it was cut.
 func (n TextNode) Truncate() TextNode {
-	n.s, n.truncate, n.nowrap = lineBreaks.Replace(n.s), true, false
+	n.s, n.truncate, n.nowrap = textfit.OneLine(n.s), true, false
 	return n
 }
 
@@ -100,7 +101,7 @@ func Marquee(s string, phase float64) MarqueeNode {
 		phase = 0
 	}
 	if strings.ContainsAny(s, "\r\n") {
-		s = lineBreaks.Replace(s)
+		s = textfit.OneLine(s)
 	}
 	return MarqueeNode{s: s, gap: "   ", phase: phase}
 }
@@ -122,7 +123,7 @@ func (n MarqueeNode) Gap(s string) MarqueeNode {
 
 // Layout implements [Child].
 func (n MarqueeNode) Layout(ctx Context) Child {
-	inner := lineWidth(n.style, ctx.Width())
+	inner := textfit.LineWidth(n.style, ctx.Width())
 	if inner <= 0 {
 		return nil
 	}
@@ -132,7 +133,7 @@ func (n MarqueeNode) Layout(ctx Context) Child {
 		return n.text(n.s)
 	}
 	if n.phase == 0 {
-		return n.text(truncateLine(n.s, inner, m))
+		return n.text(textfit.Truncate(n.s, inner, m))
 	}
 
 	period := w + m.StringWidth(n.gap)
@@ -144,10 +145,10 @@ func (n MarqueeNode) Layout(ctx Context) Child {
 	// push everything after it out of place, so a glyph cut in half at the
 	// left is replaced by a space.
 	lead := ""
-	if m.StringWidth(cut(m, loop, 0, off)) < off {
+	if m.StringWidth(textfit.Cut(m, loop, 0, off)) < off {
 		lead, off = " ", off+1
 	}
-	return n.text(padTo(lead+cut(m, loop, off, off+inner-len(lead)), inner, m))
+	return n.text(textfit.Pad(lead+textfit.Cut(m, loop, off, off+inner-len(lead)), inner, m))
 }
 
 func (n MarqueeNode) text(s string) TextNode {
@@ -206,7 +207,7 @@ func (n SkeletonNode) Shimmer(phase float64) SkeletonNode {
 
 // Layout implements [Child].
 func (n SkeletonNode) Layout(ctx Context) Child {
-	width := lineWidth(n.style, ctx.Width())
+	width := textfit.LineWidth(n.style, ctx.Width())
 	bar := func(w int) int { return min(max(w, 0), width) }
 
 	size := max(len(n.lines)-1, 0) // the line breaks
@@ -248,54 +249,6 @@ func (skeletonBars) Apply(s *canvas.Surface, t float64) {
 	fx.Shimmer{}.Apply(s, t)
 }
 
-// lineBreaks replaces line breaks with spaces, for text shown on one line.
-var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
-
-// stack returns s with a line for each of its graphemes, keeping its escape
-// sequences, for text running down a side. Its own line breaks are dropped.
-func stack(s string) string {
-	if seq, _, n, _ := ansi.DecodeSequence(s, 0, nil); n == len(s) && seq != "\n" && seq != "\r" {
-		return s // one glyph, as a button usually is
-	}
-	var b strings.Builder
-	b.Grow(2 * len(s))
-	var state byte
-	for glyphs := 0; s != ""; {
-		seq, width, n, next := ansi.DecodeSequence(s, state, nil)
-		switch {
-		case width > 0:
-			if glyphs > 0 {
-				b.WriteByte('\n')
-			}
-			glyphs++
-			b.WriteString(seq)
-		case seq != "\n" && seq != "\r":
-			b.WriteString(seq)
-		}
-		s, state = s[n:], next
-	}
-	return b.String()
-}
-
-// padTo pads s with spaces to w cells measured with method, as truncating
-// may leave it short when a wide glyph does not fit.
-func padTo(s string, w int, method ansi.Method) string {
-	if d := w - method.StringWidth(s); d > 0 {
-		return s + strings.Repeat(" ", d)
-	}
-	return s
-}
-
-// truncateLine cuts s to width cells measured with method, with "…",
-// keeping whole graphemes, and pads it back to width when a wide glyph that
-// did not fit leaves it short.
-func truncateLine(s string, width int, method ansi.Method) string {
-	if width <= 0 {
-		return ""
-	}
-	return padTo(method.Truncate(s, width, "…"), width, method)
-}
-
 // wraps reports whether text node n, box i, unstyled and set to wrap,
 // wraps when drawn w cells wide: whether a line of it is wider than w. A
 // cell takes at least a byte, so text no longer than w in bytes, as a label
@@ -312,17 +265,17 @@ func (e *engine) wraps(i int, n TextNode, w int) bool {
 }
 
 // clipLines returns styled node n with its text as its style renders it
-// before wrapping it, as [styleText] makes it, and each line cut to the
-// room it has inside w cells, or inside the style's own width for a w of
-// zero, so that Lip Gloss has nothing to wrap. Lines are measured as Lip
+// before wrapping it, as [textfit.StyleText] makes it, and each line cut to
+// the room it has inside w cells, or inside the style's own width for a w
+// of zero, so that Lip Gloss has nothing to wrap. Lines are measured as Lip
 // Gloss measures them, whatever the renderer measures with, as it wraps any
 // line it finds wider. An inline style does not wrap, so is not cut.
 func clipLines(n TextNode, w int) TextNode {
-	n.s, n.style = styleText(n.s, n.style)
+	n.s, n.style = textfit.StyleText(n.s, n.style)
 	if w <= 0 {
 		w = unbounded
 	}
-	room := lineWidth(n.style, w)
+	room := textfit.LineWidth(n.style, w)
 	if len(n.s) <= room || n.style.GetInline() {
 		return n // a cell takes at least a byte, so every line fits
 	}
@@ -337,63 +290,159 @@ func clipLines(n TextNode, w int) TextNode {
 	return n
 }
 
-// render renders s with style st, as [lipgloss.Style.Render] does, with
-// the lines wrapped first, by [linebuf.Wrap] to the width the style wraps
-// them to, so that Lip Gloss has none to wrap: its wrapping leaves a row
-// wider than that when a run of hyphens comes at the end of it, which a box
-// as wide as the style then cuts. Lines are measured as Lip Gloss measures
-// them, whatever the renderer measures with.
-func render(st lipgloss.Style, s string) string {
-	w := st.GetWidth() - st.GetHorizontalBorderSize() - st.GetHorizontalPadding()
-	if w <= 0 || st.GetInline() {
-		return st.Render(s)
-	}
-	s, st = styleText(s, st)
-	if strings.Contains(s, "\r\n") {
-		s = strings.ReplaceAll(s, "\r\n", "\n") // as Lip Gloss does before wrapping
-	}
-	return st.Render(linebuf.Wrap(s, ansi.GraphemeWidth, w))
-}
-
-// styleText returns text s as Lip Gloss renders it with style before
-// wrapping it, and style with those steps taken off it: after the string
-// the style holds, transformed, and with tabs as spaces.
-func styleText(s string, style lipgloss.Style) (string, lipgloss.Style) {
-	if v := style.Value(); v != "" {
-		s, style = v+" "+s, style.SetString()
-	}
-	if tf := style.GetTransform(); tf != nil {
-		s, style = tf(s), style.UnsetTransform()
-	}
-	if strings.Contains(s, "\t") {
-		if tw := tabWidth(style); tw >= 0 {
-			s = strings.ReplaceAll(s, "\t", strings.Repeat(" ", tw))
+// textOf returns what a text node shows at w×h, or at its natural size for
+// a w or h of zero, measuring with method. Lines wider than w wrap, unless
+// the node is truncated or does not wrap. A width or height the style sets itself is kept.
+// For a truncated node cut to fit, full is the line it was cut from, as its
+// style's transform made it; it is empty otherwise.
+func textOf(n TextNode, w, h int, method ansi.Method) (out, full string) {
+	if n.truncate {
+		var inner int
+		n, inner = truncLine(n, w)
+		if method.StringWidth(n.s) > inner {
+			full, n.s = n.s, textfit.Truncate(n.s, inner, method)
 		}
 	}
-	return s, style
+	if !n.styled {
+		if w > 0 && !n.truncate && !n.nowrap {
+			// Unstyled text is drawn as it is, with no style to fill its
+			// box, so it is only wrapped, not padded to w×h.
+			return linebuf.Wrap(n.s, method, w), full
+		}
+		return n.s, full // cut off at the edge of its box if too wide
+	}
+	if n.nowrap {
+		n = clipLines(n, w)
+	}
+	st := n.style
+	if w > 0 && st.GetWidth() == 0 {
+		st = st.Width(max(w-st.GetHorizontalMargins(), 0))
+	}
+	if h > 0 && st.GetHeight() == 0 {
+		st = st.Height(max(h-st.GetVerticalMargins(), 0))
+	}
+	return textfit.Render(st, n.s), full
 }
 
-// tabWidth returns how many spaces style draws a tab as, or -1 when it keeps
-// tabs. It is 4 unless the style sets it, and [lipgloss.Style.GetTabWidth]
-// reports an unset width as 0, the same as one set to 0, which drops tabs.
-func tabWidth(style lipgloss.Style) int {
-	if tw := style.GetTabWidth(); tw != 0 {
-		return tw
+// truncLine returns truncated node n as its line is cut, w cells wide or at
+// its natural width for a w of zero: for a styled node, with its text as
+// its style renders it first, as [textfit.StyleText] makes it, so all of it
+// is kept to one line, and the room the line has.
+func truncLine(n TextNode, w int) (_ TextNode, room int) {
+	if n.styled {
+		s, style := textfit.StyleText(n.s, n.style)
+		if s != n.s {
+			s = textfit.OneLine(s) // what the style added
+		}
+		n.s, n.style = s, style
 	}
-	if zero := style.TabWidth(0); same.Style(&style, &zero) {
-		return 0
+	if w <= 0 {
+		w = unbounded
 	}
-	return 4
+	return n, textfit.LineWidth(n.style, w)
 }
 
-// cut returns the cells of s from left up to right, as [ansi.Method.Cut]
-// does, which in x/ansi v0.11.9 trims the left with TruncateWc rather than
-// TruncateLeftWc for [ansi.WcWidth].
-func cut(m ansi.Method, s string, left, right int) string {
-	if right <= left {
-		return ""
+// cutFrom returns the line truncated node n is cut from when w cells wide,
+// or "" when it fits, as [textOf] decides without drawing it.
+func cutFrom(n TextNode, w int, method ansi.Method) string {
+	n, room := truncLine(n, w)
+	if method.StringWidth(n.s) > room {
+		return n.s
 	}
-	return m.TruncateLeft(m.Truncate(s, right, ""), left, "")
+	return ""
+}
+
+// measureText returns the natural size of a text node within avail. Text
+// too wide for avail wraps, and is measured wrapped, unless it is
+// truncated or does not wrap. A styled node is measured from its style's frame rather than
+// rendered, unless it wraps or its style changes it in ways only rendering
+// tells.
+func (e *engine) measureText(i int, n TextNode, avail Size) Size {
+	w, h, tab := e.cache.SizeTab(n.s)
+	e.boxes[i].textW = w
+	if !n.styled {
+		if w > avail.W && avail.W > 0 && !n.truncate && !n.nowrap {
+			// Too wide: measured wrapped to the available width.
+			return e.rendered(i, n, avail.W).size
+		}
+		return Size{W: w, H: h}
+	}
+	// Lip Gloss's Width and Height include padding and borders, not margins.
+	st, f := n.style, e.frameOf(i, n.style)
+	if sw := st.GetWidth(); sw > 0 {
+		w = sw + f.mx
+	} else {
+		w += f.l + f.r
+	}
+	h = max(h+f.t+f.b-f.my, st.GetHeight()) + f.my
+	// Tabs drawn as spaces, a string the style holds, a transform, and an
+	// inline style, which joins the lines of text not truncated to one
+	// already, change the text in ways only rendering tells.
+	changed := tab && textfit.TabWidth(st) >= 0 || st.GetTransform() != nil || st.Value() != "" || st.GetInline() && !n.truncate
+	if (n.truncate || n.nowrap) && !changed {
+		// Truncated or unwrapped lines are cut to fit rather than wrapped,
+		// so its size follows from the style alone, without rendering a
+		// long text.
+		if mw := st.GetMaxWidth(); mw > 0 {
+			w = min(w, mw)
+		}
+		if mh := st.GetMaxHeight(); mh > 0 {
+			h = min(h, mh)
+		}
+		if st.GetWidth() == 0 {
+			w = min(w, avail.W)
+		}
+		return Size{W: w, H: h}
+	}
+	if changed || st.GetWidth() > 0 || st.GetMaxWidth() > 0 || st.GetMaxHeight() > 0 {
+		// The style changes the text, or wraps it to a width of its own.
+		natural := e.rendered(i, n, 0).size
+		w, h = natural.W, natural.H
+	}
+	if w > avail.W {
+		// Too wide: rendered at the available width, where it wraps.
+		return e.rendered(i, n, avail.W).size
+	}
+	return Size{W: w, H: h}
+}
+
+// textWidth is a text node's box, and a width it was rendered at, or 0 for
+// its natural size.
+type textWidth struct{ box, w int }
+
+// textMemo is the size of a text node as rendered at a width in the last
+// frame, and for an unstyled node, the text as wrapped to it.
+type textMemo struct {
+	style            lipgloss.Style
+	s                string
+	styled, truncate bool
+	nowrap           bool
+	size             Size
+	wrapped          string
+}
+
+// rendered returns the memo of text node n, box i, rendered w cells wide,
+// or at its natural size for 0. Rendering with Lip Gloss is slow, and a
+// long text wrapped to fit, styled or not, takes long enough to wrap that
+// doing it every frame would be most of the frame, so it is kept from frame
+// to frame while the box shows the same text in the same style, at each
+// width that the last frame measured or drew it at: a row can measure a
+// child at more than one width in a frame.
+func (e *engine) rendered(i int, n TextNode, w int) *textMemo {
+	m := e.textMemos.At(textWidth{box: i, w: w})
+	e.scratch = n.style
+	if v := &m.V; m.OK && v.styled == n.styled && v.truncate == n.truncate && v.nowrap == n.nowrap && v.s == n.s && same.Style(&v.style, &e.scratch) {
+		return v
+	}
+	out, _ := textOf(n, w, 0, e.method)
+	sw, sh := e.cache.Size(out)
+	m.OK, m.V = true, textMemo{style: n.style, s: n.s, styled: n.styled, truncate: n.truncate, nowrap: n.nowrap, size: Size{W: sw, H: sh}}
+	if !n.styled {
+		// Kept for drawing it. A styled node is drawn at its height too, so
+		// what it was measured as is not what is drawn.
+		m.V.wrapped = out
+	}
+	return &m.V
 }
 
 // WidthMethod returns how the renderer laying out with ctx measures text,
@@ -404,17 +453,4 @@ func (ctx Context) WidthMethod() ansi.Method {
 		return ansi.WcWidth
 	}
 	return ansi.GraphemeWidth
-}
-
-// lineWidth is the room for a line of text inside width, kept within the
-// style's own width and MaxWidth, less its padding, borders, and margins.
-func lineWidth(style lipgloss.Style, width int) int {
-	if w := style.GetWidth(); w > 0 {
-		width = min(width, w+style.GetHorizontalMargins())
-	}
-	if w := style.GetMaxWidth(); w > 0 {
-		// Lip Gloss cuts the rendered lines, margins included, to MaxWidth.
-		width = min(width, w)
-	}
-	return max(width-style.GetHorizontalFrameSize(), 0)
 }

@@ -7,6 +7,7 @@ package bloom
 import (
 	"image"
 	"slices"
+	"unicode/utf8"
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/canvas"
@@ -647,6 +648,69 @@ func (r *renderer) paintBox(i int, clip image.Rectangle, parent int) {
 	}
 }
 
+// paintFrame adds the op that draws the frame of box i, a [BoxNode] drawn
+// with style, which is not its own while hovered, at clip.
+func (r *renderer) paintFrame(i int, style lipgloss.Style, hovered bool, clip image.Rectangle) {
+	rect := r.boxes[i].rect
+	if !r.parse {
+		r.blit("", rect, clip)
+		return
+	}
+	if !hovered {
+		m := r.stretch.At(i)
+		if r.style = style; !m.OK || !same.Style(&m.V.style, &r.style) {
+			m.OK, m.V = true, r.sampleFrame(i, style)
+		}
+		if v := &m.V; v.ok && rect.Dx() >= v.size.X && rect.Dy() >= v.size.Y {
+			r.ops = append(r.ops, op{kind: opStretch, src: r.cache.Get(v.s), mid: v.mid, rect: rect, clip: clip})
+			return
+		}
+	}
+	frame, _ := r.textAt(i, TextNode{style: style, styled: true}, rect.Dx(), rect.Dy())
+	r.blit(frame, rect, clip)
+}
+
+// stretchMemo is the frame of a box drawn with style around a middle two
+// cells wide and tall, as s, size cells in all, with the middle's top-left
+// cell at mid, and whether drawing it stretched to a larger size is the
+// same as drawing it at that size.
+type stretchMemo struct {
+	style lipgloss.Style
+	s     string
+	size  image.Point
+	mid   image.Point
+	ok    bool
+}
+
+// sampleFrame returns the frame of box i drawn small with style, its own,
+// to stretch to the box's size, as it can be for a frame of one-cell glyphs
+// in one color on each side. A box that changes size, as it does while a
+// layout animates or the terminal is resized, then draws its frame without
+// Lip Gloss drawing it again, and without parsing a new string of its size.
+// It cannot be for a style that sets a size of its own, draws text of its
+// own or changes what it is given, blends its border across its length, or
+// has an edge of other than one glyph one cell wide: one that repeats more,
+// which a middle of two cells can show as one, such as "aab" as "aa", or a
+// mark that combines with the corner before it.
+func (r *renderer) sampleFrame(i int, style lipgloss.Style) stretchMemo {
+	v := stretchMemo{style: style}
+	cell := func(edge string) bool {
+		return edge == "" || utf8.RuneCountInString(edge) == 1 && r.method.StringWidth(edge) == 1
+	}
+	b := style.GetBorderStyle()
+	if style.GetWidth() != 0 || style.GetHeight() != 0 || style.GetMaxWidth() != 0 || style.GetMaxHeight() != 0 ||
+		style.Value() != "" || style.GetTransform() != nil || len(style.GetBorderForegroundBlend()) > 0 ||
+		!cell(b.Top) || !cell(b.Bottom) || !cell(b.Left) || !cell(b.Right) {
+		return v
+	}
+	f := r.frameOf(i, style)
+	v.size, v.mid = image.Pt(f.l+f.r+2, f.t+f.b+2), image.Pt(f.l, f.t)
+	v.s, _ = textOf(TextNode{style: style, styled: true}, v.size.X, v.size.Y, r.method)
+	src := r.cache.Get(v.s)
+	v.ok = src.Width() == v.size.X && src.Height() == v.size.Y && src.Stretchable(v.mid)
+	return v
+}
+
 // paintText adds the ops for text node n, box i, visible at vis inside
 // clip, whose own entry is own, or -1 for none, with parent the nearest
 // entry it is inside otherwise. A truncated node cut to fit is noted in its
@@ -696,6 +760,15 @@ func (r *renderer) noteCut(i int, full string, vis, clip image.Rectangle, parent
 	}
 }
 
+// paintView adds the op for box i, view n, drawn at vis, and for an
+// [Editable], the op that draws its range over it.
+func (r *renderer) paintView(i int, n ViewNode, vis image.Rectangle) {
+	r.blit(r.viewOf(i), r.boxes[i].rect, vis)
+	if ed, ok := n.v.(Editable); ok && r.parse {
+		r.paintHeld(i, ed, vis)
+	}
+}
+
 // paintEffects paints box i into its own cells covering rect, which start
 // out blank, to be composited after effects are applied for t, clipped to
 // clip, which is also the viewport effects move the cells in. The cells are
@@ -733,188 +806,12 @@ func (r *renderer) pop(o op) {
 	r.open--
 }
 
-// deferredFloat is a layer that floats, box, waiting for what it is in to
-// be painted, with its nearest ancestor with an entry.
-type deferredFloat struct {
-	box, parent int
-}
-
-// paintFloats paints the layers that float found since index mark, once
-// what they are in is painted: the layer, or the base of the overlay, that
-// their overlay is in, or the whole tree. Each is painted against the whole
-// screen, over the rest of what it is in, and under what is painted after
-// it, such as later layers. While an effect pass is open, they wait for
-// what the pass is in, as they would be cut off at the edges of its cells
-// and moved by its effects.
-func (r *renderer) paintFloats(mark int) {
-	if r.open > 0 {
-		return
-	}
-	// A layer is painted as what its own floats are in, which leaves them
-	// painted, and r.floats as it found it.
-	for k := mark; k < len(r.floats); k++ {
-		f := r.floats[k]
-		r.paintLayer(f.box, r.area, f.parent)
-	}
-	r.floats = r.floats[:mark]
-}
-
-// outside returns the parts of s outside r: above, below, left of, and right
-// of it, some of them empty.
-func outside(s, r image.Rectangle) [4]image.Rectangle {
-	in := s.Intersect(r)
-	if in.Empty() {
-		return [4]image.Rectangle{s}
-	}
-	return [4]image.Rectangle{
-		{Min: s.Min, Max: image.Pt(s.Max.X, in.Min.Y)},
-		{Min: image.Pt(s.Min.X, in.Max.Y), Max: s.Max},
-		{Min: image.Pt(s.Min.X, in.Min.Y), Max: image.Pt(in.Min.X, in.Max.Y)},
-		{Min: image.Pt(in.Max.X, in.Min.Y), Max: image.Pt(s.Max.X, in.Max.Y)},
-	}
-}
-
 // snapshot copies effects into storage the renderer owns, so that the
 // previous frame's ops do not change when a caller reuses a slice of them.
 func (r *renderer) snapshot(effects []fx.Effect) []fx.Effect {
 	start := len(r.fxs)
 	r.fxs = append(r.fxs, effects...)
 	return r.fxs[start:len(r.fxs):len(r.fxs)]
-}
-
-func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
-	b := &r.boxes[i]
-	if b.hidden || b.rect.Empty() {
-		return
-	}
-	defer r.paintFloats(len(r.floats))
-	n, _ := b.child.(LayerNode)
-	if len(n.backdrop) > 0 {
-		r.ops = append(r.ops, op{kind: opEffects, rect: clip, viewport: clip, t: n.t, effects: r.snapshot(n.backdrop)})
-	}
-	if len(n.shadow) > 0 {
-		// An opaque layer hides its own shadow: drawn under it, the shadow
-		// would show through its cells without a background of their own.
-		shadow, effects := b.rect.Add(image.Pt(n.shadowX, n.shadowY)).Intersect(clip), r.snapshot(n.shadow)
-		parts := [4]image.Rectangle{shadow}
-		if !n.clear {
-			parts = outside(shadow, b.rect)
-		}
-		for _, part := range parts {
-			if !part.Empty() {
-				r.ops = append(r.ops, op{kind: opEffects, rect: part, viewport: clip, t: n.t, effects: effects})
-			}
-		}
-	}
-	from := len(r.entries)
-	if r.hasEntry(b) {
-		// A layer with effects may move; placeEntries clips it once moved.
-		vis := b.rect.Intersect(clip)
-		if len(n.effects) > 0 {
-			vis = b.rect
-		}
-		parent = r.addEntry(i, vis, clip, parent)
-	}
-
-	// A layer is opaque: whatever its child does not draw, such as a Space,
-	// is blank rather than showing the base through. Cells drawn for effects
-	// start out blank; otherwise the layer's rect is blanked first. Either
-	// way, cells without a background of their own keep the one beneath,
-	// as everywhere else, so a layer looks the same moving and still.
-	// A layer moving with effects is drawn into cells of its own, among the
-	// layers, unlike a slot, which waits for the rest of its container.
-	// Its cells are drawn whole, as its effects draw it on its way from
-	// where it was, which may be in sight though where it goes is not.
-	push, area := -1, clip
-	if b.moving {
-		push, area = r.beginTravel(b, clip), clip.Union(b.rect)
-	}
-	effects := n.effects
-	if n.clear {
-		// Blank cells are hidden before the layer's own effects, which then
-		// leave them be rather than filling them in, as a fade does, and again
-		// after, for cells an effect drew blank.
-		if len(effects) > 0 {
-			effects = slices.Concat([]fx.Effect{cutout{}}, effects, []fx.Effect{cutout{}})
-		} else {
-			effects = []fx.Effect{cutout{}}
-		}
-	}
-	if len(effects) > 0 {
-		r.paintEffects(r.firstKid(i), b.rect, area, n.t, effects, parent, from)
-	} else {
-		r.ops = append(r.ops, op{kind: opClear, rect: b.rect.Intersect(area)})
-		mark := len(r.moves)
-		r.paint(r.firstKid(i), b.rect.Intersect(area), parent)
-		r.paintMoves(mark)
-	}
-	if r.selected(b) {
-		r.paintSelection(i, area)
-	}
-	if b.moving {
-		r.popEffects(b.rect, clip, b.from, b.moveT, n.moves, push, from)
-	}
-	if n.arrow != (Arrow{}) && n.t >= 1 && !b.moving {
-		r.paintArrow(i, clip)
-	}
-}
-
-// paintArrow draws the arrow of layer box i, if it has one, inside clip,
-// once the layer is drawn: its glyph on the layer's edge, and its stem and
-// tip across the gap to its node. It is drawn only once the layer is still,
-// not while it enters, leaves, or moves with effects, so it never shows
-// apart from the layer.
-func (r *renderer) paintArrow(i int, clip image.Rectangle) {
-	for k := len(r.arrows) - 1; k >= 0; k-- {
-		a := &r.arrows[k]
-		if a.box != i {
-			continue
-		}
-		if !a.at.In(clip) {
-			return
-		}
-		rect := a.stem.Union(image.Rectangle{Min: a.at, Max: a.at.Add(image.Pt(1, 1))}).Intersect(clip)
-		st := arrowCells{glyph: a.glyph, at: a.at.Sub(rect.Min), stem: a.stemGlyph, tip: a.tip.Sub(rect.Min), tipGlyph: a.tipGlyph}
-		r.ops = append(r.ops, op{kind: opEffects, rect: rect, viewport: clip, t: 1, effects: r.snapshot([]fx.Effect{st})})
-		return
-	}
-}
-
-// arrowCells is an effect that draws a layer's arrow, each glyph one cell
-// wide, in the cells it is given: glyph, if set, in the edge cell at,
-// keeping its style, and stem in every other cell, or tipGlyph, if set, at
-// tip, over what is there, in the color of the edge cell, keeping each
-// cell's background. It leaves cells of wide glyphs be.
-type arrowCells struct {
-	glyph    string
-	at       image.Point
-	stem     string
-	tip      image.Point
-	tipGlyph string
-}
-
-// Apply implements [fx.Effect].
-func (a arrowCells) Apply(s *canvas.Surface, _ float64) {
-	reach := s.Reach()
-	edge := s.Cell(reach.Min.X+a.at.X, reach.Min.Y+a.at.Y)
-	if edge == nil {
-		return
-	}
-	if a.glyph != "" && edge.Width == 1 {
-		edge.Content = a.glyph
-	}
-	fg, tip := edge.Style.Fg, reach.Min.Add(a.tip)
-	for y := reach.Min.Y; y < reach.Max.Y; y++ {
-		for x := reach.Min.X; x < reach.Max.X; x++ {
-			g := a.stem
-			if a.tipGlyph != "" && image.Pt(x, y) == tip {
-				g = a.tipGlyph
-			}
-			if c := s.Cell(x, y); c != nil && c != edge && c.Width == 1 && g != "" {
-				c.Content, c.Style = g, uv.Style{Fg: fg, Bg: c.Style.Bg}
-			}
-		}
-	}
 }
 
 // applyEffects applies effects to s for t. Under reduced motion, those that
@@ -933,22 +830,6 @@ func applyEffects(s *canvas.Surface, effects []fx.Effect, t float64, fade bool) 
 	}
 	if fade && moved && !faded {
 		fx.Fade{}.Apply(s, t)
-	}
-}
-
-// cutout hides the blank cells of a transparent layer, before and after its
-// own effects, so that what is beneath shows through them.
-type cutout struct{}
-
-// Apply implements [fx.Effect].
-func (cutout) Apply(s *canvas.Surface, _ float64) {
-	r := s.Reach()
-	for y := r.Min.Y; y < r.Max.Y; y++ {
-		for x := r.Min.X; x < r.Max.X; x++ {
-			if c := s.Cell(x, y); c != nil && blankCell(c) {
-				s.Hide(x, y)
-			}
-		}
 	}
 }
 

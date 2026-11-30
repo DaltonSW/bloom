@@ -5,7 +5,9 @@
 // Package anchor places a box against a side or corner of another, as a
 // layer anchored to a node is, flipping it to the opposite side when it does
 // not fit on the one asked for, or, with [Scene.Fit], on whichever side
-// hides the least of what is drawn on screen.
+// hides the least of what is drawn on screen. [Arrow], [Stem], and [Tip]
+// find the cells of an arrow from a box placed against a side to what it
+// is placed against.
 package anchor
 
 import (
@@ -168,4 +170,86 @@ func sideOf(dx, dy int) fx.Direction {
 		}
 	}
 	return 0
+}
+
+// Arrow returns the cell on the edge of box, placed against side of target,
+// that faces target, for an arrow pointing at it: in the middle of the part
+// of target beside the box, kept off the box's corners, so a target beside a
+// corner has it in the next cell. It reports false for a corner side, a box
+// too small to have a border around something, one over target, and one
+// with no part of target beside its edge.
+func Arrow(box, target image.Rectangle, side fx.Direction) (image.Point, bool) {
+	if box.Overlaps(target) || box.Dx() < 3 || box.Dy() < 3 {
+		return image.Point{}, false
+	}
+	// lo and hi are the span of the edge between the corners, and from and
+	// to the span of target beside it.
+	var lo, hi, from, to, edge int
+	vertical := side == fx.Left || side == fx.Right
+	switch side {
+	case fx.Bottom:
+		edge = box.Min.Y
+	case fx.Top:
+		edge = box.Max.Y - 1
+	case fx.Right:
+		edge = box.Min.X
+	case fx.Left:
+		edge = box.Max.X - 1
+	case fx.TopLeft, fx.TopRight, fx.BottomLeft, fx.BottomRight:
+		return image.Point{}, false
+	}
+	if vertical {
+		lo, hi, from, to = box.Min.Y+1, box.Max.Y-1, target.Min.Y, target.Max.Y
+	} else {
+		lo, hi, from, to = box.Min.X+1, box.Max.X-1, target.Min.X, target.Max.X
+	}
+	if from, to = max(from, lo-1), min(to, hi+1); from >= to || lo >= hi {
+		return image.Point{}, false
+	}
+	mid := min(max((from+to-1)/2, lo), hi-1)
+	if vertical {
+		return image.Pt(edge, mid), true
+	}
+	return image.Pt(mid, edge), true
+}
+
+// Stem returns the cells between at, the cell of an arrow on the edge of a
+// box placed against side of target, and target, in at's row or column:
+// empty for a box against target, or an arrow not beside it.
+func Stem(at image.Point, target image.Rectangle, side fx.Direction) image.Rectangle {
+	var r image.Rectangle
+	switch side {
+	case fx.Bottom:
+		r = image.Rect(at.X, target.Max.Y, at.X+1, at.Y)
+	case fx.Top:
+		r = image.Rect(at.X, at.Y+1, at.X+1, target.Min.Y)
+	case fx.Right:
+		r = image.Rect(target.Max.X, at.Y, at.X, at.Y+1)
+	case fx.Left:
+		r = image.Rect(at.X+1, at.Y, target.Min.X, at.Y+1)
+	case fx.TopLeft, fx.TopRight, fx.BottomLeft, fx.BottomRight:
+		return image.Rectangle{}
+	}
+	// Beside target: in its span across the stem.
+	if side == fx.Left || side == fx.Right {
+		if at.Y < target.Min.Y || at.Y >= target.Max.Y {
+			return image.Rectangle{}
+		}
+	} else if at.X < target.Min.X || at.X >= target.Max.X {
+		return image.Rectangle{}
+	}
+	if r.Empty() {
+		return image.Rectangle{}
+	}
+	return r
+}
+
+// Tip returns the cell of stem, the gap between a box placed against side of
+// a target and the target, next to the target. stem must not be empty, as
+// [Stem] returns for a box against its target.
+func Tip(stem image.Rectangle, side fx.Direction) image.Point {
+	if side == fx.Top || side == fx.Left {
+		return stem.Max.Sub(image.Pt(1, 1))
+	}
+	return stem.Min
 }

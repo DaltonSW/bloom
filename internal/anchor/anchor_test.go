@@ -104,3 +104,46 @@ func TestPlaceMirrorsOffset(t *testing.T) {
 		t.Errorf("On flipped back: at %v, want %v", got, want)
 	}
 }
+
+func TestArrow(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name        string
+		box, target image.Rectangle
+		side        fx.Direction
+		at          image.Point
+		ok          bool
+		stem        image.Rectangle
+		tip         image.Point
+	}{
+		{"below, a row apart", rect(8, 5, 8, 3), rect(10, 3, 4, 1), fx.Bottom, image.Pt(11, 5), true, rect(11, 4, 1, 1), image.Pt(11, 4)},
+		{"above, two rows apart", rect(8, 1, 8, 3), rect(10, 6, 4, 1), fx.Top, image.Pt(11, 3), true, rect(11, 4, 1, 2), image.Pt(11, 5)},
+		{"right, two columns apart", rect(6, 1, 6, 7), rect(2, 3, 2, 2), fx.Right, image.Pt(6, 3), true, rect(4, 3, 2, 1), image.Pt(4, 3)},
+		{"against target", rect(8, 4, 8, 3), rect(10, 3, 4, 1), fx.Bottom, image.Pt(11, 4), true, image.Rectangle{}, image.Point{}},
+		{"beside a corner", rect(4, 5, 8, 3), rect(3, 3, 2, 1), fx.Bottom, image.Pt(5, 5), true, image.Rectangle{}, image.Point{}},
+		{"past the corner", rect(4, 5, 8, 3), rect(2, 3, 2, 1), fx.Bottom, image.Point{}, false, image.Rectangle{}, image.Point{}},
+		{"corner side", rect(14, 4, 8, 3), rect(10, 3, 4, 1), fx.BottomRight, image.Point{}, false, image.Rectangle{}, image.Point{}},
+		{"too small", rect(10, 5, 2, 3), rect(10, 3, 4, 1), fx.Bottom, image.Point{}, false, image.Rectangle{}, image.Point{}},
+		{"over target", rect(8, 2, 8, 3), rect(10, 3, 4, 1), fx.Bottom, image.Point{}, false, image.Rectangle{}, image.Point{}},
+	}
+	for _, tt := range tests {
+		at, ok := Arrow(tt.box, tt.target, tt.side)
+		if at != tt.at || ok != tt.ok {
+			t.Errorf("%s: Arrow = %v, %t, want %v, %t", tt.name, at, ok, tt.at, tt.ok)
+			continue
+		}
+		if !ok {
+			continue
+		}
+		stem := Stem(at, tt.target, tt.side)
+		if stem != tt.stem {
+			t.Errorf("%s: Stem = %v, want %v", tt.name, stem, tt.stem)
+		}
+		if !stem.Empty() {
+			if tip := Tip(stem, tt.side); tip != tt.tip {
+				t.Errorf("%s: Tip = %v, want %v", tt.name, tip, tt.tip)
+			}
+		}
+	}
+}

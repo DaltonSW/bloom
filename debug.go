@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/internal/textfit"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -315,6 +316,6 @@ func debugID(id ID) string { return strconv.Quote(string(id)) }
 
 // debugText returns the start of s as one quoted line, without its styles.
 func debugText(s string) string {
-	s = lineBreaks.Replace(ansi.Strip(s))
+	s = textfit.OneLine(ansi.Strip(s))
 	return strconv.Quote(ansi.Truncate(s, 24, "…"))
 }

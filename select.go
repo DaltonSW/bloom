@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/internal/linebuf"
+	"bloomfx.dev/bloom/internal/textfit"
 	"bloomfx.dev/bloom/internal/textsel"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
@@ -1217,7 +1218,7 @@ func (r *renderer) leafText(l *selLeaf, from, to image.Point) string {
 		return ""
 	}
 	if l.truncated && from.Y == to.Y {
-		if s, ok := textsel.CutText(src, lineBreaks.Replace(ansi.Strip(l.text)), from.Y, from.X, to.X); ok {
+		if s, ok := textsel.CutText(src, textfit.OneLine(ansi.Strip(l.text)), from.Y, from.X, to.X); ok {
 			return s
 		}
 	}

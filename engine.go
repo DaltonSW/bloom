@@ -378,68 +378,6 @@ func (e *engine) viewOf(i int) string {
 	return e.boxes[i].view
 }
 
-// textOf returns what a text node shows at w×h, or at its natural size for
-// a w or h of zero, measuring with method. Lines wider than w wrap, unless
-// the node is truncated or does not wrap. A width or height the style sets itself is kept.
-// For a truncated node cut to fit, full is the line it was cut from, as its
-// style's transform made it; it is empty otherwise.
-func textOf(n TextNode, w, h int, method ansi.Method) (out, full string) {
-	if n.truncate {
-		var inner int
-		n, inner = truncLine(n, w)
-		if method.StringWidth(n.s) > inner {
-			full, n.s = n.s, truncateLine(n.s, inner, method)
-		}
-	}
-	if !n.styled {
-		if w > 0 && !n.truncate && !n.nowrap {
-			// Unstyled text is drawn as it is, with no style to fill its
-			// box, so it is only wrapped, not padded to w×h.
-			return linebuf.Wrap(n.s, method, w), full
-		}
-		return n.s, full // cut off at the edge of its box if too wide
-	}
-	if n.nowrap {
-		n = clipLines(n, w)
-	}
-	st := n.style
-	if w > 0 && st.GetWidth() == 0 {
-		st = st.Width(max(w-st.GetHorizontalMargins(), 0))
-	}
-	if h > 0 && st.GetHeight() == 0 {
-		st = st.Height(max(h-st.GetVerticalMargins(), 0))
-	}
-	return render(st, n.s), full
-}
-
-// truncLine returns truncated node n as its line is cut, w cells wide or at
-// its natural width for a w of zero: for a styled node, with its text as
-// its style renders it first, as [styleText] makes it, so all of it is kept
-// to one line, and the room the line has.
-func truncLine(n TextNode, w int) (_ TextNode, room int) {
-	if n.styled {
-		s, style := styleText(n.s, n.style)
-		if s != n.s {
-			s = lineBreaks.Replace(s) // what the style added
-		}
-		n.s, n.style = s, style
-	}
-	if w <= 0 {
-		w = unbounded
-	}
-	return n, lineWidth(n.style, w)
-}
-
-// cutFrom returns the line truncated node n is cut from when w cells wide,
-// or "" when it fits, as [textOf] decides without drawing it.
-func cutFrom(n TextNode, w int, method ansi.Method) string {
-	n, room := truncLine(n, w)
-	if method.StringWidth(n.s) > room {
-		return n.s
-	}
-	return ""
-}
-
 // measure returns the natural size of box i within avail. Every
 // measurement is kept for the frame: a row or column measures its children
 // in more than one space, and without it, nesting them would measure the
@@ -525,99 +463,6 @@ func (e *engine) measureChild(i int, avail Size) Size {
 		}
 		return Size{}
 	}
-}
-
-// measureText returns the natural size of a text node within avail. Text
-// too wide for avail wraps, and is measured wrapped, unless it is
-// truncated or does not wrap. A styled node is measured from its style's frame rather than
-// rendered, unless it wraps or its style changes it in ways only rendering
-// tells.
-func (e *engine) measureText(i int, n TextNode, avail Size) Size {
-	w, h, tab := e.cache.SizeTab(n.s)
-	e.boxes[i].textW = w
-	if !n.styled {
-		if w > avail.W && avail.W > 0 && !n.truncate && !n.nowrap {
-			// Too wide: measured wrapped to the available width.
-			return e.rendered(i, n, avail.W).size
-		}
-		return Size{W: w, H: h}
-	}
-	// Lip Gloss's Width and Height include padding and borders, not margins.
-	st, f := n.style, e.frameOf(i, n.style)
-	if sw := st.GetWidth(); sw > 0 {
-		w = sw + f.mx
-	} else {
-		w += f.l + f.r
-	}
-	h = max(h+f.t+f.b-f.my, st.GetHeight()) + f.my
-	// Tabs drawn as spaces, a string the style holds, a transform, and an
-	// inline style, which joins the lines of text not truncated to one
-	// already, change the text in ways only rendering tells.
-	changed := tab && tabWidth(st) >= 0 || st.GetTransform() != nil || st.Value() != "" || st.GetInline() && !n.truncate
-	if (n.truncate || n.nowrap) && !changed {
-		// Truncated or unwrapped lines are cut to fit rather than wrapped,
-		// so its size follows from the style alone, without rendering a
-		// long text.
-		if mw := st.GetMaxWidth(); mw > 0 {
-			w = min(w, mw)
-		}
-		if mh := st.GetMaxHeight(); mh > 0 {
-			h = min(h, mh)
-		}
-		if st.GetWidth() == 0 {
-			w = min(w, avail.W)
-		}
-		return Size{W: w, H: h}
-	}
-	if changed || st.GetWidth() > 0 || st.GetMaxWidth() > 0 || st.GetMaxHeight() > 0 {
-		// The style changes the text, or wraps it to a width of its own.
-		natural := e.rendered(i, n, 0).size
-		w, h = natural.W, natural.H
-	}
-	if w > avail.W {
-		// Too wide: rendered at the available width, where it wraps.
-		return e.rendered(i, n, avail.W).size
-	}
-	return Size{W: w, H: h}
-}
-
-// textWidth is a text node's box, and a width it was rendered at, or 0 for
-// its natural size.
-type textWidth struct{ box, w int }
-
-// textMemo is the size of a text node as rendered at a width in the last
-// frame, and for an unstyled node, the text as wrapped to it.
-type textMemo struct {
-	style            lipgloss.Style
-	s                string
-	styled, truncate bool
-	nowrap           bool
-	size             Size
-	wrapped          string
-}
-
-// rendered returns the memo of text node n, box i, rendered w cells wide,
-// or at its natural size for 0. Rendering with Lip Gloss is slow, and a
-// long text wrapped to fit, styled or not, takes long enough to wrap that
-// doing it every frame would be most of the frame, so it is kept from frame
-// to frame while the box shows the same text in the same style, at each
-// width that the last frame measured or drew it at: a row can measure a
-// child at more than one width in a frame.
-func (e *engine) rendered(i int, n TextNode, w int) *textMemo {
-	m := e.textMemos.At(textWidth{box: i, w: w})
-	e.scratch = n.style
-	if v := &m.V; m.OK && v.styled == n.styled && v.truncate == n.truncate && v.nowrap == n.nowrap && v.s == n.s && same.Style(&v.style, &e.scratch) {
-		return v
-	}
-	out, _ := textOf(n, w, 0, e.method)
-	sw, sh := e.cache.Size(out)
-	m.OK, m.V = true, textMemo{style: n.style, s: n.s, styled: n.styled, truncate: n.truncate, nowrap: n.nowrap, size: Size{W: sw, H: sh}}
-	if !n.styled {
-		// Kept for drawing it. A styled node is drawn at its height too, so
-		// what it was measured as is not what is drawn.
-		m.V.wrapped = out
-	}
-	return &m.V
 }
 
 // axes returns a size's main and cross lengths for a row, or a column when
@@ -822,6 +667,277 @@ func (e *engine) arrangeFlex(i int, n FlexNode, r image.Rectangle) {
 		e.arrange(k, image.Rectangle{Min: at, Max: at.Add(size(sizes[j], cross, n.vertical).point())})
 	}
 	e.ints = e.ints[:mark]
+}
+
+// flow measures or arranges using the same cached natural sizes. Height is
+// unbounded so an Auto slot in a Column gets every wrapped line.
+func (e *engine) flow(i int, n WrapNode, width int, origin image.Point, arrange bool) Size {
+	x, y, lineH, widest := 0, 0, 0, 0
+	first := true
+	for _, k := range e.kidsOf(i) {
+		s := e.measure(k, Size{W: unbounded, H: unbounded})
+		if !first && (x+n.gapX+s.W > width) {
+			y += lineH + n.gapY
+			x, lineH, first = 0, 0, true
+		}
+		if !first {
+			x += n.gapX
+		}
+		if arrange {
+			at := origin.Add(image.Pt(x, y))
+			e.arrange(k, image.Rectangle{Min: at, Max: at.Add(s.point())})
+		}
+		x += s.W
+		lineH, widest = max(lineH, s.H), max(widest, x)
+		first = false
+	}
+	return Size{W: widest, H: y + lineH}
+}
+
+// gridSpan distributes indivisible cells to the first tracks.
+func gridSpan(total, count, gap, index int) (offset, length int) {
+	available := max(total-gap*(count-1), 0)
+	base, extra := available/count, available%count
+	return index*(base+gap) + min(index, extra), base + min(max(extra-index, 0), 1)
+}
+
+// gridRows appends a track to e.tracks for each row of grid i when it is
+// width wide: its tallest cell, growing by an equal share of extra height.
+// A grid too short for its rows keeps the first at their height and cuts
+// off the last, as a column does.
+func (e *engine) gridRows(i int, n GridNode, width int) {
+	kids := e.kidsOf(i)
+	for row := 0; row*n.cols < len(kids); row++ {
+		h := 0
+		for c, k := range kids[row*n.cols : min((row+1)*n.cols, len(kids))] {
+			_, w := gridSpan(width, n.cols, n.gapX, c)
+			h = max(h, e.measure(k, Size{W: w, H: unbounded}).H)
+		}
+		e.tracks = append(e.tracks, flex.Track{Basis: h, Grow: 1, Shrink: 1})
+	}
+}
+
+func (e *engine) measureGrid(i int, n GridNode, avail Size) Size {
+	n.cols = max(n.cols, 1)
+	kids := e.kidsOf(i)
+	if len(kids) == 0 {
+		return Size{}
+	}
+	width := avail.W
+	if width >= unbounded {
+		cellW := 0
+		for _, k := range kids {
+			cellW = max(cellW, e.measure(k, Size{W: unbounded, H: unbounded}).W)
+		}
+		width = cellW*n.cols + n.gapX*(n.cols-1)
+	}
+	at := len(e.tracks)
+	e.gridRows(i, n, width)
+	height := n.gapY * (len(e.tracks) - at - 1)
+	for _, t := range e.tracks[at:] {
+		height += t.Basis
+	}
+	e.tracks = e.tracks[:at]
+	return Size{W: width, H: height}
+}
+
+func (e *engine) arrangeGrid(i int, n GridNode, r image.Rectangle) {
+	n.cols = max(n.cols, 1)
+	at := len(e.tracks)
+	e.gridRows(i, n, r.Dx())
+	rows := e.tracks[at:]
+	mark := len(e.ints)
+	e.ints = slices.Grow(e.ints, 2*len(rows))[:mark+2*len(rows)]
+	heights := flex.Split(e.ints[mark:mark], r.Dy(), n.gapY, rows, flex.ShrinkFromEnd)
+	tops := flex.Place(e.ints[mark+len(rows):mark+len(rows)], heights, r.Dy(), n.gapY, flex.Start)
+	e.tracks = e.tracks[:at]
+	for j, k := range e.kidsOf(i) {
+		x, w := gridSpan(r.Dx(), n.cols, n.gapX, j%n.cols)
+		at := r.Min.Add(image.Pt(x, tops[j/n.cols]))
+		e.arrange(k, image.Rectangle{Min: at, Max: at.Add(image.Pt(w, heights[j/n.cols]))})
+	}
+	e.ints = e.ints[:mark]
+}
+
+// frameOf returns the frame of style, the style of box i. It is worked out
+// once a frame, and kept from the last frame while the box at i has the same
+// style, as boxes usually do.
+func (e *engine) frameOf(i int, style lipgloss.Style) frame {
+	b := &e.boxes[i]
+	if b.frameOK {
+		return b.frame
+	}
+	m := e.frameMemos.At(i)
+	if e.scratch = style; !m.OK || !same.Style(&m.V.style, &e.scratch) {
+		m.OK, m.V = true, frameMemo{style: style, frame: frameOf(style)}
+	}
+	b.frame, b.frameOK = m.V.frame, true
+	return m.V.frame
+}
+
+// frameMemo is the frame of the style a box had in the last frame.
+type frameMemo struct {
+	style lipgloss.Style
+	frame frame
+}
+
+// boxContent returns the box of what is inside box node n at index i, or -1
+// when it has none. The children on its edges come after it.
+func (e *engine) boxContent(i int, n BoxNode) int {
+	if kids := e.kidsOf(i); len(kids) > len(n.edges) {
+		return kids[0]
+	}
+	return -1
+}
+
+// boxEdges returns the boxes of the children on box node n's edges, in the
+// order of n.edges.
+func (e *engine) boxEdges(i int, n BoxNode) []int {
+	kids := e.kidsOf(i)
+	return kids[len(kids)-len(n.edges):]
+}
+
+// arrangeEdges places the children on the edges of box node n at index i,
+// laid out in r. See [BoxNode.Edge].
+func (e *engine) arrangeEdges(i int, n BoxNode, r image.Rectangle) {
+	if len(n.edges) == 0 {
+		return
+	}
+	kids, ring, f := e.boxEdges(i, n), n.bordered(r), e.frameOf(i, n.style)
+	for _, side := range [...]Direction{Top, Bottom, Left, Right} {
+		if l, ok := f.edgeLine(side, ring); ok && !e.boxes[i].cramped {
+			e.arrangeEdge(n, kids, side, l)
+			continue
+		}
+		for j, edge := range n.edges {
+			if edge.side == side {
+				e.boxes[kids[j]].hidden = true
+			}
+		}
+	}
+}
+
+// edgeLine is the row or column of a side of a box's border.
+type edgeLine struct {
+	vertical   bool
+	at         int // the row, or column, of the side
+	lo, hi     int // the span of it that children share
+	mid        int // the middle of the side
+	start, end int // the whole side, corners and all, for [BoxNode.EdgeAt]
+}
+
+// edgeLine returns the line of side of the border of a box with frame f,
+// the outer cells of ring, reporting false if that side has no border.
+func (f frame) edgeLine(side Direction, ring image.Rectangle) (edgeLine, bool) {
+	// Children on the top and bottom are kept a cell from the corners.
+	horizontal := edgeLine{
+		lo: ring.Min.X + f.bl + 1, hi: ring.Max.X - f.br - 1, mid: (ring.Min.X + ring.Max.X) / 2,
+		start: ring.Min.X, end: ring.Max.X,
+	}
+	vertical := edgeLine{
+		vertical: true, lo: ring.Min.Y + f.bt, hi: ring.Max.Y - f.bb, mid: (ring.Min.Y + ring.Max.Y) / 2,
+		start: ring.Min.Y, end: ring.Max.Y,
+	}
+	switch side { //nolint:exhaustive // A corner, or the zero value, is not a side.
+	case Top:
+		horizontal.at = ring.Min.Y
+		return horizontal, f.bt > 0
+	case Bottom:
+		horizontal.at = ring.Max.Y - 1
+		return horizontal, f.bb > 0
+	case Left:
+		vertical.at = ring.Min.X
+		return vertical, f.bl > 0
+	case Right:
+		vertical.at = ring.Max.X - 1
+		return vertical, f.br > 0
+	}
+	return edgeLine{}, false
+}
+
+// arrangeEdge places the children of box node n on side, whose line is l,
+// given their boxes, kids.
+func (e *engine) arrangeEdge(n BoxNode, kids []int, side Direction, l edgeLine) {
+	// The ends first, in order, from the corners inward. Children at a cell
+	// of their own take no room from the rest.
+	for j, edge := range n.edges {
+		if edge.side != side {
+			continue
+		}
+		if edge.exact {
+			at, length := edge.at, l.end-l.start
+			if at < 0 {
+				at += length
+			}
+			if at < 0 || at >= length {
+				e.boxes[kids[j]].hidden = true
+				continue
+			}
+			e.placeEdge(kids[j], l, l.start+at, e.edgeSize(kids[j], l, length-at))
+			continue
+		}
+		if edge.align == Center {
+			continue
+		}
+		s := l.hi - l.lo
+		if edge.align != Stretch {
+			s = e.edgeSize(kids[j], l, s)
+		}
+		at := l.lo
+		if edge.align == End {
+			at = l.hi - s
+		}
+		if !e.placeEdge(kids[j], l, at, s) {
+			continue
+		}
+		if edge.align == End {
+			l.hi -= s + 1
+		} else {
+			l.lo += s + 1
+		}
+	}
+
+	// Then the middle, sized in order from what is left, and centered on the
+	// side as far as the ends allow. Measuring again in the same space is
+	// free.
+	total := -1
+	for j, edge := range n.edges {
+		if edge.side == side && !edge.exact && edge.align == Center {
+			if s := e.edgeSize(kids[j], l, l.hi-l.lo-total-1); s > 0 {
+				total += s + 1
+			}
+		}
+	}
+	at, used := min(max(l.mid-total/2, l.lo), l.hi-total), -1
+	for j, edge := range n.edges {
+		if edge.side == side && !edge.exact && edge.align == Center {
+			s := e.edgeSize(kids[j], l, l.hi-l.lo-used-1)
+			if e.placeEdge(kids[j], l, at, s) {
+				at, used = at+s+1, used+s+1
+			}
+		}
+	}
+}
+
+// edgeSize returns how much of room along line l box k takes.
+func (e *engine) edgeSize(k int, l edgeLine, room int) int {
+	main, _ := axes(e.measure(k, size(max(room, 0), 1, l.vertical)), l.vertical)
+	return main
+}
+
+// placeEdge arranges box k at at along line l, size cells long, or hides it
+// for a size of zero, reporting whether it was placed.
+func (e *engine) placeEdge(k int, l edgeLine, at, size int) bool {
+	switch {
+	case size <= 0:
+		e.boxes[k].hidden = true
+		return false
+	case l.vertical:
+		e.arrange(k, image.Rect(l.at, at, l.at+1, at+size))
+	default:
+		e.arrange(k, image.Rect(at, l.at, at+size, l.at+1))
+	}
+	return true
 }
 
 // animate returns where box i, with ID id, is drawn on its way to target:

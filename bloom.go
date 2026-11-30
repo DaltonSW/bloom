@@ -51,8 +51,10 @@ package bloom
 
 import (
 	"slices"
+	"strconv"
 	"sync/atomic"
 
+	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
@@ -222,6 +224,22 @@ func (a Align) offset(n, avail int) int {
 	return 0
 }
 
+// Direction is a side or a corner of a node or of the screen, such as where
+// a layer is anchored to a node, or where an effect starts from.
+type Direction = fx.Direction
+
+// The sides and corners of a node or of the screen.
+const (
+	Bottom      = fx.Bottom
+	Top         = fx.Top
+	Left        = fx.Left
+	Right       = fx.Right
+	TopLeft     = fx.TopLeft
+	TopRight    = fx.TopRight
+	BottomLeft  = fx.BottomLeft
+	BottomRight = fx.BottomRight
+)
+
 // meta is what any node can be given for input: an ID for focus and lookups,
 // whether it can be focused, the cursor it shows, its mouse handlers, the
 // style it has while hovered, its tooltip, whether its tooltip is pinned
@@ -244,4 +262,68 @@ type meta struct {
 // copy of the node may share.
 func with[H any](handlers, more []H) []H {
 	return append(slices.Clip(handlers), more...)
+}
+
+// ID names a node for focus, for lookups such as [Frame.Rect], and for
+// anchoring and layout animation. IDs must be unique in a frame: two nodes
+// with the same one are not told apart.
+//
+// Make the IDs of an application or a component with [NewID], which never
+// returns the same ID twice, however they are named, and the IDs of their
+// parts with [ID.Sub]:
+//
+//	var (
+//		buttonConfirm = bloom.NewID("confirm")
+//		dialogConfirm = bloom.NewID("confirm") // not the button's
+//	)
+//
+//	type tabs struct{ id bloom.ID }
+//
+//	func newTabs() tabs { return tabs{id: bloom.NewID("tabs")} }
+//
+//	// in Layout, tab i:
+//	bloom.Text(label).ID(t.id.Sub(i))
+//
+// Any string is an ID too, for a small program or a test, where keeping
+// them apart is left to you:
+//
+//	bloom.Fixed(24, m.sidebar).ID("sidebar")
+//	m.ui.Click("sidebar")
+//
+// The empty ID is no ID; [ID.IsZero] reports it.
+type ID string
+
+// IsZero reports whether id is the empty ID, the zero value of ID, which
+// names no node.
+func (id ID) IsZero() bool { return id == "" }
+
+// ids counts the IDs made by NewID.
+var ids atomic.Uint64
+
+// NewID returns an ID that no other call returns, whatever its name, shown
+// as name followed by a number, such as "select#3". Make it once and keep
+// it: in a package's variables for an application's IDs, or in a component
+// when it is made, for each instance of it to have its own. A component
+// that holds it can be copied.
+func NewID(name string) ID {
+	return ID(name + "#" + strconv.FormatUint(ids.Add(1), 10))
+}
+
+// Sub returns the ID of a part of the node with ID id: a named part, such as
+// Sub("title"), or one of many, such as Sub(i) for row i. It is id followed
+// by "/" and the part, so two IDs made by [NewID] from names without a "/"
+// never share a part. Keeping the parts of one ID apart is left to you:
+// Sub(1) and Sub("1") are the same ID, and so are Sub("a/b") and
+// Sub("a").Sub("b").
+//
+// Each call makes a new string. A node drawn every frame can call it in
+// Layout, as it costs as much as an ID made of a struct did; keep the result
+// to make it only once.
+func (id ID) Sub[P string | int](part P) ID {
+	if p, ok := any(part).(string); ok {
+		return id + "/" + ID(p)
+	}
+	i, _ := any(part).(int) // P is string or int
+	var n [20]byte
+	return id + "/" + ID(strconv.AppendInt(n[:0], int64(i), 10))
 }

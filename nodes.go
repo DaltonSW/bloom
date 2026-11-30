@@ -7,16 +7,16 @@ package bloom
 //go:generate go run ./internal/gen
 
 import (
-	"cmp"
 	"image"
 	"slices"
+	"strconv"
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/flex"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/bloom/internal/textfit"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // sizing is how a slot takes part in sharing a row's or column's main axis.
@@ -185,6 +185,50 @@ func (n FlexNode) Justify(j flex.Justify) FlexNode { n.justify = j; return n }
 // [Stretch].
 func (n FlexNode) Align(a Align) FlexNode { n.align = a; return n }
 
+// GridNode lays children out in equal-width columns. Build one with [Grid].
+type GridNode struct {
+	meta
+
+	children         []Child
+	cols, gapX, gapY int
+}
+
+// Grid fills cols columns row by row; cols below one means one column.
+// A short last row keeps the column widths. Each row is as tall as its
+// tallest cell; rows share extra height equally, and give up height in
+// proportion to their own when short of it.
+// A slot child sizes its content horizontally within its cell.
+func Grid(cols int, children ...Child) GridNode {
+	return GridNode{cols: max(cols, 1), children: children}
+}
+
+// Gap sets the horizontal and vertical space between cells.
+func (n GridNode) Gap(x, y int) GridNode {
+	n.gapX, n.gapY = max(x, 0), max(y, 0)
+	return n
+}
+
+// WrapNode flows children at their natural sizes onto successive lines.
+// Build one with [Wrap].
+type WrapNode struct {
+	meta
+
+	children   []Child
+	gapX, gapY int
+}
+
+// Wrap places children left to right, starting a new line when the next
+// child does not fit. Each line is as tall as its tallest child. An overwide
+// child gets a line of its own, clipped to the container. Slot sizing rules
+// do not apply: every child keeps its natural size.
+func Wrap(children ...Child) WrapNode { return WrapNode{children: children} }
+
+// Gap sets the horizontal space between children and vertical space between lines.
+func (n WrapNode) Gap(x, y int) WrapNode {
+	n.gapX, n.gapY = max(x, 0), max(y, 0)
+	return n
+}
+
 // BoxNode draws a Lip Gloss style's frame, its margins, border, padding, and
 // background, around a child. Build one with [Box].
 type BoxNode struct {
@@ -249,7 +293,7 @@ func (n BoxNode) edge(e boxEdge) BoxNode {
 		return n
 	}
 	if t, ok := e.child.(TextNode); ok && (e.side == Left || e.side == Right) {
-		t.s, t.truncate = stack(t.s), false
+		t.s, t.truncate = textfit.Stack(t.s), false
 		e.child = t
 	}
 	n.edges = append(slices.Clip(n.edges), e)
@@ -411,378 +455,115 @@ type DrawableNode struct {
 // clipped to them. Its natural size is zero unless d implements [Measurer].
 func Drawable(d uv.Drawable) DrawableNode { return DrawableNode{d: d} }
 
-// OverlayNode puts layers over a base. Build one with [Overlay].
-type OverlayNode struct {
+// Viewer is a component drawn from a string, such as a Bubbles component.
+// Place one in a layout with [View].
+type Viewer interface {
+	View() string
+}
+
+// ViewNode draws a [Viewer] from its View string. Build one with [View].
+type ViewNode struct {
+	v Viewer
+}
+
+// View returns a node that draws v, a component such as a Bubbles one, from
+// its View string, which is called at most once a frame, and only when the
+// node is measured or drawn. The node is as big as the string, clipped to
+// the space it is given, and its lines are not wrapped.
+//
+// Pass a pointer to a component kept in a model, such as &m.input, so that
+// it is not copied each frame. A v that is also a [Child] is still drawn from
+// its View, so a component can lay itself out as a View of itself; place it
+// directly to have it laid out.
+//
+// v is checked for the interfaces a component that draws its own cells can
+// implement: [Measurer], [TextSource], [TextMap], and [Editable].
+//
+// A view is drawn as it is, with any commands in it that are written to the
+// terminal rather than drawn, such as images, which [Text] and [Viewport]
+// drop unless they are trusted. A component that shows text from outside the
+// program, such as a file, should clean it with
+// [bloomfx.dev/bloom/canvas.Sanitize] first.
+func View(v Viewer) ViewNode { return ViewNode{v: v} }
+
+// Layout implements [Child], returning the node itself.
+func (n ViewNode) Layout(Context) Child { return n }
+
+// MinSizeNode draws its child only when it is given at least a minimum size,
+// and a note saying the space is too small otherwise. Build one with
+// [MinSize].
+type MinSizeNode struct {
 	meta
 
-	base   Child
-	layers []LayerNode
+	child Child
+	min   Size
 }
 
-// Overlay draws layers, in order, over base, which gets all the overlay's
-// space. Layers do not take space from the base.
-func Overlay(base Child, layers ...LayerNode) OverlayNode {
-	if base == nil {
-		base = Text("")
+// MinSize draws child when it is given at least w×h cells, and in a smaller
+// space draws a line in its middle, faded toward the terminal's background,
+// saying the window is too small and what it needs, such as "window too
+// small, min 80x24", or only "window too small" where the rest does not fit.
+// A w or h of zero or less has no minimum on that axis.
+//
+// Where it fits, its natural size is at least w×h, so in a slot sized by its
+// content, or drawn at its natural height as [Root.Render] does for a
+// height of zero, it is given its minimum. Wrap the root of a model's layout
+// in it for an application that cannot be used below some size:
+//
+//	func (m *model) View() tea.View {
+//		return m.ui.View(m.width, m.height, bloom.MinSize(80, 24, m.layout()))
+//	}
+//
+// While the note is drawn the child is not laid out, so its nodes are not in
+// the frame: their mouse handlers do not run and [Focus] skips them. Keys
+// still reach the model, which can compare its own size with the minimum to
+// ignore them.
+func MinSize(w, h int, child Child) MinSizeNode {
+	return MinSizeNode{child: child, min: Size{W: max(w, 0), H: max(h, 0)}}
+}
+
+// Layout implements [Child], returning the child, or the note when the
+// space is too small. It reads only the sizes it has a minimum for, so the
+// child is laid out again only when one of those changes.
+func (n MinSizeNode) Layout(ctx Context) Child {
+	var size Size
+	if n.min.W > 0 {
+		size.W = ctx.Width()
 	}
-	return OverlayNode{base: base, layers: layers}
-}
-
-// Direction is a side or a corner of a node or of the screen, such as where
-// a layer is anchored to a node, or where an effect starts from.
-type Direction = fx.Direction
-
-// The sides and corners of a node or of the screen.
-const (
-	Bottom      = fx.Bottom
-	Top         = fx.Top
-	Left        = fx.Left
-	Right       = fx.Right
-	TopLeft     = fx.TopLeft
-	TopRight    = fx.TopRight
-	BottomLeft  = fx.BottomLeft
-	BottomRight = fx.BottomRight
-)
-
-// LayerNode is a child of an [Overlay], such as a dialog, placed over the
-// base. Build one with [Layer].
-type LayerNode struct {
-	meta
-
-	child     Child
-	x, y      Align
-	offsetX   int
-	offsetY   int
-	margin    int
-	w, h      int
-	maxW      int
-	maxH      int
-	anchor    ID
-	side      Direction // the side anchored to, or zero for a layer not anchored to a node
-	along     Align     // where an anchored layer lines up along the side of its node
-	within    image.Rectangle
-	in        bool // anchored to within, relative to the node, rather than to all of it
-	arrow     Arrow
-	modal     bool
-	float     bool
-	absent    bool
-	leaving   bool // drawn by a presence animating out, so it takes no input
-	clear     bool
-	backdrop  []fx.Effect
-	shadowX   int
-	shadowY   int
-	shadow    []fx.Effect
-	t         float64
-	effects   []fx.Effect
-	animation *layoutAnimation
-	moves     []fx.Effect
-	enter     *layerMotion
-	exit      *layerMotion
-}
-
-// layerMotion is how a layer enters or exits: the options of its progress,
-// and the effects drawn with it.
-type layerMotion struct {
-	opts    []anim.Option
-	effects []fx.Effect
-}
-
-// Layer returns a layer showing child at its natural size, in the middle of
-// its overlay.
-func Layer(child Child) LayerNode {
-	return LayerNode{child: child, x: Center, y: Center, along: Start, t: 1}
-}
-
-// Anchor sets where the layer goes in its overlay on each axis.
-func (n LayerNode) Anchor(x, y Align) LayerNode { n.x, n.y = x, y; return n }
-
-// Offset moves the layer from where it is anchored.
-func (n LayerNode) Offset(x, y int) LayerNode { n.offsetX, n.offsetY = x, y; return n }
-
-// Margin keeps the layer at least cells away from the overlay's edges, or
-// the screen's for a layer that floats, shrinking it if needed.
-func (n LayerNode) Margin(cells int) LayerNode { n.margin = max(cells, 0); return n }
-
-// Size sets the layer's size; zero for either is the child's natural size
-// on that axis, measured with the other axis at the layer's size, so a layer
-// of fixed width is as tall as its content wraps to at that width. The size
-// is clamped to the overlay, or the screen for a layer that floats, less the
-// margin.
-func (n LayerNode) Size(w, h int) LayerNode { n.w, n.h = w, h; return n }
-
-// Max sets the largest the layer gets, as [SlotNode.Max] does for a slot: a
-// child of its natural size up to w×h, which content that wraps, such as
-// text, wraps to, and a list that scrolls scrolls in. Zero or less for
-// either is no limit on that axis but the overlay's, or the screen's. It
-// limits the size set with [LayerNode.Size] and the length [Stretch] gives
-// an anchored layer too, and the layer shrinks further where there isn't
-// that much room:
-//
-//	bloom.Layer(bloom.Box(card, help)).AnchorTo(id, bloom.Bottom).Max(40, 10)
-func (n LayerNode) Max(w, h int) LayerNode { n.maxW, n.maxH = max(w, 0), max(h, 0); return n }
-
-// Place puts the layer at r in its overlay, or on the screen for a layer
-// that floats, for a layer whose place and size the model keeps, such as a
-// window that is dragged around. It is Anchor(Start, Start), Offset to
-// r.Min, and Size of r's, which a zero width or height of r leaves to the
-// child as Size does, and it undoes AnchorTo.
-func (n LayerNode) Place(r image.Rectangle) LayerNode {
-	n.x, n.y, n.anchor, n.side = Start, Start, "", 0
-	n.offsetX, n.offsetY = r.Min.X, r.Min.Y
-	n.w, n.h = r.Dx(), r.Dy()
-	return n
-}
-
-// AnchorTo places the layer against side of the node with ID id, such as a
-// dropdown below its input, lined up with its start, as [LayerNode.AnchorAlign]
-// changes, and shifted along the side to stay inside the overlay. A corner
-// places the layer diagonally off that corner of the node, such as below it
-// and to its right for BottomRight. The zero value is Bottom.
-//
-// A layer that does not fit on that side goes on the opposite one when it
-// fits there, such as above its input near the bottom of the screen. When it
-// fits on neither, it goes on the one with more room, preferring the side
-// asked for, and is made as big as the room there, so a list in a
-// [Scroll] or a [List] in it shows fewer rows and scrolls, rather than the
-// layer covering its node or running off the screen. Only beside a node
-// with no room on either side, such as one filling the screen, is the layer
-// shifted over it. A corner flips each way on its own. A component in the
-// layer reads the side it went on from [Context.Side], and the size it was
-// given from its Context, and [LayerNode.Offset] is mirrored with the side,
-// so a gap stays between the layer and the node.
-//
-// The node can be anywhere laid out before the layer: in the overlay's base,
-// or, for a layer that floats, anywhere on screen. The layer is hidden while
-// no such node is on screen.
-func (n LayerNode) AnchorTo(id ID, side Direction) LayerNode {
-	n.anchor, n.side = id, cmp.Or(side, Bottom)
-	return n
-}
-
-// AnchorAlign sets where a layer anchored to a side of its node lines up
-// along that side: Start, the default, lines it up with the node's left
-// edge, or its top for a side on the left or right; Center puts it in the
-// middle of the side; and End lines it up with the node's right edge or
-// bottom. Stretch lines it up with the start, and makes it at least as long
-// as the side, such as a select's list as wide as its field, unless
-// [LayerNode.Size] sets its size on that axis. A layer at a corner of its
-// node is beyond the corner each way, and ignores it.
-func (n LayerNode) AnchorAlign(a Align) LayerNode { n.along = a; return n }
-
-// AnchorIn anchors the layer to r rather than to all of its node, with r
-// relative to the node's top-left cell, such as the cell of a cursor in a
-// text field, for completions that open below where it is typing:
-//
-//	bloom.Layer(completions).AnchorTo(fieldID, bloom.Bottom).AnchorIn(image.Rect(col, 0, col+1, 1))
-//
-// An empty r is the point at r.Min, the top-left corner of that cell, such
-// as where a menu was right clicked: a layer at BottomRight of it has its
-// top-left corner in that cell, and one that flips to TopLeft has its
-// bottom-right corner just above and to the left of it. The layer follows
-// the node as the node moves, as with AnchorTo, and is hidden while r is
-// not on screen, such as when that part of the node is scrolled out of
-// sight.
-func (n LayerNode) AnchorIn(r image.Rectangle) LayerNode {
-	if r.Empty() {
-		r = image.Rectangle{Min: r.Min, Max: r.Min}
+	if n.min.H > 0 {
+		size.H = ctx.Height()
 	}
-	n.within, n.in = r.Canon(), true
-	return n
-}
-
-// Arrow is the glyphs a layer anchored to a side of its node draws on its
-// own edge facing the node, pointing at it, such as a popover's notch: Up on
-// its top edge, for a layer below its node, Down on its bottom edge, Left on
-// its left edge, and Right on its right edge. Vertical and Horizontal are
-// its stem, drawn across a gap between the layer and the node, such as one
-// [LayerNode.Offset] leaves: Vertical for a layer above or below its node,
-// and Horizontal for one beside it. Each is a single cell wide; an empty one
-// draws nothing. See [LayerNode.Arrow].
-type Arrow struct {
-	Up, Down, Left, Right string
-	Vertical, Horizontal  string
-	// Outside draws the glyph outside the layer, in the cell of the gap
-	// next to the node, leaving the layer's edge whole, such as a ▲ between
-	// a card and the node above it. The stem fills the rest of a wider gap.
-	// A layer with no gap, or with its arrow kept off a corner of its node,
-	// has the glyph on its edge.
-	Outside bool
-}
-
-// stem returns the glyph of a's stem, for a layer placed against side of its
-// node.
-func (a Arrow) stem(side Direction) string {
-	if side == Left || side == Right {
-		return a.Horizontal
+	if !n.tooSmall(size) {
+		return n.child
 	}
-	return a.Vertical
+	return Centered(Transition(1, Text(n.note(ctx.Width())).Truncate(), tooSmallFade))
 }
 
-// glyph returns the glyph of a, for a layer placed against side of its node.
-func (a Arrow) glyph(side Direction) string {
-	switch side {
-	case Bottom:
-		return a.Up
-	case Top:
-		return a.Down
-	case Right:
-		return a.Left
-	case Left:
-		return a.Right
-	case TopLeft, TopRight, BottomLeft, BottomRight:
+// tooSmall reports whether size is below the minimum on either axis.
+func (n MinSizeNode) tooSmall(size Size) bool {
+	return (n.min.W > 0 && size.W < n.min.W) || (n.min.H > 0 && size.H < n.min.H)
+}
+
+// tooSmallFade moves the note's text toward the terminal's background, so it
+// sits quietly on an otherwise empty screen.
+var tooSmallFade = fx.Dim{Amount: 0.5}
+
+// note is the line drawn when the space is too small, w cells wide: what the
+// window needs, or only that it is too small where that does not fit.
+func (n MinSizeNode) note(w int) string {
+	const short = "window too small"
+	var need string
+	switch {
+	case n.min.H == 0:
+		need = strconv.Itoa(n.min.W) + "w"
+	case n.min.W == 0:
+		need = strconv.Itoa(n.min.H) + "h"
+	default:
+		need = strconv.Itoa(n.min.W) + "x" + strconv.Itoa(n.min.H)
 	}
-	return ""
-}
-
-// Arrow draws a's glyphs on the edge of an anchored layer facing its node,
-// pointing at the node's middle, or at the middle of the part of it beside
-// the layer, kept off the corners of the layer so it lands on a border's
-// edge rather than its corner. The glyph replaces the cell drawn there,
-// keeping its style, so it takes the color of the layer's border. It goes
-// to the other edge with the glyph for it when the layer flips, and is not
-// drawn at a corner of the node, by a layer that covers its node, or by
-// one not anchored to a node. A box-drawing tee joins a border:
-//
-//	bloom.Layer(bloom.Box(card, body)).AnchorTo(id, bloom.Bottom).Offset(0, 1).
-//		Arrow(bloom.Arrow{Up: "┴", Down: "┬", Left: "┤", Right: "├", Vertical: "│", Horizontal: "─"})
-//
-// draws the card's top edge as ╭──┴──╮ below the node, and a │ in the row
-// between them, joining the two. The stem is drawn over what is beneath the
-// gap, in the color of the arrow's glyph, and only where the arrow is
-// beside the node rather than kept off a corner of the layer. With
-// [Arrow.Outside], the glyph is drawn in the gap instead, next to the node,
-// in the color of the layer's edge, which is left whole:
-//
-//	bloom.Arrow{Up: "▲", Down: "▼", Left: "◀", Right: "▶", Outside: true}
-func (n LayerNode) Arrow(a Arrow) LayerNode {
-	for _, g := range [...]*string{&a.Up, &a.Down, &a.Left, &a.Right, &a.Vertical, &a.Horizontal} {
-		if ansi.StringWidth(*g) != 1 {
-			*g = ""
-		}
+	// The note is ASCII, so its length is its width.
+	if full := short + ", min " + need; len(full) <= w {
+		return full
 	}
-	n.arrow = a
-	return n
-}
-
-// Float places and draws the layer against the whole screen rather than the
-// overlay it is in, so a component can keep its popover next to it, in its
-// own overlay, without the popover being cut off at the edges of that
-// overlay or of a dialog it is in:
-//
-//	bloom.Overlay(field, bloom.Layer(menu).AnchorTo(fieldID, bloom.Bottom).Float())
-//
-// It is drawn once everything else in the layer its overlay is in, such as a
-// dialog, has been drawn, or in the overlay base it is in, or in the whole
-// tree, so it covers the rest of that, and layers declared after it, such as
-// a toast, cover it. Inside a node drawn with effects, such as a dialog
-// fading in, it waits for that node, and is drawn without them. It is shown
-// only while its own overlay is on screen.
-//
-// Mouse handlers, [on.ClickOutside], modal layers, and focus treat it as
-// part of what it is declared in: a click on it is not outside the dialog
-// it is in, and its focusable nodes are in that dialog's focus scope. A
-// modal layer that floats takes mouse events from the whole screen.
-func (n LayerNode) Float() LayerNode { n.float = true; return n }
-
-// Modal makes the layer take every mouse event from what is beneath it.
-// Clicks outside it run its [on.ClickOutside] handlers, such as to close a
-// dialog when its backdrop is clicked. It is also a focus scope, for
-// [Focus.Push].
-func (n LayerNode) Modal() LayerNode { n.modal, n.scope = true, true; return n }
-
-// Transparent lets what is beneath the layer show through the blank cells
-// its child draws, rather than the layer covering its whole rectangle: cells
-// holding a space with no background, underline, or reverse video. Use it
-// for text drawn over other content, such as a banner from package fig, or
-// ASCII art. A transparent layer is drawn into cells of its own each frame,
-// as a layer with effects is.
-func (n LayerNode) Transparent() LayerNode { n.clear = true; return n }
-
-// Backdrop applies effects to everything drawn beneath the layer, with the
-// layer's transition progress as their strength.
-func (n LayerNode) Backdrop(effects ...fx.Effect) LayerNode { n.backdrop = effects; return n }
-
-// Shadow applies effects to the frame beneath the layer, offset by x, y, the
-// way a drop shadow darkens what is under it. Unless the layer is
-// [LayerNode.Transparent], the shadow is only where the layer doesn't cover
-// it, as cells of the layer without a background keep the one beneath.
-func (n LayerNode) Shadow(x, y int, effects ...fx.Effect) LayerNode {
-	n.shadowX, n.shadowY, n.shadow = x, y, effects
-	return n
-}
-
-// Transition draws the layer with effects applied to its cells for progress
-// t, as with [Transition], and sets the strength of its backdrop and shadow.
-func (n LayerNode) Transition(t float64, effects ...fx.Effect) LayerNode {
-	n.t, n.effects = min(max(t, 0), 1), effects
-	return n
-}
-
-// Presence sets the transition from p, omitting the entire layer, including
-// its backdrop, shadow, and input entries, while p is not visible. While p
-// animates out, the layer is still drawn but takes no input: its mouse
-// handlers do not run, and its nodes cannot be focused, selected, or show
-// tooltips. A modal layer still keeps events from what is beneath it until
-// it is gone, unless another modal layer is beneath it, such as the next
-// dialog of a stack, which then gets them.
-func (n LayerNode) Presence(p anim.Presence, effects ...fx.Effect) LayerNode {
-	n.absent = !p.Visible()
-	n.leaving = p.Visible() && !p.Shown()
-	return n.Transition(p.Progress(), effects...)
-}
-
-// Animate smoothly moves and resizes the layer when layout changes. It needs
-// an ID and a retained [Root]; without either it does nothing. Options default
-// to [anim.NewValue] and are captured when it starts animating. A layer drawn
-// without Animate on the last frame, such as one following the pointer while
-// dragged, glides from where it was then. Root controls the clock and FPS. A
-// hidden anchor or removed layer disappears immediately.
-func (n LayerNode) Animate(opts ...anim.Option) LayerNode {
-	n.animation = &layoutAnimation{opts: opts}
-	return n
-}
-
-// Enter draws the layer with effects as it appears, with its transition
-// running from 0 to 1, such as a dialog flying out of the middle of the
-// screen with [fx.Fly] and [fx.Middle]. opts configure that progress, which
-// defaults to [anim.NewValue]'s. The layer takes input as it enters.
-//
-// [Root] plays it, noticing by the layer's ID that it was not drawn on the
-// last frame, so the layer needs an ID, and does nothing outside a Root.
-// While it enters, the layer's own [LayerNode.Transition] is set aside. A
-// layer that appears on a frame Root cannot follow with another, as when
-// its overlay was not on screen the frame before, or on the first frame or
-// one of a new size, is shown at once. Turning motion off with
-// [anim.SetMotion] shows it at once too.
-func (n LayerNode) Enter(opts []anim.Option, effects ...fx.Effect) LayerNode {
-	n.enter = &layerMotion{opts: opts, effects: effects}
-	return n
-}
-
-// Exit keeps the layer on screen once it is no longer drawn, showing what
-// it last showed, where it was, with its transition running back from 1 to 0
-// with effects, such as a dialog flying back into where it came from,
-// playing [LayerNode.Enter]'s effects backward. opts configure that
-// progress, as for Enter. Its child is not drawn again, so a component in
-// it may go away with it. Its backdrop and shadow follow the progress. It
-// stays where it was among its overlay's layers, and takes no input: it is
-// not in the [Frame], and what is beneath it gets mouse events at once.
-//
-// Like Enter, it needs an ID and a [Root], which notices that the layer is
-// gone. The layer exits only while its overlay is still on screen, where it
-// was in the tree or with the same ID. Drawing a layer with the same ID
-// again has it enter from where its exit had got to. A layer gone while
-// its [LayerNode.Presence] was hiding does not exit again.
-func (n LayerNode) Exit(opts []anim.Option, effects ...fx.Effect) LayerNode {
-	n.exit = &layerMotion{opts: opts, effects: effects}
-	return n
-}
-
-// MoveWith has [LayerNode.Animate] move the layer with effects rather than
-// by gliding, as [SlotNode.MoveWith] does a slot: it snaps to its new place,
-// and effects draw it on its way there from where it was, over the layers
-// before it. It does nothing without Animate.
-func (n LayerNode) MoveWith(effects ...fx.Effect) LayerNode {
-	n.moves = effects
-	return n
+	return short
 }

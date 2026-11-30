@@ -85,6 +85,22 @@ func TestSolveMatchesRoot(t *testing.T) {
 	}
 }
 
+// TestRenderAfterSolve checks that drawing a frame after Solve, which ends
+// frames of a renderer's cache without drawing them, draws the new text
+// rather than taking the frame for the last one drawn, whose canvases that
+// cache would have parsed other text into had Solve used Render's renderers.
+func TestRenderAfterSolve(t *testing.T) {
+	if got := ansi.Strip(Render(5, 1, Text("aaaaa"))); got != "aaaaa" {
+		t.Fatalf("first frame: %q", got)
+	}
+	for range 2 * 64 {
+		Solve(5, 1, Text("x"))
+	}
+	if got := ansi.Strip(Render(5, 1, Text("bbbbb"))); got != "bbbbb" {
+		t.Fatalf("after Solve: got %q, want %q", got, "bbbbb")
+	}
+}
+
 func TestUnchangedFrame(t *testing.T) {
 	t.Parallel()
 

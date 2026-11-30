@@ -19,7 +19,6 @@ import (
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/canvas"
-	"bloomfx.dev/bloom/on"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -30,6 +29,15 @@ func expectRect(t *testing.T, f *Frame, id ID, want image.Rectangle) {
 	if got, ok := f.Rect(id); !ok || got != want {
 		t.Fatalf("%s rect = %v, %v; want %v", id, got, ok, want)
 	}
+}
+
+// trimLines trims the spaces at the end of each line of s.
+func trimLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // meteredLeaf counts how often it is measured.
@@ -166,42 +174,6 @@ func TestPresent(t *testing.T) {
 	f := Solve(10, 1, Row(Present(p, Text("shown").ID("shown")), Text("b").ID("b")).Gap(1))
 	expectRect(t, f, "b", image.Rect(6, 0, 7, 1))
 	expectRect(t, f, "shown", image.Rect(0, 0, 5, 1))
-}
-
-func TestLayerPresence(t *testing.T) {
-	t.Parallel()
-	p := anim.NewPresence()
-	r := New()
-	tree := func() Child {
-		return Overlay(Text("base").ID("base"), Layer(Text("dialog").ID("child")).ID("layer").Modal().Backdrop(fx.Dim{}).Shadow(1, 1, fx.Dim{}).Presence(p, fx.Fade{}))
-	}
-	base := r.Render(12, 3, Text("base").ID("base"))
-	if got := r.Render(12, 3, tree()); got != base {
-		t.Fatalf("hidden layer changed rendering: %q", got)
-	}
-	for _, id := range []ID{"child", "layer"} {
-		if _, ok := r.Frame().Rect(id); ok {
-			t.Fatalf("hidden %s has entry", id)
-		}
-	}
-	if hit, _ := r.Frame().hit(image.Pt(1, 1), -1); hit < 0 || r.Frame().entries[hit].id != "base" {
-		t.Fatal("hidden layer took hit")
-	}
-	p.Show()
-	r.Render(12, 3, tree())
-	if _, ok := r.Frame().Rect("layer"); !ok {
-		t.Fatal("visible layer missing")
-	}
-	p.Hide()
-	r.Render(12, 3, tree())
-	if _, ok := r.Frame().Rect("layer"); !ok {
-		t.Fatal("exiting layer omitted before presence finished")
-	}
-	p = anim.NewPresence()
-	r.Render(12, 3, tree())
-	if _, ok := r.Frame().Rect("layer"); ok {
-		t.Fatal("hidden layer cached as visible")
-	}
 }
 
 func BenchmarkWrapFrame(b *testing.B) {
@@ -449,49 +421,6 @@ func TestGridRowHeights(t *testing.T) {
 	}
 	if got := Render(1, 5, grid); !strings.Contains(got, "d") {
 		t.Fatalf("height 5 lost a line:\n%s", got)
-	}
-}
-
-// TestAnchorToEmptyID checks that a layer anchored to the empty ID, such as
-// to the focus while nothing is focused, is hidden as for any node not on
-// screen, rather than placed as if it were not anchored.
-func TestAnchorToEmptyID(t *testing.T) {
-	t.Parallel()
-
-	got := Debug(10, 3, Overlay(Text("base"), Layer(Text("pop")).AnchorTo("", Bottom)))
-	if !strings.Contains(got, "Layer hidden") {
-		t.Fatalf("the layer anchored to the empty ID was shown:\n%s", got)
-	}
-}
-
-func TestAnchorToDirections(t *testing.T) {
-	t.Parallel()
-
-	// The anchor is 4×1 at 10,3, and the layer 2×1.
-	tests := []struct {
-		side Direction
-		want image.Point
-	}{
-		{0, image.Pt(10, 4)}, // the default, Bottom.
-		{Bottom, image.Pt(10, 4)},
-		{Top, image.Pt(10, 2)},
-		{Left, image.Pt(8, 3)},
-		{Right, image.Pt(14, 3)},
-		{TopLeft, image.Pt(8, 2)},
-		{TopRight, image.Pt(14, 2)},
-		{BottomLeft, image.Pt(8, 4)},
-		{BottomRight, image.Pt(14, 4)},
-	}
-	for _, tt := range tests {
-		r := New()
-		r.Render(30, 10, Overlay(
-			Column(Fixed(3, nil), Fixed(1, Row(Fixed(10, nil), Fixed(4, Text("anch")).ID("a")))),
-			Layer(Text("LL")).Size(2, 1).ID("l").AnchorTo("a", tt.side),
-		))
-		want := image.Rectangle{Min: tt.want, Max: tt.want.Add(image.Pt(2, 1))}
-		if got, ok := r.Frame().Rect("l"); !ok || got != want {
-			t.Errorf("side %d: layer at %v (%v), want %v", tt.side, got, ok, tt.want)
-		}
 	}
 }
 
@@ -861,149 +790,6 @@ func TestContextSide(t *testing.T) {
 	}
 }
 
-// field is a 1-row overlay with a 3-row menu anchored below its input,
-// floating or not.
-func field(float bool) Child {
-	menu := Layer(Text("m1\nm2\nm3")).ID("menu").AnchorTo("input", Bottom)
-	if float {
-		menu = menu.Float()
-	}
-	return Overlay(Text("input").ID("input"), menu)
-}
-
-func TestFloatPastItsOverlay(t *testing.T) {
-	t.Parallel()
-
-	tree := func(float bool) Child {
-		return Column(Fixed(1, field(float)), Text("one"), Text("two"), Text("three"), Text("four"))
-	}
-
-	// Kept to its overlay, the menu has one row, over the input.
-	f := Solve(10, 5, tree(false))
-	expectRect(t, f, "menu", image.Rect(0, 0, 2, 1))
-
-	f = Solve(10, 5, tree(true))
-	expectRect(t, f, "menu", image.Rect(0, 1, 2, 4))
-	// The menu covers what it is over, as a layer does.
-	want := strings.Join([]string{"input", "m1e", "m2o", "m3ree", "four"}, "\n")
-	if got := trimLines(ansi.Strip(Render(10, 5, tree(true)))); got != want {
-		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
-	}
-
-	// It flips against the screen, not its overlay.
-	f = Solve(10, 5, Column(Fixed(4, nil), Fixed(1, field(true))))
-	expectRect(t, f, "menu", image.Rect(0, 1, 2, 4))
-
-	if got := Debug(10, 5, tree(true)); !strings.Contains(got, `Layer id="menu" 0,1 2x3 anchorTo="input"/bottom float`) {
-		t.Fatalf("debug tree does not show the menu floating:\n%s", got)
-	}
-}
-
-// trimLines trims the spaces at the end of each line of s.
-func trimLines(s string) string {
-	lines := strings.Split(s, "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " ")
-	}
-	return strings.Join(lines, "\n")
-}
-
-// dialogTree is a modal dialog with a field whose menu floats past its
-// bottom edge, and a toast declared after the dialog, over the menu.
-func dialogTree(l *log, effects bool) Child {
-	menu := Layer(Column(
-		Text("opt1").ID("opt1").Focusable().On(on.Click(l.add("opt1"))),
-		Text("opt2").ID("opt2").Focusable(),
-		Text("opt3").ID("opt3").Focusable(),
-	)).ID("menu").AnchorTo("input", Bottom).Float().On(on.ClickOutside(l.add("close menu")))
-	body := Overlay(Column(Text("title"), Text("input").ID("input").Focusable()), menu)
-	dialog := Layer(Box(rounded, body)).ID("dialog").Modal().Anchor(Start, Start).
-		On(on.ClickOutside(l.add("close dialog")))
-	if effects {
-		dialog = dialog.Transition(1, fx.Dim{})
-	}
-	toast := Layer(Text("TOAST")).Anchor(Start, Start).Offset(3, 5)
-	return Overlay(Text(strings.Repeat("base\n", 8)), dialog, toast)
-}
-
-func TestFloatInDialog(t *testing.T) {
-	t.Parallel()
-
-	for _, effects := range []bool{false, true} {
-		var l log
-		r := New()
-		got := trimLines(ansi.Strip(r.Render(10, 8, dialogTree(&l, effects))))
-		// The dialog's box is rows 0 to 3. The menu goes over its bottom edge
-		// and past it, over the base, and under the toast declared after the
-		// dialog.
-		want := strings.Join([]string{
-			"╭─────╮",
-			"│title│",
-			"│input│",
-			"╰opt1─╯",
-			"bopt2",
-			"bopTOAST",
-			"base",
-			"base",
-		}, "\n")
-		if got != want {
-			t.Fatalf("effects %v: got:\n%s\nwant:\n%s", effects, got, want)
-		}
-
-		f := r.Frame()
-		expectRect(t, f, "menu", image.Rect(1, 3, 5, 6))
-		if hit := f.Hit(2, 5); len(hit) < 3 || hit[0] != "dialog" || hit[len(hit)-1] != "opt3" {
-			t.Fatalf("effects %v: hit %v under the menu, outside the dialog", effects, hit)
-		}
-
-		// A click on the menu, outside the dialog's box, is inside the dialog.
-		r.ClickAt(2, 3)
-		expect(t, &l, "opt1")
-		// A click on the base closes both.
-		r.ClickAt(8, 6)
-		expect(t, &l, "close dialog", "close menu")
-
-		// Focus inside the dialog's scope reaches the menu.
-		var focus Focus
-		focus.Push("dialog")
-		var order []string
-		for range 4 {
-			focus.Next(f)
-			order = append(order, string(focus.Current()))
-		}
-		if want := []string{"input", "opt1", "opt2", "opt3"}; strings.Join(order, ",") != strings.Join(want, ",") {
-			t.Fatalf("effects %v: focus went %v, want %v", effects, order, want)
-		}
-	}
-}
-
-func TestAnchorInsideFloat(t *testing.T) {
-	t.Parallel()
-
-	// A submenu anchored to an item of a menu that floats past its overlay
-	// finds the item, though it is outside that overlay.
-	menu := Overlay(
-		Text("sub").ID("item"),
-		Layer(Text("submenu")).ID("submenu").AnchorTo("item", Right).Float(),
-	)
-	tree := Column(Fixed(1, Overlay(
-		Text("input").ID("input"),
-		Layer(Column(Text("first"), menu)).ID("menu").AnchorTo("input", Bottom).Float(),
-	)))
-	f := Solve(20, 5, tree)
-	expectRect(t, f, "item", image.Rect(0, 2, 5, 3))
-	expectRect(t, f, "submenu", image.Rect(5, 2, 12, 3))
-
-	// A node in a layer that floats off screen is no anchor.
-	f = Solve(20, 5, Overlay(
-		Overlay(Text(""), Layer(Text("item").ID("item")).Anchor(Start, Start).Offset(100, 0).Float()),
-		Layer(Text("tip")).ID("tip").AnchorTo("item", Right),
-	))
-	if r, ok := f.Rect("tip"); ok {
-		t.Fatalf("tip at %v, though its anchor is off screen", r)
-	}
-}
-
 func TestLayoutReadLater(t *testing.T) {
 	t.Parallel()
 
@@ -1137,4 +923,93 @@ func TestLayout(t *testing.T) {
 			snapshot.RequireEqual(t, Render(tt.w, tt.h, tt.tree), snapshot.WithANSI(false))
 		})
 	}
+}
+
+func TestMinSize(t *testing.T) {
+	t.Parallel()
+
+	app := Text("app").ID("app")
+	f := Solve(80, 24, MinSize(80, 24, app))
+	expectRect(t, f, "app", image.Rect(0, 0, 80, 24))
+
+	for _, size := range []image.Point{{79, 24}, {80, 23}, {10, 2}} {
+		n := MinSize(80, 24, app)
+		if _, ok := Solve(size.X, size.Y, n).Rect("app"); ok {
+			t.Fatalf("%v: the child was laid out in a space too small for it", size)
+		}
+		if got := ansi.Strip(Render(size.X, size.Y, n)); !strings.Contains(got, "window") {
+			t.Fatalf("%v: no note:\n%s", size, got)
+		}
+	}
+
+	// No minimum on an axis is never too small on it.
+	expectRect(t, Solve(5, 1, MinSize(0, 0, app)), "app", image.Rect(0, 0, 5, 1))
+	expectRect(t, Solve(80, 1, MinSize(80, -1, app)), "app", image.Rect(0, 0, 80, 1))
+}
+
+func TestMinSizeNote(t *testing.T) {
+	t.Parallel()
+
+	for _, c := range []struct {
+		w, h, minW, minH int
+		want             string
+	}{
+		{40, 10, 30, 24, "window too small, min 30x24"},
+		{40, 10, 0, 24, "window too small, min 24h"},
+		{30, 10, 40, 0, "window too small, min 40w"},
+		{20, 10, 30, 0, "window too small"},
+		{26, 10, 80, 24, "window too small"},
+		{27, 10, 80, 24, "window too small, min 80x24"},
+		{10, 10, 80, 24, "window to…"},
+	} {
+		got := ansi.Strip(Render(c.w, c.h, MinSize(c.minW, c.minH, Text("app"))))
+		lines := strings.Split(got, "\n")
+		if len(lines) != c.h {
+			t.Fatalf("%dx%d: %d lines", c.w, c.h, len(lines))
+		}
+		// One line, in the middle.
+		mid := lines[(c.h-1)/2]
+		lines[(c.h-1)/2] = ""
+		if strings.TrimSpace(mid) != c.want || strings.TrimSpace(strings.Join(lines, "")) != "" {
+			t.Fatalf("%dx%d with a minimum of %dx%d: want %q in the middle:\n%s", c.w, c.h, c.minW, c.minH, c.want, got)
+		}
+		if lead, trail := len(mid)-len(strings.TrimLeft(mid, " ")), len(mid)-len(strings.TrimRight(mid, " ")); lead-trail > 0 || trail-lead > 1 {
+			t.Fatalf("%dx%d: the note is not centered: %q", c.w, c.h, mid)
+		}
+	}
+}
+
+func TestMinSizeNoteFaded(t *testing.T) {
+	t.Parallel()
+
+	// The note is drawn in a gray between the terminal's foreground and its
+	// background, white on black until the terminal reports its own.
+	got := Render(40, 1, MinSize(80, 24, Text("app")))
+	var r, g, b int
+	at := strings.Index(got, "\x1b[38;2;")
+	if at < 0 {
+		t.Fatalf("the note has no color of its own: %q", got)
+	}
+	if _, err := fmt.Sscanf(got[at:], "\x1b[38;2;%d;%d;%dm", &r, &g, &b); err != nil || r != g || g != b || r <= 0x40 || r >= 0xc0 {
+		t.Fatalf("the note is not faded to gray: %q", got)
+	}
+}
+
+func TestMinSizeNaturalSize(t *testing.T) {
+	t.Parallel()
+
+	// Drawn at its natural height, it is given its minimum height.
+	got := Render(30, 0, MinSize(0, 5, Text("app")))
+	if lines := strings.Split(got, "\n"); len(lines) != 5 || !strings.HasPrefix(lines[0], "app") {
+		t.Fatalf("natural height:\n%s", got)
+	}
+	if got = Render(0, 0, MinSize(6, 2, Text("app"))); got != "app   \n      " {
+		t.Fatalf("view: %q", got)
+	}
+
+	// In a slot sized by its content, it asks for its minimum where it fits.
+	f := Solve(40, 3, Row(Auto(MinSize(12, 0, Text("app"))).ID("side"), Fill(Text("main"))))
+	expectRect(t, f, "side", image.Rect(0, 0, 12, 3))
+	f = Solve(40, 3, Row(Auto(MinSize(5, 0, Text("a long label"))).ID("side"), Fill(Text("main"))))
+	expectRect(t, f, "side", image.Rect(0, 0, 12, 3))
 }

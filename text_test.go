@@ -324,19 +324,6 @@ func TestSkeletonColors(t *testing.T) {
 	}
 }
 
-func TestStack(t *testing.T) {
-	t.Parallel()
-
-	for in, want := range map[string]string{
-		"✕":                  "✕", // one glyph, returned as it is
-		"a\x1b[1mb\nc\x1b[m": "a\x1b[1m\nb\nc\x1b[m",
-	} {
-		if got := stack(in); got != want {
-			t.Fatalf("stack(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
 // TestTextSizeKept checks that the size of a wrapped text, styled or not,
 // kept from frame to frame rather than wrapped again, follows its text,
 // style, and width as they change.

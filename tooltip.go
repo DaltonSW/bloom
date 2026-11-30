@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/internal/anchor"
 	"bloomfx.dev/bloom/internal/same"
+	"bloomfx.dev/bloom/internal/textfit"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -1078,7 +1079,7 @@ func (r *Root) chip(m *chipMemo, t *tipAt, limit int) *canvas.Canvas {
 	if tw, _ := canvas.Measure(text, r.r.method); limit > 0 && out.GetWidth() == 0 && tw+out.GetHorizontalFrameSize() > limit {
 		out = out.Width(max(limit-out.GetHorizontalMargins(), 0))
 	}
-	parsed := r.r.cache.Sanitized(render(out, text))
+	parsed := r.r.cache.Sanitized(textfit.Render(out, text))
 	src := fillChip(parsed, st, r.r.method)
 	if src == parsed {
 		// Kept past the frames the cache keeps it for, which then parses
@@ -1192,7 +1193,7 @@ func (r *renderer) firstGlyph(t *tipAt) image.Point {
 // glyphAt returns the cell where the first glyph of a truncated line cut to
 // fit is drawn, for a text node with style at rect: inside the style's
 // margin, border, and padding, where its alignment puts the line, which is
-// as wide as the room [lineWidth] gives it.
+// as wide as the room [textfit.LineWidth] gives it.
 func glyphAt(st lipgloss.Style, rect image.Rectangle) image.Point {
 	// As textOf renders it, at the node's size unless the style sets one.
 	w, h := st.GetWidth(), st.GetHeight()
@@ -1204,7 +1205,7 @@ func glyphAt(st lipgloss.Style, rect image.Rectangle) image.Point {
 	}
 	inW := w - st.GetHorizontalBorderSize() - st.GetHorizontalPadding()
 	inH := h - st.GetVerticalBorderSize() - st.GetVerticalPadding()
-	room := lineWidth(st, rect.Dx())
+	room := textfit.LineWidth(st, rect.Dx())
 	return image.Pt(
 		rect.Min.X+st.GetMarginLeft()+st.GetBorderLeftSize()+st.GetPaddingLeft()+alignedAt(st.GetAlignHorizontal(), inW-room),
 		rect.Min.Y+st.GetMarginTop()+st.GetBorderTopSize()+st.GetPaddingTop()+alignedAt(st.GetAlignVertical(), inH-1),
@@ -1259,7 +1260,7 @@ func (n TooltipSinkNode) Style(style lipgloss.Style) TooltipSinkNode {
 
 // line returns the text node sink n draws to show text.
 func (n TooltipSinkNode) line(text string) TextNode {
-	return TextNode{s: lineBreaks.Replace(text), style: n.style, styled: n.styled, truncate: true}
+	return TextNode{s: textfit.OneLine(text), style: n.style, styled: n.styled, truncate: true}
 }
 
 // sinkAt is a tooltip sink of the frame being drawn: its box, the op that
