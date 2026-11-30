@@ -66,8 +66,9 @@
 //	collection.select-all       ctrl+a (multiple selection)
 //	collection.clear-selection  esc (multiple selection, with marks)
 //
-// They're on the collection's node, for [bloom.Root.Key] to route to it,
-// and [Model.Update] handles them for a program that routes keys itself.
+// They're on the collection's node, for [bloom.Root.Key] to route to it.
+// [Model.Update] handles them as [key.Run] does, for a program that routes
+// keys itself; one that uses Root.Key doesn't need it.
 //
 // # Styles
 //

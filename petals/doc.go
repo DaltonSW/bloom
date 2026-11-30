@@ -6,7 +6,8 @@
 // of its category: [bloomfx.dev/petals/collection], the model behind every
 // list-like petal, [bloomfx.dev/petals/overlay] for what floats over the
 // rest, [bloomfx.dev/petals/feedback] for saying how things stand, such as
-// whether an action can run, and more to come.
+// whether an action can run, [bloomfx.dev/petals/input] for entering text,
+// and more to come.
 //
 // Every petal is drawn from [bloomfx.dev/bloom/style] roles, never colors,
 // takes its keys from a [bloomfx.dev/bloom/key] keymap with stable IDs, and

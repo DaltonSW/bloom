@@ -117,28 +117,16 @@ func (m *Model) handlers(frame func() *bloom.Frame) []key.Handler {
 }
 
 // Update handles the keys of the [KeyMap], given f, the frame on screen,
-// which tells how many rows are in sight, for a program that routes keys
-// itself rather than with [bloom.Root.Key]. It reports whether it used msg.
+// which tells how many rows are in sight, and reports whether it used msg.
+// A program that routes keys with [bloom.Root.Key] doesn't need it: the
+// collection's node takes its keys there. It is for a program that routes
+// keys itself, and does what [key.Run] does, so a binding rebound to a
+// sequence works only through Root.Key.
 func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return nil, false
 	}
 	m.sync(f)
-	for _, h := range m.handlers(nil) {
-		if h.IsFunc() {
-			if cmd, used := h.Handle(k); used {
-				return cmd, true
-			}
-			continue
-		}
-		b, _ := h.Binding()
-		if !h.Active() || !b.Matches(k) {
-			continue
-		}
-		if cmd, used := h.Run(); used {
-			return cmd, true
-		}
-	}
-	return nil, false
+	return key.Run(k, m.handlers(nil)...)
 }
