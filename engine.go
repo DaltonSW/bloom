@@ -121,6 +121,9 @@ type engine struct {
 	// side is the side of its node that the layer being arranged went on,
 	// for the Context of the components in it, or zero.
 	side Direction
+	// arrows are the glyphs of the layers' arrows, by the layers' boxes, in
+	// the order they were arranged; see LayerNode.Arrow.
+	arrows []layerArrow
 }
 
 // memoKey is a box measured within some space.
@@ -172,6 +175,7 @@ func (e *engine) tree(c Child) int {
 	clear(e.memo)
 	e.boxes, e.kids = e.boxes[:0], e.kids[:0]
 	e.vps, e.vpRows = e.vps[:0], e.vpRows[:0]
+	e.arrows = e.arrows[:0]
 	if c == nil || absent(c) {
 		return -1
 	}

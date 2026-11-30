@@ -1181,6 +1181,7 @@ func (r *renderer) buildAside(w int, c Child) int {
 	clear(r.memo)
 	r.boxes, r.kids = r.boxes[:0], r.kids[:0]
 	r.vps, r.vpRows = r.vps[:0], r.vpRows[:0]
+	r.arrows = r.arrows[:0]
 	defer r.frameMemos.Retire()
 	defer r.textMemos.Retire()
 	defer r.styled.Retire()

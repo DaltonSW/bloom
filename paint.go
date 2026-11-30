@@ -768,6 +768,67 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 	if b.moving {
 		r.popEffects(b.rect, clip, b.from, b.moveT, n.moves, push, from)
 	}
+	if n.arrow != (Arrow{}) && n.t >= 1 && !b.moving {
+		r.paintArrow(i, clip)
+	}
+}
+
+// paintArrow draws the arrow of layer box i, if it has one, inside clip,
+// once the layer is drawn: its glyph on the layer's edge, and its stem and
+// tip across the gap to its node. It is drawn only once the layer is still,
+// not while it enters, leaves, or moves with effects, so it never shows
+// apart from the layer.
+func (r *renderer) paintArrow(i int, clip image.Rectangle) {
+	for k := len(r.arrows) - 1; k >= 0; k-- {
+		a := &r.arrows[k]
+		if a.box != i {
+			continue
+		}
+		if !a.at.In(clip) {
+			return
+		}
+		rect := a.stem.Union(image.Rectangle{Min: a.at, Max: a.at.Add(image.Pt(1, 1))}).Intersect(clip)
+		st := arrowCells{glyph: a.glyph, at: a.at.Sub(rect.Min), stem: a.stemGlyph, tip: a.tip.Sub(rect.Min), tipGlyph: a.tipGlyph}
+		r.ops = append(r.ops, op{kind: opEffects, rect: rect, viewport: clip, t: 1, effects: r.snapshot([]fx.Effect{st})})
+		return
+	}
+}
+
+// arrowCells is an effect that draws a layer's arrow, each glyph one cell
+// wide, in the cells it is given: glyph, if set, in the edge cell at,
+// keeping its style, and stem in every other cell, or tipGlyph, if set, at
+// tip, over what is there, in the color of the edge cell, keeping each
+// cell's background. It leaves cells of wide glyphs be.
+type arrowCells struct {
+	glyph    string
+	at       image.Point
+	stem     string
+	tip      image.Point
+	tipGlyph string
+}
+
+// Apply implements [fx.Effect].
+func (a arrowCells) Apply(s *canvas.Surface, _ float64) {
+	reach := s.Reach()
+	edge := s.Cell(reach.Min.X+a.at.X, reach.Min.Y+a.at.Y)
+	if edge == nil {
+		return
+	}
+	if a.glyph != "" && edge.Width == 1 {
+		edge.Content = a.glyph
+	}
+	fg, tip := edge.Style.Fg, reach.Min.Add(a.tip)
+	for y := reach.Min.Y; y < reach.Max.Y; y++ {
+		for x := reach.Min.X; x < reach.Max.X; x++ {
+			g := a.stem
+			if a.tipGlyph != "" && image.Pt(x, y) == tip {
+				g = a.tipGlyph
+			}
+			if c := s.Cell(x, y); c != nil && c != edge && c.Width == 1 && g != "" {
+				c.Content, c.Style = g, uv.Style{Fg: fg, Bg: c.Style.Bg}
+			}
+		}
+	}
 }
 
 // applyEffects applies effects to s for t. Under reduced motion, those that

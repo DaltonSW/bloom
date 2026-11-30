@@ -1,6 +1,6 @@
 ---
 title: Dropdowns and popovers
-description: Attach a layer to another node with AnchorTo, for autocomplete suggestions, menus, hover cards, and popovers that follow what they belong to.
+description: Attach a layer to another node or one of its cells with AnchorTo, for autocomplete suggestions, menus, hover cards, and popovers that follow what they belong to and stay on screen.
 ---
 
 A dropdown is a layer placed against another node, rather than against the screen.
@@ -66,14 +66,95 @@ The side is `bloom.Bottom`, `bloom.Top`, `bloom.Left`, or `bloom.Right`, or a co
 - `TopLeft`, `TopRight`, `BottomLeft`, and `BottomRight` put it diagonally off that corner, such as below the node
   and to its right for `BottomRight`.
 
+[`AnchorAlign`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.AnchorAlign) changes where it lines up along the
+side: `bloom.Center` puts it in the middle, and `bloom.End` lines it up with the node's right edge, or its bottom for
+`Left` and `Right`. `bloom.Stretch` makes it at least as long as the side, such as a list as wide as its field:
+
+```go
+bloom.Layer(list).AnchorTo(fieldLanguage, bloom.Bottom).AnchorAlign(bloom.Stretch)
+```
+
 A layer that doesn't fit on that side goes on the opposite one when it fits there. A dropdown below an input near
 the bottom of the screen opens above it, rather than covering the input. A corner flips each way on its own, so
-`BottomRight` can become `TopRight`, `BottomLeft`, or `TopLeft`. A layer that fits on neither side stays on the side
-asked for, shifted to stay inside the overlay, over the node.
+`BottomRight` can become `TopRight`, `BottomLeft`, or `TopLeft`.
+
+A layer that fits on neither side goes on the one with more room, and is made as big as the room there. A long list
+in a [`Scroll`](/content/scrolling) or a [`List`](/content/lists) shows fewer rows and scrolls, rather than running off
+the screen or covering its node, and a component in the layer reads the size it got from its `Context`. Only a node
+with no room on either side, such as one that fills the screen, has the layer shifted over it.
+
+To keep a layer smaller than the room, give it a [`Max`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.Max), as you
+would a slot. The layer, not its content, decides how big it gets, so the same list can show 8 rows in a dropdown and
+fill a side panel elsewhere. Content smaller than the max keeps its size, and text wraps to the max width:
+
+```go
+bloom.Layer(bloom.Box(card, list)).AnchorTo("search", bloom.Bottom).Max(40, 10)
+```
 
 Along the side, the layer is shifted rather than flipped, so a menu anchored near the right edge moves left rather
 than being cut off. Use `Offset(x, y)` to nudge it, such as one row down to leave a gap. When the layer flips, the
 offset flips with it, so the gap stays between the layer and the node.
+
+### Anchor to a cell
+
+[`AnchorIn`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.AnchorIn) anchors the layer to part of the node rather
+than all of it, relative to the node's top-left cell. Completions can open below the cursor of an input, wherever it
+has got to:
+
+```go
+bloom.Layer(completions).AnchorTo(fieldCommand, bloom.Bottom).AnchorIn(image.Rect(col, 0, col+1, 1))
+```
+
+An empty rectangle is a point: the top-left corner of a cell. A menu opened where it was right clicked has its
+corner there with `BottomRight`, and its opposite corner there when it flips to `TopLeft` near the screen's edge:
+
+```go
+on.RightClickAt(func(e on.Event) tea.Cmd {
+	m.menuAt = image.Pt(e.X, e.Y) // relative to the node clicked
+	return nil
+})
+
+bloom.Layer(menu).AnchorTo(fileList, bloom.BottomRight).AnchorIn(image.Rectangle{Min: m.menuAt, Max: m.menuAt})
+```
+
+The layer still follows the node, and is hidden while that part of it is out of sight, such as a line scrolled away.
+
+### Point at the node
+
+[`Arrow`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.Arrow) draws a glyph on the layer's edge facing the node,
+pointing at the middle of it. It replaces the cell drawn there, keeping its color, so a tee joins a box's border.
+Across a gap that `Offset` leaves, a stem joins the arrow to the node:
+
+```go
+bloom.Layer(bloom.Box(card, body)).AnchorTo(buttonDeploy, bloom.Bottom).AnchorAlign(bloom.Center).Offset(0, 1).
+	Arrow(bloom.Arrow{Up: "┴", Down: "┬", Left: "┤", Right: "├", Vertical: "│", Horizontal: "─"})
+```
+
+```text
+     [deploy]
+        │
+╭───────┴───────╮
+│api → prod-eu-1│
+╰───────────────╯
+```
+
+Any glyph one cell wide works, such as a triangle. With `Outside` set, the glyph goes in the gap next to the node and
+the box's border stays whole. A stem fills the rest of a wider gap. With no gap, the glyph goes on the edge:
+
+```go
+bloom.Layer(bloom.Box(card, body)).AnchorTo(buttonDeploy, bloom.Bottom).AnchorAlign(bloom.Center).Offset(0, 1).
+	Arrow(bloom.Arrow{Up: "▲", Down: "▼", Left: "◀", Right: "▶", Outside: true})
+```
+
+```text
+     [deploy]
+        ▲
+╭───────────────╮
+│api → prod-eu-1│
+╰───────────────╯
+```
+
+When the layer flips, the arrow moves to the other edge, with the glyph for it.
 
 ### Draw for the side it opened on
 
@@ -182,7 +263,12 @@ needs.
 
 ## Related
 
-- [`LayerNode.AnchorTo`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.AnchorTo), [`LayerNode.Float`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.Float), and
+- [`LayerNode.AnchorTo`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.AnchorTo),
+  [`LayerNode.AnchorAlign`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.AnchorAlign),
+  [`LayerNode.AnchorIn`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.AnchorIn),
+  [`LayerNode.Arrow`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.Arrow),
+  [`LayerNode.Max`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.Max),
+  [`LayerNode.Float`](https://pkg.go.dev/bloomfx.dev/bloom#LayerNode.Float), and
   [`Context.Side`](https://pkg.go.dev/bloomfx.dev/bloom#Context.Side) API reference
 - [Dialogs and modals](/layers/dialogs)
 - [Mouse events](/input/mouse)

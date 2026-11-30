@@ -16,6 +16,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // sizing is how a slot takes part in sharing a row's or column's main axis.
@@ -452,8 +453,14 @@ type LayerNode struct {
 	offsetY   int
 	margin    int
 	w, h      int
+	maxW      int
+	maxH      int
 	anchor    ID
 	side      Direction // the side anchored to, or zero for a layer not anchored to a node
+	along     Align     // where an anchored layer lines up along the side of its node
+	within    image.Rectangle
+	in        bool // anchored to within, relative to the node, rather than to all of it
+	arrow     Arrow
 	modal     bool
 	float     bool
 	absent    bool
@@ -480,7 +487,9 @@ type layerMotion struct {
 
 // Layer returns a layer showing child at its natural size, in the middle of
 // its overlay.
-func Layer(child Child) LayerNode { return LayerNode{child: child, x: Center, y: Center, t: 1} }
+func Layer(child Child) LayerNode {
+	return LayerNode{child: child, x: Center, y: Center, along: Start, t: 1}
+}
 
 // Anchor sets where the layer goes in its overlay on each axis.
 func (n LayerNode) Anchor(x, y Align) LayerNode { n.x, n.y = x, y; return n }
@@ -499,6 +508,17 @@ func (n LayerNode) Margin(cells int) LayerNode { n.margin = max(cells, 0); retur
 // margin.
 func (n LayerNode) Size(w, h int) LayerNode { n.w, n.h = w, h; return n }
 
+// Max sets the largest the layer gets, as [SlotNode.Max] does for a slot: a
+// child of its natural size up to w×h, which content that wraps, such as
+// text, wraps to, and a list that scrolls scrolls in. Zero or less for
+// either is no limit on that axis but the overlay's, or the screen's. It
+// limits the size set with [LayerNode.Size] and the length [Stretch] gives
+// an anchored layer too, and the layer shrinks further where there isn't
+// that much room:
+//
+//	bloom.Layer(bloom.Box(card, help)).AnchorTo(id, bloom.Bottom).Max(40, 10)
+func (n LayerNode) Max(w, h int) LayerNode { n.maxW, n.maxH = max(w, 0), max(h, 0); return n }
+
 // Place puts the layer at r in its overlay, or on the screen for a layer
 // that floats, for a layer whose place and size the model keeps, such as a
 // window that is dragged around. It is Anchor(Start, Start), Offset to
@@ -512,23 +532,133 @@ func (n LayerNode) Place(r image.Rectangle) LayerNode {
 }
 
 // AnchorTo places the layer against side of the node with ID id, such as a
-// dropdown below its input, and aligned with its start, shifted to stay
-// inside the overlay. A corner places the layer diagonally off that corner
-// of the node, such as below it and to its right for BottomRight. The zero
-// value is Bottom.
+// dropdown below its input, lined up with its start, as [LayerNode.AnchorAlign]
+// changes, and shifted along the side to stay inside the overlay. A corner
+// places the layer diagonally off that corner of the node, such as below it
+// and to its right for BottomRight. The zero value is Bottom.
 //
 // A layer that does not fit on that side goes on the opposite one when it
-// fits there, such as above its input near the bottom of the screen, and is
-// shifted over the node otherwise. A corner flips each way on its own. A
-// component in the layer reads the side it went on from [Context.Side], and
-// [LayerNode.Offset] is mirrored with it, so a gap stays between the layer
-// and the node.
+// fits there, such as above its input near the bottom of the screen. When it
+// fits on neither, it goes on the one with more room, preferring the side
+// asked for, and is made as big as the room there, so a list in a
+// [Scroll] or a [List] in it shows fewer rows and scrolls, rather than the
+// layer covering its node or running off the screen. Only beside a node
+// with no room on either side, such as one filling the screen, is the layer
+// shifted over it. A corner flips each way on its own. A component in the
+// layer reads the side it went on from [Context.Side], and the size it was
+// given from its Context, and [LayerNode.Offset] is mirrored with the side,
+// so a gap stays between the layer and the node.
 //
 // The node can be anywhere laid out before the layer: in the overlay's base,
 // or, for a layer that floats, anywhere on screen. The layer is hidden while
 // no such node is on screen.
 func (n LayerNode) AnchorTo(id ID, side Direction) LayerNode {
 	n.anchor, n.side = id, cmp.Or(side, Bottom)
+	return n
+}
+
+// AnchorAlign sets where a layer anchored to a side of its node lines up
+// along that side: Start, the default, lines it up with the node's left
+// edge, or its top for a side on the left or right; Center puts it in the
+// middle of the side; and End lines it up with the node's right edge or
+// bottom. Stretch lines it up with the start, and makes it at least as long
+// as the side, such as a select's list as wide as its field, unless
+// [LayerNode.Size] sets its size on that axis. A layer at a corner of its
+// node is beyond the corner each way, and ignores it.
+func (n LayerNode) AnchorAlign(a Align) LayerNode { n.along = a; return n }
+
+// AnchorIn anchors the layer to r rather than to all of its node, with r
+// relative to the node's top-left cell, such as the cell of a cursor in a
+// text field, for completions that open below where it is typing:
+//
+//	bloom.Layer(completions).AnchorTo(fieldID, bloom.Bottom).AnchorIn(image.Rect(col, 0, col+1, 1))
+//
+// An empty r is the point at r.Min, the top-left corner of that cell, such
+// as where a menu was right clicked: a layer at BottomRight of it has its
+// top-left corner in that cell, and one that flips to TopLeft has its
+// bottom-right corner just above and to the left of it. The layer follows
+// the node as the node moves, as with AnchorTo, and is hidden while r is
+// not on screen, such as when that part of the node is scrolled out of
+// sight.
+func (n LayerNode) AnchorIn(r image.Rectangle) LayerNode {
+	if r.Empty() {
+		r = image.Rectangle{Min: r.Min, Max: r.Min}
+	}
+	n.within, n.in = r.Canon(), true
+	return n
+}
+
+// Arrow is the glyphs a layer anchored to a side of its node draws on its
+// own edge facing the node, pointing at it, such as a popover's notch: Up on
+// its top edge, for a layer below its node, Down on its bottom edge, Left on
+// its left edge, and Right on its right edge. Vertical and Horizontal are
+// its stem, drawn across a gap between the layer and the node, such as one
+// [LayerNode.Offset] leaves: Vertical for a layer above or below its node,
+// and Horizontal for one beside it. Each is a single cell wide; an empty one
+// draws nothing. See [LayerNode.Arrow].
+type Arrow struct {
+	Up, Down, Left, Right string
+	Vertical, Horizontal  string
+	// Outside draws the glyph outside the layer, in the cell of the gap
+	// next to the node, leaving the layer's edge whole, such as a ▲ between
+	// a card and the node above it. The stem fills the rest of a wider gap.
+	// A layer with no gap, or with its arrow kept off a corner of its node,
+	// has the glyph on its edge.
+	Outside bool
+}
+
+// stem returns the glyph of a's stem, for a layer placed against side of its
+// node.
+func (a Arrow) stem(side Direction) string {
+	if side == Left || side == Right {
+		return a.Horizontal
+	}
+	return a.Vertical
+}
+
+// glyph returns the glyph of a, for a layer placed against side of its node.
+func (a Arrow) glyph(side Direction) string {
+	switch side {
+	case Bottom:
+		return a.Up
+	case Top:
+		return a.Down
+	case Right:
+		return a.Left
+	case Left:
+		return a.Right
+	case TopLeft, TopRight, BottomLeft, BottomRight:
+	}
+	return ""
+}
+
+// Arrow draws a's glyphs on the edge of an anchored layer facing its node,
+// pointing at the node's middle, or at the middle of the part of it beside
+// the layer, kept off the corners of the layer so it lands on a border's
+// edge rather than its corner. The glyph replaces the cell drawn there,
+// keeping its style, so it takes the color of the layer's border. It goes
+// to the other edge with the glyph for it when the layer flips, and is not
+// drawn at a corner of the node, by a layer that covers its node, or by
+// one not anchored to a node. A box-drawing tee joins a border:
+//
+//	bloom.Layer(bloom.Box(card, body)).AnchorTo(id, bloom.Bottom).Offset(0, 1).
+//		Arrow(bloom.Arrow{Up: "┴", Down: "┬", Left: "┤", Right: "├", Vertical: "│", Horizontal: "─"})
+//
+// draws the card's top edge as ╭──┴──╮ below the node, and a │ in the row
+// between them, joining the two. The stem is drawn over what is beneath the
+// gap, in the color of the arrow's glyph, and only where the arrow is
+// beside the node rather than kept off a corner of the layer. With
+// [Arrow.Outside], the glyph is drawn in the gap instead, next to the node,
+// in the color of the layer's edge, which is left whole:
+//
+//	bloom.Arrow{Up: "▲", Down: "▼", Left: "◀", Right: "▶", Outside: true}
+func (n LayerNode) Arrow(a Arrow) LayerNode {
+	for _, g := range [...]*string{&a.Up, &a.Down, &a.Left, &a.Right, &a.Vertical, &a.Horizontal} {
+		if ansi.StringWidth(*g) != 1 {
+			*g = ""
+		}
+	}
+	n.arrow = a
 	return n
 }
 

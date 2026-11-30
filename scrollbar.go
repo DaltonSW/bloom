@@ -176,7 +176,7 @@ type scrollbarDrag struct {
 // list with n's ID, or of the [Scroll] around the node with it, reporting
 // false if there is none on screen.
 func (e *engine) scrollbarOf(n ScrollbarNode) (ScrollbarNode, bool) {
-	i := e.shown(n.of)
+	i, _ := e.shown(n.of)
 	if i < 0 {
 		return n, false
 	}

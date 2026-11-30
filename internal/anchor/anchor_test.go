@@ -23,41 +23,51 @@ func TestPlace(t *testing.T) {
 		target image.Rectangle
 		w, h   int
 		side   fx.Direction
+		align  Align
 		want   image.Point
 		placed fx.Direction
+		room   image.Point
 	}{
 		// Room on the side asked for: no flip.
-		{"bottom fits", rect(10, 3, 4, 1), 6, 3, fx.Bottom, image.Pt(10, 4), fx.Bottom},
-		{"top fits", rect(10, 5, 4, 1), 6, 3, fx.Top, image.Pt(10, 2), fx.Top},
-		{"left fits", rect(10, 3, 4, 1), 6, 3, fx.Left, image.Pt(4, 3), fx.Left},
-		{"right fits", rect(10, 3, 4, 1), 6, 3, fx.Right, image.Pt(14, 3), fx.Right},
+		{"bottom fits", rect(10, 3, 4, 1), 6, 3, fx.Bottom, Start, image.Pt(10, 4), fx.Bottom, image.Pt(30, 6)},
+		{"top fits", rect(10, 5, 4, 1), 6, 3, fx.Top, Start, image.Pt(10, 2), fx.Top, image.Pt(30, 5)},
+		{"left fits", rect(10, 3, 4, 1), 6, 3, fx.Left, Start, image.Pt(4, 3), fx.Left, image.Pt(10, 10)},
+		{"right fits", rect(10, 3, 4, 1), 6, 3, fx.Right, Start, image.Pt(14, 3), fx.Right, image.Pt(16, 10)},
 
 		// No room: the opposite side.
-		{"bottom flips up", rect(10, 8, 4, 1), 6, 3, fx.Bottom, image.Pt(10, 5), fx.Top},
-		{"top flips down", rect(10, 1, 4, 1), 6, 3, fx.Top, image.Pt(10, 2), fx.Bottom},
-		{"left flips right", rect(3, 3, 4, 1), 6, 3, fx.Left, image.Pt(7, 3), fx.Right},
-		{"right flips left", rect(22, 3, 4, 1), 6, 3, fx.Right, image.Pt(16, 3), fx.Left},
+		{"bottom flips up", rect(10, 8, 4, 1), 6, 3, fx.Bottom, Start, image.Pt(10, 5), fx.Top, image.Pt(30, 8)},
+		{"top flips down", rect(10, 1, 4, 1), 6, 3, fx.Top, Start, image.Pt(10, 2), fx.Bottom, image.Pt(30, 8)},
+		{"left flips right", rect(3, 3, 4, 1), 6, 3, fx.Left, Start, image.Pt(7, 3), fx.Right, image.Pt(23, 10)},
+		{"right flips left", rect(22, 3, 4, 1), 6, 3, fx.Right, Start, image.Pt(16, 3), fx.Left, image.Pt(22, 10)},
 
 		// A corner flips each way on its own.
-		{"bottom right flips up", rect(10, 8, 4, 1), 6, 3, fx.BottomRight, image.Pt(14, 5), fx.TopRight},
-		{"bottom right flips left", rect(22, 3, 4, 1), 6, 3, fx.BottomRight, image.Pt(16, 4), fx.BottomLeft},
-		{"bottom right flips both", rect(22, 8, 4, 1), 6, 3, fx.BottomRight, image.Pt(16, 5), fx.TopLeft},
-		{"top left flips both", rect(3, 1, 4, 1), 6, 3, fx.TopLeft, image.Pt(7, 2), fx.BottomRight},
+		{"bottom right flips up", rect(10, 8, 4, 1), 6, 3, fx.BottomRight, Start, image.Pt(14, 5), fx.TopRight, image.Pt(16, 8)},
+		{"bottom right flips left", rect(22, 3, 4, 1), 6, 3, fx.BottomRight, Start, image.Pt(16, 4), fx.BottomLeft, image.Pt(22, 6)},
+		{"bottom right flips both", rect(22, 8, 4, 1), 6, 3, fx.BottomRight, Start, image.Pt(16, 5), fx.TopLeft, image.Pt(22, 8)},
+		{"top left flips both", rect(3, 1, 4, 1), 6, 3, fx.TopLeft, Start, image.Pt(7, 2), fx.BottomRight, image.Pt(23, 8)},
 
-		// Room on neither side: shifted over the node, on the side asked for.
-		{"bottom fits nowhere", rect(10, 4, 4, 1), 6, 6, fx.Bottom, image.Pt(10, 4), fx.Bottom},
-		{"top fits nowhere", rect(10, 4, 4, 1), 6, 6, fx.Top, image.Pt(10, 0), fx.Top},
-		{"right fits nowhere", rect(12, 3, 4, 1), 15, 3, fx.Right, image.Pt(15, 3), fx.Right},
-		{"left fits nowhere", rect(12, 3, 4, 1), 15, 3, fx.Left, image.Pt(0, 3), fx.Left},
+		// Room on neither side: the side with more room, preferring the one
+		// asked for, with the room it has there.
+		{"bottom fits nowhere", rect(10, 4, 4, 1), 6, 6, fx.Bottom, Start, image.Pt(10, 5), fx.Bottom, image.Pt(30, 5)},
+		{"top fits nowhere", rect(10, 4, 4, 1), 6, 6, fx.Top, Start, image.Pt(10, 5), fx.Bottom, image.Pt(30, 5)},
+		{"top fits nowhere, more room", rect(10, 6, 4, 1), 6, 7, fx.Top, Start, image.Pt(10, 0), fx.Top, image.Pt(30, 6)},
+		{"right fits nowhere", rect(12, 3, 4, 1), 15, 3, fx.Right, Start, image.Pt(16, 3), fx.Right, image.Pt(14, 10)},
+		{"left fits nowhere, more room right", rect(12, 3, 4, 1), 15, 3, fx.Left, Start, image.Pt(16, 3), fx.Right, image.Pt(14, 10)},
+		{"left fits nowhere", rect(14, 3, 4, 1), 15, 3, fx.Left, Start, image.Pt(0, 3), fx.Left, image.Pt(14, 10)},
+		{"no room at all", rect(0, 0, 30, 10), 6, 3, fx.Bottom, Start, image.Pt(0, 7), fx.Bottom, image.Pt(30, 10)},
 
-		// Along the side, the box lines up with the node's start, and is
+		// Along the side, the box lines up with the node by align, and is
 		// shifted to stay inside the area rather than flipped.
-		{"bottom shifted left", rect(26, 3, 4, 1), 6, 3, fx.Bottom, image.Pt(24, 4), fx.Bottom},
+		{"bottom shifted left", rect(26, 3, 4, 1), 6, 3, fx.Bottom, Start, image.Pt(24, 4), fx.Bottom, image.Pt(30, 6)},
+		{"bottom center", rect(10, 3, 4, 1), 6, 3, fx.Bottom, Center, image.Pt(9, 4), fx.Bottom, image.Pt(30, 6)},
+		{"bottom end", rect(10, 3, 4, 1), 6, 3, fx.Bottom, End, image.Pt(8, 4), fx.Bottom, image.Pt(30, 6)},
+		{"right end", rect(10, 3, 4, 4), 6, 3, fx.Right, End, image.Pt(14, 4), fx.Right, image.Pt(16, 10)},
+		{"end shifted right", rect(1, 3, 2, 1), 6, 3, fx.Bottom, End, image.Pt(0, 4), fx.Bottom, image.Pt(30, 6)},
 	}
 	for _, tt := range tests {
-		at, placed := Place(tt.target, area, image.Pt(tt.w, tt.h), tt.side, image.Point{})
-		if at != tt.want || placed != tt.placed {
-			t.Errorf("%s: at %v on side %d, want %v on side %d", tt.name, at, placed, tt.want, tt.placed)
+		at, placed, room := Place(tt.target, area, image.Pt(tt.w, tt.h), tt.side, image.Point{}, tt.align)
+		if at != tt.want || placed != tt.placed || room != tt.room {
+			t.Errorf("%s: at %v on side %d with room %v, want %v on side %d with room %v", tt.name, at, placed, room, tt.want, tt.placed, tt.room)
 		}
 	}
 }
@@ -79,18 +89,18 @@ func TestPlaceMirrorsOffset(t *testing.T) {
 		{"offset past the edge", image.Rect(10, 6, 14, 7), image.Pt(10, 2), fx.Top},
 	}
 	for _, tt := range tests {
-		at, placed := Place(tt.target, area, size, fx.Bottom, gap)
+		at, placed, _ := Place(tt.target, area, size, fx.Bottom, gap, Start)
 		if at != tt.want || placed != tt.placed {
 			t.Errorf("%s: at %v on side %d, want %v on side %d", tt.name, at, placed, tt.want, tt.placed)
 		}
 		// On places it the same, on the side Place chose.
-		if got := On(tt.target, area, size, fx.Bottom, placed, gap); got != tt.want {
+		if got := On(tt.target, area, size, fx.Bottom, placed, gap, Start); got != tt.want {
 			t.Errorf("%s: On placed it at %v, want %v", tt.name, got, tt.want)
 		}
 	}
 
 	// On does not flip back a box that no longer fits where it was put.
-	if got, want := On(image.Rect(10, 1, 14, 2), area, size, fx.Bottom, fx.Top, gap), image.Pt(10, 0); got != want {
+	if got, want := On(image.Rect(10, 1, 14, 2), area, size, fx.Bottom, fx.Top, gap, Start), image.Pt(10, 0); got != want {
 		t.Errorf("On flipped back: at %v, want %v", got, want)
 	}
 }

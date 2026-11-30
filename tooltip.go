@@ -1165,7 +1165,7 @@ func placeSide(target, screen image.Rectangle, size image.Point, side Direction,
 	}
 	var first image.Rectangle
 	for i, d := range [...]Direction{side, anchor.Opposite(side)} {
-		at := anchor.On(target, screen, size, side, d, gap)
+		at := anchor.On(target, screen, size, side, d, gap, anchor.Start)
 		rect := image.Rectangle{Min: at, Max: at.Add(size)}
 		if rect.In(screen) && !rect.Overlaps(target) && !slices.ContainsFunc(avoid, rect.Overlaps) {
 			return rect, true
