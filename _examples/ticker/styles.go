@@ -8,6 +8,7 @@ import (
 	"image/color"
 
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	"charm.land/lipgloss/v2"
 )
 
@@ -30,7 +31,7 @@ type styles struct {
 	bar    lipgloss.Style // the headline bar
 	badge  lipgloss.Style // the label before the headlines
 	panel  lipgloss.Style // the frame of the watchlist
-	status lipgloss.Style // the line of keys at the bottom
+	keys   help.BarStyles // the line of keys at the bottom
 	banner lipgloss.Style // the frame of the banner, in a warning line
 	alert  lipgloss.Style // the banner's text
 
@@ -64,6 +65,9 @@ func newStyles(t *style.Theme) styles {
 	right := func(s lipgloss.Style) lipgloss.Style { return s.Padding(0, 1).Align(lipgloss.Right) }
 	onRow := func(s lipgloss.Style) lipgloss.Style { return right(style.Onto(s, selRow)) }
 
+	keys := help.DefaultBarStyles(t.Scope)
+	keys.Bar = keys.Bar.Padding(0, 1)
+
 	bar := t.Palette().Background.Primary
 	return styles{
 		theme: t,
@@ -76,7 +80,7 @@ func newStyles(t *style.Theme) styles {
 		bar:    onPanel.Padding(0, 1),
 		badge:  t.Tone(style.Warning, style.Solid, style.Idle).Padding(0, 1),
 		panel:  t.Box(style.Idle),
-		status: t.Muted().Padding(0, 1),
+		keys:   keys,
 		banner: toast.Frame(style.Warning, style.Idle).Padding(0, 1),
 		alert:  toast.ToneText(style.Warning),
 

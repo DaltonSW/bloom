@@ -4,11 +4,7 @@
 
 package main
 
-import (
-	"strings"
-
-	"bloomfx.dev/bloom/key"
-)
+import "bloomfx.dev/bloom/key"
 
 // keys are the tour's bindings, which go on the outermost node.
 type keys struct {
@@ -27,12 +23,3 @@ func defaultKeys() keys {
 
 // Registered, so a key.Map could rebind them by ID, as from a config file.
 var _ = key.Register(defaultKeys())
-
-// help is the line of hints, made from the bindings, such as "p palette".
-func (k keys) help() string {
-	var hints []string
-	for _, b := range key.All(k) {
-		hints = append(hints, b.HelpKey()+" "+b.Label)
-	}
-	return strings.Join(hints, " · ")
-}

@@ -23,6 +23,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -52,6 +53,7 @@ var layers = []style.Layer{style.Background, style.Surface, style.Raised, style.
 type model struct {
 	ui   *bloom.Root
 	keys keys
+	bar  *help.Bar // the keys, made from the bindings
 	w, h int
 
 	pal, depth, layer int
@@ -64,6 +66,7 @@ type model struct {
 func newModel() *model {
 	m := &model{ui: bloom.New(), keys: defaultKeys(), tone: style.Primary}
 	m.retheme()
+	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) })
 	return m
 }
 
@@ -147,7 +150,6 @@ func (m *model) layout() bloom.Child {
 		m.setting("depth", style.DepthOf(profiles[m.depth]).String()),
 		m.setting("layer", layers[m.layer].String()),
 	).Gap(3)
-	keys := bloom.Text(m.keys.help()).Style(t.Subtle())
 
 	scene := bloom.Box(on.Box(style.Idle).Padding(0, 1), bloom.Column(
 		m.section(on, "Tones × variants"),
@@ -160,7 +162,7 @@ func (m *model) layout() bloom.Child {
 		m.parts(on),
 	))
 	return bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
-		bloom.Fixed(1, head), bloom.Fixed(1, nil), scene, bloom.Space(), bloom.Fixed(1, keys),
+		bloom.Fixed(1, head), bloom.Fixed(1, nil), scene, bloom.Space(), bloom.Fixed(1, m.bar),
 	)).Keys(m.handlers()...)
 }
 

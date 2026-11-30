@@ -40,7 +40,7 @@ func newStyles(t *style.Theme) styles {
 		theme:   t,
 		panel:   t.Frame(style.Neutral, style.Idle).Padding(0, 1),
 		focused: t.Frame(style.Neutral, style.Focus).Padding(0, 1),
-		hint:    t.Subtle().Padding(0, 1),
+		hint:    t.Subtle().PaddingLeft(1),
 		input:   input,
 	}
 }

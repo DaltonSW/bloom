@@ -8,6 +8,7 @@ import (
 	"fmt"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/petals/help"
 )
 
 // statusbar is the two lines under the log: what happened last, or the
@@ -21,7 +22,7 @@ type statusbar struct {
 	view      bloom.ViewportView // where the log is, in the frame on screen
 	lines     int                // how many lines the log has
 	paused    bool
-	hints     string // the keys, as the last line shows them
+	bar       *help.Bar // the keys, as the last line shows them
 }
 
 func (s statusbar) Layout(bloom.Context) bloom.Child {
@@ -41,6 +42,6 @@ func (s statusbar) Layout(bloom.Context) bloom.Child {
 			bloom.Fill(left),
 			bloom.Text(where).Style(s.st.hint),
 		),
-		bloom.Text(s.hints).Style(s.st.hint).Truncate(),
+		s.bar,
 	)
 }

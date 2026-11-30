@@ -24,7 +24,7 @@ type toastKeys struct {
 }
 
 func defaultToastKeys() toastKeys {
-	return toastKeys{Transparency: key.New("toast.transparency", "transparency", "t")}
+	return toastKeys{Transparency: key.New("toast.transparency", "transparency", "t").WithWeight(-1)}
 }
 
 var _ = key.Register(defaultToastKeys())

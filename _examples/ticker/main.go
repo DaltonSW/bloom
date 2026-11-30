@@ -26,6 +26,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -44,6 +45,7 @@ type model struct {
 	st       styles
 	keys     keys
 	listKeys listKeys
+	bar      *help.Bar // the keys, made from the bindings
 	w, h     int
 
 	selected int
@@ -76,6 +78,7 @@ func newModel() *model {
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.banner = newBanner()
 	m.banner.setStyles(m.st)
+	m.bar = help.NewBar(m.ui).Styles(m.st.keys)
 	return m
 }
 
@@ -185,12 +188,7 @@ func (m *model) layout() bloom.Child {
 		title,
 		news,
 		bloom.Fill(bloom.Box(m.st.panel, list)),
-		bloom.Text(strings.Join([]string{
-			hint("select", m.listKeys.Up, m.listKeys.Down),
-			hint(m.banner.keys.Show.Label, m.banner.keys.Show),
-			hint(m.keys.Pause.Label, m.keys.Pause),
-			hint(m.keys.Quit.Label, m.keys.Quit),
-		}, " · ")).Style(m.st.status).Truncate(),
+		m.bar,
 	)
 
 	return bloom.Overlay(base, m.banner.Layer(stocks[m.selected].name)).Keys(m.handlers()...)

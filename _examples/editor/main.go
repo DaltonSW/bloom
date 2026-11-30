@@ -35,10 +35,11 @@
 // copies, or quits when nothing is selected; ctrl+x cuts, and ctrl+v pastes
 // what was last copied or cut; ctrl+z undoes, and ctrl+y or ctrl+shift+z
 // redoes; alt+z turns wrapping on and off; ctrl+s saves a file opened; esc
-// clears the selection; ctrl+q quits. Each is a bloom/key binding with an
-// ID: the text's in textarea.go, on its node, which also captures what is
-// typed, and the app's in keys.go. The styles are made from a bloom/style
-// theme in styles.go.
+// clears the selection; ctrl+q quits; f1 lists every key. Each is a
+// bloom/key binding with an ID: the text's in textarea.go, on its node,
+// which also captures what is typed, and the app's in keys.go. The status
+// bar's keys are the help petal's, made from those bindings. The styles are
+// made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -53,6 +54,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/clip"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -62,11 +64,12 @@ import (
 const paneText = "text"
 
 type model struct {
-	ui    *bloom.Root
-	st    styles
-	keys  keys
-	hints string // the keys, as the status bar shows them
-	w, h  int
+	ui   *bloom.Root
+	st   styles
+	keys keys
+	bar  *help.Bar     // the keys, as the status bar shows them
+	help *help.Overlay // every key, on f1
+	w, h int
 
 	text   textarea // the text, in its pane
 	saving bool     // a save is under way, which the next waits for
@@ -84,7 +87,16 @@ func newModel(path string, lines int) (*model, error) {
 	m.text = newTextarea()
 	m.text.setStyles(m.st)
 	m.text.say = func(s string) { m.status = s }
-	m.hints = m.keyHints()
+	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func() help.BarStyles {
+		st := help.DefaultBarStyles(m.st.theme.Scope)
+		st.Bar = st.Bar.Padding(0, 1)
+		return st
+	})
+	// ? types, so f1 opens every key.
+	km := help.DefaultKeyMap()
+	km.Toggle = km.Toggle.WithKeys("f1")
+	m.help = help.NewOverlay(m.ui).KeyMap(km).
+		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.st.theme.Scope) })
 	if path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -152,10 +164,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	// The text, and the status bar under it.
-	v := m.ui.View(m.w, m.h, bloom.Column(
+	v := m.ui.View(m.w, m.h, m.help.Attach(bloom.Column(
 		bloom.Fill(&m.text),
-		statusbar{st: &m.st, status: m.status, hints: m.hints, text: &m.text},
-	).Keys(m.handlers()...))
+		statusbar{st: &m.st, status: m.status, bar: m.bar, text: &m.text},
+	).Keys(m.handlers()...)))
 	v.AltScreen = true
 	// The terminal takes the theme's background, where terminals let
 	// programs set it.
@@ -202,16 +214,14 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// keyHints are the keys, as the status bar's last line shows them, made
-// from the bindings.
-func (m *model) keyHints() string {
-	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
-	tk := m.text.keys
-	return " " + strings.Join([]string{
-		"arrows move", "shift selects",
-		hint(m.keys.SelectAll), hint(m.keys.Copy), hint(m.keys.Cut), hint(m.keys.Paste),
-		hint(tk.Undo), hint(tk.Redo), hint(tk.Wrap), hint(m.keys.Quit),
-	}, " · ")
+// annotate sums up selecting, whose keys are secondary, as one hint,
+// "shift selects", kept as long as moving.
+func (m *model) annotate(h *help.Hint) {
+	tk := &m.text.keys
+	switch h.ID {
+	case tk.Select.Up.ID:
+		h.Help, h.Label, h.Weight, h.Secondary = "shift", "selects", 2, false
+	}
 }
 
 // save writes the text to the file it was opened from, from a snapshot,

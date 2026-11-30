@@ -53,8 +53,8 @@ type tableKeys struct {
 
 func defaultTableKeys() tableKeys {
 	return tableKeys{
-		Up:   key.New("table.up", "up", "up", "k").WithHelp("↑/k"),
-		Down: key.New("table.down", "down", "down", "j").WithHelp("↓/j"),
+		Up:   key.New("table.up", "up", "up", "k").WithHelp("↑/k").WithGroup("move"),
+		Down: key.New("table.down", "down", "down", "j").WithHelp("↓/j").WithGroup("move"),
 	}
 }
 

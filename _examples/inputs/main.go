@@ -26,6 +26,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	"charm.land/bubbles/v2/textinput"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -49,6 +50,7 @@ type model struct {
 
 	focus  bloom.Focus
 	inputs map[bloom.ID]*textinput.Model
+	bar    *help.Bar // the keys, under the boxes
 }
 
 // newInput returns the input in the box with ID id.
@@ -74,6 +76,7 @@ func newModel() *model {
 		paneRight: newInput(paneRight, m.st),
 	}
 	m.focus.Set(paneLeft)
+	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
 	return m
 }
 
@@ -145,12 +148,11 @@ func (m *model) layout() bloom.Child {
 			key.Func(typeInto(in)),
 		))
 	}
-	next, quit := m.ui.FocusKeys().Next, m.keys.Quit
-	hint := fmt.Sprintf("focus: %s · %s or click to move it · %s to %s",
-		m.focus.Current(), next.HelpKey(), quit.HelpKey(), quit.Label)
+	// Where the focus is, then the keys, from the bindings.
+	focus := bloom.Text(fmt.Sprintf("focus: %s · click a box to move it · ", m.focus.Current())).Style(m.st.hint)
 	return bloom.Column(
 		bloom.Auto(bloom.Row(boxes...)),
-		bloom.Auto(bloom.Text(hint).Style(m.st.hint)),
+		bloom.Fixed(1, bloom.Row(focus, bloom.Fill(m.bar))),
 	).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 

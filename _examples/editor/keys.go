@@ -18,13 +18,13 @@ type keys struct {
 func defaultKeys() keys {
 	return keys{
 		SelectAll: key.New("app.select-all", "all", "ctrl+a"),
-		Copy:      key.New("app.copy", "copy", "ctrl+c"),
-		Cut:       key.New("app.cut", "cut", "ctrl+x"),
-		Paste:     key.New("app.paste", "paste", "ctrl+v"),
-		Clear:     key.New("app.clear", "clear selection", "esc"),
-		Save:      key.New("app.save", "save", "ctrl+s"),
+		Copy:      key.New("app.copy", "copy", "ctrl+c").WithWeight(1),
+		Cut:       key.New("app.cut", "cut", "ctrl+x").WithWeight(1),
+		Paste:     key.New("app.paste", "paste", "ctrl+v").WithWeight(1),
+		Clear:     key.New("app.clear", "clear selection", "esc").WithSecondary(),
+		Save:      key.New("app.save", "save", "ctrl+s").WithSecondary(),
 		// ctrl+c quits too, when nothing is selected to copy.
-		Quit: key.New("app.quit", "quit", "ctrl+q", "ctrl+c"),
+		Quit: key.New("app.quit", "quit", "ctrl+q", "ctrl+c").WithWeight(2),
 	}
 }
 

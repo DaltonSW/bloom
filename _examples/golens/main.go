@@ -26,7 +26,9 @@
 //
 // Keys: arrows or hjkl walk the tree, enter opens the code, tab switches
 // between callers and callees there, esc goes back, / searches, and q or
-// ctrl+c quits. Clicks select, double clicks open, and the wheel scrolls.
+// ctrl+c quits; ? lists every key. Clicks select, double clicks open, and
+// the wheel scrolls. The footers' keys are the help petal's, made from the
+// bindings in effect.
 package main
 
 import (
@@ -41,6 +43,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -85,6 +88,8 @@ type model struct {
 
 	search  anim.Presence
 	query   *input.Text       // made with the results
+	bars    [2]*help.Bar      // the keys, under the tree and under the code
+	help    *help.Overlay     // every key, on ?
 	results *collection.Model // made once the project has loaded
 }
 
@@ -106,6 +111,11 @@ func newModel(dir string, patterns ...string) *model {
 		search:   anim.NewPresence(anim.Duration(180 * time.Millisecond)),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	for i := range m.bars {
+		m.bars[i] = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(m.barStyles)
+	}
+	m.help = help.NewOverlay(m.ui).
+		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.st.theme.Scope) })
 	return m
 }
 
@@ -196,13 +206,7 @@ func (m *model) layout() bloom.Child {
 			bloom.Fixed(sidebarW, sidebar{st: &m.st, f: m.cur()}).Collapsible(1),
 			bloom.Fill(m.graph()).Min(minGraph),
 		).Gap(1)),
-		bloom.Fixed(1, m.st.footer(
-			hintFor("move", m.keys.tree.Up, m.keys.tree.Down),
-			hintFor("walk", m.keys.tree.Back, m.keys.tree.In),
-			hintOf(m.keys.tree.Open),
-			hintOf(m.keys.tree.Search),
-			hintOf(m.keys.app.Quit),
-		)),
+		bloom.Fixed(1, m.bars[0]),
 	).Keys(m.treeHandlers()...)
 	// The code view and search are built only while they show.
 	code, search := bloom.Child(bloom.Text("")), bloom.Child(bloom.Text(""))
@@ -212,7 +216,8 @@ func (m *model) layout() bloom.Child {
 	if m.search.Visible() {
 		search = m.searchView()
 	}
-	return bloom.Overlay(base,
+	// Help's overlay goes over it all, and ? opens it from the tree.
+	return m.help.Attach(bloom.Overlay(base,
 		bloom.Layer(code).
 			ID(codeID).
 			Size(m.w, m.h).
@@ -228,7 +233,7 @@ func (m *model) layout() bloom.Child {
 			Presence(m.search, fx.Fade{}, fx.Slide{From: bloom.Top}).
 			On(on.ClickOutside(m.search.Hide)).
 			Keys(m.searchHandlers()...),
-	).Keys(m.appHandlers()...)
+	).Keys(m.appHandlers()...))
 }
 
 func main() {

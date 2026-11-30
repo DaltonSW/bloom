@@ -1,0 +1,20 @@
+                                                                                                    
+   help    look powerline   footer 100%   read-only off                                             
+                                                                                                    
+                                                                                                    
+      README.md               The footer is made from the bindings the keys run, so it shows        
+    ▎ go.mod                  what works now: move to README.md and delete is marked, as it         
+      main.go                 can't be deleted. Narrow the footer with [ and the least important    
+      help.go                 hints give way first, ending in "? more". Every hint is a click       
+      notes.txt               away.                                                                 
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+                                                                                                    
+  copied the path of go.mod                                                                         
+                                                                                                    
+    ↑↓ move   e edit   r rename   d delete   s share   y copy path   q quit   ? more        

@@ -21,13 +21,12 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
-	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
@@ -121,6 +120,7 @@ type model struct {
 
 	actions  []*action
 	menu     *collection.Model
+	help     *help.Bar
 	readOnly bool
 	look     int
 	status   string
@@ -162,6 +162,13 @@ func newModel() *model {
 			OnPress(func() tea.Cmd { return m.use(a) })
 	}
 	m.focus.Set(paneMenu)
+	// The footer is the actions' keys, each marked as the menu marks it, in
+	// the key look chosen, and a click away.
+	m.help = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func() help.BarStyles {
+		st := help.BarStylesFor(m.theme.Scope, help.Plain)
+		st.Hints = m.styles(m.theme.Scope)
+		return st
+	})
 	return m
 }
 
@@ -255,19 +262,14 @@ func (m *model) buttons() bloom.Child {
 	return bloom.Row(out...).Gap(2)
 }
 
-// footer is every action's hint, each a click away.
-func (m *model) footer(sc style.Scope) bloom.Child {
-	fs := m.styles(sc)
-	hover := sc.Row(style.Hover)
-	var hints []bloom.Child
-	for _, a := range m.actions {
-		st, why := m.check(a)
-		// The fill under the pointer is the box's, which the hint's own
-		// styles draw over.
-		hints = append(hints, bloom.Box(lipgloss.NewStyle(), fs.Hint(a.b, st, why)).HoverStyle(hover).
-			On(on.Click(func() tea.Cmd { return m.use(a) })))
+// annotate marks each action's hint in the footer with whether it can run,
+// and leaves the rest of the keys to the menu and the header.
+func (m *model) annotate(h *help.Hint) {
+	a := m.find(h.ID)
+	h.Secondary = a == nil
+	if a != nil {
+		h.Status, h.Why = m.check(a)
 	}
-	return bloom.Row(hints...).Gap(2)
 }
 
 // appHints are the app's own keys, which always run.
@@ -354,7 +356,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Space(),
 		bloom.Fixed(1, bloom.Text(m.status).Style(t.Muted()).Truncate()),
 		bloom.Fixed(1, nil),
-		bloom.Fixed(1, m.footer(t.Scope)),
+		bloom.Fixed(1, m.help),
 	)).ID("app").Keys(m.handlers()...)
 }
 

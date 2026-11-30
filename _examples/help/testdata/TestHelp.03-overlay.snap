@@ -1,0 +1,20 @@
+                                                                                                    
+   help    look dots   footer 35%   read-only off                                                   
+                     ╭─ Keys ────────────────────── type to filter           ─╮                     
+                     │ Files               App            Focus               │                     
+      README.md      │ ↑/k     up          q  quit        tab        next     │, so it shows        
+    ▎ go.mod         │ ↓/j     down        o  read-only   shift+tab  previous │arked, as it         
+      main.go        │ pgup    page up     v  look                            │e least important    
+      help.go        │ pgdown  page down   [  narrower                        │int is a click       
+      notes.txt      │ home    first       ]  wider                           │                     
+                     │ end     last        ?  help                            │                     
+                     │ enter   open                                           │                     
+                     │ e       edit                                           │                     
+                     │ r       rename                                         │                     
+                     │ d       delete                                         │                     
+                     │ s       share                                          │                     
+                     │ y       copy path                                      │                     
+                     ╰────────────────────────────────────────────────────────╯                     
+  read-only mode off                                                                                
+                                                                                                    
+   esc close · tab next · ? help                                                                    

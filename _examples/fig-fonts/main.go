@@ -12,8 +12,9 @@
 //
 // Keys: up/down change the font, left/right change the paint, q quits. Fonts
 // and paints can be clicked, and the wheel scrolls through the fonts. Each
-// key is a binding with an ID, in keys.go, and the footer lists them; the
-// styles and paints are made from a bloom/style theme in styles.go.
+// key is a binding with an ID, in keys.go, and the footer, a help bar, lists
+// them; the styles and paints are made from a bloom/style theme in
+// styles.go.
 package main
 
 import (
@@ -27,6 +28,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fig/fonts"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -43,6 +45,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
+	bar  *help.Bar // the keys, at the bottom
 	w, h int
 
 	font  int // index into gallery, the font shown
@@ -59,6 +62,7 @@ func newModel() *model {
 		reveal: anim.NewValue(1, anim.Duration(300*time.Millisecond), anim.Ease(anim.OutCubic), anim.FPS(60)),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.bar = help.NewBar(m.ui).Styles(help.BarStylesFor(m.st.theme.Scope, help.Chips))
 	return m
 }
 
@@ -92,10 +96,10 @@ func (m *model) View() tea.View {
 func (m *model) handlers() []key.Handler {
 	n := len(m.st.paints)
 	return []key.Handler{
-		key.Do(m.keys.NextFont, func() tea.Cmd { return m.stepFont(1) }),
 		key.Do(m.keys.PrevFont, func() tea.Cmd { return m.stepFont(-1) }),
-		key.Do(m.keys.NextPaint, func() tea.Cmd { return m.pickPaint((m.paint + 1) % n) }),
+		key.Do(m.keys.NextFont, func() tea.Cmd { return m.stepFont(1) }),
 		key.Do(m.keys.PrevPaint, func() tea.Cmd { return m.pickPaint((m.paint + n - 1) % n) }),
+		key.Do(m.keys.NextPaint, func() tea.Cmd { return m.pickPaint((m.paint + 1) % n) }),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
 }
@@ -131,12 +135,7 @@ func (m *model) layout() bloom.Child {
 				paints,
 			)).Min(40),
 		)),
-		m.st.keys(
-			pair(m.keys.PrevFont, m.keys.NextFont, "font"),
-			pair(m.keys.PrevPaint, m.keys.NextPaint, "paint"),
-			footerKey{"click", "pick"},
-			single(m.keys.Quit),
-		),
+		bloom.Row(m.bar, bloom.Text("   click picks").Style(m.st.dim)),
 	).Keys(m.handlers()...)
 }
 

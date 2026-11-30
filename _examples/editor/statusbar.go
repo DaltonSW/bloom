@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/petals/help"
 )
 
 // statusbar is the two lines under the text: what happened last, beside
@@ -17,7 +18,7 @@ import (
 type statusbar struct {
 	st     *styles
 	status string
-	hints  string // the keys, as the last line shows them
+	bar    *help.Bar // the keys, as the last line shows them
 	text   *textarea
 }
 
@@ -39,6 +40,6 @@ func (s statusbar) Layout(bloom.Context) bloom.Child {
 			bloom.Fill(bloom.Text(" "+s.status).Style(s.st.status).Truncate()),
 			bloom.Text(right).Style(s.st.hint),
 		),
-		bloom.Text(s.hints).Style(s.st.hint).Truncate(),
+		s.bar,
 	)
 }

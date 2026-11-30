@@ -6,6 +6,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	"charm.land/lipgloss/v2"
 )
 
@@ -25,7 +26,7 @@ type styles struct {
 	marker      lipgloss.Style
 	statusBar   lipgloss.Style
 	statusMuted lipgloss.Style // the status line's hint, while tooltips float
-	hint        lipgloss.Style
+	keys        help.BarStyles // the status line's keys
 
 	healthy  lipgloss.Style
 	degraded lipgloss.Style
@@ -46,6 +47,8 @@ func newStyles(t *style.Theme) styles {
 	statusBar := bar.Fill().Padding(0, 1)
 	// The status line's muted text paints the bar's fill itself.
 	statusMuted := bar.Filled(bar.Muted())
+	keys := help.DefaultBarStyles(bar)
+	keys.Bar = bar.Fill().Padding(0, 1, 0, 0)
 	return styles{
 		theme: t,
 
@@ -57,7 +60,7 @@ func newStyles(t *style.Theme) styles {
 		marker:      t.ToneText(style.Primary).Bold(true),
 		statusBar:   statusBar,
 		statusMuted: statusMuted.Padding(0, 1),
-		hint:        statusMuted.Padding(0, 1, 0, 0),
+		keys:        keys,
 
 		healthy:  t.ToneText(style.Success),
 		degraded: t.ToneText(style.Warning),

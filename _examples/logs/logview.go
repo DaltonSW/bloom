@@ -24,19 +24,19 @@ type logKeys struct {
 
 func defaultLogKeys() logKeys {
 	return logKeys{
-		Up:       key.New("log.up", "up", "up", "k").WithHelp("↑"),
-		Down:     key.New("log.down", "down", "down", "j").WithHelp("↓"),
-		PageUp:   key.New("log.page-up", "page up", "pgup"),
-		PageDown: key.New("log.page-down", "page down", "pgdown").WithHelp("pgdn"),
-		Top:      key.New("log.top", "start", "home", "g").WithHelp("g"),
-		Bottom:   key.New("log.bottom", "end", "end", "G").WithHelp("G"),
-		Left:     key.New("log.left", "left", "left", "h").WithHelp("←"),
-		Right:    key.New("log.right", "right", "right", "l").WithHelp("→"),
+		Up:       key.New("log.up", "up", "up", "k").WithHelp("↑").WithGroup("scroll").WithWeight(1),
+		Down:     key.New("log.down", "down", "down", "j").WithHelp("↓").WithGroup("scroll"),
+		PageUp:   key.New("log.page-up", "page up", "pgup").WithSecondary(),
+		PageDown: key.New("log.page-down", "page down", "pgdown").WithHelp("pgdn").WithSecondary(),
+		Top:      key.New("log.top", "start", "home", "g").WithHelp("g").WithGroup("start/end"),
+		Bottom:   key.New("log.bottom", "end", "end", "G").WithHelp("G").WithGroup("start/end"),
+		Left:     key.New("log.left", "left", "left", "h").WithHelp("←").WithGroup("sideways"),
+		Right:    key.New("log.right", "right", "right", "l").WithHelp("→").WithGroup("sideways"),
 		Wrap:     key.New("log.wrap", "wrap", "w"),
 		Numbers:  key.New("log.numbers", "numbers", "#"),
-		Search:   key.New("log.search", "search", "/"),
-		Next:     key.New("log.next", "next match", "n"),
-		Prev:     key.New("log.prev", "previous match", "N"),
+		Search:   key.New("log.search", "search", "/").WithWeight(1),
+		Next:     key.New("log.next", "next match", "n").WithGroup("matches"),
+		Prev:     key.New("log.prev", "previous match", "N").WithGroup("matches"),
 		Clear:    key.New("log.clear", "clear search", "esc"),
 	}
 }
@@ -104,14 +104,15 @@ func newLogview(ui *bloom.Root) *logview {
 		numbers: true,
 	}
 	// The query takes every key while it's typed, as the app's ctrl+c must
-	// not quit from it: what the input doesn't use, the last handler does.
-	// Enter finds it, and esc goes back to the log.
+	// not quit from it: what the input doesn't use, it swallows, so help
+	// leaves the app's keys out meanwhile. Enter finds it, and esc goes back
+	// to the log.
 	l.query = input.NewText().Prefix("/").
 		OnSubmit(func(input.SubmitMsg) tea.Cmd { return say(l.findQuery()) }).
 		Keys(
 			key.Captures(key.CaptureAll),
 			key.Do(l.search.Cancel, func() tea.Cmd { l.stopSearch(); return nil }),
-			key.Func(func(tea.KeyPressMsg) (tea.Cmd, bool) { return nil, true }),
+			key.Swallow(),
 		)
 	l.query.Blur()
 	return l

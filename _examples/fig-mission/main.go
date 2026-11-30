@@ -23,6 +23,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -39,6 +40,7 @@ type model struct {
 
 	header header
 	toast  toast
+	bar    *help.Bar // the keys, at the bottom
 }
 
 func newModel() *model {
@@ -52,6 +54,8 @@ func newModel() *model {
 		},
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	// Narrow, the footer leaves out transparency first (see its weight).
+	m.bar = help.NewBar(m.ui).Styles(help.BarStylesFor(m.st.theme.Scope, help.Chips))
 	m.header = newHeader()
 	m.header.setStyles(m.st)
 	m.toast = newToast()
@@ -94,12 +98,11 @@ func (m *model) deploy() tea.Cmd {
 }
 
 // handlers are the app's bindings, on the outermost node, with the toast's,
-// whose layer isn't there while it's hidden.
+// whose layer isn't there while it's hidden, in the order the footer lists
+// them.
 func (m *model) handlers() []key.Handler {
-	return append([]key.Handler{
-		key.Do(m.keys.Deploy, m.deploy),
-		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
-	}, m.toast.handlers()...)
+	hs := append([]key.Handler{key.Do(m.keys.Deploy, m.deploy)}, m.toast.handlers()...)
+	return append(hs, key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 // layout places the header and a summary over the panels, with the keys at
@@ -116,7 +119,7 @@ func (m *model) layout() bloom.Child {
 	)
 
 	footer := bloom.Row(
-		bloom.Fill(m.st.keys(m.keys.Deploy, m.toast.keys.Transparency, m.keys.Quit)),
+		bloom.Fill(m.bar),
 		bloom.Text(fmt.Sprintf("header: %s · toast: %s", headerFont(m.w), m.toast.kind())).Style(m.st.dim),
 	)
 

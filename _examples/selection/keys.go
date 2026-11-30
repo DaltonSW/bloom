@@ -17,14 +17,14 @@ type keys struct {
 
 func defaultKeys() keys {
 	return keys{
-		Copy:      key.New("app.copy", "copy", "ctrl+c").WithPriority(),
-		Quit:      key.New("app.quit", "quit", "q", "ctrl+c").WithPriority(),
-		SelectAll: key.New("app.select-all", "all", "ctrl+a"),
+		Copy:      key.New("app.copy", "copy", "ctrl+c").WithPriority().WithWeight(2),
+		Quit:      key.New("app.quit", "quit", "q", "ctrl+c").WithPriority().WithWeight(2),
+		SelectAll: key.New("app.select-all", "all", "ctrl+a").WithWeight(1),
 		List:      key.New("app.list", "list", "l"),
 		Type:      key.New("app.type", "type", "i"),
 		AutoCopy:  key.New("app.auto-copy", "auto-copy", "a"),
 		Dialog:    key.New("app.dialog", "dialog", "d"),
-		Clear:     key.New("app.clear", "clear", "esc"),
+		Clear:     key.New("app.clear", "clear", "esc").WithSecondary(),
 	}
 }
 

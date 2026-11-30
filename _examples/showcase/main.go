@@ -28,6 +28,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -57,7 +58,7 @@ type model struct {
 	st     styles
 	keys   keys
 	themes []*style.Theme // the theme of each of tints
-	hints  string         // the hints under the panes
+	bar    *help.Bar      // the keys under the panes
 	w, h   int
 	tint   int // the tint in use, an index of tints.
 
@@ -105,9 +106,9 @@ func newModel() *model {
 		st: m.st, keys: defaultTourKeys(),
 		shown: anim.NewPresence(anim.Duration(250 * time.Millisecond)), text: effect(800 * time.Millisecond),
 	}
-	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
-	m.hints = "drag a title to move a pane · double click it to zoom · " +
-		hint(m.keys.NextTint) + " · " + hint(m.tour.keys.Next) + " · " + hint(m.keys.Quit)
+	// The keys under the panes come from the bindings, in the tint in use.
+	m.bar = help.NewBar(m.ui).
+		StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.st.theme.Scope) })
 	return m
 }
 
@@ -151,11 +152,11 @@ func (m *model) View() tea.View {
 
 // handlers are the app's bindings, and the tour's, on the outermost node.
 func (m *model) handlers() []key.Handler {
-	return append([]key.Handler{
+	hs := append([]key.Handler{
 		key.Do(m.keys.NextTint, func() tea.Cmd { return m.switchTint(m.tint + 1) }),
 		key.Do(m.keys.PrevTint, func() tea.Cmd { return m.switchTint(m.tint - 1) }),
-		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}, m.tour.handlers()...)
+	return append(hs, key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 // switchTint changes to tint i, wrapping around, waving the panes back in
@@ -209,7 +210,11 @@ func (m *model) layout() bloom.Child {
 	screen := bloom.Box(m.st.screen, bloom.Column(
 		header,
 		bloom.Fill(body),
-		bloom.Text(m.hints).Style(m.st.muted).Truncate(),
+		// The keys, then what the mouse does, which gives way first.
+		bloom.Fixed(1, bloom.Row(
+			m.bar,
+			bloom.Fill(bloom.Text(" · drag a title to move a pane · double click it to zoom").Style(m.st.muted).Truncate()),
+		)),
 	))
 	layers := []bloom.LayerNode{m.toast.Layer(), m.tour.Layer(m.ui.Frame())}
 	if !m.dragging.IsZero() {

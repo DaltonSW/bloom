@@ -23,6 +23,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -84,6 +85,7 @@ type model struct {
 
 	list   *collection.Model
 	filter *input.Text
+	bar    *help.Bar // the app's keys, and the filter's
 	status string
 
 	look, density, mode int
@@ -94,7 +96,7 @@ func newModel() *model {
 		theme:  theme.New(tint.TintTokyoNight, colorprofile.TrueColor),
 		app:    defaultAppKeys(),
 		fk:     defaultFilterKeys(),
-		status: "/ filters · space marks · enter opens",
+		status: "space marks · enter opens",
 	}
 	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithColors(theme.Colors(m.theme)))
 	m.list = collection.New(packages()).
@@ -122,6 +124,13 @@ func newModel() *model {
 		OnChange(func(msg input.ChangeMsg) tea.Cmd {
 			m.list.Filter(strings.TrimSpace(msg.Value))
 			return nil
+		})
+	// The footer's keys are the app's, and the filter's while it's
+	// focused, rather than the list's moves or the filter's editing.
+	m.bar = help.NewBar(m.ui).
+		StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) }).
+		Annotate(func(h *help.Hint) {
+			h.Secondary = !strings.HasPrefix(h.ID, "app.") && h.ID != m.fk.Done.ID
 		})
 	m.focus.Set(paneList)
 	return m
@@ -169,8 +178,6 @@ func main() {
 
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
-		key.Do(m.app.Quit, func() tea.Cmd { return tea.Quit }),
-		key.Do(m.app.Exit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.app.Filter, func() tea.Cmd { m.focus.Set(paneFilter); return nil }),
 		key.Do(m.app.Look, func() tea.Cmd { m.look = (m.look + 1) % len(looks); return nil }),
 		key.Do(m.app.Density, func() tea.Cmd { m.density = (m.density + 1) % len(densities); return nil }),
@@ -179,6 +186,8 @@ func (m *model) handlers() []key.Handler {
 			m.list.Selection(modes[m.mode])
 			return nil
 		}),
+		key.Do(m.app.Quit, func() tea.Cmd { return tea.Quit }),
+		key.Do(m.app.Exit, func() tea.Cmd { return tea.Quit }),
 	}
 }
 
@@ -197,10 +206,7 @@ func (m *model) layout() bloom.Child {
 	).Gap(3)
 
 	list := bloom.Box(panel.Box(state(m.list.Focused())).Padding(0, 1), m.list)
-	footer := bloom.Row(
-		bloom.Fill(bloom.Text(m.status).Style(t.Subtle()).Truncate()),
-		bloom.Text("v look · z density · s selection · q quit").Style(t.Subtle()),
-	)
+	footer := bloom.Row(bloom.Fill(bloom.Text(m.status).Style(t.Subtle()).Truncate()), m.bar)
 	return bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fixed(1, head),
 		bloom.Fixed(1, nil),

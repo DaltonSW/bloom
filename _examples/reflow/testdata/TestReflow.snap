@@ -23,4 +23,4 @@ Reflow / automatic layout animations
 │                ││                                                                                │
 ╰────────────────╯╰────────────────────────────────────────────────────────────────────────────────╯
 sidebar: true | reverse: true | ratio: 70 | details: true | selected: Birch                         
-b sidebar / s sort / r ratio / d details / up,down select / q quit                                  
+b sidebar · s sort · r ratio · d details · up,down select · q quit                                  

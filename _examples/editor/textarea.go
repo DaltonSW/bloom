@@ -61,7 +61,7 @@ type motionKeys struct {
 func newMotionKeys(selecting bool) motionKeys {
 	b := func(name, label string, keys ...string) key.Binding {
 		if !selecting {
-			return key.New("editor."+name, label, keys...)
+			return key.New("editor."+name, label, keys...).WithSecondary()
 		}
 		for i, k := range keys {
 			// Modifiers are written ctrl, alt, shift, in that order.
@@ -71,15 +71,24 @@ func newMotionKeys(selecting bool) motionKeys {
 				keys[i] = "shift+" + k
 			}
 		}
-		return key.New("editor.select-"+name, "select "+label, keys...)
+		return key.New("editor.select-"+name, "select "+label, keys...).WithSecondary()
+	}
+	// Short help shows the arrows as one hint, "↑↓←→ move", and leaves the
+	// rest to full help.
+	arrow := func(b key.Binding, glyph string) key.Binding {
+		if selecting {
+			return b
+		}
+		b.Help, b.Group, b.Secondary, b.Weight = glyph, "move", false, 2
+		return b
 	}
 	return motionKeys{
-		Up:        b("up", "up", "up"),
-		Down:      b("down", "down", "down"),
+		Up:        arrow(b("up", "up", "up"), "↑"),
+		Down:      arrow(b("down", "down", "down"), "↓"),
 		PageUp:    b("page-up", "page up", "pgup"),
 		PageDown:  b("page-down", "page down", "pgdown"),
-		Left:      b("left", "left", "left"),
-		Right:     b("right", "right", "right"),
+		Left:      arrow(b("left", "left", "left"), "←"),
+		Right:     arrow(b("right", "right", "right"), "→"),
 		WordLeft:  b("word-left", "word left", "ctrl+left"),
 		WordRight: b("word-right", "word right", "ctrl+right"),
 		Home:      b("home", "row start", "home"),
@@ -126,11 +135,11 @@ func defaultTextareaKeys() textareaKeys {
 	return textareaKeys{
 		Move:      newMotionKeys(false),
 		Select:    newMotionKeys(true),
-		Newline:   key.New("editor.newline", "new line", "enter"),
-		Tab:       key.New("editor.tab", "tab", "tab"),
-		Backspace: key.New("editor.backspace", "delete back", "backspace"),
-		Delete:    key.New("editor.delete", "delete", "delete"),
-		Undo:      key.New("editor.undo", "undo", "ctrl+z"),
+		Newline:   key.New("editor.newline", "new line", "enter").WithSecondary(),
+		Tab:       key.New("editor.tab", "tab", "tab").WithSecondary(),
+		Backspace: key.New("editor.backspace", "delete back", "backspace").WithSecondary(),
+		Delete:    key.New("editor.delete", "delete", "delete").WithSecondary(),
+		Undo:      key.New("editor.undo", "undo", "ctrl+z").WithWeight(1),
 		Redo:      key.New("editor.redo", "redo", "ctrl+y", "ctrl+shift+z"),
 		Wrap:      key.New("editor.wrap", "wrap", "alt+z"),
 	}

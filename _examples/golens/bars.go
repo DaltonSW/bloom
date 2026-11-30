@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/petals/help"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -42,15 +43,21 @@ func (m *model) topbar() bloom.Child {
 	)
 }
 
-// footer shows key hints, made from the bindings they are about.
-func (st *styles) footer(hints ...hint) bloom.Child {
-	var b strings.Builder
-	b.WriteString(" ")
-	for i, h := range hints {
-		if i > 0 {
-			b.WriteString(st.faint.Render("  ·  "))
-		}
-		b.WriteString(st.text.Render(h.keys) + " " + st.muted.Render(h.label))
+// barStyles are the footers' styles: hints split by faint dots.
+func (m *model) barStyles() help.BarStyles {
+	st := help.DefaultBarStyles(m.st.theme.Scope)
+	st.Bar, st.Sep = st.Bar.PaddingLeft(1), "  ·  "
+	return st
+}
+
+// annotate keeps quitting out of the code view's footer, and while search
+// is open, which types q, shows ctrl+c to quit.
+func (m *model) annotate(h *help.Hint) {
+	if h.ID != m.keys.app.Quit.ID {
+		return
 	}
-	return bloom.Text(b.String()).Truncate()
+	h.Secondary = m.code.Visible()
+	if m.search.Visible() {
+		h.Help = "ctrl+c"
+	}
 }

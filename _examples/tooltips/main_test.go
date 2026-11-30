@@ -60,10 +60,10 @@ func TestTooltips(t *testing.T) {
 	move(60, 9).Wait("CrashLoopBackOff").Sleep(demo.Hold(1400 * time.Millisecond))
 
 	// t sends tooltips to the status line.
-	h.Key("t").Wait("sink (t)").Sleep(demo.Hold(400 * time.Millisecond))
+	h.Key("t").Wait("t tips: sink").Sleep(demo.Hold(400 * time.Millisecond))
 	move(25, 1).Wait("Roll back").Sleep(demo.Hold(900 * time.Millisecond))
 	move(58, 8).Wait("4 of 6 pods").Sleep(demo.Hold(1100 * time.Millisecond))
-	h.Key("t").Wait("float (t)")
+	h.Key("t").Wait("t tips: float")
 	move(60, 13).Sleep(demo.Hold(500 * time.Millisecond))
 
 	// The selected row's image is pinned open, and follows the selection.

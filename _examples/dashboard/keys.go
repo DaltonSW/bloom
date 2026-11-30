@@ -14,9 +14,9 @@ type keys struct {
 
 func defaultKeys() keys {
 	return keys{
-		Restart: key.New("app.restart", "restart", "enter"),
+		Restart: key.New("app.restart", "restart", "enter").WithWeight(1),
 		Sidebar: key.New("app.sidebar", "sidebar", "ctrl+b"),
-		Quit:    key.New("app.quit", "quit", "q", "ctrl+c"),
+		Quit:    key.New("app.quit", "quit", "q", "ctrl+c").WithWeight(2),
 	}
 }
 

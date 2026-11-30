@@ -50,7 +50,7 @@ func TestBackdrops(t *testing.T) {
 	}
 	h.Key("esc").WaitNot("Backdrop:").Sleep(demo.Hold(600 * time.Millisecond))
 
-	h.Key("space").Wait("(paused)").Sleep(demo.Hold(400 * time.Millisecond))
+	h.Key("space").Wait("· paused ·").Sleep(demo.Hold(400 * time.Millisecond))
 	h.Key("q")
 	h.WaitFinished()
 }

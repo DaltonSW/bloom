@@ -21,6 +21,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -34,6 +35,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
+	bar  *help.Bar // the keys, made from the bindings
 	w, h int
 
 	sidebar  bool
@@ -50,6 +52,7 @@ func newModel() *model {
 		sidebar: true, details: true, ratio: 30,
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
 	return m
 }
 
@@ -141,7 +144,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Text("Reflow / automatic layout animations").Style(m.st.heading),
 		bloom.Fill(bloom.Row(sidebar, content)),
 		bloom.Text(status).Truncate(),
-		bloom.Text(m.keys.help()).Truncate(),
+		m.bar,
 	)
 
 	// The marker follows the selected item wherever it moves.

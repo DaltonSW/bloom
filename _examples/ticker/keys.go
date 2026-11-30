@@ -4,11 +4,7 @@
 
 package main
 
-import (
-	"strings"
-
-	"bloomfx.dev/bloom/key"
-)
+import "bloomfx.dev/bloom/key"
 
 // keys are the app's own bindings, which go on the outermost node. The
 // watchlist's are in watchlist.go, and the banner's in banner.go.
@@ -19,19 +15,9 @@ type keys struct {
 func defaultKeys() keys {
 	return keys{
 		Pause: key.New("app.pause", "pause", "space"),
-		Quit:  key.New("app.quit", "quit", "q", "ctrl+c"),
+		Quit:  key.New("app.quit", "quit", "q", "ctrl+c").WithWeight(1),
 	}
 }
 
 // Registered, so a key.Map could rebind them by ID, as from a config file.
 var _ = key.Register(defaultKeys())
-
-// hint writes one entry of help: the keys of bs, then label, such as
-// "↑↓ select".
-func hint(label string, bs ...key.Binding) string {
-	var sb strings.Builder
-	for _, b := range bs {
-		sb.WriteString(b.HelpKey())
-	}
-	return sb.String() + " " + label
-}

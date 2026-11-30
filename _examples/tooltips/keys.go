@@ -14,9 +14,9 @@ type keys struct {
 
 func defaultKeys() keys {
 	return keys{
-		Quit:  key.New("app.quit", "quit", "q", "ctrl+c"),
-		Tips:  key.New("app.tips", "tooltips", "t"),
-		Clear: key.New("app.clear", "clear", "esc"),
+		Quit:  key.New("app.quit", "quit", "q", "ctrl+c").WithWeight(1),
+		Tips:  key.New("app.tips", "tooltips", "t").WithWeight(1),
+		Clear: key.New("app.clear", "clear", "esc").WithSecondary(), // goes without saying
 	}
 }
 

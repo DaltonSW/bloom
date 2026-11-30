@@ -7,9 +7,7 @@ package main
 import (
 	"image/color"
 
-	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fig"
-	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
 )
@@ -31,7 +29,6 @@ type styles struct {
 	paintLabel lipgloss.Style // the label before the paints
 	chip       lipgloss.Style // a paint
 	chipOn     lipgloss.Style // the paint in use
-	keycap     lipgloss.Style // a key in the footer
 
 	// paints are the paints shown, in order.
 	paints []paint
@@ -70,7 +67,6 @@ func newStyles(t *style.Theme) styles {
 		paintLabel: title.PaddingRight(1),
 		chip:       muted.Padding(0, 1),
 		chipOn:     t.Tone(style.Secondary, style.Solid, style.Idle).Padding(0, 1),
-		keycap:     t.On(style.Raised).Fill().Padding(0, 1),
 		paints: []paint{
 			{"column", fig.Gradient(pink, peach)},
 			{"diagonal", fig.Gradient(sky, violet, pink).By(fig.ByDiagonal)},
@@ -83,28 +79,3 @@ func newStyles(t *style.Theme) styles {
 		},
 	}
 }
-
-// keys is a footer of keys and what they do. Each entry is one binding, or
-// two shown as one, such as the up and down that change the font.
-func (st *styles) keys(entries ...footerKey) bloom.Child {
-	parts := make([]bloom.Child, 0, len(entries))
-	for _, e := range entries {
-		parts = append(parts, bloom.Row(
-			bloom.Text(e.key).Style(st.keycap),
-			bloom.Text(" "+e.label).Style(st.dim),
-		))
-	}
-	return bloom.Wrap(parts...).Gap(2, 0)
-}
-
-// footerKey is an entry in the footer: keys, and what they do.
-type footerKey struct{ key, label string }
-
-// pair is the footer's entry for two bindings that go either way, as
-// prev and next do, shown as one with label.
-func pair(prev, next key.Binding, label string) footerKey {
-	return footerKey{prev.HelpKey() + next.HelpKey(), label}
-}
-
-// single is the footer's entry for binding b.
-func single(b key.Binding) footerKey { return footerKey{b.HelpKey(), b.Label} }

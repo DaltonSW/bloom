@@ -28,7 +28,7 @@ type tourKeys struct {
 
 func defaultTourKeys() tourKeys {
 	return tourKeys{
-		Next: key.New("tour.next", "tour", "ctrl+t"),
+		Next: key.New("tour.next", "tour", "ctrl+t").WithWeight(1),
 		End:  key.New("tour.end", "end tour", "esc"),
 	}
 }

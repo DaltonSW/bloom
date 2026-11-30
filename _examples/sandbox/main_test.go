@@ -120,7 +120,7 @@ func TestSandbox(t *testing.T) {
 	h.Key("r").Wait("rain (on)").Sleep(demo.Hold(3 * time.Second))
 	h.Key("r").Wait("rain (off)")
 
-	h.Key("space").Wait("(paused)").Sleep(demo.Hold(500 * time.Millisecond))
+	h.Key("space").Wait("play (paused)").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("q")
 	h.WaitFinished()
 }

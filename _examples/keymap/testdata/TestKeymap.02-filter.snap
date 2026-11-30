@@ -17,9 +17,9 @@
                                      esc  /  enter          done                                
                                                                                                 
                                     app                                                         
-                                     q                      quit                                
-                                     space  then  f  /  /   filter                              
-                                     space  then  e         files                               
+                                     q                      quit  shadowed                      
+                                     space  then  f  /  /   filter  shadowed                    
+                                     space  then  e         files  shadowed                     
                                      ctrl+k                 keymap  priority                    
                                      ctrl+g                 glyphs  priority                    
                                      ctrl+l                 key style  priority                 

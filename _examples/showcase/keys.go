@@ -15,8 +15,8 @@ type keys struct {
 func defaultKeys() keys {
 	return keys{
 		NextTint: key.New("app.next-tint", "tint", "t"),
-		PrevTint: key.New("app.prev-tint", "previous tint", "T"),
-		Quit:     key.New("app.quit", "quit", "q", "ctrl+c"),
+		PrevTint: key.New("app.prev-tint", "previous tint", "T").WithSecondary(), // t's other way goes without saying
+		Quit:     key.New("app.quit", "quit", "q", "ctrl+c").WithWeight(1),
 	}
 }
 

@@ -23,16 +23,16 @@ type inputKeys struct {
 
 func defaultInputKeys() inputKeys {
 	return inputKeys{
-		Left:        key.New("note.left", "left", "left"),
-		Right:       key.New("note.right", "right", "right"),
-		Home:        key.New("note.home", "start", "home"),
-		End:         key.New("note.end", "end", "end"),
-		SelectLeft:  key.New("note.select-left", "select left", "shift+left"),
-		SelectRight: key.New("note.select-right", "select right", "shift+right"),
-		SelectHome:  key.New("note.select-home", "select to start", "shift+home"),
-		SelectEnd:   key.New("note.select-end", "select to end", "shift+end"),
-		Delete:      key.New("note.delete", "delete", "backspace"),
-		SelectAll:   key.New("note.select-all", "select all", "ctrl+a"),
+		Left:        key.New("note.left", "left", "left").WithSecondary(),
+		Right:       key.New("note.right", "right", "right").WithSecondary(),
+		Home:        key.New("note.home", "start", "home").WithSecondary(),
+		End:         key.New("note.end", "end", "end").WithSecondary(),
+		SelectLeft:  key.New("note.select-left", "select left", "shift+left").WithSecondary(),
+		SelectRight: key.New("note.select-right", "select right", "shift+right").WithSecondary(),
+		SelectHome:  key.New("note.select-home", "select to start", "shift+home").WithSecondary(),
+		SelectEnd:   key.New("note.select-end", "select to end", "shift+end").WithSecondary(),
+		Delete:      key.New("note.delete", "delete", "backspace").WithSecondary(),
+		SelectAll:   key.New("note.select-all", "select all", "ctrl+a").WithSecondary(),
 		Done:        key.New("note.done", "stop typing", "esc"),
 	}
 }

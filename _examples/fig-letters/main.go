@@ -16,7 +16,7 @@
 // Keys: space shows the next anagram, i replays the title, p pauses the
 // clock, q quits. Letters of the anagram, and the words under it, can be
 // clicked, too. Each key is a binding with an ID, in keys.go, and the
-// footer lists them; the styles and paints are made from a bloom/style
+// footer, a help bar, lists them; the styles and paints are made from a bloom/style
 // theme in styles.go.
 package main
 
@@ -32,6 +32,7 @@ import (
 	"bloomfx.dev/bloom/fig/fonts"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -41,6 +42,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
+	bar  *help.Bar // the keys, at the bottom
 	w, h int
 
 	intro   anim.Value // 0 to 1, the title's reveal
@@ -55,6 +57,7 @@ func newModel() *model {
 		intro: anim.NewValue(0, anim.Duration(1800*time.Millisecond), anim.Ease(anim.Linear), anim.FPS(60)),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.bar = help.NewBar(m.ui).Styles(help.BarStylesFor(m.st.theme.Scope, help.Chips))
 	m.clock = newClock()
 	m.clock.setStyles(m.st)
 	m.anagram = anagram{st: m.st, hover: -1}
@@ -129,7 +132,7 @@ func (m *model) layout() bloom.Child {
 		),
 		bloom.Centered(m.anagram.words()),
 		bloom.Space(),
-		m.st.keys(m.keys.Next, m.keys.Replay, m.keys.Pause, m.keys.Quit),
+		m.bar,
 	).Keys(m.handlers()...)
 }
 

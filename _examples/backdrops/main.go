@@ -29,6 +29,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -38,6 +39,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
+	bar  *help.Bar // the keys, made from the bindings
 	w, h int
 
 	clock   anim.Ticker
@@ -58,6 +60,7 @@ func newModel() *model {
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.dialog = newDialog(m.st, func() tea.Cmd { return m.showDialog((m.backed + 1) % len(dialogs)) })
+	m.bar = help.NewBar(m.ui).Styles(m.st.keys)
 	return m
 }
 
@@ -150,14 +153,16 @@ func (m *model) layout() bloom.Child {
 	if !m.clock.Animating() {
 		state = "paused"
 	}
-	footer := fmt.Sprintf(" %s · %s · %s (%s) · %s", screen.name,
-		hints(m.keys.Next, m.keys.Backdrop, m.keys.Dialog), hints(m.keys.Pause), state, hints(m.keys.Quit))
+	footer := bloom.Row(
+		bloom.Text(fmt.Sprintf(" %s · %s · ", screen.name, state)).Style(m.st.status),
+		bloom.Fill(m.bar),
+	)
 	page := bloom.Column(
 		bloom.Fill(bloom.Centered(panel{
 			st: &m.st, screen: m.screen, backed: m.backed,
 			pickScreen: m.pickScreen, pickDialog: m.showDialog,
 		})),
-		bloom.Text(footer).Style(m.st.status).Truncate(),
+		footer,
 	)
 
 	// The screen's backdrop draws into the empty cells of the whole screen,

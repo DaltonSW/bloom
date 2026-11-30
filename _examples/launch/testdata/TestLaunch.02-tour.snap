@@ -25,4 +25,4 @@ Type the service name to confirm.
                           ┃  How long the slowest 5% of requests take.  ┃                           
                           ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛                           
                                                                                                     
-ctrl+t tour · ctrl+p pause · ctrl+r reset · updates: 1 · tour: 2                                    
+enter deploy · ctrl+r reset · ctrl+t tour · esc end tour · ctrl+p pause         updates: 1 · tour: 2

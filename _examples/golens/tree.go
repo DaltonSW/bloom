@@ -117,8 +117,8 @@ func (m *model) treeHandlers() []key.Handler {
 		key.Do(k.PageDown, move(10)),
 		key.Do(k.First, func() tea.Cmd { return m.moveSibling(-len(m.level(m.depth()))) }),
 		key.Do(k.Last, func() tea.Cmd { return m.moveSibling(len(m.level(m.depth()))) }),
-		key.Do(k.In, m.enter),
 		key.Do(k.Back, m.back),
+		key.Do(k.In, m.enter),
 		key.Do(k.Open, m.openCode),
 		key.Do(k.Search, m.openSearch),
 	}

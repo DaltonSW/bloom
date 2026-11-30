@@ -69,12 +69,6 @@ func (t *toast) handlers() []key.Handler {
 	return out
 }
 
-// hint is the toast's keys for the status bar, such as "1-6".
-func (t *toast) hint() string {
-	bs := t.keys.Effects
-	return bs[0].HelpKey() + "-" + bs[len(bs)-1].HelpKey()
-}
-
 // Layer is the toast, in the bottom right corner.
 func (t *toast) Layer() bloom.LayerNode {
 	e := toastEffects[t.effect]

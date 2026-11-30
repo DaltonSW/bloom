@@ -4,11 +4,7 @@
 
 package main
 
-import (
-	"strings"
-
-	"bloomfx.dev/bloom/key"
-)
+import "bloomfx.dev/bloom/key"
 
 // appKeys are the app's own bindings, on the outermost node. Quit is a
 // priority binding, so it works past the code view and search, which are
@@ -20,8 +16,8 @@ type appKeys struct {
 
 func defaultAppKeys() appKeys {
 	return appKeys{
-		Quit:  key.New("app.quit", "quit", "q", "ctrl+c").WithPriority(),
-		Close: key.New("app.close", "quit", "esc"), // while there's nothing to show
+		Quit:  key.New("app.quit", "quit", "q", "ctrl+c").WithPriority().WithOrder(1),
+		Close: key.New("app.close", "quit", "esc").WithSecondary(), // while there's nothing to show
 	}
 }
 
@@ -35,14 +31,14 @@ type treeKeys struct {
 
 func defaultTreeKeys() treeKeys {
 	return treeKeys{
-		Up:       key.New("tree.up", "up", "up", "k").WithHelp("↑"),
-		Down:     key.New("tree.down", "down", "down", "j").WithHelp("↓"),
-		PageUp:   key.New("tree.pageup", "page up", "pgup"),
-		PageDown: key.New("tree.pagedown", "page down", "pgdown"),
-		First:    key.New("tree.first", "first", "home", "g"),
-		Last:     key.New("tree.last", "last", "end", "G"),
-		In:       key.New("tree.in", "walk in", "right", "l").WithHelp("→"),
-		Back:     key.New("tree.back", "walk back", "left", "h", "backspace").WithHelp("←"),
+		Up:       key.New("tree.up", "up", "up", "k").WithHelp("↑").WithGroup("move"),
+		Down:     key.New("tree.down", "down", "down", "j").WithHelp("↓").WithGroup("move"),
+		PageUp:   key.New("tree.pageup", "page up", "pgup").WithSecondary(),
+		PageDown: key.New("tree.pagedown", "page down", "pgdown").WithSecondary(),
+		First:    key.New("tree.first", "first", "home", "g").WithSecondary(),
+		Last:     key.New("tree.last", "last", "end", "G").WithSecondary(),
+		In:       key.New("tree.in", "walk in", "right", "l").WithHelp("→").WithGroup("walk"),
+		Back:     key.New("tree.back", "walk back", "left", "h", "backspace").WithHelp("←").WithGroup("walk"),
 		Open:     key.New("tree.open", "code", "enter", "space"),
 		Search:   key.New("tree.search", "search", "/"),
 	}
@@ -58,12 +54,12 @@ type codeKeys struct {
 
 func defaultCodeKeys() codeKeys {
 	return codeKeys{
-		Up:       key.New("code.up", "up", "up", "k").WithHelp("↑"),
-		Down:     key.New("code.down", "down", "down", "j").WithHelp("↓"),
-		PageUp:   key.New("code.pageup", "scroll up", "pgup"),
-		PageDown: key.New("code.pagedown", "scroll down", "pgdown"),
-		First:    key.New("code.first", "first", "home", "g"),
-		Last:     key.New("code.last", "last", "end", "G"),
+		Up:       key.New("code.up", "up", "up", "k").WithHelp("↑").WithGroup("select"),
+		Down:     key.New("code.down", "down", "down", "j").WithHelp("↓").WithGroup("select"),
+		PageUp:   key.New("code.pageup", "scroll up", "pgup").WithSecondary(),
+		PageDown: key.New("code.pagedown", "scroll down", "pgdown").WithSecondary(),
+		First:    key.New("code.first", "first", "home", "g").WithSecondary(),
+		Last:     key.New("code.last", "last", "end", "G").WithSecondary(),
 		In:       key.New("code.in", "walk in", "enter", "space", "right", "l"),
 		Back:     key.New("code.back", "back", "left", "h", "backspace").WithHelp("←"),
 		Switch:   key.New("code.switch", "callers", "tab", "shift+tab"),
@@ -81,8 +77,8 @@ type searchKeys struct {
 
 func defaultSearchKeys() searchKeys {
 	return searchKeys{
-		Up:    key.New("search.up", "up", "up", "ctrl+p", "shift+tab"),
-		Down:  key.New("search.down", "down", "down", "ctrl+n", "tab"),
+		Up:    key.New("search.up", "up", "up", "ctrl+p", "shift+tab").WithHelp("↑").WithGroup("select"),
+		Down:  key.New("search.down", "down", "down", "ctrl+n", "tab").WithHelp("↓").WithGroup("select"),
 		Pick:  key.New("search.pick", "jump to", "enter"),
 		Clear: key.New("search.clear", "clear", "ctrl+u"),
 		Close: key.New("search.close", "close", "esc"),
@@ -101,20 +97,4 @@ type keys struct {
 
 func defaultKeys() keys {
 	return keys{defaultAppKeys(), defaultTreeKeys(), defaultCodeKeys(), defaultSearchKeys()}
-}
-
-// hint is a key hint in the footer: keys, then what they do.
-type hint struct{ keys, label string }
-
-// hintOf is the hint of b, by its help key and its label.
-func hintOf(b key.Binding) hint { return hint{b.HelpKey(), b.Label} }
-
-// hintFor is a hint of the help keys of bs together, as "↑↓", doing what
-// label says.
-func hintFor(label string, bs ...key.Binding) hint {
-	ks := make([]string, len(bs))
-	for i, b := range bs {
-		ks[i] = b.HelpKey()
-	}
-	return hint{strings.Join(ks, ""), label}
 }

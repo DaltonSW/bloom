@@ -9,7 +9,6 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fig"
-	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
 )
@@ -28,7 +27,6 @@ type styles struct {
 	dim     lipgloss.Style // notes, and the keys' descriptions
 	chip    lipgloss.Style // an anagram under the cards
 	chipOn  lipgloss.Style // the anagram shown
-	keycap  lipgloss.Style // a key in the footer
 	running lipgloss.Style // the clock's state, while it runs
 	paused  lipgloss.Style // the clock's state, while it is paused
 
@@ -60,7 +58,6 @@ func newStyles(t *style.Theme) styles {
 		dim:     muted,
 		chip:    muted.Padding(0, 1),
 		chipOn:  t.Tone(style.Primary, style.Solid, style.Idle).Padding(0, 1),
-		keycap:  t.On(style.Raised).Fill().Padding(0, 1),
 		running: t.Filled(t.ToneText(style.Success)),
 		paused:  t.Filled(t.ToneText(style.Warning)),
 
@@ -76,16 +73,4 @@ func newStyles(t *style.Theme) styles {
 func (st *styles) card(title string, child bloom.Child) bloom.BoxNode {
 	return bloom.Box(st.panel, bloom.Column(bloom.Fixed(8, child))).
 		Edge(bloom.Top, bloom.Start, bloom.Text(" "+title+" ").Style(st.label))
-}
-
-// keys is a footer of the bindings, each key and what it does.
-func (st *styles) keys(bs ...key.Binding) bloom.Child {
-	parts := make([]bloom.Child, 0, len(bs))
-	for _, b := range bs {
-		parts = append(parts, bloom.Row(
-			bloom.Text(b.HelpKey()).Style(st.keycap),
-			bloom.Text(" "+b.Label).Style(st.dim),
-		))
-	}
-	return bloom.Wrap(parts...).Gap(2, 0)
 }

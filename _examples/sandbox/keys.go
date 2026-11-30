@@ -18,19 +18,21 @@ type keys struct {
 
 func defaultKeys() keys {
 	return keys{
-		Quit: key.New("app.quit", "quit", "q", "ctrl+c"),
+		Quit: key.New("app.quit", "quit", "q", "ctrl+c").WithWeight(2),
+		// The sidebar lists the materials' keys, so short help leaves them
+		// out.
 		Tools: [5]key.Binding{
-			key.New("app.sand", "sand", "1"),
-			key.New("app.water", "water", "2"),
-			key.New("app.stone", "stone", "3"),
-			key.New("app.lava", "lava", "4"),
-			key.New("app.eraser", "eraser", "5"),
+			key.New("app.sand", "sand", "1").WithSecondary(),
+			key.New("app.water", "water", "2").WithSecondary(),
+			key.New("app.stone", "stone", "3").WithSecondary(),
+			key.New("app.lava", "lava", "4").WithSecondary(),
+			key.New("app.eraser", "eraser", "5").WithSecondary(),
 		},
 		Smaller: key.New("app.brush-smaller", "smaller brush", "["),
 		Bigger:  key.New("app.brush-bigger", "bigger brush", "]"),
-		Rain:    key.New("app.rain", "rain", "r"),
-		Clear:   key.New("app.clear", "clear", "c"),
-		Pause:   key.New("app.pause", "pause", "space"),
+		Rain:    key.New("app.rain", "rain", "r").WithWeight(1),
+		Clear:   key.New("app.clear", "clear", "c").WithWeight(1),
+		Pause:   key.New("app.pause", "pause", "space").WithWeight(1),
 	}
 }
 

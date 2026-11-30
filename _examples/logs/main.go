@@ -22,9 +22,10 @@
 // go to the start or the end; left/right or h/l scroll sideways; w wraps;
 // # shows line numbers; / searches, n and N move between matches, and esc
 // clears the search; p pauses the log; ctrl+c copies the selection, or quits
-// when there is none; q quits. They are bloom/key bindings: the log's on its
-// viewport, in logview.go, and the app's on the
-// outermost node, in keys.go. The query captures text while it is typed, so
+// when there is none; ? lists every key; q quits. They are bloom/key
+// bindings: the log's on its viewport, in logview.go, and the app's on the
+// outermost node, in keys.go. The status bar's keys are the help petal's,
+// made from those bindings. The query captures text while it is typed, so
 // "q" types a q there. The styles are made from a bloom/style theme in
 // styles.go.
 package main
@@ -39,6 +40,8 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/clip"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -61,6 +64,8 @@ type model struct {
 	w, h int
 
 	log    *logview
+	bar    *help.Bar     // the keys, as the status bar's last line shows them
+	help   *help.Overlay // every key, on ?
 	paused bool
 	status string
 }
@@ -75,6 +80,13 @@ func newModel() *model {
 	m.log = newLogview(m.ui)
 	m.log.setStyles(m.st)
 	m.log.preload(preloaded)
+	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func() help.BarStyles {
+		st := help.DefaultBarStyles(m.st.theme.Scope)
+		st.Bar = st.Bar.Padding(0, 1)
+		return st
+	})
+	m.help = help.NewOverlay(m.ui).
+		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.st.theme.Scope) })
 	return m
 }
 
@@ -105,9 +117,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		kcmd, _ := m.ui.Key(msg)
 		return m, tea.Batch(cmd, kcmd)
 	case tea.PasteMsg, tea.ClipboardMsg:
-		// Text the terminal pastes goes to the query, while it's typed.
+		// Text the terminal pastes goes to the query, while it's typed, or
+		// to the filter of every key, while it's open.
 		qcmd, _ := m.log.query.Update(msg, m.ui.Frame())
-		return m, tea.Batch(cmd, qcmd)
+		hcmd, _ := m.help.Update(msg, m.ui.Frame())
+		return m, tea.Batch(cmd, qcmd, hcmd)
 	}
 	return m, cmd
 }
@@ -139,20 +153,16 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// hints are the keys, as the status bar's last line shows them, from the
-// bindings.
-func (m *model) hints() string {
+// annotate shows esc while there's a search to clear, and calls the
+// query's submit "find".
+func (m *model) annotate(h *help.Hint) {
 	k := &m.log.keys
-	return " " + strings.Join([]string{
-		hint("scroll", k.Up, k.Down, k.PageUp, k.PageDown, k.Top, k.Bottom),
-		hint("sideways", k.Left, k.Right),
-		hint(k.Wrap.Label, k.Wrap),
-		hint(k.Numbers.Label, k.Numbers),
-		hint(k.Search.Label, k.Search),
-		hint("matches", k.Next, k.Prev),
-		hint(m.keys.Pause.Label, m.keys.Pause),
-		hint(m.keys.Quit.Label, m.keys.Quit),
-	}, " · ")
+	switch h.ID {
+	case input.DefaultKeyMap().Submit.ID:
+		h.Label = "find"
+	case k.Clear.ID:
+		h.Secondary = m.log.term == ""
+	}
 }
 
 // preview is s cut to a line short enough for the status line.
@@ -166,7 +176,8 @@ func preview(s string) string {
 
 // layout places the log, and the status bar under it.
 func (m *model) layout() bloom.Child {
-	return bloom.Column(
+	// Help's overlay goes over it all, and ? opens it from anywhere.
+	return m.help.Attach(bloom.Column(
 		bloom.Fill(m.log),
 		statusbar{
 			st:        &m.st,
@@ -176,9 +187,9 @@ func (m *model) layout() bloom.Child {
 			view:      m.log.view(),
 			lines:     m.log.buf.Len(),
 			paused:    m.paused,
-			hints:     m.hints(),
+			bar:       m.bar,
 		},
-	).Keys(m.handlers()...)
+	).Keys(m.handlers()...))
 }
 
 func main() {

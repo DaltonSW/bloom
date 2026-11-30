@@ -18,8 +18,8 @@ type sidebarKeys struct {
 
 func defaultSidebarKeys() sidebarKeys {
 	return sidebarKeys{
-		Up:   key.New("sidebar.up", "previous", "up").WithHelp("↑"),
-		Down: key.New("sidebar.down", "next", "down").WithHelp("↓"),
+		Up:   key.New("sidebar.up", "previous", "up").WithHelp("↑").WithGroup("select").WithWeight(1),
+		Down: key.New("sidebar.down", "next", "down").WithHelp("↓").WithGroup("select"),
 	}
 }
 

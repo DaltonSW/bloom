@@ -9,7 +9,9 @@
 //
 // Each button takes the model's focus, so tab and a click move between
 // them, and Root.Key routes keys to the focused one and to every button's
-// own key. The line at the bottom says what was pressed last.
+// own key. The line at the bottom says what was pressed last, beside the
+// keys that work now, from the help petal, which leaves out the buttons'
+// own keys, as they show them.
 //
 // Keys: tab and shift+tab move the focus, enter and space press, holding
 // them holds, ctrl+r runs, ctrl+s saves, o opens, and ctrl+c quits. A click
@@ -27,6 +29,7 @@ import (
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -66,6 +69,7 @@ type model struct {
 	deploy, promote   *control.Button
 	remove            *control.Button
 	buttons           []*control.Button
+	bar               *help.Bar // the keys that work now
 	last              string
 }
 
@@ -110,6 +114,7 @@ func newModel() *model {
 	m.remove = button("Hold to delete", control.StylesFor(sc, style.Danger, style.Soft)).
 		Hold(1200 * time.Millisecond)
 
+	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))
 	m.focus.Set(m.variants[0].ID())
 	return m
 }
@@ -162,8 +167,6 @@ func (m *model) layout() bloom.Child {
 		}
 		return bloom.Row(children...).Gap(2)
 	}
-	next, quit := m.ui.FocusKeys().Next, m.keys.Quit
-	status := fmt.Sprintf("%s · %s to move · %s to %s", m.last, next.HelpKey(), quit.HelpKey(), quit.Label)
 
 	body := bloom.Column(
 		caption("variants: solid soft outline ghost link"),
@@ -186,7 +189,7 @@ func (m *model) layout() bloom.Child {
 	)
 	return bloom.Column(
 		bloom.Fill(bloom.Box(lipgloss.NewStyle().Padding(1, 2), body)),
-		bloom.Fixed(1, bloom.Text(" "+status).Style(m.theme.Muted()).Truncate()),
+		bloom.Fixed(1, bloom.Row(bloom.Text(" "+m.last+" ·").Style(m.theme.Muted()), bloom.Fill(m.bar)).Gap(1)),
 	).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 

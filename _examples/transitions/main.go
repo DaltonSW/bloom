@@ -27,17 +27,19 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/petals/control"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
 type model struct {
-	ui   *bloom.Root
-	st   styles
-	keys keys
-	dkey dialogKeys
-	w, h int
+	ui     *bloom.Root
+	st     styles
+	keys   keys
+	dkey   dialogKeys
+	keyBar *help.Bar // the keys beside the buttons, but the buttons' own
+	w, h   int
 
 	t      anim.Sequence // the gallery's progress, in and out
 	iris   anim.Presence
@@ -69,6 +71,7 @@ func newModel() *model {
 		return m.iris.Show()
 	})
 	m.unfoldButton = button("Unfold dialog", m.keys.Unfold, m.unfold.Show)
+	m.keyBar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
 	return m
 }
 
@@ -130,21 +133,21 @@ func (m *model) closed() bool { return !m.iris.Visible() && !m.unfold.Visible() 
 // handlers are the app's key handlers, for the outermost node.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
-		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.keys.Pause, m.pause),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
 }
 
 // layout places the gallery over the bar of buttons, and the dialogs over
 // them both. The app's bindings go on the outermost node, but for those of
-// the buttons, which are on them.
+// the buttons, which are on them, and show on them rather than the bar.
 func (m *model) layout() bloom.Child {
 	t := m.t.Float()
-	hint := func(b key.Binding) string { return b.HelpKey() + ": " + b.Label }
 	bar := bloom.Row(
 		m.irisButton,
 		m.unfoldButton,
-		bloom.Text(fmt.Sprintf("t = %.2f · %s · %s", t, hint(m.keys.Pause), hint(m.keys.Quit))).Style(m.st.status).Truncate(),
+		bloom.Text(fmt.Sprintf("t = %.2f ·", t)).Style(m.st.status),
+		bloom.Fill(m.keyBar),
 	).Gap(1)
 	base := bloom.Column(
 		bloom.Fill(gallery{st: &m.st, t: t}),

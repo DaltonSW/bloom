@@ -209,14 +209,7 @@ func (m *model) codeView() bloom.Child {
 			bloom.Fill(code).Min(40),
 			bloom.Fixed(30, m.calls("Calls", f.calls, paneCalls, m.calleeSel)).Collapsible(2),
 		).Gap(1)),
-		bloom.Fixed(1, m.st.footer(
-			hintFor("select", m.keys.code.Up, m.keys.code.Down),
-			hintOf(m.keys.code.In),
-			hintOf(m.keys.code.Back),
-			hintOf(m.keys.code.Switch),
-			hintOf(m.keys.code.Close),
-			hintOf(m.keys.code.Search),
-		)),
+		bloom.Fixed(1, m.bars[1]),
 	))
 }
 

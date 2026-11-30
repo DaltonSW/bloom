@@ -27,4 +27,4 @@
  called by 1  calls 4                                                                                         
  render/render.go:49                                                                                          
                                                                                                               
- ↑↓ move  ·  ←→ walk  ·  enter code  ·  / search  ·  q quit                                                   
+ ↑↓ move  ·  ←→ walk  ·  enter code  ·  / search  ·  q quit  ·  ? help                                        

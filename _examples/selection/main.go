@@ -55,6 +55,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -81,6 +82,7 @@ type model struct {
 	notes    *reader
 	note     *input
 	dialog   dialog
+	bar      *help.Bar // the keys, under the panes
 	autoCopy bool
 	status   string
 }
@@ -105,6 +107,7 @@ func newModel() *model {
 	m.notes = &reader{lines: notesLines, numStyle: m.st.label}
 	m.note = &input{st: m.st, keys: defaultInputKeys(), id: noteText, text: "refund 1042 retried by hand"}
 	m.dialog = dialog{st: m.st, keys: defaultDialogKeys()}
+	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
 	return m
 }
 
@@ -192,7 +195,6 @@ func (m *model) handlers() []key.Handler {
 	km := m.keys
 	return []key.Handler{
 		key.Do(km.Copy, m.ui.CopySelection).When(m.selected),
-		key.Do(km.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(km.SelectAll, m.selectAll),
 		key.Do(km.List, func() tea.Cmd {
 			m.log.listed = !m.log.listed
@@ -218,6 +220,8 @@ func (m *model) handlers() []key.Handler {
 			m.status = "selection cleared"
 			return nil
 		}),
+		// After copy, which takes ctrl+c first while there's a selection.
+		key.Do(km.Quit, func() tea.Cmd { return tea.Quit }),
 	}
 }
 
@@ -244,12 +248,8 @@ func (m *model) layout() bloom.Child {
 	// by pointer. A click on it starts typing.
 	notePane := m.st.pane("note", m.note)
 
-	km := m.keys
-	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
-	hints := strings.Join([]string{
-		hint(km.Copy), hint(km.SelectAll), "2×/3× word/line", "alt block",
-		hint(km.List), hint(km.Type), hint(km.AutoCopy), hint(km.Dialog), hint(km.Quit),
-	}, " · ")
+	// What the mouse does, then the keys that work now, from the bindings.
+	mouse := bloom.Text(" 2×/3× word/line · alt block · ").Style(m.st.status)
 	base := bloom.Column(
 		bloom.Fill(bloom.Row(
 			bloom.Fill(&m.log).Min(30),
@@ -257,7 +257,7 @@ func (m *model) layout() bloom.Child {
 		)),
 		notePane,
 		bloom.Text(" "+m.status).Style(m.st.message).Truncate(),
-		bloom.Text(" "+hints).Style(m.st.status).Truncate(),
+		bloom.Fixed(1, bloom.Row(mouse, bloom.Fill(m.bar))),
 	)
 
 	var layers []bloom.LayerNode

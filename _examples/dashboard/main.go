@@ -9,22 +9,25 @@
 // how long the layout engine took to draw the last frame.
 //
 // Keys: up/down select, enter restarts the selected service, tab moves
-// focus, ctrl+b toggles the sidebar, 1-6 show a toast with each effect, q
-// quits. Everything can be clicked. Each key is a bloom/key binding with an
-// ID: the app's in keys.go, and each component's in its own file. The
-// styles are made from a bloom/style theme in styles.go.
+// focus, ctrl+b toggles the sidebar, 1-6 show a toast with each effect, ?
+// lists every key, q quits. Everything can be clicked, the status bar's key
+// hints too, which the help petal makes from the bindings. Each key is a
+// bloom/key binding with an ID: the app's in keys.go, and each component's
+// in its own file. The styles are made from a bloom/style theme in
+// styles.go.
 package main
 
 import (
 	"fmt"
 	"os"
-	"strings"
 	"time"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -54,7 +57,8 @@ type model struct {
 	w, h int
 
 	focus bloom.Focus
-	hints string // the status bar's key hints
+	bar   *help.Bar     // the status bar's key hints, made from the bindings
+	help  *help.Overlay // every key, on ?
 	frame int
 	drawn time.Duration // time the last frame took to lay out and draw
 
@@ -79,7 +83,10 @@ func newModel() *model {
 			anim.FPS(120),
 		),
 	}
-	m.hints = m.keyHints()
+	m.bar = help.NewBar(m.ui).StylesFunc(m.barStyles).Annotate(m.annotate)
+	m.help = help.NewOverlay(m.ui).StylesFunc(func() help.OverlayStyles {
+		return help.DefaultOverlayStyles(m.st.theme.Scope)
+	})
 	m.focus.Set(paneTable)
 	return m
 }
@@ -131,30 +138,40 @@ func (m *model) View() tea.View {
 // while the selection works whichever pane has it, and the toast has no
 // node while it's hidden.
 func (m *model) handlers() []key.Handler {
-	hs := []key.Handler{
+	// In the order the status bar lists them.
+	hs := m.sidebar.handlers()
+	hs = append(hs,
 		key.Do(m.keys.Restart, func() tea.Cmd {
 			m.focus.Push(paneDialog)
 			return m.confirm.open()
 		}),
 		key.Do(m.keys.Sidebar, func() tea.Cmd { m.sidebar.open = !m.sidebar.open; return nil }),
-		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
-	}
-	hs = append(hs, m.sidebar.handlers()...)
-	return append(hs, m.toast.handlers()...)
+	)
+	hs = append(hs, m.toast.handlers()...)
+	return append(hs, key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// keyHints are the key hints of the status bar, made from the bindings.
-func (m *model) keyHints() string {
-	hint := func(b key.Binding) string { return b.HelpKey() + " " + b.Label }
-	sb := m.sidebar.keys
-	return strings.Join([]string{
-		sb.Up.HelpKey() + sb.Down.HelpKey() + " select",
-		hint(m.keys.Restart),
-		m.ui.FocusKeys().Next.HelpKey() + " focus",
-		hint(m.keys.Sidebar),
-		m.toast.hint() + " effects",
-		hint(m.keys.Quit),
-	}, " · ")
+// barStyles are the status bar's styles, on the raised layer it fills.
+func (m *model) barStyles() help.BarStyles {
+	st := help.BarStylesFor(m.st.theme.On(style.Raised), help.Dots)
+	st.Bar = m.st.status
+	return st
+}
+
+// annotate keeps the status bar short: the effects' keys read as one hint,
+// "1-6 effects", and tab as "focus".
+func (m *model) annotate(h *help.Hint) {
+	effects := m.toast.keys.Effects
+	switch h.ID {
+	case effects[0].ID:
+		h.Help, h.Label = effects[0].HelpKey()+"-"+effects[len(effects)-1].HelpKey(), "effects"
+	case m.ui.FocusKeys().Next.ID:
+		h.Label = "focus"
+	default:
+		for _, b := range effects[1:] {
+			h.Secondary = h.Secondary || h.ID == b.ID
+		}
+	}
 }
 
 // closeDialog closes the restart dialog, restarting the selected service if
@@ -200,10 +217,11 @@ func (m *model) layout() bloom.Child {
 	base := bloom.Column(
 		bloom.Text(title).Style(m.st.header),
 		bloom.Fill(bloom.Row(sidebar, content).Gap(1)),
-		statusbar{st: &m.st, hints: m.hints, drawn: m.drawn},
+		statusbar{st: &m.st, bar: m.bar, drawn: m.drawn},
 	)
-	return bloom.Overlay(base, m.toast.Layer(), m.confirm.Layer(services[m.sidebar.selected])).
-		Keys(m.handlers()...)
+	// Help's overlay goes over it all, and ? opens it from anywhere.
+	return m.help.Attach(bloom.Overlay(base, m.toast.Layer(), m.confirm.Layer(services[m.sidebar.selected])).
+		Keys(m.handlers()...))
 }
 
 // panel is the frame of pane id, which shows whether it has focus.

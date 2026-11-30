@@ -32,6 +32,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -67,6 +68,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
+	bar  *help.Bar // the keys, in the status line
 	w, h int
 
 	world   *world
@@ -93,6 +95,7 @@ func newModel() *model {
 		radius: 3,
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
 	return m
 }
 
@@ -199,18 +202,28 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// handlers are the app's key handlers, for the outermost node.
+// handlers are the app's key handlers, for the outermost node. Rain and
+// pause say what they're doing in their labels, which the status line
+// shows.
 func (m *model) handlers() []key.Handler {
 	km := m.keys
+	if m.raining {
+		km.Rain.Label = "rain (on)"
+	} else {
+		km.Rain.Label = "rain (off)"
+	}
+	if !m.clock.Animating() {
+		km.Pause.Label = "play (paused)"
+	}
 	hs := []key.Handler{
-		key.Do(km.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(km.Smaller, func() tea.Cmd { m.resize(-1); return nil }),
 		key.Do(km.Bigger, func() tea.Cmd { m.resize(1); return nil }),
 		key.Do(km.Rain, func() tea.Cmd { m.raining = !m.raining; return nil }),
 		key.Do(km.Clear, func() tea.Cmd { m.world.clear(); return nil }),
 		key.Do(km.Pause, m.clock.Toggle),
+		key.Do(km.Quit, func() tea.Cmd { return tea.Quit }),
 	}
-	for i, b := range km.Tools {
+	for i, b := range &km.Tools {
 		hs = append(hs, key.Do(b, func() tea.Cmd { m.tool = i; return nil }))
 	}
 	return hs
@@ -218,27 +231,16 @@ func (m *model) handlers() []key.Handler {
 
 // layout places the world beside the sidebar, which goes when the screen is
 // narrow, over the status line. The app's bindings go on the outermost
-// node, and the status line's keys are written from them.
+// node, and the status line's keys are the bar's, made from them, after
+// what the mouse does.
 func (m *model) layout() bloom.Child {
-	km := m.keys
-	state := ""
-	if !m.clock.Animating() {
-		state = " (paused)"
-	}
-	rain := "off"
-	if m.raining {
-		rain = "on"
-	}
-	picks := km.Tools
-	hints := fmt.Sprintf(" drag: pour · right drag: erase · wheel/%s %s: brush · %s-%s: material · %s: rain (%s) · %s: clear · %s: pause%s · %s: quit",
-		km.Smaller.HelpKey(), km.Bigger.HelpKey(), picks[0].HelpKey(), picks[len(picks)-1].HelpKey(),
-		km.Rain.HelpKey(), rain, km.Clear.HelpKey(), km.Pause.HelpKey(), state, km.Quit.HelpKey())
+	mouse := bloom.Text(" drag pour · right drag erase · wheel brush · ").Style(m.st.status)
 	return bloom.Column(
 		bloom.Fill(bloom.Row(
 			bloom.Fill(bloom.Box(m.st.panel, m.worldNode())),
 			bloom.Fixed(30, bloom.Box(m.st.panel.Padding(0, 1), m.sidebar())).Collapsible(1),
 		)),
-		bloom.Text(hints).Style(m.st.status).Truncate(),
+		bloom.Fixed(1, bloom.Row(mouse, bloom.Fill(m.bar))),
 	).Keys(m.handlers()...)
 }
 

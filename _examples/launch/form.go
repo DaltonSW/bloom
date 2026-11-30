@@ -26,7 +26,7 @@ type formKeys struct {
 
 func defaultFormKeys() formKeys {
 	return formKeys{
-		Reset: key.New("form.reset", "reset", "ctrl+r"),
+		Reset: key.New("form.reset", "reset", "ctrl+r").WithWeight(1),
 	}
 }
 

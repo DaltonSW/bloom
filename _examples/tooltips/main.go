@@ -39,6 +39,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/petals/control"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -57,6 +58,7 @@ type model struct {
 	tips  bloom.Tooltips
 	sink  bool // tooltips go to the status line
 	note  string
+	bar   *help.Bar // the keys, on the status line
 }
 
 func newModel() *model {
@@ -73,6 +75,10 @@ func newModel() *model {
 	)
 	m.table = table{st: m.st, keys: defaultTableKeys(), selected: -1}
 	m.tools = newTools(m.st.theme, &m.focus, m.press)
+	m.bar = help.NewBar(m.ui).Styles(m.st.keys).Annotate(func(h *help.Hint) {
+		// The hint beside the keys says tab.
+		h.Secondary = h.Secondary || h.ID == m.ui.FocusKeys().Next.ID || h.ID == m.ui.FocusKeys().Press.ID
+	})
 	return m
 }
 
@@ -104,7 +110,7 @@ func (m *model) View() tea.View {
 			&m.table,
 		)),
 		bloom.Space(),
-		statusline{st: &m.st, keys: &m.keys, focusKeys: m.ui.FocusKeys(), sink: m.sink},
+		statusline{st: &m.st, bar: m.bar, focusKeys: m.ui.FocusKeys(), sink: m.sink},
 	).Keys(m.handlers()...))
 	v.AltScreen = true
 	// The terminal takes the theme's colors, where terminals let programs
@@ -114,16 +120,21 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// handlers are the app's bindings.
+// handlers are the app's bindings. The tooltips' says where they go, in
+// its label, which the status line shows.
 func (m *model) handlers() []key.Handler {
+	tips := m.keys.Tips
+	tips.Label = "tips: float"
+	if m.sink {
+		tips.Label = "tips: sink"
+	}
 	return []key.Handler{
-		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.keys.Clear, func() tea.Cmd {
 			m.table.selected = -1
 			m.focus.Clear()
 			return nil
 		}),
-		key.Do(m.keys.Tips, func() tea.Cmd {
+		key.Do(tips, func() tea.Cmd {
 			m.sink = !m.sink
 			mode := bloom.TipDefault
 			if m.sink {
@@ -133,6 +144,7 @@ func (m *model) handlers() []key.Handler {
 			m.ui.SetTooltips(m.tips)
 			return nil
 		}),
+		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
 }
 

@@ -20,8 +20,8 @@ type listKeys struct {
 
 func defaultListKeys() listKeys {
 	return listKeys{
-		Up:   key.New("watchlist.up", "up", "up").WithHelp("↑"),
-		Down: key.New("watchlist.down", "down", "down").WithHelp("↓"),
+		Up:   key.New("watchlist.up", "up", "up").WithHelp("↑").WithGroup("select").WithOrder(-1),
+		Down: key.New("watchlist.down", "down", "down").WithHelp("↓").WithGroup("select").WithOrder(-1),
 	}
 }
 

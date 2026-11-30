@@ -53,7 +53,7 @@ type statsKeys struct {
 }
 
 func defaultStatsKeys() statsKeys {
-	return statsKeys{Pause: key.New("stats.pause", "pause", "ctrl+p")}
+	return statsKeys{Pause: key.New("stats.pause", "pause", "ctrl+p").WithWeight(1)}
 }
 
 var _ = key.Register(defaultStatsKeys())

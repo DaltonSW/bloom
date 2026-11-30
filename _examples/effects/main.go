@@ -21,6 +21,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -32,6 +33,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
+	bar  *help.Bar // the keys, in the status line
 	w, h int
 
 	gallery []galleryCard // the cards, each with its effects
@@ -51,6 +53,7 @@ func newModel() *model {
 		phase: anim.NewLoop(26 * time.Second),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
 	// The effects blend raw colors, so they take them from the theme's
 	// swatches: the page's text, and the primary tone.
 	p := m.st.theme.Palette()
@@ -106,11 +109,11 @@ func (m *model) layout() bloom.Child {
 	drawing := bloom.Drawable(plasma{t: m.phase.Float()})
 	cards = append(cards, m.st.card("Drawable + Fade", bloom.Transition(t, drawing, fx.Fade{})))
 
-	hints := fmt.Sprintf(" t = %.2f · %s: %s · %s: %s", t,
-		m.keys.Pause.HelpKey(), m.keys.Pause.Label, m.keys.Quit.HelpKey(), m.keys.Quit.Label)
+	// The keys come from the bindings below, beside the gallery's progress.
+	status := bloom.Row(bloom.Text(fmt.Sprintf(" t = %.2f · ", t)).Style(m.st.status), bloom.Fill(m.bar))
 	return bloom.Column(
 		bloom.Fill(bloom.Grid(3, cards...).Gap(1, 0)),
-		bloom.Text(hints).Style(m.st.status).Truncate(),
+		bloom.Fixed(1, status),
 	).Keys(
 		key.Do(m.keys.Pause, m.pause),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),

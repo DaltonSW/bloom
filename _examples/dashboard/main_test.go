@@ -40,7 +40,7 @@ func TestTour(t *testing.T) {
 	h.Key("ctrl+b").Wait("● api").Sleep(demo.Hold(700 * time.Millisecond))
 
 	// Narrow terminals collapse the log panel first, then the sidebar. The
-	// status bar stays one row, cutting the key hints rather than the timing.
+	// status bar stays one row, its key hints giving way before the timing.
 	h.Resize(84, 30).Wait("of 120fps").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Resize(60, 30).WaitNot("● api").Wait("of 120fps").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Resize(120, 30).Wait("● api").Sleep(demo.Hold(900 * time.Millisecond))

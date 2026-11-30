@@ -4,11 +4,7 @@
 
 package main
 
-import (
-	"strings"
-
-	"bloomfx.dev/bloom/key"
-)
+import "bloomfx.dev/bloom/key"
 
 // keys are the app's own bindings, which go on the outermost node. The
 // dialog is modal, so while it is open only quit, a priority binding,
@@ -19,23 +15,15 @@ type keys struct {
 
 func defaultKeys() keys {
 	return keys{
-		Next:     key.New("app.next", "screen backdrop", "tab", "right", "l", "down", "j"),
-		Prev:     key.New("app.prev", "previous screen backdrop", "shift+tab", "left", "h", "up", "k"),
+		Next: key.New("app.next", "screen backdrop", "tab", "right", "l", "down", "j"),
+		// Going back goes without saying, as tab's goes on.
+		Prev:     key.New("app.prev", "previous screen backdrop", "shift+tab", "left", "h", "up", "k").WithSecondary(),
 		Backdrop: key.New("app.backdrop", "dialog backdrop", "b"),
 		Dialog:   key.New("app.dialog", "dialog", "d"),
 		Pause:    key.New("app.pause", "pause", "space"),
-		Quit:     key.New("app.quit", "quit", "q", "ctrl+c").WithPriority(),
+		Quit:     key.New("app.quit", "quit", "q", "ctrl+c").WithPriority().WithWeight(1),
 	}
 }
 
 // Registered, so a key.Map could rebind them by ID, as from a config file.
 var _ = key.Register(defaultKeys())
-
-// hints writes bindings as a line of help, such as "d: dialog · q: quit".
-func hints(bs ...key.Binding) string {
-	parts := make([]string, len(bs))
-	for i, b := range bs {
-		parts[i] = b.HelpKey() + ": " + b.Label
-	}
-	return strings.Join(parts, " · ")
-}

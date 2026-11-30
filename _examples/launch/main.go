@@ -31,6 +31,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -51,6 +52,7 @@ type model struct {
 	stats stats
 	form  form
 	tour  tour
+	bar   *help.Bar // the keys, made from the bindings
 
 	focus bloom.Focus
 }
@@ -88,8 +90,21 @@ func newModel() *model {
 		presence: anim.NewPresence(anim.Duration(250 * time.Millisecond)),
 		text:     effect(800 * time.Millisecond),
 	}
+	m.bar = help.NewBar(m.ui).Styles(m.st.keys).Annotate(m.annotate)
 	m.focus.Set(inputConfirm)
 	return m
+}
+
+// annotate keeps the bar to the console's own keys: moving the focus goes
+// without saying. Deploying, the input's submit, is kept the longest, as
+// the tour, pausing and starting over are.
+func (m *model) annotate(h *help.Hint) {
+	switch h.ID {
+	case "input.submit":
+		h.Label, h.Weight = "deploy", 1
+	case m.ui.FocusKeys().Next.ID, m.ui.FocusKeys().Press.ID:
+		h.Secondary = true
+	}
 }
 
 // Init does not return the root's Init, which asks the terminal for its
@@ -153,10 +168,7 @@ func (m *model) layout() bloom.Child {
 	if m.stats.paused {
 		paused = " (paused)"
 	}
-	footer := fmt.Sprintf(
-		"%s · updates: %d%s · tour: %d",
-		hints(m.tour.keys.Next, m.stats.keys.Pause, m.form.keys.Reset), m.stats.updates, paused, m.tour.step,
-	)
+	state := fmt.Sprintf("updates: %d%s · tour: %d", m.stats.updates, paused, m.tour.step)
 
 	base := bloom.Child(bloom.Column(
 		header,
@@ -165,7 +177,7 @@ func (m *model) layout() bloom.Child {
 		bloom.Fixed(1, nil),
 		&m.form,
 		bloom.Space(),
-		bloom.Text(footer).Style(m.st.status),
+		bloom.Row(bloom.Fill(m.bar), bloom.Text(state).Style(m.st.status)).Gap(2),
 	))
 
 	// Confetti bursts from the middle of the button, over everything.
