@@ -7,18 +7,25 @@
 // such as a dropdown's list, a menu or submenu, a popover, or completions,
 // and keep it on screen:
 //
-//	pop := overlay.New("deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true)
+//	pop := overlay.New("deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true).Focus(&m.focus)
 //
 //	button := bloom.Text("deploy").ID("deploy").Focusable().On(on.Press(pop.Toggle))
 //	layout := pop.Attach(button, card) // the button, and the card while open
+//
+// and, at the end of the model's Update, once Root.Key has routed the keys:
+//
+//	cmd, _ := pop.Update(nil, m.ui.Frame()) // closes it as the focus leaves, or its anchor does
 //
 // Placement is bloom's: a float is a layer anchored with
 // [bloom.LayerNode.AnchorTo] that floats with [bloom.LayerNode.Float], so it
 // flips, shifts and shrinks the way any anchored layer does, and follows its
 // anchor from frame to frame. The float adds what every such popup does
 // around it: its box and arrow, drawn from [bloomfx.dev/bloom/style] roles,
-// closing on esc, on a click elsewhere and when its anchor leaves the
-// screen, and giving the focus back to what had it.
+// closing on esc, on a click elsewhere, as the focus moves out of it, and
+// when its anchor leaves the screen, and giving the focus back to what had
+// it, but for a focus that moved out of it, which stays where it went.
+// Closing as the focus moves, and giving it back, take the model's focus,
+// given with [Float.Focus].
 //
 // # Keys
 //

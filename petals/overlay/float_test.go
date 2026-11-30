@@ -161,6 +161,111 @@ func TestEscapeGivesFocusBack(t *testing.T) {
 	}
 }
 
+func TestFocusLeft(t *testing.T) {
+	t.Parallel()
+
+	s := newScene(4, 2, menu("one", "two"))
+	update := func() tea.Cmd {
+		cmd, _ := s.f.Update(nil, s.ui.Frame())
+		return cmd
+	}
+	s.render(30, 10)
+	s.focus.Set("btn")
+	s.f.Open()
+
+	// Before the float is drawn, the focus moving onto its first item,
+	// which the frame doesn't have, is left for the next frame to tell.
+	s.focus.Set("item-one")
+	if update() != nil || !s.f.IsOpen() {
+		t.Fatal("the focus moving onto an item before the float was drawn closed it")
+	}
+	s.render(30, 10)
+
+	// Tab goes through its items, and out of it, which closes it, leaving
+	// the focus where tab took it.
+	s.ui.Key(tea.KeyPressMsg{Code: tea.KeyTab})
+	if update() != nil || !s.focus.Is("item-two") {
+		t.Fatalf("tab inside the float: open %v, focus on %q", s.f.IsOpen(), s.focus.Current())
+	}
+	s.render(30, 10)
+	s.ui.Key(tea.KeyPressMsg{Code: tea.KeyTab})
+	msg, ok := closed(update())
+	if !ok || msg.Reason != FocusLeft || s.f.IsOpen() || !s.focus.Is("other") {
+		t.Fatalf("tab out of the float: sent %+v (%v), open %v, focus on %q", msg, ok, s.f.IsOpen(), s.focus.Current())
+	}
+
+	// The focus going back to what opened it is still on it.
+	s.focus.Set("btn")
+	s.f.Open()
+	s.render(30, 10)
+	s.focus.Set("item-one")
+	update()
+	s.focus.Set("btn")
+	if update() != nil || !s.f.IsOpen() {
+		t.Error("the focus back on the button closed the float")
+	}
+
+	// Moved by the program, the focus leaves it all the same.
+	s.focus.Set("other")
+	if msg, ok = closed(update()); !ok || msg.Reason != FocusLeft || s.f.IsOpen() {
+		t.Errorf("the focus set elsewhere: sent %+v (%v), open %v", msg, ok, s.f.IsOpen())
+	}
+
+	// Laid out apart from the screen, as for a size, the float isn't drawn
+	// yet: the focus on its first item is still left for a frame to tell.
+	s.focus.Set("btn")
+	s.f.Open()
+	bloom.Solve(30, 10, s.layout())
+	s.focus.Set("item-one")
+	if update() != nil || !s.f.IsOpen() {
+		t.Error("the focus moving onto an item of a float only solved closed it")
+	}
+	s.render(30, 10)
+	update()
+	s.f.Close()
+
+	// Once the float is drawn, the focus moving onto a node no frame has
+	// yet, such as in a dialog just opened, is outside it.
+	s.focus.Set("btn")
+	s.f.Open()
+	s.render(30, 10)
+	s.focus.Set("dialog-field")
+	if msg, ok = closed(update()); !ok || msg.Reason != FocusLeft {
+		t.Errorf("the focus moving onto a node not drawn yet sent %+v (%v)", msg, ok)
+	}
+
+	// Before the float is drawn, the focus moving onto a node the frame has
+	// outside it closes it.
+	s.focus.Set("btn")
+	s.f.Open()
+	s.focus.Set("other")
+	if msg, ok = closed(update()); !ok || msg.Reason != FocusLeft {
+		t.Errorf("the focus moving out before the float was drawn sent %+v (%v)", msg, ok)
+	}
+}
+
+func TestOnDismissFocusLeft(t *testing.T) {
+	t.Parallel()
+
+	s := newScene(4, 2, menu("one", "two"))
+	var asked []Reason
+	s.f.OnDismiss(func(r Reason) bool { asked = append(asked, r); return false })
+	s.render(30, 10)
+	s.focus.Set("btn")
+	s.f.Open()
+	s.render(30, 10)
+	s.focus.Set("other")
+	// Asked once, it isn't asked again until the focus moves again.
+	for range 2 {
+		if cmd, _ := s.f.Update(nil, s.ui.Frame()); cmd != nil || !s.f.IsOpen() {
+			t.Fatal("OnDismiss didn't keep the float open as the focus left")
+		}
+	}
+	if want := []Reason{FocusLeft}; !slices.Equal(asked, want) {
+		t.Errorf("OnDismiss asked about %v, want %v once", asked, want)
+	}
+}
+
 func TestAnchorGone(t *testing.T) {
 	t.Parallel()
 

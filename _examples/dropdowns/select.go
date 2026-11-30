@@ -42,15 +42,8 @@ type selectField struct {
 	keys  selectKeys
 	focus *bloom.Focus // the model's, to show when the field has it
 
-	// focusKeys are the root's focus keys, which close the list as the
-	// focus leaves the field.
-	focusKeys func() bloom.FocusKeyMap
-
-	// closeLists closes every select's list, and runs before this one's
-	// opens, so only one is open at a time. picked runs after an option is
-	// picked.
-	closeLists func()
-	picked     func(s *selectField)
+	// picked runs after an option is picked.
+	picked func(s *selectField)
 
 	id      bloom.ID // made by newSelect, so no two selects share it
 	label   string
@@ -104,16 +97,11 @@ func (s *selectField) Layout(bloom.Context) bloom.Child {
 
 // handlers are the field's bindings. While its list is open, the field
 // captures every key, so the list takes up and down before the dialog
-// around it does, and esc reaches the list's float before the dialog, and
-// moving the focus away closes it: the focus keys run here first, and
-// pass, so the focus still moves.
+// around it does, and esc reaches the list's float before the dialog. Keys
+// it doesn't use go on, such as tab, which moves the focus, and so closes
+// the list, as its float's Update finds the focus gone from it.
 func (s *selectField) handlers() []key.Handler {
 	open := s.list.IsOpen
-	closing := func() tea.Cmd {
-		s.list.Close()
-		return on.Pass
-	}
-	fk := s.focusKeys()
 	return []key.Handler{
 		key.Captures(key.CaptureAll).When(open),
 		key.Do(s.keys.Up, func() tea.Cmd {
@@ -124,8 +112,6 @@ func (s *selectField) handlers() []key.Handler {
 			s.cursor = (s.cursor + 1) % len(s.options)
 			return nil
 		}).When(open),
-		key.Do(fk.Next, closing).When(open),
-		key.Do(fk.Prev, closing).When(open),
 	}
 }
 
@@ -136,7 +122,8 @@ func (s *selectField) toggle() {
 		s.pick(s.cursor)
 		return
 	}
-	s.closeLists()
+	// The field has the focus, which a click gave it before it pressed the
+	// field, so another select's list closed as the focus left it.
 	s.list.Open()
 	s.cursor = s.value
 }

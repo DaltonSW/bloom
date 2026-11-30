@@ -19,9 +19,10 @@
 // button, pgup and pgdown scroll the tasks, up and down move through the
 // completions and tab or enter takes one, esc closes what's open and gives
 // the focus back to what opened it, ctrl+c quits. A click outside what's
-// open closes it. Each key is a binding with an ID: the app's in keys.go,
-// and each float's own, overlay.close. The styles are made from a
-// bloom/style theme in styles.go.
+// open closes it, and so does the focus moving out of it, such as with tab
+// from a button whose card is open. Each key is a binding with an ID: the
+// app's in keys.go, and each float's own, overlay.close. The styles are
+// made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -138,9 +139,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = fmt.Sprintf("closed: %s", msg.Reason)
 		}
 	}
-	// Each float closes once what it hangs from is gone from the frame.
+	// Each float closes once what it hangs from is gone from the frame, or
+	// the focus has left it. Root.Key gave the floats their keys already.
 	for _, f := range m.floats() {
-		cmd, _ := f.Update(msg, m.ui.Frame())
+		cmd, _ := f.Update(nil, m.ui.Frame())
 		cmds = append(cmds, cmd)
 	}
 	return m, tea.Batch(cmds...)

@@ -219,10 +219,70 @@ if m.focus.Within(m.ui.Frame(), scopeForm) {
 }
 ```
 
+## React when focus moves
+
+bloom doesn't send an event when focus moves. Most of what follows focus reads it while the frame is drawn: the
+focused style, the keys a node takes, and the cursor. For the rest, keep a
+[`FocusSession`](https://pkg.go.dev/bloomfx.dev/bloom#FocusSession). `m.focus.Session()` returns one for the focus
+as it is now, and `m.focus.Holds(s)` reports whether the focus has stayed put since then.
+
+Focus moves with a click, <kbd>tab</kbd>, `Set`, `Clear`, `Push`, or `Pop`, and each one that changes the focused node
+ends the session. Setting the node that already has focus doesn't, and nor does `Push` with nothing focused. Going
+away and back ends it too, even though focus ends up where it was.
+
+### End state when focus leaves
+
+State that only lasts while its node keeps focus, such as an edit in progress, can keep a session instead of a
+flag. It ends as soon as focus moves, whatever moved it, and doesn't come back when focus does:
+
+```go
+type nameField struct {
+	id      bloom.ID
+	focus   *bloom.Focus
+	editing bloom.FocusSession // the focus as editing began
+}
+
+func (n *nameField) Editing() bool { return n.focus.Is(n.id) && n.focus.Holds(n.editing) }
+func (n *nameField) edit()         { n.editing = n.focus.Session() } // the field has focus
+func (n *nameField) cancel()       { n.editing = bloom.FocusSession{} } // the zero session never holds
+```
+
+A dropdown's list works the same way; see [Close it when focus leaves](/layers/dropdowns#close-it-when-focus-leaves).
+[`overlay.Float`](https://pkg.go.dev/bloomfx.dev/petals/overlay#Float) closes what floats as focus leaves it, given
+your `Focus`. Call its `Update` after routing the keys, passing `nil` for the message when [`Root.Key`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key)
+routes them. It looks at where focus is as it updates, so focus that has moved back onto the node that opened it,
+or into it, by then keeps it open.
+
+### Act on the node focus left
+
+To act once focus has moved, such as to check a field when focus leaves it, keep a session in the model. Then
+look at it at the end of `Update`. By then, focus has moved for a click, for <kbd>tab</kbd>, or because your own code
+moved it, and the next frame hasn't been drawn yet:
+
+```go
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	// ...
+	if !m.focus.Holds(m.seen) {
+		if m.seen.ID() == fieldEmail {
+			m.checkEmail()
+		}
+		m.seen = m.focus.Session()
+	}
+	return m, cmd
+}
+```
+
+`seen.ID()` is the node that had focus when the session began, and `m.focus.Current()` is the one that has it now.
+
+The same check can scroll the focused node into view, when it's inside a `Scroll`; see
+[Focus inside a scroll](/content/scrolling#focus-inside-a-scroll).
+
 ## Related
 
-- [`Focus`](https://pkg.go.dev/bloomfx.dev/bloom#Focus), [`WithFocus`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus), and
-  [`ID`](https://pkg.go.dev/bloomfx.dev/bloom#ID) API reference
+- [`Focus`](https://pkg.go.dev/bloomfx.dev/bloom#Focus), [`FocusSession`](https://pkg.go.dev/bloomfx.dev/bloom#FocusSession),
+  [`WithFocus`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus), and [`ID`](https://pkg.go.dev/bloomfx.dev/bloom#ID) API reference
+- The [`dropdowns` example](https://github.com/lrstanley/bloom/tree/master/_examples/dropdowns), whose lists, each in an
+  `overlay.Float`, close as focus leaves them
 - [IDs](/concepts/how-a-program-runs#ids), and how to keep them apart
 - [Dialogs and modals](/layers/dialogs)
 - The [`forms` example](https://github.com/lrstanley/bloom/tree/master/_examples/forms), with focusable inputs,

@@ -95,16 +95,14 @@ func newModel() *model {
 	return m
 }
 
-// newSelect makes a select showing options[value]. Opening its list closes
-// the others, and picking an option says so in the status line.
+// newSelect makes a select showing options[value]. Picking an option says
+// so in the status line.
 func (m *model) newSelect(label string, value int, options []string) *selectField {
 	id := bloom.NewID("select")
 	return &selectField{
-		st:         m.st,
-		keys:       defaultSelectKeys(),
-		focus:      &m.focus,
-		focusKeys:  m.ui.FocusKeys,
-		closeLists: m.closeLists,
+		st:    m.st,
+		keys:  defaultSelectKeys(),
+		focus: &m.focus,
 		picked: func(s *selectField) {
 			m.status = fmt.Sprintf("%s: %s", s.label, s.options[s.value])
 		},
@@ -132,6 +130,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.settings))
+	// Each select's list closes once the focus has left it, which the keys
+	// above, a click, or opening the settings may have moved. Root.Key gave
+	// the lists their keys already, so they're given none here.
+	for _, s := range []*selectField{m.theme, m.font, m.language, m.profile} {
+		cmd, _ := s.list.Update(nil, m.ui.Frame())
+		cmds = append(cmds, cmd)
+	}
 	return m, tea.Batch(cmds...)
 }
 
@@ -144,19 +149,9 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// selects returns every select, the dialog's first.
-func (m *model) selects() []*selectField {
-	return []*selectField{m.theme, m.font, m.language, m.profile}
-}
-
-func (m *model) closeLists() {
-	for _, s := range m.selects() {
-		s.list.Close()
-	}
-}
-
+// openSettings opens the settings dialog. Pushing its scope moves the
+// focus, which closes a select's list.
 func (m *model) openSettings() tea.Cmd {
-	m.closeLists()
 	m.saved = [3]int{m.theme.value, m.font.value, m.language.value}
 	m.focus.Push(scopeSettings)
 	m.focus.Set(m.theme.id)
@@ -169,7 +164,6 @@ func (m *model) closeSettings(save bool) tea.Cmd {
 	if m.focus.Scope() != scopeSettings {
 		return nil
 	}
-	m.closeLists()
 	if save {
 		m.status = fmt.Sprintf("saved: %s, %spt, %s",
 			m.theme.options[m.theme.value], m.font.options[m.font.value], m.language.options[m.language.value])

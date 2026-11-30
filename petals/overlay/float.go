@@ -31,6 +31,9 @@ const (
 	// AnchorGone is what it hangs from leaving the screen, such as when it
 	// is scrolled out of sight.
 	AnchorGone
+	// FocusLeft is the focus moving out of it, and off what had the focus
+	// when it opened, such as with tab, or onto a field clicked elsewhere.
+	FocusLeft
 )
 
 // String returns the reason's name, such as "escape".
@@ -44,6 +47,8 @@ func (r Reason) String() string {
 		return "click outside"
 	case AnchorGone:
 		return "anchor gone"
+	case FocusLeft:
+		return "focus left"
 	}
 	return "unknown"
 }
@@ -69,8 +74,10 @@ type ClosedMsg struct {
 //
 // While open, it closes on esc, on a click anywhere else, and, given each
 // message with [Float.Update], once its anchor leaves the screen, and it
-// gives the focus back to what had it when it opened. Each close sends a
-// [ClosedMsg].
+// gives the focus back to what had it when it opened. Given the model's
+// focus with [Float.Focus] too, it also closes once the focus moves out of
+// it, and off what had the focus when it opened, however the focus moved,
+// leaving the focus where it went. Each close sends a [ClosedMsg].
 //
 // A float is not itself a child of a layout. Its owner, such as a select or
 // a menu, puts its layer in its own layout: [Float.Attach] returns what
@@ -91,10 +98,12 @@ type Float struct {
 	maxH   int
 
 	focus   *bloom.Focus
-	trigger bloom.ID // what had the focus when it opened
+	trigger bloom.ID           // what had the focus when it opened
+	held    bloom.FocusSession // the focus, as it was last found on trigger or in the float
 
-	open bool
-	seen bool // its layer was in a frame since it opened
+	open   bool
+	seen   bool         // its layer was in a frame drawn since it opened
+	opened *bloom.Frame // the frame on screen as it opened, which shows an earlier opening, if any
 
 	// screen returns the frame on screen, from the Context its layer was
 	// last laid out with, for Close to tell where the focus is; nil until
@@ -190,13 +199,15 @@ func (f *Float) Max(w, h int) *Float {
 }
 
 // OnDismiss sets fn to decide whether the float closes when the user asks
-// it to, with its close key ([Escape]) or a click outside it
-// ([ClickOutside]): fn returns false to keep it open, such as a popover
-// with unsaved input, which can ask first, and then call [Float.Close].
-// A close key it keeps the float open on is still used, so it doesn't go on
-// to what is around the float, such as a dialog, and the focus stays where
-// it is; a click outside still reaches what it was on. [Float.Close], and
-// its anchor leaving the screen ([AnchorGone]), always close it.
+// it to, with its close key ([Escape]), a click outside it
+// ([ClickOutside]), or by moving the focus out of it ([FocusLeft]): fn
+// returns false to keep it open, such as a popover with unsaved input,
+// which can ask first, and then call [Float.Close]. A close key it keeps
+// the float open on is still used, so it doesn't go on to what is around
+// the float, such as a dialog, and the focus stays where it is; a click
+// outside still reaches what it was on, and the focus stays where the
+// click moved it, without fn being asked again about that move. [Float.Close], and its anchor
+// leaving the screen ([AnchorGone]), always close it.
 func (f *Float) OnDismiss(fn func(Reason) bool) *Float {
 	f.onDismiss = fn
 	return f
@@ -212,7 +223,9 @@ func (f *Float) Decorate(fn func(bloom.LayerNode) bloom.LayerNode) *Float {
 }
 
 // Focus sets the model's focus, which the float gives back to what had it
-// when it opened, as it closes. Without it, the float leaves the focus be.
+// when it opened, as it closes, and which closes the float as it moves out
+// of it, with [FocusLeft], found by [Float.Update], leaving the focus
+// where it moved. Without it, the float leaves the focus be.
 func (f *Float) Focus(fc *bloom.Focus) *Float { f.focus = fc; return f }
 
 // Styles sets how the float is drawn.
@@ -249,16 +262,40 @@ func (f *Float) km() *KeyMap {
 // IsOpen reports whether the float is open.
 func (f *Float) IsOpen() bool { return f.open }
 
+// focusLeft reports whether the focus has moved out of the float, as frame
+// shows it, since it was last found on what had it when the float opened,
+// or inside the float, noting where it is now when it hasn't. Until a frame
+// drawn since it opened shows it, a focus on a node frame doesn't have, such
+// as its own first item, is left for that frame to tell; after, such a
+// node, as in a dialog just opened, is outside it.
+func (f *Float) focusLeft(frame *bloom.Frame) bool {
+	if f.focus == nil || f.focus.Holds(f.held) {
+		return false
+	}
+	cur := f.focus.Current()
+	if f.focus.Is(f.trigger) || f.focus.Within(frame, f.scope()) {
+		f.held = f.focus.Session()
+		return false
+	}
+	if _, known := frame.Rect(cur); !known && !cur.IsZero() && !f.seen {
+		return false
+	}
+	return true
+}
+
 // Open opens the float, noting what has the focus, to give it back to as it
 // closes. It does nothing to a float already open.
 func (f *Float) Open() tea.Cmd {
 	if f.open {
 		return nil
 	}
-	f.open, f.seen = true, false
+	f.open, f.seen, f.opened = true, false, nil
+	if f.screen != nil {
+		f.opened = f.screen()
+	}
 	f.trigger = ""
 	if f.focus != nil {
-		f.trigger = f.focus.Current()
+		f.trigger, f.held = f.focus.Current(), f.focus.Session()
 	}
 	return nil
 }
@@ -294,11 +331,17 @@ func (f *Float) dismiss(reason Reason, frame *bloom.Frame) tea.Cmd {
 	if !f.open {
 		return nil
 	}
-	if (reason == Escape || reason == ClickOutside) && f.onDismiss != nil && !f.onDismiss(reason) {
+	if reason != Closed && reason != AnchorGone && f.onDismiss != nil && !f.onDismiss(reason) {
+		// Kept open, the focus a click outside moved isn't asked about
+		// again as the focus leaving, nor the focus that left again.
+		if f.focus != nil {
+			f.held = f.focus.Session()
+		}
 		return nil
 	}
 	f.open = false
-	if fc := f.focus; fc != nil {
+	// The focus that left it stays where it went.
+	if fc := f.focus; fc != nil && reason != FocusLeft {
 		cur := fc.Current()
 		back := cur.IsZero()
 		if frame != nil && !back {
@@ -314,11 +357,21 @@ func (f *Float) dismiss(reason Reason, frame *bloom.Frame) tea.Cmd {
 }
 
 // Update closes the float on its close key, for an app that doesn't route
-// keys through its Root (see [bloom.Root.Key]), and once its anchor has
-// left frame, the frame on screen, reporting whether it used msg. Pass it
-// every message while the float is open, with the frame it was found in.
-// A float whose Update isn't called is only hidden while its anchor is off
-// screen, and shows again with it.
+// keys through its Root (see [bloom.Root.Key]), once its anchor has left
+// frame, the frame on screen, and, given the model's focus, once the focus
+// has moved out of it, reporting whether it used msg. Pass it every
+// message, after the rest of the app's Update has handled it, such as with
+// [bloom.Root.Key], so it closes as the focus moves before the next frame
+// is drawn. An app that routes keys through its Root, which gives the
+// float's layer its close key, passes nil instead of msg, so a key isn't
+// handled twice. A float whose Update isn't called is only hidden while its
+// anchor is off screen, and shows again with it, and doesn't close as the
+// focus leaves.
+//
+// Once a frame drawn since the float opened shows it, a focus on a node no
+// frame has shown yet is outside it, such as a field of a dialog just opened, so a float
+// whose content changes while it is open, with the focus moved onto a node
+// of the new content in the same Update, closes.
 func (f *Float) Update(msg tea.Msg, frame *bloom.Frame) (tea.Cmd, bool) {
 	if !f.open {
 		return nil, false
@@ -329,12 +382,17 @@ func (f *Float) Update(msg tea.Msg, frame *bloom.Frame) (tea.Cmd, bool) {
 	if frame == nil {
 		return nil, false
 	}
-	if _, ok := frame.Rect(f.id); ok {
+	// A frame from before it opened, with an earlier opening's layer in it,
+	// doesn't show this one.
+	if _, ok := frame.Rect(f.id); ok && frame != f.opened {
 		f.seen = true
 	} else if f.seen {
 		// Drawn since it opened, and not now: bloom hides a layer whose
 		// anchor isn't on screen.
 		return f.dismiss(AnchorGone, frame), false
+	}
+	if f.focusLeft(frame) {
+		return f.dismiss(FocusLeft, frame), false
 	}
 	return nil, false
 }

@@ -57,6 +57,30 @@ down anywhere but on the layer. The click still reaches what it's on:
 bloom.Layer(menu).AnchorTo(fieldLanguage, bloom.Bottom).On(on.ClickOutside(m.closeMenu))
 ```
 
+## Close it when focus leaves
+
+A dropdown should close when focus moves away from its field, by <kbd>tab</kbd>, a click on another field, or your
+own code. Instead of a flag, keep a [`FocusSession`](/input/focus#react-when-focus-moves) from when it opened.
+It's open while the session holds:
+
+```go
+func (m *model) menuOpen() bool { return m.focus.Is(fieldLanguage) && m.focus.Holds(m.menuIn) }
+
+func (m *model) openMenu() tea.Cmd {
+	m.menuIn = m.focus.Session() // the field has focus
+	return nil
+}
+
+func (m *model) closeMenu() tea.Cmd {
+	m.menuIn = bloom.FocusSession{} // the zero session never holds
+	return nil
+}
+```
+
+A click on something that can't take focus doesn't move focus, so keep the `on.ClickOutside` above for that.
+[`overlay.Float`](https://pkg.go.dev/bloomfx.dev/petals/overlay#Float) does all of this for you, along with esc
+and giving focus back.
+
 ## Choose a side
 
 The side is `bloom.Bottom`, `bloom.Top`, `bloom.Left`, or `bloom.Right`, or a corner:
