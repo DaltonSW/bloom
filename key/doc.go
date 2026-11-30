@@ -47,6 +47,11 @@
 // the focused node, then to the nodes it is inside, up to the modal layer or
 // the root, and Root.Bindings lists what is bound along that path.
 //
+// [Run] gives a key to one node's handlers outside Root.Key, for the Update
+// of a component whose program routes keys itself. It is an escape hatch: it
+// knows only that node and that key, so it has no sequences, and nothing
+// around the node takes what it leaves.
+//
 // The package works without that routing too. [Binding.Matches] checks a key
 // press in an Update, [Keys] keeps a widget's keymap as an app's [Lookup]
 // has it, and [All] lists the bindings of a keymap struct.

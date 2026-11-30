@@ -349,10 +349,12 @@ func TestKeyWhenShow(t *testing.T) {
 		return Column().ID("app").Keys(
 			h.log.do(kbDel, "delete").When(func() bool { return selected }),
 			key.Show(kbShow),
+			h.log.do(key.New("test.off", "off", "o").WithDisabled(true), "off"),
+			h.log.do(key.New("test.unbound", "unbound"), "unbound"),
 		)
 	}
-	if h.key("d") || h.key("s") {
-		t.Error("an inactive or shown binding took its key")
+	if h.key("d") || h.key("s") || h.key("o") {
+		t.Error("an inactive, shown or disabled binding took its key")
 	}
 	h.want()
 	selected = true
@@ -365,9 +367,16 @@ func TestKeyWhenShow(t *testing.T) {
 	if len(got) == 0 || got[0].ID != "app" {
 		t.Fatalf("Bindings = %+v", got)
 	}
+	// The inactive binding is listed, as inactive; the disabled and
+	// unbound ones aren't.
 	bs := got[0].Bindings
 	if bs[0].ID != "test.delete" || bs[0].Active || bs[1].ID != "test.show" || !bs[1].Active {
 		t.Errorf("Bindings = %+v", bs)
+	}
+	for _, b := range bs {
+		if b.ID == "test.off" || b.ID == "test.unbound" {
+			t.Errorf("Bindings lists %s", b.ID)
+		}
 	}
 }
 
@@ -881,4 +890,85 @@ func TestKeyUnfocusableOrder(t *testing.T) {
 	open = true
 	h.key("esc")
 	h.want("menu.close")
+}
+
+// TestKeyRunMatchesRoot checks that key.Run gives a key to one node's
+// handlers as Root.Key does: priority first unless the node captures it,
+// passes, inactive and shown bindings, and the commands of raw handlers
+// that don't use the key.
+func TestKeyRunMatchesRoot(t *testing.T) {
+	t.Parallel()
+	var log keyLog
+	note := func(s string) tea.Cmd {
+		return func() tea.Msg { log = append(log, s); return nil }
+	}
+	b := func(id string, keys ...string) key.Binding { return key.New(id, id, keys...) }
+	// A node may bind a key twice only with a When on one of them.
+	always := func() bool { return true }
+	sets := map[string]func() []key.Handler{
+		"priority": func() []key.Handler {
+			return []key.Handler{
+				log.do(b("a", "x"), "a"),
+				log.do(b("p", "x", "y").WithPriority(), "p").When(always),
+				log.do(b("s", "g g", "z"), "s"),
+				log.do(b("w", " q "), "w"), // a single key, as Root.Key splits it
+			}
+		},
+		"capture text": func() []key.Handler {
+			return []key.Handler{
+				key.Captures(key.CaptureText),
+				log.typed("type"),
+				log.do(b("p", "x", "ctrl+s").WithPriority(), "p"),
+			}
+		},
+		"capture all": func() []key.Handler {
+			return []key.Handler{
+				key.Captures(key.CaptureAll),
+				log.do(b("a", "ctrl+s"), "a"),
+				log.do(b("p", "ctrl+s").WithPriority(), "p").When(always),
+			}
+		},
+		"pass and when": func() []key.Handler {
+			return []key.Handler{
+				key.Func(func(tea.KeyPressMsg) (tea.Cmd, bool) { return note("blink"), false }),
+				key.Show(b("show", "x")),
+				log.do(b("off", "x"), "off").When(func() bool { return false }),
+				key.Do(b("pass", "x"), func() tea.Cmd { log = append(log, "pass"); return on.Pass }).When(always),
+				log.do(b("last", "x"), "last"),
+			}
+		},
+	}
+	run := func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+		if batch, ok := cmd().(tea.BatchMsg); ok {
+			for _, c := range batch {
+				if c != nil {
+					c()
+				}
+			}
+		}
+	}
+	for name, hs := range sets {
+		// Not "g", which starts "g g": Root.Key keeps it for the next key,
+		// and key.Run, which keeps nothing, leaves it.
+		for _, k := range []string{"x", "y", "z", "ctrl+s", "q"} {
+			r := New()
+			r.Render(20, 2, Text("node").Keys(hs()...))
+			cmd, rootUsed := r.Key(keyPress(k))
+			run(cmd)
+			want := log.take()
+
+			cmd, used := key.Run(keyPress(k), hs()...)
+			run(cmd)
+			got := log.take()
+			if used != rootUsed || !slices.Equal(got, want) {
+				t.Errorf("%s, %q: key.Run ran %q (used %v), Root.Key %q (used %v)", name, k, got, used, want, rootUsed)
+			}
+		}
+	}
+	if _, used := key.Run(keyPress("g"), sets["priority"]()...); used {
+		t.Error("key.Run took the first key of a sequence")
+	}
 }

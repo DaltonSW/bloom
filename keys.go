@@ -183,7 +183,7 @@ type KeyScope struct {
 type KeyBinding struct {
 	key.Binding
 
-	// Active reports whether the binding works now: it is enabled, and its
+	// Active reports whether the binding works now: its
 	// [key.Handler.When], if any, reports true. Help shows only these.
 	Active bool
 	// Shadowed reports whether a binding before it, in the order keys go,
@@ -195,7 +195,10 @@ type KeyBinding struct {
 // by node, innermost first, in the order [Root.Key] gives them keys, with
 // the focus keys at the end of the last node keys reach. Help, which-key,
 // a command palette and a footer are made from it; run one with
-// [Root.Run]. Bindings made with [key.Show] are listed too.
+// [Root.Run]. Bindings made with [key.Show] are listed too. A binding that
+// is turned off ([key.Binding.Disabled]), or has no keys, isn't: it takes
+// no keys, as it isn't routed to either. One whose [key.Handler.When] is
+// false is listed, as inactive.
 //
 // List them as the layout is laid out, in a [LayoutFunc] or a component's
 // Layout, rather than as it is built: [Root.Render] then draws the frame
@@ -229,7 +232,9 @@ func (r *Root) bindings() []KeyScope {
 	last := kr.home
 	byEntry := map[int][]int{} // the steps of each entry, the focus keys' at -1
 	for n, st := range steps {
-		if !st.h.IsFunc() {
+		// A binding turned off, or without keys, isn't listed: it takes no
+		// keys.
+		if !st.h.IsFunc() && st.b.Enabled() {
 			byEntry[st.entry] = append(byEntry[st.entry], n)
 		}
 	}

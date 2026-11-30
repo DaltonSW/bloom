@@ -238,22 +238,64 @@ its own nodes focusable, as `Tabs` does, needs no wrapping.
 
 ## Take keys from the parent
 
-Keys aren't routed to nodes; they go to the parent's `Update`. Give the component an `Update` method of its own, and
-have the parent call it while the component has focus. For a click on the tabs to focus them, give the root the
-parent's focus with [`bloom.WithFocus(&m.focus)`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus):
+Put the component's keys on its node, as handlers, and the root routes key presses to them. Name each key with a
+[`key.Binding`](https://pkg.go.dev/bloomfx.dev/bloom/key#Binding), so help, the command palette and rebinding all
+see it, and run it with [`key.Do`](https://pkg.go.dev/bloomfx.dev/bloom/key#Do):
 
 ```go
-// Update moves between tabs with the arrow keys.
-func (t *Tabs) Update(msg tea.Msg) tea.Cmd {
-	if msg, ok := msg.(tea.KeyPressMsg); ok {
-		switch msg.String() {
-		case "left":
-			return t.pick(max(t.Active-1, 0))
-		case "right":
-			return t.pick(min(t.Active+1, len(t.Labels)-1))
-		}
+var (
+	tabLeft  = key.New("tabs.left", "previous tab", "left", "h")
+	tabRight = key.New("tabs.right", "next tab", "right", "l")
+)
+
+// handlers are the keys the tabs take while they have focus.
+func (t *Tabs) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(tabLeft, func() tea.Cmd { return t.pick(max(t.Active-1, 0)) }),
+		key.Do(tabRight, func() tea.Cmd { return t.pick(min(t.Active+1, len(t.Labels)-1)) }),
 	}
-	return nil
+}
+```
+
+```go
+	return bloom.Row(tabs...).ID(t.ID).Focusable().Keys(t.handlers()...)
+```
+
+The parent gives each key press to [`m.ui.Key`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key) before handling it
+itself. A key goes to the focused node, then to each node it's inside, so the arrows move between tabs only while the
+tabs have focus. For a click on the tabs to focus them, give the root the parent's focus with
+[`bloom.WithFocus(&m.focus)`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus); <kbd>tab</kbd> then moves the focus
+through `m.ui.Key` as well:
+
+```go
+	case tea.KeyPressMsg:
+		cmd, used := m.ui.Key(msg)
+		if !used {
+			cmd = tea.Batch(cmd, m.key(msg)) // the parent's own keys
+		}
+		return m, cmd
+```
+
+`Root.Key` also handles sequences such as <kbd>g</kbd> <kbd>g</kbd>, bindings that take their keys first
+([`WithPriority`](https://pkg.go.dev/bloomfx.dev/bloom/key#Binding.WithPriority)), inputs that take typed text before
+the keys around them ([`key.Captures`](https://pkg.go.dev/bloomfx.dev/bloom/key#Captures)), and the user's rebinding
+([`WithKeymap`](https://pkg.go.dev/bloomfx.dev/bloom#WithKeymap)). Pass on any other messages the component needs,
+such as animation frames, from the parent's `Update`. See
+[Route keys to the focused node](/input/focus#route-keys-to-the-focused-node).
+
+### Give it an Update for parents that route keys themselves
+
+A program that routes keys with `Root.Key` doesn't need this. For one that doesn't, such as a parent that already
+calls each child's `Update` with the keys, give the component an `Update` that hands key presses to the same
+handlers with [`key.Run`](https://pkg.go.dev/bloomfx.dev/bloom/key#Run):
+
+```go
+// Update handles the tabs' keys, for a parent that routes keys itself.
+func (t *Tabs) Update(msg tea.Msg) (tea.Cmd, bool) {
+	if msg, ok := msg.(tea.KeyPressMsg); ok {
+		return key.Run(msg, t.handlers()...)
+	}
+	return nil, false
 }
 ```
 
@@ -263,15 +305,21 @@ func (t *Tabs) Update(msg tea.Msg) tea.Cmd {
 		if !ok {
 			switch m.focus.Current() {
 			case m.main.ID:
-				cmd = m.main.Update(msg)
+				cmd, _ = m.main.Update(msg)
 			case m.side.ID:
-				cmd = m.side.Update(msg)
+				cmd, _ = m.side.Update(msg)
 			}
 		}
 ```
 
-Pass on any other messages the component needs, such as its own `TabMsg` or animation frames, the same way. See
-[Route keys to the focused node](/input/focus#route-keys-to-the-focused-node).
+This is an escape hatch. `key.Run` takes the handlers in the order `Root.Key` would, but it only sees the one node
+and the one key, so it does less:
+
+- A sequence such as <kbd>g</kbd> <kbd>g</kbd> never matches, since the keys before the last aren't kept. A binding's
+  single keys still work.
+- A key the component doesn't use goes back to the caller. Nothing around the node gets a turn at it, and nothing
+  takes it first.
+- The bindings are used as the component has them. A keymap given to the root with `WithKeymap` doesn't rebind them.
 
 ## The complete component
 
@@ -280,6 +328,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -289,6 +338,9 @@ import (
 var (
 	tabStyle    = lipgloss.NewStyle().Padding(0, 1)
 	activeStyle = tabStyle.Reverse(true)
+
+	tabLeft  = key.New("tabs.left", "previous tab", "left", "h")
+	tabRight = key.New("tabs.right", "next tab", "right", "l")
 )
 
 // Tabs is a row of tabs, one of which is active.
@@ -326,21 +378,16 @@ func (t *Tabs) Layout(ctx bloom.Context) bloom.Child {
 		tabs[i] = bloom.Text(label).Style(style).ID(t.ID.Sub(i)).
 			On(on.Click(func() tea.Cmd { return t.pick(i) }))
 	}
-	return bloom.Row(tabs...).ID(t.ID).Focusable()
+	return bloom.Row(tabs...).ID(t.ID).Focusable().Keys(t.handlers()...)
 }
 
-// Update moves between tabs with the arrow keys. The parent calls it while
-// the tabs have focus.
-func (t *Tabs) Update(msg tea.Msg) tea.Cmd {
-	if msg, ok := msg.(tea.KeyPressMsg); ok {
-		switch msg.String() {
-		case "left":
-			return t.pick(max(t.Active-1, 0))
-		case "right":
-			return t.pick(min(t.Active+1, len(t.Labels)-1))
-		}
+// handlers move between tabs with the arrow keys, while the tabs have
+// focus.
+func (t *Tabs) handlers() []key.Handler {
+	return []key.Handler{
+		key.Do(tabLeft, func() tea.Cmd { return t.pick(max(t.Active-1, 0)) }),
+		key.Do(tabRight, func() tea.Cmd { return t.pick(min(t.Active+1, len(t.Labels)-1)) }),
 	}
-	return nil
 }
 
 func (t *Tabs) pick(i int) tea.Cmd {

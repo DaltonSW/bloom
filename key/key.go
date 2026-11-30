@@ -30,7 +30,10 @@ type Binding struct {
 	// first of Keys. It is shown as it is, whatever [Glyphs] the program
 	// writes keys in.
 	Help string
-	// Disabled turns the binding off, keeping its keys.
+	// Disabled turns the binding off, keeping its keys: it takes no keys,
+	// and bloom's Root.Bindings leaves it out, so help, which-key and the
+	// palette don't list it. For a binding that works only some of the
+	// time, listed as inactive meanwhile, use [Handler.When].
 	Disabled bool
 	// Hidden leaves the binding out of help, while it still works, as for a
 	// second way to press something already shown.
