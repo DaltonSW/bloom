@@ -176,9 +176,10 @@ type KeyScope struct {
 	// Modal is set for a modal layer, past which only priority bindings
 	// reach.
 	Modal bool
-	// Bindings are the node's bindings, in the order they were given, as
-	// the keymap has them. Past a modal layer, only those with
-	// [key.Binding.Priority] are listed.
+	// Bindings are the node's bindings, and those of the nodes without IDs
+	// listed with it (see [Root.Bindings]), in layout order, each node's in
+	// the order they were given, as the keymap has them. Past a modal
+	// layer, only those with [key.Binding.Priority] are listed.
 	Bindings []KeyBinding
 }
 
@@ -196,12 +197,15 @@ type KeyBinding struct {
 
 // Bindings returns the bindings that keys reach in the last frame drawn,
 // by node, innermost first, in the order [Root.Key] gives them keys, with
-// the focus keys at the end of the last node keys reach. Help, which-key,
-// a command palette and a footer are made from it; run one with
-// [Root.Run]. Bindings made with [key.Show] are listed too. A binding that
-// is turned off ([key.Binding.Disabled]), or has no keys, isn't: it takes
-// no keys, as it isn't routed to either. One whose [key.Handler.When] is
-// false is listed, as inactive.
+// the focus keys at the end of the last node keys reach. A node without an
+// ID that takes keys wherever the focus is, such as a button's own key, is
+// listed with the nearest node around it that has an ID, or that the
+// focused node is in, in layout order, rather than as a scope of its own.
+// Help, which-key, a command palette and a footer are made from it; run
+// one with [Root.Run]. Bindings made with [key.Show] are listed too. A
+// binding that is turned off ([key.Binding.Disabled]), or has no keys,
+// isn't: it takes no keys, as it isn't routed to either. One whose
+// [key.Handler.When] is false is listed, as inactive.
 //
 // List them as the layout is laid out, in a [LayoutFunc] or a component's
 // Layout, rather than as it is built: [Root.Render] then draws the frame
@@ -232,7 +236,6 @@ func (r *Root) bindings() []KeyScope {
 
 	// The focus keys that move it go at the end of the home node's, or alone
 	// when there is none.
-	last := kr.home
 	byEntry := map[int][]int{} // the steps of each entry, the focus keys' at -1
 	for n, st := range steps {
 		// A binding turned off, or without keys, isn't listed: it takes no
@@ -241,13 +244,63 @@ func (r *Root) bindings() []KeyScope {
 			byEntry[st.entry] = append(byEntry[st.entry], n)
 		}
 	}
+	// A node without an ID that keys reach wherever the focus is, such as
+	// a button's own key, is listed with the nearest node around it that
+	// has an ID, is a modal layer, or is on the focus path, rather than
+	// apart, so help lists it where it belongs. A scope's nodes are listed
+	// in layout order, each with its handlers in the order they were
+	// given.
+	named := func(i int) bool {
+		e := &f.entries[i]
+		chain := slices.Contains(kr.path, i) && !slices.Contains(kr.joined, i)
+		return !e.id.IsZero() || e.modal || chain
+	}
+	owner := func(i int) int {
+		for i >= 0 && !named(i) {
+			i = f.entries[i].parent
+		}
+		return i // -1 for none: an unnamed scope of its own
+	}
+	// A scope goes where its own node is on the path, innermost first, or
+	// where the first of its nodes is.
+	var order []int
+	members := map[int][]int{}
+	at := map[int]int{}
+	for n, i := range kr.path {
+		o := owner(i)
+		if _, ok := members[o]; !ok {
+			order = append(order, o)
+			at[o] = n
+		}
+		if o == i {
+			at[o] = n
+		}
+		members[o] = append(members[o], i)
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return at[a] - at[b] })
+
 	var out []KeyScope
-	scope := func(entry int, s KeyScope) {
-		mine := byEntry[entry]
-		// In the order the node's handlers were given.
-		slices.SortStableFunc(mine, func(a, b int) int { return steps[a].index - steps[b].index })
-		if entry >= 0 && entry == last {
+	homeListed := false
+	for _, o := range order {
+		var mine []int
+		home := false
+		for _, i := range members[o] {
+			mine = append(mine, byEntry[i]...)
+			home = home || i == kr.home
+		}
+		slices.SortStableFunc(mine, func(a, b int) int {
+			if c := steps[a].entry - steps[b].entry; c != 0 {
+				return c
+			}
+			return steps[a].index - steps[b].index
+		})
+		if home {
 			mine = append(mine, byEntry[-1]...)
+			homeListed = true
+		}
+		s := KeyScope{}
+		if o >= 0 {
+			s.ID, s.Modal = f.entries[o].id, f.entries[o].modal
 		}
 		for _, n := range mine {
 			s.Bindings = append(s.Bindings, rows[n])
@@ -256,11 +309,12 @@ func (r *Root) bindings() []KeyScope {
 			out = append(out, s)
 		}
 	}
-	for _, i := range kr.path {
-		scope(i, KeyScope{ID: f.entries[i].id, Modal: f.entries[i].modal})
-	}
-	if last < 0 {
-		scope(-1, KeyScope{})
+	if !homeListed && len(byEntry[-1]) > 0 {
+		s := KeyScope{}
+		for _, n := range byEntry[-1] {
+			s.Bindings = append(s.Bindings, rows[n])
+		}
+		out = append(out, s)
 	}
 	return out
 }
@@ -332,6 +386,9 @@ type keyRoute struct {
 	focus int
 	// home is the entry the focus keys are listed with, or -1.
 	home int
+	// joined are the entries on path that can't take focus, and joined it
+	// from off the focused node's chain of nodes it's in.
+	joined []int
 }
 
 func (r *Root) keyRoute(f *Frame) keyRoute {
@@ -373,6 +430,9 @@ func (r *Root) keyRoute(f *Frame) keyRoute {
 		kr.path = append(kr.path, i)
 	}
 	kr.path = append(kr.path, joins[len(inner)]...)
+	for _, js := range joins {
+		kr.joined = append(kr.joined, js...)
+	}
 	kr.stop = len(kr.path)
 	kr.path = append(kr.path, outer...)
 

@@ -507,6 +507,46 @@ func TestKeyBindings(t *testing.T) {
 	}
 }
 
+// TestKeyBindingsUnnamed checks that a node without an ID that takes keys
+// wherever the focus is, such as a button's own key, is listed with the
+// nearest node around it that has an ID or is on the focus path, in layout
+// order, rather than as a scope of its own.
+func TestKeyBindingsUnnamed(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	h.layout = func() Child {
+		run := func() tea.Cmd { return nil }
+		bar := Row(
+			Auto(Text("x")).Keys(key.Do(kbGo, run)),
+			Auto(Text("y")).Keys(key.Do(kbTop, run)),
+		).ID("bar")
+		loose := Row(
+			Auto(Text("z")).Keys(key.Do(kbClose, run)),
+			Auto(Text("w")).Keys(key.Do(kbKill, run)),
+		)
+		list := Text("list").ID("list").Focusable().Keys(key.Do(kbDown, run))
+		return Column(list, bar, loose).ID("app").Keys(key.Do(kbQuit, run))
+	}
+	h.focus.Set("list")
+	h.draw()
+	var got []string
+	for _, s := range h.r.Bindings() {
+		var ids []string
+		for _, b := range s.Bindings {
+			ids = append(ids, b.ID)
+		}
+		got = append(got, string(s.ID)+": "+strings.Join(ids, " "))
+	}
+	want := []string{
+		"list: test.down",
+		"bar: test.go test.top",
+		"app: test.quit test.close test.kill focus.next focus.prev",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("Bindings =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 // TestKeyRun checks that bindings run by ID, as from a command palette.
 func TestKeyRun(t *testing.T) {
 	t.Parallel()
