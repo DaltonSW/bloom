@@ -40,7 +40,6 @@ import (
 const (
 	cardID       bloom.ID = "card"
 	inputConfirm bloom.ID = "confirm"
-	buttonDeploy bloom.ID = "deploy"
 )
 
 type model struct {
@@ -171,7 +170,7 @@ func (m *model) layout() bloom.Child {
 
 	// Confetti bursts from the middle of the button, over everything.
 	if m.form.deployed && m.form.burst.Animating() {
-		if r, ok := m.ui.Frame().Rect(buttonDeploy); ok {
+		if r, ok := m.ui.Frame().Rect(m.form.button.ID()); ok {
 			center := image.Pt((r.Min.X+r.Max.X)/2, (r.Min.Y+r.Max.Y)/2)
 			burst := fx.Burst{At: center, Count: 90, Seed: m.form.bursts}
 			base = bloom.Transition(m.form.burst.Float(), base, burst)

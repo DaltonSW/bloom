@@ -32,12 +32,6 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// The IDs of the buttons that open dialogs.
-const (
-	buttonIris   bloom.ID = "iris"
-	buttonUnfold bloom.ID = "unfold"
-)
-
 type model struct {
 	ui   *bloom.Root
 	st   styles
@@ -67,14 +61,14 @@ func newModel() *model {
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	// One dialog opens at once: the other's button waits until it's gone,
 	// as it closes.
-	button := func(label string, id bloom.ID, kb key.Binding, press func() tea.Cmd) *control.Button {
-		return control.NewButton(label).SetID(id).Key(kb).Styles(m.st.button).When(m.closed).OnPress(press)
+	button := func(label string, kb key.Binding, press func() tea.Cmd) *control.Button {
+		return control.NewButton(label).Key(kb).Styles(m.st.button).When(m.closed).OnPress(press)
 	}
-	m.irisButton = button("Iris dialog", buttonIris, m.keys.Iris, func() tea.Cmd {
-		m.irisAt = center(m.ui.Frame(), buttonIris)
+	m.irisButton = button("Iris dialog", m.keys.Iris, func() tea.Cmd {
+		m.irisAt = center(m.ui.Frame(), m.irisButton.ID())
 		return m.iris.Show()
 	})
-	m.unfoldButton = button("Unfold dialog", buttonUnfold, m.keys.Unfold, m.unfold.Show)
+	m.unfoldButton = button("Unfold dialog", m.keys.Unfold, m.unfold.Show)
 	return m
 }
 

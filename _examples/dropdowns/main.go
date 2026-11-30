@@ -44,16 +44,8 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// The IDs of the buttons, which show their IDs as their labels. Each select
-// makes its own ID.
-const (
-	buttonSettings bloom.ID = "settings"
-	buttonCancel   bloom.ID = "cancel"
-	buttonSave     bloom.ID = "save"
-)
-
-// scopeSettings is the ID of the settings dialog, a focus scope. NewID keeps
-// it apart from the settings button's, although they share a name.
+// scopeSettings is the ID of the settings dialog, a focus scope. The
+// buttons and selects make their own.
 var scopeSettings = bloom.NewID("settings")
 
 type model struct {
@@ -98,14 +90,14 @@ func newModel() *model {
 	m.profile = m.newSelect("Profile", 0, []string{
 		"default", "work", "presentation", "focus",
 	})
-	button := func(id bloom.ID, st control.Styles, press func() tea.Cmd) *control.Button {
-		return control.NewButton(string(id)).SetID(id).Styles(st).FocusFrom(&m.focus).OnPress(press)
+	button := func(label string, st control.Styles, press func() tea.Cmd) *control.Button {
+		return control.NewButton(label).Styles(st).FocusFrom(&m.focus).OnPress(press)
 	}
-	m.buttons.settings = button(buttonSettings, m.st.button, m.openSettings).Key(m.keys.Settings).Mnemonic(true)
-	m.buttons.cancel = button(buttonCancel, m.st.button, func() tea.Cmd { return m.closeSettings(false) }).
+	m.buttons.settings = button("settings", m.st.button, m.openSettings).Key(m.keys.Settings).Mnemonic(true)
+	m.buttons.cancel = button("cancel", m.st.button, func() tea.Cmd { return m.closeSettings(false) }).
 		Key(m.keys.Close)
-	m.buttons.save = button(buttonSave, m.st.buttonMain, func() tea.Cmd { return m.closeSettings(true) })
-	m.focus.Set(buttonSettings)
+	m.buttons.save = button("save", m.st.buttonMain, func() tea.Cmd { return m.closeSettings(true) })
+	m.buttons.settings.Focus()
 	return m
 }
 
