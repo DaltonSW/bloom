@@ -37,6 +37,38 @@ func (s Stroke) String() string {
 	return sb.String()
 }
 
+// Msg returns the key press s is, as a terminal sends it, such as to press
+// a key from a click: its String is s's, and [Binding.Matches] takes it as
+// s.
+func (s Stroke) Msg() tea.KeyPressMsg {
+	k := tea.KeyPressMsg{Mod: s.Mod}
+	text := s.Mod&^tea.ModShift == 0
+	if s.Key == spaceKey {
+		k.Code = tea.KeySpace
+		if s.Mod == 0 {
+			k.Text = " "
+		}
+		return k
+	}
+	for c, name := range names() {
+		if name == s.Key {
+			k.Code = c
+			return k
+		}
+	}
+	r, n := utf8.DecodeRuneInString(s.Key)
+	switch {
+	case n == len(s.Key) && n > 0:
+		k.Code = r
+		if text && unicode.IsPrint(r) {
+			k.Text = s.Key
+		}
+	case n > 0:
+		k.Code, k.Text = tea.KeyExtended, s.Key
+	}
+	return k
+}
+
 // Parse splits the key or sequence k, as [Valid] takes it, into its key
 // presses, in the order they are pressed: "ctrl+shift+p" is one, "g g" two.
 func Parse(k string) ([]Stroke, error) {

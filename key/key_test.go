@@ -234,6 +234,31 @@ func TestParse(t *testing.T) {
 	}
 }
 
+// TestStrokeMsg checks that a stroke's key press is the key as written.
+func TestStrokeMsg(t *testing.T) {
+	t.Parallel()
+	keys := []string{"g", "G", ":", "space", "ctrl+space", "ctrl+r", "alt+b", "ctrl+shift+z", "👍🏽", "?", "backspace", "esc", "f5", "shift+tab", "alt++"}
+	for _, n := range names() {
+		keys = append(keys, n)
+		if !strings.HasSuffix(n, "ctrl") { // ctrl with a ctrl key is that key
+			keys = append(keys, "ctrl+"+n)
+		}
+	}
+	for _, k := range keys {
+		st, err := Parse(k)
+		if err != nil {
+			continue
+		}
+		msg := st[0].Msg()
+		if msg.String() != k {
+			t.Errorf("Parse(%q).Msg().String() = %q", k, msg.String())
+		}
+		if !New("x", "x", k).Matches(msg) {
+			t.Errorf("binding on %q doesn't match its own Msg", k)
+		}
+	}
+}
+
 // TestSetGlyphs isn't parallel: it changes the program's glyphs, which the
 // parallel tests don't read until it's done.
 func TestSetGlyphs(t *testing.T) {
