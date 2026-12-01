@@ -86,8 +86,19 @@ func newModel() *model {
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithFocus(&m.focus))
 
+	// What the inputs send is kept as they change, not from their messages:
+	// commands run apart, so the messages of fast typing can come back out
+	// of order.
 	in := func(id bloom.ID, look input.Look) *input.Text {
-		return input.NewText().SetID(id).FocusFrom(&m.focus).Styles(input.StylesFor(t.Scope, look))
+		return input.NewText().SetID(id).FocusFrom(&m.focus).Styles(input.StylesFor(t.Scope, look)).
+			OnChange(func(msg input.ChangeMsg) tea.Cmd {
+				m.last = fmt.Sprintf("%s changed to %q", msg.ID, msg.Value)
+				return nil
+			}).
+			OnSubmit(func(msg input.SubmitMsg) tea.Cmd {
+				m.last = fmt.Sprintf("%s submitted %q", msg.ID, msg.Value)
+				return nil
+			})
 	}
 	m.command = in(fieldCommand, input.Inset).Prefix("⌕").Placeholder("a kubectl command").
 		Suggest(input.Complete(commands...))
@@ -122,10 +133,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// the app's, then the focus keys.
 		kcmd, _ := m.ui.Key(msg)
 		return m, tea.Batch(cmd, kcmd)
-	case input.ChangeMsg:
-		m.last = fmt.Sprintf("%s changed to %q", msg.ID, msg.Value)
-	case input.SubmitMsg:
-		m.last = fmt.Sprintf("%s submitted %q", msg.ID, msg.Value)
 	}
 	// Anything else, such as text the terminal pastes, goes to the focused
 	// input.

@@ -84,6 +84,9 @@ func TestHelp(t *testing.T) {
 		h.Key("]")
 		beat(300)
 	}
+	// Hints that come back as the footer widens move the rest along, so the
+	// click waits for it to be at its widest.
+	h.Wait("footer 100%")
 	h.Locate(reel.Contains("y copy path")).LeftClick()
 	h.Wait("copied the path of go.mod")
 	beat(1000)

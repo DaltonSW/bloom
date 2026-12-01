@@ -25,7 +25,10 @@ func TestTextInput(t *testing.T) {
 	beat(700)
 
 	// Ghost text completes the command, and tab takes it.
-	h.Type("kubectl ro", typed).Wait("kubectl rollout status deploy/api").Wait("[tab]")
+	// The line at the bottom changes once the input's message comes back,
+	// after the frame that shows what was typed.
+	h.Type("kubectl ro", typed).Wait("kubectl rollout status deploy/api").Wait("[tab]").
+		Wait(`command changed to "kubectl ro"`)
 	beat(600)
 	h.AssertSnapshot(snapshot.WithSuffix("ghost"))
 	h.Key("tab").WaitNot("[tab]").Wait(`command changed to "kubectl rollout status deploy/api"`)
@@ -60,7 +63,7 @@ func TestTextInput(t *testing.T) {
 	h.Type("Api Gateway", typed).Wait("piateway").WaitNot("Api")
 	beat(400)
 	h.Key("ctrl+w").WaitNot("piateway")
-	h.Type("api-gateway", typed).Wait("api-gateway")
+	h.Type("api-gateway", typed).Wait(`name changed to "api-gateway"`)
 	beat(800)
 	h.AssertSnapshot(snapshot.WithSuffix("done"))
 
