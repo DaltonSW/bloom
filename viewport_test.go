@@ -987,6 +987,42 @@ func TestViewportWheel(t *testing.T) {
 	}
 }
 
+// A step of the wheel scrolls as many rows as the Root's WithWheelStep, or
+// the viewport's own WheelStep, and a component reads the Root's from its
+// Context.
+func TestViewportWheelStep(t *testing.T) {
+	t.Parallel()
+
+	b := NewBuffer(strings.Repeat("0123456789\n", 20))
+	for _, tc := range []struct {
+		name string
+		opts []Option
+		own  int
+		want int
+	}{
+		{"default", nil, 0, DefaultWheelStep},
+		{"root", []Option{WithWheelStep(1)}, 0, 1},
+		{"own", []Option{WithWheelStep(1)}, 5, 5},
+		{"below one", []Option{WithWheelStep(0)}, 0, 1},
+	} {
+		r := New(tc.opts...)
+		var pos ViewportPos
+		ctxStep := 0
+		tree := LayoutFunc(func(ctx Context) Child {
+			ctxStep = ctx.WheelStep()
+			return Viewport(b).At(pos).WheelStep(tc.own).OnScroll(func(p ViewportPos) tea.Cmd { pos = p; return nil })
+		})
+		r.Render(4, 3, tree)
+		r.Update(tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelDown})
+		if pos.Line != tc.want {
+			t.Errorf("%s: a step scrolled to line %d, want %d", tc.name, pos.Line, tc.want)
+		}
+		if want := max(tc.want, 1); tc.own == 0 && ctxStep != want {
+			t.Errorf("%s: Context.WheelStep = %d, want %d", tc.name, ctxStep, want)
+		}
+	}
+}
+
 // TestViewportWheelPassesOutward checks that a step of the wheel a viewport
 // can't take, at its edge or with all of it in sight, scrolls what the
 // viewport is in, on each axis on its own.

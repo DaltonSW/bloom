@@ -89,6 +89,7 @@ type config struct {
 	keymap       key.Lookup
 	keyTimeout   time.Duration
 	focusKeys    *FocusKeyMap
+	wheel        int
 }
 
 // WithWidthMethod sets how the width of graphemes is measured. It must match
@@ -98,6 +99,13 @@ type config struct {
 func WithWidthMethod(method ansi.Method) Option {
 	return func(c *config) { c.method = method }
 }
+
+// WithWheelStep sets how many rows, or columns sideways, a step of the mouse
+// wheel scrolls: a viewport given [ViewportNode.OnScroll], and a component
+// that reads [Context.WheelStep]. The default is [DefaultWheelStep], 3.
+// Values below one use one. Many terminals send more than one step for a
+// notch of the wheel.
+func WithWheelStep(rows int) Option { return func(c *config) { c.wheel = max(rows, 1) } }
 
 // WithColors sets the colors a cell without its own shows from the start, as
 // [Root.SetColors] does.
@@ -154,6 +162,7 @@ func New(opts ...Option) *Root {
 	r.r.presence = newLayerPresences(c.now, c.method)
 	r.r.screen = r.handlerFrame
 	r.r.lastFrame = r.Frame
+	r.r.wheel = c.wheel
 	r.r.focus = c.focus
 	r.r.selPaint.Style = textsel.NewStyle(cellStyle(c.selStyle), c.selStyled)
 	r.r.rooted = true

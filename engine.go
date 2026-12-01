@@ -107,6 +107,7 @@ type engine struct {
 	presence   *layerPresences   // the layers entering and exiting; nil as motion is
 	screen     func() *Frame     // the Root's frame on screen, for Context.Frame; nil outside a Root
 	lastFrame  func() *Frame     // the Root's frame drawn last, which the screen can be behind; nil outside a Root
+	wheel      int               // rows a step of the mouse wheel scrolls; 0 for DefaultWheelStep
 	// seeds counts the boxes this layout looked up in the last frame, to
 	// start animating from where they were then, and seedAt is where the
 	// last frame drew each ID, once more than scanSeeds are looked up. The
@@ -356,7 +357,7 @@ func (e *engine) expand(i int, c Child, avail Size) int {
 	s := new(laidSpace)
 	s.w.Store(int64(avail.W))
 	s.h.Store(int64(avail.H))
-	child := c.Layout(Context{space: s, wc: e.method == ansi.WcWidth, screen: e.screen, side: e.side})
+	child := c.Layout(Context{space: s, wc: e.method == ansi.WcWidth, screen: e.screen, side: e.side, wheel: e.wheel})
 	root := -1
 	if child != nil && !absent(child) {
 		root = e.build(child, i, -1)

@@ -50,6 +50,7 @@
 package bloom
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"sync/atomic"
@@ -128,6 +129,7 @@ type Context struct {
 	wc     bool          // text is measured with ansi.WcWidth rather than ansi.GraphemeWidth
 	screen func() *Frame // the Root's frame on screen, or nil outside a Root
 	side   Direction     // the side the layer the component is in went on; see Side
+	wheel  int           // rows a step of the mouse wheel scrolls; see WheelStep
 }
 
 // laidSpace is the space a component is laid out in, which the [Context] it
@@ -170,6 +172,12 @@ func (c Context) Height() int {
 func (c Context) Size() Size {
 	return Size{W: c.Width(), H: c.Height()}
 }
+
+// WheelStep returns how many rows, or columns sideways, a step of the mouse
+// wheel scrolls, as the Root's [WithWheelStep] sets it, [DefaultWheelStep]
+// unless it's set, for a component that scrolls with the wheel itself, as
+// a viewport given [ViewportNode.OnScroll] does.
+func (c Context) WheelStep() int { return cmp.Or(c.wheel, DefaultWheelStep) }
 
 // Side returns the side or corner of its node that the layer the component
 // is in was placed against with [LayerNode.AnchorTo], which is the opposite

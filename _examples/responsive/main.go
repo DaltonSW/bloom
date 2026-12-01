@@ -144,7 +144,7 @@ func (m *model) screen(status statusbar) bloom.Child {
 		Keys(m.readerHandlers()...).
 		On(on.Scroll(func(_, dy int) tea.Cmd {
 			if v, ok := m.ui.Frame().Viewport(paneText); ok {
-				m.at = v.Down(dy * 3)
+				m.at = v.Down(dy * bloom.DefaultWheelStep)
 			}
 			return nil
 		}))

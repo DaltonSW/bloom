@@ -5,6 +5,7 @@
 package bloom
 
 import (
+	"cmp"
 	"image"
 	"math"
 	"regexp"
@@ -19,9 +20,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// wheelStep is how many rows, or columns, a step of the mouse wheel
-// scrolls a viewport given [ViewportNode.OnScroll].
-const wheelStep = 3
+// DefaultWheelStep is how many rows, or columns, a step of the mouse wheel
+// scrolls by default: a viewport given [ViewportNode.OnScroll], and what a
+// component scrolls by [Context.WheelStep]. [WithWheelStep] sets it for a
+// Root.
+const DefaultWheelStep = 3
 
 // ViewportNode shows the lines of a [Buffer], as many as fit, from a
 // position kept in the model. Build one with [Viewport].
@@ -41,6 +44,7 @@ type ViewportNode struct {
 	caret     *Range
 	onCaret   func(sel Range) tea.Cmd
 	cursor    *tea.Cursor
+	wheel     int // rows, or columns, a step of the wheel scrolls; 0 for the Root's
 }
 
 // Viewport returns a viewport showing the lines of buf, from the start
@@ -234,18 +238,24 @@ func (n ViewportNode) LineStyle(fn func(line int) lipgloss.Style) ViewportNode {
 // when the program made all of what it shows.
 func (n ViewportNode) Trusted() ViewportNode { n.trusted = true; return n }
 
-// OnScroll scrolls the viewport with the mouse wheel, three rows a step, or
-// three columns sideways, running fn with the position to scroll to, to
-// keep in the model for [ViewportNode.At]. A step that doesn't move it, at
-// its edge or with all of its text in sight, isn't run through fn, and goes
-// to the [on.Scroll] handler of the node around it instead, such as the
-// form a one-line input is in. A [ScrollbarOf] the viewport without an
-// OnScroll of its own drags it with fn too, and selecting text in it
-// scrolls it while the pointer is held past its edge.
+// OnScroll scrolls the viewport with the mouse wheel, by the Root's
+// [WithWheelStep] rows a step, three by default, or as many columns
+// sideways, or by [ViewportNode.WheelStep], running fn with the position
+// to scroll to, to keep in the model for [ViewportNode.At]. A step that
+// doesn't move it, at its edge or with all of its text in sight, isn't run
+// through fn, and goes to the [on.Scroll] handler of the node around it
+// instead, such as the form a one-line input is in. A [ScrollbarOf] the
+// viewport without an OnScroll of its own drags it with fn too, and
+// selecting text in it scrolls it while the pointer is held past its edge.
 func (n ViewportNode) OnScroll(fn func(pos ViewportPos) tea.Cmd) ViewportNode {
 	n.onScroll = fn
 	return n
 }
+
+// WheelStep sets how many rows, or columns sideways, a step of the mouse
+// wheel scrolls the viewport, given [ViewportNode.OnScroll], in place of
+// the Root's [WithWheelStep]. Zero or less uses the Root's.
+func (n ViewportNode) WheelStep(rows int) ViewportNode { n.wheel = max(rows, 0); return n }
 
 // Caret makes the viewport an editing surface: sel is what is selected in
 // its buffer, the caret at its Head, kept in the model. The viewport reads
@@ -802,6 +812,7 @@ func (e *engine) viewportOf(i int) *vpLayout {
 // left to the node around it.
 func (e *engine) viewportScroll(n ViewportNode, key nodeKey) on.Handler {
 	screen, lastFrame, fn := e.screen, e.lastFrame, n.onScroll
+	step := cmp.Or(n.wheel, e.wheel, DefaultWheelStep)
 	return on.Scroll(func(dx, dy int) tea.Cmd {
 		if screen == nil {
 			return on.Pass
@@ -830,9 +841,9 @@ func (e *engine) viewportScroll(n ViewportNode, key nodeKey) on.Handler {
 		p := v.Pos
 		switch {
 		case dy != 0:
-			p = v.Down(dy * wheelStep)
+			p = v.Down(dy * step)
 		case dx != 0:
-			p = v.Right(dx * wheelStep)
+			p = v.Right(dx * step)
 		}
 		if p == v.Pos {
 			return on.Pass

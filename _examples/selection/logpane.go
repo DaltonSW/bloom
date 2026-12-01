@@ -55,7 +55,7 @@ func (p *logpane) Layout(ctx bloom.Context) bloom.Child {
 		return p.st.pane("requests", bloom.List(requests, p.requestRow).ID(requestsList).Offset(p.first).Selectable().
 			On(on.Scroll(func(_, dy int) tea.Cmd {
 				v, _ := ctx.Frame().List(requestsList)
-				p.first = min(max(v.First+dy*3, 0), requests-v.Visible)
+				p.first = min(max(v.First+dy*ctx.WheelStep(), 0), requests-v.Visible)
 				return nil
 			})))
 	}

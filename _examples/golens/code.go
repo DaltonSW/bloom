@@ -178,7 +178,7 @@ func (m *model) codeView() bloom.Child {
 			ID(codeListID).
 			Offset(m.codeOff).
 			On(on.Scroll(func(_, dy int) tea.Cmd {
-				m.codeOff = min(max(m.codeOff+3*dy, 0), max(len(f.src)-m.codeRows()/2, 0))
+				m.codeOff = min(max(m.codeOff+bloom.DefaultWheelStep*dy, 0), max(len(f.src)-m.codeRows()/2, 0))
 				return nil
 			}))
 	} else {
