@@ -34,7 +34,7 @@ type styles struct {
 	// button is a plain button, such as cancel, buttonMain the one that does
 	// what the form or dialog is for, and buttonDanger the one that
 	// overwrites.
-	button, buttonMain, buttonDanger control.Styles
+	button, buttonMain, buttonDanger control.ButtonStyles
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -62,8 +62,8 @@ func newStyles(t *style.Theme) styles {
 		statusBar:   t.Muted(),
 		backdrop:    fx.Recolor{Fg: p.Line.Color, Bg: p.Inset.Color},
 
-		button:       control.DefaultStyles(t.Scope),
-		buttonMain:   control.StylesFor(t.Scope, style.Primary, style.Solid),
-		buttonDanger: control.StylesFor(t.Scope, style.Danger, style.Solid),
+		button:       control.DefaultButtonStyles(t.Scope),
+		buttonMain:   control.ButtonStylesFor(t.Scope, style.Primary, style.Solid),
+		buttonDanger: control.ButtonStylesFor(t.Scope, style.Danger, style.Solid),
 	}
 }

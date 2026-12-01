@@ -14,34 +14,34 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Look is how a [Button] looks in one state.
-type Look struct {
+// ButtonLook is how a [Button] looks in one state.
+type ButtonLook struct {
 	// Face is the button itself: its fill, its text and its padding, which
 	// is drawn in its fill. Every state's should be the same size, so
 	// nothing moves as the state does.
 	Face lipgloss.Style
-	// Bracket is the color of [Styles.Open] and [Styles.Close], either side
+	// Bracket is the color of [ButtonStyles.Open] and [ButtonStyles.Close], either side
 	// of the face.
 	Bracket lipgloss.Style
 	// Box is the frame around the face and the key, such as the line of a
-	// [BoxedStylesFor] button: a plain style for none.
+	// [BoxedButtonStylesFor] button: a plain style for none.
 	Box lipgloss.Style
 	// Key is the button's key: on a fill of its own, joined to the face's
-	// end, with [Styles.KeyFilled], or else drawn in the face, after its
+	// end, with [ButtonStyles.KeyFilled], or else drawn in the face, after its
 	// label, onto the face's fill.
 	Key lipgloss.Style
 }
 
-// Styles is how a button looks: in one tone and variant, from
-// [StylesFor], or framed in a line, three rows tall, from
-// [BoxedStylesFor].
-type Styles struct {
+// ButtonStyles is how a button looks: in one tone and variant, from
+// [ButtonStylesFor], or framed in a line, three rows tall, from
+// [BoxedButtonStylesFor].
+type ButtonStyles struct {
 	// Idle is the button at rest, Hover under the pointer, Focused while
 	// it has focus, FocusedHover both, Pressed while it's pressed, and
 	// Disabled while it's disabled, or its status keeps it from running.
 	// DisabledFocused is a button whose status keeps it from running with
 	// focus, which it still takes, so the keyboard reaches why.
-	Idle, Hover, Focused, FocusedHover, Pressed, Disabled, DisabledFocused Look
+	Idle, Hover, Focused, FocusedHover, Pressed, Disabled, DisabledFocused ButtonLook
 
 	// Open and Close go either side of the face, in the look's Bracket, as
 	// an outline's "[" and "]". Empty is none.
@@ -76,17 +76,19 @@ type Styles struct {
 	Marks feedback.Styles
 }
 
-// DefaultStyles returns a [style.Neutral] [style.Solid] button on sc.
-func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, style.Neutral, style.Solid) }
+// DefaultButtonStyles returns a [style.Neutral] [style.Solid] button on sc.
+func DefaultButtonStyles(sc style.Scope) ButtonStyles {
+	return ButtonStylesFor(sc, style.Neutral, style.Solid)
+}
 
-// StylesFor returns a button on sc in tone t, drawn as variant v, one row
-// tall, as [style.Scope.Tone] draws them. An outline is in brackets, as
+// ButtonStylesFor returns a button on sc in tone t, drawn as variant v, one
+// row tall, as [style.Scope.Tone] draws them. An outline is in brackets, as
 // "[ Save ]". The key is a part of the button: a filled button's is joined
 // to its end, on a fill of its own a step from the face's, a solid's on
 // its tone's soft fill and a soft's on its pressed one, where those show
 // apart from the face's; otherwise it's in the face after the label, not
 // bold, or muted where the face has no fill. A press inverts the button.
-func StylesFor(sc style.Scope, t style.Tone, v style.Variant) Styles {
+func ButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles {
 	// What a filled button's key is drawn on, in state st.
 	keyFill := func(st style.State) lipgloss.Style {
 		if v == style.Solid {
@@ -96,7 +98,7 @@ func StylesFor(sc style.Scope, t style.Tone, v style.Variant) Styles {
 	}
 	filled := (v == style.Solid || v == style.Soft) &&
 		apart(keyFill(style.Idle).GetBackground(), sc.Tone(t, v, style.Idle).GetBackground())
-	look := func(st style.State) Look {
+	look := func(st style.State) ButtonLook {
 		face := sc.Tone(t, v, st)
 		switch {
 		case st.Has(style.Active):
@@ -113,7 +115,7 @@ func StylesFor(sc style.Scope, t style.Tone, v style.Variant) Styles {
 		}
 		// The keys don't show the focus: the face does.
 		kst := st &^ style.Focus
-		l := Look{
+		l := ButtonLook{
 			Face:    face.Padding(0, pad),
 			Bracket: lipgloss.NewStyle().Foreground(sc.Tone(t, style.Outline, st).GetBorderTopForeground()),
 			Box:     lipgloss.NewStyle(),
@@ -131,7 +133,7 @@ func StylesFor(sc style.Scope, t style.Tone, v style.Variant) Styles {
 		return l
 	}
 
-	s := Styles{
+	s := ButtonStyles{
 		Idle:            look(style.Idle),
 		Hover:           look(style.Hover),
 		Focused:         look(style.Focus),
@@ -173,14 +175,14 @@ func apart(a, b color.Color) bool {
 // flash is the longest a press shows.
 const flash = 120 * time.Millisecond
 
-// BoxedStylesFor returns a button on sc in tone t, drawn as variant v, in
-// a line, three rows tall: its face with the key beside it, inside a line
-// in the tone, or in the quiet line for [style.Neutral], which takes the
-// primary tone while it has focus. A disabled button's line is quiet.
-func BoxedStylesFor(sc style.Scope, t style.Tone, v style.Variant) Styles {
-	s := StylesFor(sc, t, v)
+// BoxedButtonStylesFor returns a button on sc in tone t, drawn as variant
+// v, in a line, three rows tall: its face with the key beside it, inside a
+// line in the tone, or in the quiet line for [style.Neutral], which takes
+// the primary tone while it has focus. A disabled button's line is quiet.
+func BoxedButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles {
+	s := ButtonStylesFor(sc, t, v)
 	s.Open, s.Close = "", ""
-	box := func(l *Look, st style.State) {
+	box := func(l *ButtonLook, st style.State) {
 		b := sc.Frame(t, st)
 		if st.Has(style.Disabled) && !st.Has(style.Focus) {
 			b = b.BorderForeground(sc.Line().GetForeground())
@@ -210,18 +212,9 @@ func inverted(st lipgloss.Style) lipgloss.Style {
 	return st
 }
 
-// focusOn is st with the keyboard's focus, as [style.Scope.Tone] shows it:
-// underlined, or italic where it's underlined or reversed already.
-func focusOn(st lipgloss.Style) lipgloss.Style {
-	if !st.GetUnderline() && !st.GetReverse() {
-		return st.Underline(true)
-	}
-	return st.Italic(true)
-}
-
 // look returns the look for the button's state: disabled, pressed,
 // focused, under the pointer, or at rest.
-func (s *Styles) look(disabled, pressed, focused, hovered bool) *Look {
+func (s *ButtonStyles) look(disabled, pressed, focused, hovered bool) *ButtonLook {
 	switch {
 	case disabled && focused:
 		return &s.DisabledFocused

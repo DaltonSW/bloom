@@ -22,8 +22,8 @@ type styles struct {
 
 	heading  lipgloss.Style
 	muted    lipgloss.Style
-	button   control.Styles
-	buttonOn control.Styles // with its float open
+	button   control.ButtonStyles
+	buttonOn control.ButtonStyles // with its float open
 	row      lipgloss.Style
 	rowHover lipgloss.Style
 	rowOpen  lipgloss.Style // the row whose menu is open
@@ -49,8 +49,8 @@ func newStyles(t *style.Theme) styles {
 		triangle: tri,
 		heading:  t.Heading(),
 		muted:    t.Muted(),
-		button:   control.StylesFor(t.Scope, style.Neutral, style.Outline),
-		buttonOn: control.StylesFor(t.Scope, style.Primary, style.Solid),
+		button:   control.ButtonStylesFor(t.Scope, style.Neutral, style.Outline),
+		buttonOn: control.ButtonStylesFor(t.Scope, style.Primary, style.Solid),
 		row:      t.Text().Padding(0, 1),
 		rowHover: style.Onto(t.Text(), t.Row(style.Hover)).Padding(0, 1),
 		rowOpen:  style.Onto(t.On(style.SelectedRow).Text(), t.Row(style.Selected)).Padding(0, 1),

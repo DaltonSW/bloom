@@ -158,7 +158,7 @@ func newModel() *model {
 	}{{"secret.edit", style.Primary}, {"secret.delete", style.Danger}, {"secret.promote", style.Warning}} {
 		a := m.find(b.id)
 		a.button = control.NewButton(a.b.Label).
-			Styles(control.StylesFor(m.theme.Scope, b.tone, style.Solid)).
+			Styles(control.ButtonStylesFor(m.theme.Scope, b.tone, style.Solid)).
 			OnPress(func() tea.Cmd { return m.use(a) })
 	}
 	m.focus.Set(paneMenu)

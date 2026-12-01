@@ -47,7 +47,7 @@ type confirm struct {
 // newConfirm returns the dialog, whose buttons take focus from focus, and
 // which closes with done.
 func newConfirm(st styles, focus *bloom.Focus, done func(restart bool) tea.Cmd) confirm {
-	button := func(label string, s control.Styles, restart bool) *control.Button {
+	button := func(label string, s control.ButtonStyles, restart bool) *control.Button {
 		return control.NewButton(label).Styles(s).FocusFrom(focus).
 			OnPress(func() tea.Cmd { return done(restart) })
 	}

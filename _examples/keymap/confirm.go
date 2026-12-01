@@ -47,9 +47,9 @@ func newConfirmDialog(id bloom.ID, lk *look) *confirmDialog {
 	// The buttons have the keys, which help lists with the dialog's layer.
 	sc := lk.theme.On(style.Raised)
 	d.yes = control.NewButton("open").Key(d.keys.Yes).OnPress(d.answer(true)).
-		Styles(control.StylesFor(sc, style.Primary, style.Solid))
+		Styles(control.ButtonStylesFor(sc, style.Primary, style.Solid))
 	d.no = control.NewButton("cancel").Key(d.keys.No).OnPress(d.answer(false)).
-		Styles(control.StylesFor(sc, style.Neutral, style.Soft))
+		Styles(control.ButtonStylesFor(sc, style.Neutral, style.Soft))
 	return d
 }
 

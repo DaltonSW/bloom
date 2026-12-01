@@ -31,10 +31,6 @@ const (
 	holdRepeat      = 150 * time.Millisecond
 )
 
-// tipFor is how long a press of a button whose status keeps it from
-// running shows why.
-const tipFor = 2500 * time.Millisecond
-
 // The button's own timers, which its Update takes.
 type (
 	holdDoneMsg struct {
@@ -45,9 +41,6 @@ type (
 		b   *Button
 		seq int
 	}
-	// redrawMsg draws the frame again, as any message does, such as to end
-	// a flash or what a press said.
-	redrawMsg struct{}
 )
 
 // Button is a button. Make one with [NewButton].
@@ -57,9 +50,9 @@ type Button struct {
 	glyph    string
 	tip      string
 	tipOpts  []bloom.TipOption
-	styles   Styles
-	stylesFn func() Styles
-	keys     key.Keys[KeyMap]
+	styles   ButtonStyles
+	stylesFn func() ButtonStyles
+	keys     key.Keys[ButtonKeyMap]
 	shortcut key.Keys[key.Binding]
 	mnemonic bool
 	bindKey  bool // the button binds its key, rather than only showing it
@@ -116,8 +109,8 @@ const (
 func NewButton(label string) *Button {
 	return &Button{
 		id: bloom.NewID("button"), label: label,
-		styles: DefaultStyles(style.Default().Scope),
-		keys:   key.NewKeys(DefaultKeyMap()),
+		styles: DefaultButtonStyles(style.Default().Scope),
+		keys:   key.NewKeys(DefaultButtonKeyMap()),
 		now:    time.Now,
 		spin:   anim.NewTicker(),
 		frames: anim.NewTicker(anim.FPS(30)),
@@ -147,13 +140,13 @@ func (b *Button) Tooltip(s string, opts ...bloom.TipOption) *Button {
 }
 
 // Styles sets how the button looks.
-func (b *Button) Styles(s Styles) *Button { b.styles = s; return b }
+func (b *Button) Styles(s ButtonStyles) *Button { b.styles = s; return b }
 
 // StylesFunc sets fn to give the styles each time the button is drawn, in
 // place of those set with Styles, such as to follow a theme that changes.
-func (b *Button) StylesFunc(fn func() Styles) *Button { b.stylesFn = fn; return b }
+func (b *Button) StylesFunc(fn func() ButtonStyles) *Button { b.stylesFn = fn; return b }
 
-func (b *Button) st() Styles {
+func (b *Button) st() ButtonStyles {
 	if b.stylesFn != nil {
 		return b.stylesFn()
 	}
@@ -161,10 +154,10 @@ func (b *Button) st() Styles {
 }
 
 // KeyMap sets the keys the button handles while it has focus.
-func (b *Button) KeyMap(km KeyMap) *Button { b.keys.Set(km); return b }
+func (b *Button) KeyMap(km ButtonKeyMap) *Button { b.keys.Set(km); return b }
 
 // Rebind has the button take its keys from lk, such as the user's keymap,
-// by their IDs: those of its [KeyMap], and its own key's.
+// by their IDs: those of its [ButtonKeyMap], and its own key's.
 func (b *Button) Rebind(lk key.Lookup) *Button {
 	b.keys.Use(lk)
 	b.shortcut.Use(lk)
@@ -333,7 +326,7 @@ func (b *Button) Focused() bool {
 func (b *Button) runs() bool { return !b.loading && b.status.Runs() }
 
 // dimmed reports whether the button is drawn disabled.
-func (b *Button) dimmed(st *Styles) bool {
+func (b *Button) dimmed(st *ButtonStyles) bool {
 	return b.disabled || st.Marks.Mark(b.status).Dim
 }
 
@@ -362,11 +355,6 @@ func (b *Button) run() tea.Cmd {
 	}
 	id := b.id
 	return tea.Batch(cmd, func() tea.Msg { return PressMsg{ID: id} })
-}
-
-// redraw draws the frame again after d, as any message does.
-func redraw(d time.Duration) tea.Cmd {
-	return tea.Tick(d, func(time.Time) tea.Msg { return redrawMsg{} })
 }
 
 // pinned reports whether why the button can't run shows now, after a
@@ -472,9 +460,9 @@ func (b *Button) pressing() bool {
 //
 // A program that routes keys with [bloom.Root.Key] gives it every message
 // but key presses, which reach the button's node there. For a program
-// that routes keys itself, it handles the keys of its [KeyMap] while it has
-// focus, and its own key always, as [key.Run] does, leaving the rest to
-// the owner.
+// that routes keys itself, it handles the keys of its [ButtonKeyMap] while
+// it has focus, and its own key always, as [key.Run] does, leaving the rest
+// to the owner.
 func (b *Button) Update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
@@ -527,7 +515,7 @@ func (b *Button) keyUp() {
 	b.hold = holdNone
 }
 
-func (b *Button) km() *KeyMap { return b.keys.Get() }
+func (b *Button) km() *ButtonKeyMap { return b.keys.Get() }
 
 // pressKey is the binding that presses the button while it has focus, and
 // ownKey its own key's, which work only while When says so.

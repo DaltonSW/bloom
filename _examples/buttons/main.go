@@ -83,35 +83,35 @@ func newModel() *model {
 	)
 
 	sc := t.Scope
-	button := func(label string, st control.Styles) *control.Button {
+	button := func(label string, st control.ButtonStyles) *control.Button {
 		b := control.NewButton(label).Styles(st).FocusFrom(&m.focus)
 		b.OnPress(func() tea.Cmd { m.last = label + " pressed"; return nil })
 		m.buttons = append(m.buttons, b)
 		return b
 	}
 	for _, v := range style.Variants() {
-		m.variants = append(m.variants, button(v.String(), control.StylesFor(sc, style.Primary, v)))
+		m.variants = append(m.variants, button(v.String(), control.ButtonStylesFor(sc, style.Primary, v)))
 	}
 	for _, tn := range style.Tones() {
-		m.tones = append(m.tones, button(tn.String(), control.StylesFor(sc, tn, style.Solid)))
+		m.tones = append(m.tones, button(tn.String(), control.ButtonStylesFor(sc, tn, style.Solid)))
 	}
 
-	m.run = button("Run", control.StylesFor(sc, style.Primary, style.Solid)).Glyph("▶").Key(m.keys.Run)
-	m.save = button("Save", control.StylesFor(sc, style.Neutral, style.Soft)).Key(m.keys.Save)
-	m.open = button("Open", control.StylesFor(sc, style.Info, style.Soft)).Key(m.keys.Open).Mnemonic(true)
+	m.run = button("Run", control.ButtonStylesFor(sc, style.Primary, style.Solid)).Glyph("▶").Key(m.keys.Run)
+	m.save = button("Save", control.ButtonStylesFor(sc, style.Neutral, style.Soft)).Key(m.keys.Save)
+	m.open = button("Open", control.ButtonStylesFor(sc, style.Info, style.Soft)).Key(m.keys.Open).Mnemonic(true)
 
-	m.boxed = button("Save", control.BoxedStylesFor(sc, style.Primary, style.Outline))
-	m.boxedSolid = button("Ship it", control.BoxedStylesFor(sc, style.Success, style.Solid))
+	m.boxed = button("Save", control.BoxedButtonStylesFor(sc, style.Primary, style.Outline))
+	m.boxedSolid = button("Ship it", control.BoxedButtonStylesFor(sc, style.Success, style.Solid))
 
-	m.deploy = button("Deploy", control.StylesFor(sc, style.Primary, style.Solid)).Glyph("⇡")
+	m.deploy = button("Deploy", control.ButtonStylesFor(sc, style.Primary, style.Solid)).Glyph("⇡")
 	m.deploy.OnPress(func() tea.Cmd {
 		m.last = "deploying…"
 		done := tea.Tick(2*time.Second, func(time.Time) tea.Msg { return deployDoneMsg{} })
 		return tea.Batch(m.deploy.SetLoading(true), done)
 	})
-	m.promote = button("Promote", control.StylesFor(sc, style.Warning, style.Solid)).
+	m.promote = button("Promote", control.ButtonStylesFor(sc, style.Warning, style.Solid)).
 		Status(feedback.Denied, "Needs a green build on main")
-	m.remove = button("Hold to delete", control.StylesFor(sc, style.Danger, style.Soft)).
+	m.remove = button("Hold to delete", control.ButtonStylesFor(sc, style.Danger, style.Soft)).
 		Hold(1200 * time.Millisecond)
 
 	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))

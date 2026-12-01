@@ -32,7 +32,7 @@ func Example() {
 	sc := style.Default().Scope
 	save := control.NewButton("Save").Glyph("✓").
 		Key(key.New("app.save", "save", "ctrl+s")).
-		Styles(control.StylesFor(sc, style.Primary, style.Solid)).
+		Styles(control.ButtonStylesFor(sc, style.Primary, style.Solid)).
 		OnPress(func() tea.Cmd {
 			fmt.Println("saved")
 			return nil
@@ -48,11 +48,11 @@ func Example() {
 }
 
 // Every variant, in one tone.
-func ExampleStylesFor() {
+func ExampleButtonStylesFor() {
 	sc := style.Default().Scope
 	var row []bloom.Child
 	for _, v := range style.Variants() {
-		row = append(row, control.NewButton("Save").Styles(control.StylesFor(sc, style.Primary, v)))
+		row = append(row, control.NewButton("Save").Styles(control.ButtonStylesFor(sc, style.Primary, v)))
 	}
 	fmt.Println(show(bloom.Row(row...).Gap(1), 40, 1))
 	// Output:
@@ -60,9 +60,9 @@ func ExampleStylesFor() {
 }
 
 // A boxed button, three rows tall.
-func ExampleBoxedStylesFor() {
+func ExampleBoxedButtonStylesFor() {
 	sc := style.Default().Scope
-	b := control.NewButton("Save").Styles(control.BoxedStylesFor(sc, style.Primary, style.Outline))
+	b := control.NewButton("Save").Styles(control.BoxedButtonStylesFor(sc, style.Primary, style.Outline))
 	fmt.Println(show(b, 20, 3))
 	// Output:
 	// ╭──────╮
@@ -89,4 +89,102 @@ func ExampleButton_Status() {
 	b.Press()
 	// Output:
 	//  ⊘ Deploy
+}
+
+// A choice of deploy strategies, as radios, one of which can't be chosen.
+func ExampleNewChoice() {
+	c := control.NewChoice(
+		control.Option[string]{Value: "rolling", Label: "Rolling", Detail: "one pod at a time"},
+		control.Option[string]{Value: "bluegreen", Label: "Blue/green", Detail: "swap all at once"},
+		control.Option[string]{Value: "canary", Label: "Canary", Disabled: true, Why: "needs a service mesh"},
+	).OnChange(func(msg control.ChoiceMsg[string]) tea.Cmd {
+		fmt.Println("chose", msg.Value)
+		return nil
+	})
+
+	fmt.Println(show(c, 30, 5))
+	// A program that routes keys itself passes them on; one that routes
+	// them with Root.Key needn't.
+	c.Focus()
+	c.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	// Canary, the last, can't be chosen, so this down goes on to the owner.
+	c.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	// Output:
+	// (•) Rolling
+	//     one pod at a time
+	// ( ) Blue/green
+	//     swap all at once
+	// ( ) Canary
+	// chose bluegreen
+}
+
+// Every look.
+func ExampleChoiceStylesFor() {
+	sc := style.Default().Scope
+	for _, look := range control.ChoiceLooks() {
+		c := control.NewChoice(
+			control.Option[int]{Value: 1, Label: "Day"},
+			control.Option[int]{Value: 7, Label: "Week"},
+			control.Option[int]{Value: 30, Label: "Month"},
+		).Styles(control.ChoiceStylesFor(sc, look, style.Primary)).Across(true)
+		c.SetValue(7)
+		fmt.Println(show(c, 50, 3))
+	}
+	// Output:
+	// ( ) Day  (•) Week  ( ) Month
+	// │ Day  Week  Month │
+	// ╭───────╮ ╭───────╮ ╭───────╮
+	// │ Day   │ │ Week  │ │ Month │
+	// ╰───────╯ ╰───────╯ ╰───────╯
+	// ‹ Week  ›
+}
+
+// The radio marks, and the ends of segments or the arrows of a cycle, are
+// strings of the styles, to draw in any characters.
+func ExampleChoiceStyles_marks() {
+	st := control.ChoiceStylesFor(style.Default().Scope, control.Radios, style.Primary)
+	st.On, st.Off = "[x]", "[ ]"
+	c := control.NewChoice(
+		control.Option[string]{Value: "s", Label: "Small"},
+		control.Option[string]{Value: "l", Label: "Large"},
+	).Styles(st)
+	fmt.Println(show(c, 20, 2))
+
+	st = control.ChoiceStylesFor(style.Default().Scope, control.Cycle, style.Primary)
+	st.Open, st.Close = "<", ">"
+	fmt.Println(show(c.Styles(st), 20, 1))
+	// Output:
+	// [x] Small
+	// [ ] Large
+	// < Small >
+}
+
+// A required choice starts with none chosen, and is invalid until the user
+// chooses one, such as for a form.
+func ExampleChoice_Required() {
+	c := control.NewChoice(
+		control.Option[string]{Value: "s", Label: "Small"},
+		control.Option[string]{Value: "l", Label: "Large"},
+	).Required(true)
+	fmt.Println(c.Check())
+	fmt.Println(show(c, 20, 3))
+	// Output:
+	// required
+	// ( ) Small
+	// ( ) Large
+	// ✗ required
+}
+
+// An option's key chooses it, its letter underlined in the label.
+func ExampleOption_key() {
+	c := control.NewChoice(
+		control.Option[string]{Value: "a", Label: "Apples", Key: "a"},
+		control.Option[string]{Value: "p", Label: "Pears", Key: "p"},
+	).Across(true)
+	c.Focus()
+	c.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	v, _ := c.Value()
+	fmt.Println(v)
+	// Output:
+	// p
 }

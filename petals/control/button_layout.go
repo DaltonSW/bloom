@@ -8,8 +8,6 @@ import (
 	"math"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"bloomfx.dev/petals/feedback"
 
@@ -21,16 +19,6 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
-
-// part is a run of the face's text, drawn in the face's style, or with
-// over drawn onto it. pad is the face's padding, which isn't underlined,
-// so a focus or a hover that underlines the face marks its text, not a
-// line under the whole button.
-type part struct {
-	s    string
-	over *lipgloss.Style
-	pad  bool
-}
 
 // Layout implements [bloom.Child]: the face, between its brackets, with
 // its key after it, in a box, one line tall unless the box has a frame, at
@@ -143,7 +131,7 @@ func (b *Button) drag(e on.Event) tea.Cmd {
 // face draws the face into sb: its padding, its mark, glyph and label, and
 // a hold's fill growing across it. m is where the key is in the label, and
 // k the key as it shows after it.
-func (b *Button) face(sb *strings.Builder, st *Styles, lk *Look, m mnemonic, k string) {
+func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m mnemonic, k string) {
 	faceStyle := lk.Face
 	padL, padR := faceStyle.GetPaddingLeft(), faceStyle.GetPaddingRight()
 	faceStyle = faceStyle.UnsetPadding()
@@ -239,42 +227,9 @@ func (b *Button) face(sb *strings.Builder, st *Styles, lk *Look, m mnemonic, k s
 	}
 }
 
-func render(sb *strings.Builder, p part, base lipgloss.Style) {
-	if p.over != nil {
-		base = style.Onto(*p.over, base)
-	}
-	if p.pad {
-		base = base.Underline(false)
-	}
-	sb.WriteString(base.Render(p.s))
-}
-
 // plainKeys writes keys in the program's glyphs, without styles, for the
 // button to style as a part of itself.
 var plainKeys = key.Kbd{Then: " ", Or: "/"}
-
-// padTo is s with spaces after it, to w cells.
-func padTo(s string, w int) string {
-	if n := w - ansi.StringWidth(s); n > 0 {
-		return s + strings.Repeat(" ", n)
-	}
-	return s
-}
-
-// center is s in the middle of w cells of spaces.
-func center(s string, w int) string {
-	n := w - ansi.StringWidth(s)
-	if n <= 0 {
-		return s
-	}
-	return strings.Repeat(" ", n/2) + s + strings.Repeat(" ", n-n/2)
-}
-
-// mnemonic is where in the label the letter of the button's key is.
-type mnemonic struct {
-	at, end int
-	ok      bool
-}
 
 // mnemonicAt finds the letter of sk in the label, for a [Button.Mnemonic]
 // button whose key is one letter, with or without modifiers, and in the
@@ -283,18 +238,5 @@ func (b *Button) mnemonicAt(sk *key.Binding) mnemonic {
 	if !b.mnemonic || !sk.Enabled() {
 		return mnemonic{}
 	}
-	strokes, err := key.Parse(sk.Keys[0])
-	if err != nil || len(strokes) != 1 {
-		return mnemonic{}
-	}
-	r, n := utf8.DecodeRuneInString(strokes[0].Key)
-	if n != len(strokes[0].Key) || !unicode.IsLetter(r) && !unicode.IsDigit(r) {
-		return mnemonic{}
-	}
-	for i, c := range b.label {
-		if unicode.ToLower(c) == unicode.ToLower(r) {
-			return mnemonic{at: i, end: i + utf8.RuneLen(c), ok: true}
-		}
-	}
-	return mnemonic{}
+	return mnemonicIn(b.label, sk.Keys[0])
 }

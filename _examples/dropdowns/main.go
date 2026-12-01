@@ -90,7 +90,7 @@ func newModel() *model {
 	m.profile = m.newSelect("Profile", 0, []string{
 		"default", "work", "presentation", "focus",
 	})
-	button := func(label string, st control.Styles, press func() tea.Cmd) *control.Button {
+	button := func(label string, st control.ButtonStyles, press func() tea.Cmd) *control.Button {
 		return control.NewButton(label).Styles(st).FocusFrom(&m.focus).OnPress(press)
 	}
 	m.buttons.settings = button("settings", m.st.button, m.openSettings).Key(m.keys.Settings).Mnemonic(true)

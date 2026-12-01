@@ -25,10 +25,10 @@ var (
 	ctrlS = tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 )
 
-// harness draws buttons in a row with a root that has the model's focus,
-// as a program does, keys routed with Root.Key, and the rest given to each
-// button's Update.
-type harness struct {
+// buttonHarness draws buttons in a row with a root that has the model's
+// focus, as a program does, keys routed with Root.Key, and the rest given
+// to each button's Update.
+type buttonHarness struct {
 	t       *testing.T
 	r       *bloom.Root
 	focus   bloom.Focus
@@ -38,15 +38,15 @@ type harness struct {
 	out     string
 }
 
-func newHarness(t *testing.T, bs ...*Button) *harness {
+func newButtonHarness(t *testing.T, bs ...*Button) *buttonHarness {
 	t.Helper()
-	h := &harness{t: t, buttons: bs, now: time.Unix(0, 0)}
+	h := &buttonHarness{t: t, buttons: bs, now: time.Unix(0, 0)}
 	h.r = bloom.New(bloom.WithFocus(&h.focus), bloom.WithClickDelay(false))
 	sc := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
 	for _, b := range bs {
 		b.FocusFrom(&h.focus).now = func() time.Time { return h.now }
 		if b.stylesFn == nil {
-			b.Styles(StylesFor(sc, style.Neutral, style.Solid))
+			b.Styles(ButtonStylesFor(sc, style.Neutral, style.Solid))
 		}
 		if b.onPress == nil {
 			id := b.ID()
@@ -57,7 +57,7 @@ func newHarness(t *testing.T, bs ...*Button) *harness {
 	return h
 }
 
-func (h *harness) layout() bloom.Child {
+func (h *buttonHarness) layout() bloom.Child {
 	cs := make([]bloom.Child, len(h.buttons))
 	for i, b := range h.buttons {
 		cs[i] = b
@@ -65,13 +65,13 @@ func (h *harness) layout() bloom.Child {
 	return bloom.Row(cs...).Gap(1)
 }
 
-func (h *harness) draw() { h.out = screen(h.r.Render(60, 3, h.layout())) }
+func (h *buttonHarness) draw() { h.out = screen(h.r.Render(60, 3, h.layout())) }
 
 // send gives each message to the root, a key through Root.Key, and the
 // rest to every button's Update, as a program does, drawing after each.
 // The commands that come back are run, but for timers, which the test
 // sends itself.
-func (h *harness) send(msgs ...tea.Msg) {
+func (h *buttonHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		h.r.Update(msg)
 		if k, ok := msg.(tea.KeyPressMsg); ok {
@@ -85,9 +85,9 @@ func (h *harness) send(msgs ...tea.Msg) {
 	}
 }
 
-func (h *harness) advance(d time.Duration) { h.now = h.now.Add(d) }
+func (h *buttonHarness) advance(d time.Duration) { h.now = h.now.Add(d) }
 
-func (h *harness) pressed(want ...bloom.ID) {
+func (h *buttonHarness) pressed(want ...bloom.ID) {
 	h.t.Helper()
 	if strings.Join(ids(h.presses), ",") != strings.Join(ids(want), ",") {
 		h.t.Fatalf("pressed %v, want %v", h.presses, want)
@@ -102,30 +102,12 @@ func ids(xs []bloom.ID) []string {
 	return out
 }
 
-// screen is s without its styles, the spaces at the ends of its lines
-// trimmed.
-func screen(s string) string {
-	lines := strings.Split(ansi.Strip(s), "\n")
-	for i, l := range lines {
-		lines[i] = strings.TrimRight(l, " ")
-	}
-	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
-}
-
-func down(x, y int) tea.Msg {
-	return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}
-}
-
-func up(x, y int) tea.Msg {
-	return tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft}
-}
-
-func TestPress(t *testing.T) {
+func TestButtonPress(t *testing.T) {
 	t.Parallel()
 
 	save := NewButton("Save").SetID("save")
 	other := NewButton("Other").SetID("other")
-	h := newHarness(t, save, other)
+	h := newButtonHarness(t, save, other)
 	if h.out != " Save   Other" {
 		t.Fatalf("drew %q", h.out)
 	}
@@ -155,13 +137,13 @@ func TestPress(t *testing.T) {
 	h.pressed("save", "save", "save", "other")
 }
 
-func TestFocusVisible(t *testing.T) {
+func TestButtonFocusVisible(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Save")
 	other := NewButton("Other")
-	h := newHarness(t, b, other)
-	st := StylesFor(style.Default().Scope, style.Primary, style.Solid)
+	h := newButtonHarness(t, b, other)
+	st := ButtonStylesFor(style.Default().Scope, style.Primary, style.Solid)
 	b.Styles(st)
 	// In 16 colors, a reversed fill shows the focus as italic.
 	italic := func() bool {
@@ -183,12 +165,12 @@ func TestFocusVisible(t *testing.T) {
 	}
 }
 
-func TestFlash(t *testing.T) {
+func TestButtonFlash(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Go")
-	h := newHarness(t, b)
-	b.Styles(StylesFor(style.Default().Scope, style.Primary, style.Solid))
+	h := newButtonHarness(t, b)
+	b.Styles(ButtonStylesFor(style.Default().Scope, style.Primary, style.Solid))
 	b.Focus()
 	h.send(enter)
 	if !b.pressing() {
@@ -201,12 +183,12 @@ func TestFlash(t *testing.T) {
 
 	// With motion off, there's none.
 	off := style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off))
-	if st := StylesFor(off.Scope, style.Primary, style.Solid); st.Flash != 0 {
+	if st := ButtonStylesFor(off.Scope, style.Primary, style.Solid); st.Flash != 0 {
 		t.Fatalf("flash %v with motion off", st.Flash)
 	}
 }
 
-func TestPressMsg(t *testing.T) {
+func TestButtonPressMsg(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Save").SetID("save")
@@ -224,12 +206,12 @@ func TestPressMsg(t *testing.T) {
 	}
 }
 
-func TestKey(t *testing.T) {
+func TestButtonKey(t *testing.T) {
 	t.Parallel()
 
 	save := NewButton("Save").SetID("save").Key(key.New("app.save", "save", "ctrl+s"))
 	other := NewButton("Other").SetID("other")
-	h := newHarness(t, save, other)
+	h := newButtonHarness(t, save, other)
 	if h.out != " Save ctrl+s   Other" {
 		t.Fatalf("drew %q", h.out)
 	}
@@ -281,7 +263,7 @@ func TestKey(t *testing.T) {
 	}
 }
 
-func TestRebind(t *testing.T) {
+func TestButtonRebind(t *testing.T) {
 	t.Parallel()
 
 	m, err := key.NewMap(map[string][]string{"app.save": {"ctrl+w"}, "button.press": {"x"}})
@@ -289,7 +271,7 @@ func TestRebind(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := NewButton("Save").Key(key.New("app.save", "save", "ctrl+s")).Rebind(m)
-	h := newHarness(t, b)
+	h := newButtonHarness(t, b)
 	if h.out != " Save ctrl+w" {
 		t.Fatalf("drew %q", h.out)
 	}
@@ -301,7 +283,7 @@ func TestRebind(t *testing.T) {
 // The test's own key, registered for a key.Map to rebind.
 var _ = key.Register(struct{ Save key.Binding }{key.New("app.save", "save", "ctrl+s")})
 
-func TestUpdateKeys(t *testing.T) {
+func TestButtonUpdateKeys(t *testing.T) {
 	t.Parallel()
 
 	var n int
@@ -323,13 +305,13 @@ func TestUpdateKeys(t *testing.T) {
 	}
 }
 
-func TestWhen(t *testing.T) {
+func TestButtonWhen(t *testing.T) {
 	t.Parallel()
 
 	ok := false
 	b := NewButton("Save").SetID("save").Key(key.New("app.save", "save", "ctrl+s")).
 		When(func() bool { return ok })
-	h := newHarness(t, b)
+	h := newButtonHarness(t, b)
 	before := h.out
 	h.send(down(2, 0), up(2, 0), ctrlS, enter)
 	h.pressed()
@@ -351,11 +333,11 @@ func TestWhen(t *testing.T) {
 	h.pressed("save", "save")
 }
 
-func TestDisabled(t *testing.T) {
+func TestButtonDisabled(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Save").Key(key.New("app.save", "save", "ctrl+s")).Disabled(true)
-	h := newHarness(t, b)
+	h := newButtonHarness(t, b)
 	h.send(down(2, 0), up(2, 0), ctrlS)
 	h.pressed()
 	if b.Focused() || h.focus.Current() != "" {
@@ -363,11 +345,11 @@ func TestDisabled(t *testing.T) {
 	}
 }
 
-func TestStatus(t *testing.T) {
+func TestButtonStatus(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Deploy").Status(feedback.Denied, "needs a green build")
-	h := newHarness(t, b)
+	h := newButtonHarness(t, b)
 	if h.out != " ⊘ Deploy" {
 		t.Fatalf("drew %q", h.out)
 	}
@@ -389,7 +371,7 @@ func TestStatus(t *testing.T) {
 	h.pressed(b.ID())
 }
 
-func TestTooltip(t *testing.T) {
+func TestButtonTooltip(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Deploy").Status(feedback.Denied, "needs a green build")
@@ -404,21 +386,21 @@ func TestTooltip(t *testing.T) {
 	}
 }
 
-func TestGlyph(t *testing.T) {
+func TestButtonGlyph(t *testing.T) {
 	t.Parallel()
 
-	h := newHarness(t, NewButton("").Glyph("⟳"), NewButton("Run").Glyph("▶"))
+	h := newButtonHarness(t, NewButton("").Glyph("⟳"), NewButton("Run").Glyph("▶"))
 	if h.out != " ⟳   ▶ Run" {
 		t.Fatalf("drew %q", h.out)
 	}
 }
 
-func TestLoading(t *testing.T) {
+func TestButtonLoading(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Save")
 	g := NewButton("Deploy").Glyph("▶")
-	h := newHarness(t, b, g)
+	h := newButtonHarness(t, b, g)
 	before := h.out
 	b.SetLoading(true)
 	g.SetLoading(true)
@@ -434,11 +416,11 @@ func TestLoading(t *testing.T) {
 	h.pressed(b.ID())
 }
 
-func TestHoldMouse(t *testing.T) {
+func TestButtonHoldMouse(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Delete").Hold(time.Second)
-	h := newHarness(t, b)
+	h := newButtonHarness(t, b)
 
 	// Let go too soon, and nothing's pressed.
 	h.send(down(2, 0))
@@ -483,11 +465,11 @@ func TestHoldMouse(t *testing.T) {
 	h.pressed(b.ID())
 }
 
-func TestHoldKey(t *testing.T) {
+func TestButtonHoldKey(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Delete").Hold(time.Second)
-	h := newHarness(t, b)
+	h := newButtonHarness(t, b)
 	b.Focus()
 
 	// A tap: no repeats come, so it lets go once the wait for the first

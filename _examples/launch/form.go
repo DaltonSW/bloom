@@ -61,7 +61,7 @@ func (f *form) newConfirm() *input.Text {
 // newButton returns the deploy button, which confetti bursts from.
 func (f *form) newButton() *control.Button {
 	return control.NewButton("deploy").FocusFrom(f.focus).
-		Styles(control.StylesFor(f.st.theme.Scope, style.Primary, style.Solid)).
+		Styles(control.ButtonStylesFor(f.st.theme.Scope, style.Primary, style.Solid)).
 		OnPress(f.deploy)
 }
 

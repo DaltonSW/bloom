@@ -46,9 +46,9 @@ func newDialog(st styles, next func() tea.Cmd) *dialog {
 	d := &dialog{st: st, presence: anim.NewPresence(anim.Duration(350 * time.Millisecond))}
 	keys, raised := defaultDialogKeys(), st.theme.On(style.Raised)
 	d.next = control.NewButton("next backdrop").Key(keys.Next).OnPress(next).
-		Styles(control.StylesFor(raised, style.Primary, style.Soft))
+		Styles(control.ButtonStylesFor(raised, style.Primary, style.Soft))
 	d.close = control.NewButton("close").Key(keys.Close).OnPress(d.presence.Hide).
-		Styles(control.StylesFor(raised, style.Neutral, style.Soft))
+		Styles(control.ButtonStylesFor(raised, style.Neutral, style.Soft))
 	return d
 }
 

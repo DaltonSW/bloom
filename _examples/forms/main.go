@@ -252,7 +252,7 @@ func (m *model) layers() []bloom.LayerNode {
 
 // newButton returns a button with ID id, labeled with it, drawn with st,
 // which takes focus from focus and runs press when pressed.
-func newButton(st control.Styles, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) *control.Button {
+func newButton(st control.ButtonStyles, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) *control.Button {
 	return control.NewButton(string(id)).SetID(id).Styles(st).FocusFrom(focus).OnPress(press)
 }
 

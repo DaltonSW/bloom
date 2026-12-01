@@ -28,8 +28,8 @@ type styles struct {
 	inputOn    lipgloss.Style
 	status     lipgloss.Style
 	backdrop   fx.Dim
-	button     control.Styles
-	buttonMain control.Styles // the save button
+	button     control.ButtonStyles
+	buttonMain control.ButtonStyles // the save button
 
 	// A list's line joins its field's sides, and the edge facing the field
 	// is left open: listBelow is a list that opens below its field, and
@@ -62,8 +62,8 @@ func newStyles(t *style.Theme) styles {
 		inputOn:    t.Field(style.Focus).Padding(0, 1),
 		status:     t.Muted(),
 		backdrop:   fx.Dim{Amount: 0.5},
-		button:     control.DefaultStyles(t.Scope),
-		buttonMain: control.StylesFor(t.Scope, style.Primary, style.Solid),
+		button:     control.DefaultButtonStyles(t.Scope),
+		buttonMain: control.ButtonStylesFor(t.Scope, style.Primary, style.Solid),
 
 		listBelow:    list.BorderTop(false),
 		listAbove:    list.BorderBottom(false),

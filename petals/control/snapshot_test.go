@@ -5,6 +5,7 @@
 package control
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -20,7 +21,7 @@ import (
 // UPDATE_SNAPSHOTS=true to write them anew.
 
 // states draws a button in each state worth drawing, a row each, in st.
-func states(st Styles) bloom.Child {
+func states(st ButtonStyles) bloom.Child {
 	at := time.Unix(0, 0)
 	clock := func() time.Time { return at }
 	var f bloom.Focus
@@ -51,7 +52,7 @@ func states(st Styles) bloom.Child {
 	)
 }
 
-func TestVariants(t *testing.T) {
+func TestButtonVariants(t *testing.T) {
 	t.Parallel()
 
 	themes := []struct {
@@ -65,17 +66,17 @@ func TestVariants(t *testing.T) {
 		for _, v := range style.Variants() {
 			t.Run(th.name+"-"+v.String(), func(t *testing.T) {
 				t.Parallel()
-				snapshot.RequireEqual(t, bloom.New().Render(64, 4, states(StylesFor(th.sc, style.Primary, v))))
+				snapshot.RequireEqual(t, bloom.New().Render(64, 4, states(ButtonStylesFor(th.sc, style.Primary, v))))
 			})
 		}
 		t.Run(th.name+"-boxed", func(t *testing.T) {
 			t.Parallel()
-			snapshot.RequireEqual(t, bloom.New().Render(64, 12, states(BoxedStylesFor(th.sc, style.Primary, style.Outline))))
+			snapshot.RequireEqual(t, bloom.New().Render(64, 12, states(BoxedButtonStylesFor(th.sc, style.Primary, style.Outline))))
 		})
 	}
 }
 
-func TestTones(t *testing.T) {
+func TestButtonTones(t *testing.T) {
 	t.Parallel()
 
 	sc := style.Default().Scope
@@ -83,16 +84,72 @@ func TestTones(t *testing.T) {
 	for _, v := range style.Variants() {
 		var row []bloom.Child
 		for _, tn := range style.Tones() {
-			row = append(row, NewButton(tn.String()).Styles(StylesFor(sc, tn, v)))
+			row = append(row, NewButton(tn.String()).Styles(ButtonStylesFor(sc, tn, v)))
 		}
 		rows = append(rows, bloom.Row(row...).Gap(1))
 	}
 	snapshot.RequireEqual(t, bloom.New().Render(80, 5, bloom.Column(rows...)))
 }
 
-func TestNarrow(t *testing.T) {
+func TestButtonNarrow(t *testing.T) {
 	t.Parallel()
 
 	b := NewButton("Deploy to production").Glyph("▶").Key(key.New("app.deploy", "deploy", "ctrl+d"))
 	snapshot.RequireEqual(t, bloom.New().Render(12, 1, b))
+}
+
+// choices draws a choice of st in each state worth drawing: focused, with
+// the pointer over an option, and one that's disabled, laid out across
+// with across set.
+func choices(st ChoiceStyles, across bool) bloom.Child {
+	focused := NewChoice(strategies()...).Styles(st).Across(across).Select(1)
+	focused.Focus()
+	focused.hovered = 3
+	disabled := NewChoice(strategies()...).Styles(st).Across(across).Select(1).Disabled(true)
+	return bloom.Column(focused, disabled).Gap(1)
+}
+
+func TestChoiceLooks(t *testing.T) {
+	t.Parallel()
+
+	for depth, sc := range depths() {
+		for _, look := range ChoiceLooks() {
+			for _, across := range []bool{false, true} {
+				always := look == Segments || look == Cycle
+				if always && across {
+					continue // always across
+				}
+				for _, w := range []int{64, 28} {
+					way := "down"
+					if across || always {
+						way = "across"
+					}
+					t.Run(fmt.Sprintf("%s-%s-%s-%d", depth, look, way, w), func(t *testing.T) {
+						t.Parallel()
+						snapshot.RequireEqual(t, bloom.New().Render(w, 0, choices(ChoiceStylesFor(sc, look, style.Primary), across)))
+					})
+				}
+			}
+		}
+	}
+}
+
+// The thumb of segments, partway between the option it left and the one
+// it's going to, over the labels between them.
+func TestChoiceMidSlide(t *testing.T) {
+	t.Parallel()
+
+	for depth, sc := range depths() {
+		t.Run(depth, func(t *testing.T) {
+			t.Parallel()
+			st := ChoiceStylesFor(sc, Segments, style.Primary)
+			st.Slide = style.Transition{Duration: time.Second}
+			at := time.Unix(0, 0)
+			c := NewChoice(strategies()...).Styles(st)
+			c.now = func() time.Time { return at }
+			c.choose(3)
+			at = at.Add(time.Second / 2)
+			snapshot.RequireEqual(t, bloom.New().Render(48, 1, c))
+		})
+	}
 }

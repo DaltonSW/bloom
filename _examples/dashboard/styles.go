@@ -34,8 +34,8 @@ type styles struct {
 	dialog      lipgloss.Style
 	dialogTitle lipgloss.Style
 	dialogText  lipgloss.Style
-	restart     control.Styles
-	cancel      control.Styles
+	restart     control.ButtonStyles
+	cancel      control.ButtonStyles
 	toast       lipgloss.Style
 
 	// The escape sequences that start the table's dim and green text. The
@@ -70,8 +70,8 @@ func newStyles(t *style.Theme) styles {
 		dialog:      raised.Frame(style.Warning, style.Idle).Border(lipgloss.ThickBorder()).Padding(1, 2),
 		dialogTitle: raised.Heading(),
 		dialogText:  raised.Muted(),
-		restart:     control.StylesFor(raised, style.Warning, style.Solid),
-		cancel:      control.StylesFor(raised, style.Neutral, style.Solid),
+		restart:     control.ButtonStylesFor(raised, style.Warning, style.Solid),
+		cancel:      control.ButtonStylesFor(raised, style.Neutral, style.Solid),
 		toast:       raised.Frame(style.Success, style.Idle).Padding(0, 1),
 
 		tableDim:  ansi.NewStyle().ForegroundColor(pal.Background.Muted.Color).String(),
