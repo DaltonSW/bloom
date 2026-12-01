@@ -34,7 +34,7 @@ type filterDoneMsg struct{}
 // such as the app's priority ctrl+c, still go around it.
 func newFilter(id bloom.ID, lk *look, focus *bloom.Focus, onChange func(query string)) *input.Text {
 	// ctrl+u clears it, while it holds a query; enter and esc are done's.
-	km := input.DefaultKeyMap()
+	km := input.DefaultTextKeyMap()
 	km.Clear = km.Clear.WithKeys("ctrl+u")
 	km.Submit = km.Submit.WithDisabled(true)
 	done := defaultFilterKeys().Done

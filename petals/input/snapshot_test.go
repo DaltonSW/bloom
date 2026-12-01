@@ -58,7 +58,7 @@ var looks = []struct {
 	look Look
 }{{"inset", Inset}, {"boxed", Boxed}, {"underline", Underline}, {"inline", Inline}}
 
-func TestLooks(t *testing.T) {
+func TestTextLooks(t *testing.T) {
 	t.Parallel()
 
 	sc := style.Default().Scope // the terminal's own 16 colors
@@ -75,7 +75,7 @@ func TestLooks(t *testing.T) {
 	}
 }
 
-func TestNoColor(t *testing.T) {
+func TestTextNoColor(t *testing.T) {
 	t.Parallel()
 
 	sc := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
@@ -85,6 +85,78 @@ func TestNoColor(t *testing.T) {
 				t.Parallel()
 				in := state.build(StylesFor(sc, look.look))
 				snapshot.RequireEqual(t, bloom.New().Render(44, 5, in))
+			})
+		}
+	}
+}
+
+const commitMessage = `fix(router): keep the trailing slash
+
+The matcher trimmed "/" before comparing, so /api/ and /api hit different handlers.`
+
+// areaStates are an area in each state worth drawing, built for a look's
+// styles.
+var areaStates = []struct {
+	name  string
+	build func(st Styles) *Area
+}{
+	{"placeholder", func(st Styles) *Area {
+		a := NewArea().Styles(st).Label("Notes").Rows(1, 4).Limit(500).Counter(true).
+			Placeholder("Anything the reviewer should know…")
+		a.Blur()
+		return a
+	}},
+	{"focused", func(st Styles) *Area {
+		return NewArea().Styles(st).Label("Notes").Rows(2, 4).Placeholder("Anything the reviewer should know…")
+	}},
+	{"scrolled", func(st Styles) *Area {
+		return NewArea().Styles(st).Label("Commit message").Rows(2, 4).Limit(500).Counter(true).
+			SetValue(commitMessage)
+	}},
+	{"numbered", func(st Styles) *Area {
+		a := NewArea().Styles(st).Label("hosts").Rows(2, 4).LineNumbers(true).Wrap(bloom.WrapNone).
+			SetValue("127.0.0.1 localhost\n10.0.4.12 api.internal.example.com api")
+		a.Editor().SetCursor(bloom.Pos{}, false)
+		return a
+	}},
+	{"invalid", func(st Styles) *Area {
+		a := NewArea().Styles(st).Label("Reply").Rows(2, 4).Prompt("> ").Required(true)
+		a.Check()
+		a.Blur()
+		return a
+	}},
+	{"disabled", func(st Styles) *Area {
+		return NewArea().Styles(st).Label("Notes").Rows(1, 4).SetValue("signed off by the release team").Disabled(true)
+	}},
+}
+
+func TestAreaLooks(t *testing.T) {
+	t.Parallel()
+
+	sc := style.Default().Scope // the terminal's own 16 colors
+	for _, look := range looks {
+		for _, size := range [][2]int{{44, 8}, {20, 8}} {
+			for _, state := range areaStates {
+				t.Run(fmt.Sprintf("%s-%s-%dx%d", look.name, state.name, size[0], size[1]), func(t *testing.T) {
+					t.Parallel()
+					a := state.build(StylesFor(sc, look.look))
+					snapshot.RequireEqual(t, bloom.New().Render(size[0], size[1], a))
+				})
+			}
+		}
+	}
+}
+
+func TestAreaNoColor(t *testing.T) {
+	t.Parallel()
+
+	sc := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
+	for _, look := range looks {
+		for _, state := range areaStates {
+			t.Run(look.name+"-"+state.name, func(t *testing.T) {
+				t.Parallel()
+				a := state.build(StylesFor(sc, look.look))
+				snapshot.RequireEqual(t, bloom.New().Render(44, 8, a))
 			})
 		}
 	}

@@ -10,8 +10,8 @@ import (
 	"bloomfx.dev/bloom/key"
 )
 
-// KeyMap is the keys a [Text] handles.
-type KeyMap struct {
+// TextKeyMap is the keys a [Text] handles.
+type TextKeyMap struct {
 	// Edit is the keys that move the caret and edit; see
 	// [textedit.DefaultKeyMap].
 	Edit textedit.KeyMap
@@ -24,10 +24,10 @@ type KeyMap struct {
 	Clear key.Binding
 }
 
-// DefaultKeyMap returns the editing keys, tab to accept ghost text, enter
+// DefaultTextKeyMap returns the editing keys, tab to accept ghost text, enter
 // to submit, and esc to clear.
-func DefaultKeyMap() KeyMap {
-	return KeyMap{
+func DefaultTextKeyMap() TextKeyMap {
+	return TextKeyMap{
 		Edit:   textedit.DefaultKeyMap(),
 		Accept: key.New("input.accept", "accept", "tab"),
 		Submit: key.New("input.submit", "submit", "enter"),
@@ -36,4 +36,27 @@ func DefaultKeyMap() KeyMap {
 }
 
 // Registered, so a [key.Map] knows the input's IDs.
-var _ = key.Register(DefaultKeyMap())
+var _ = key.Register(DefaultTextKeyMap())
+
+// AreaKeyMap is the keys an [Area] handles.
+type AreaKeyMap struct {
+	// Edit is the keys that move the caret and edit, enter starting a new
+	// line; see [textedit.DefaultKeyMap].
+	Edit textedit.KeyMap
+	// Submit checks the value, and sends a [SubmitMsg] once it's valid. It
+	// comes before Edit's keys, so bound to enter, it takes enter from
+	// Edit's Newline.
+	Submit key.Binding
+}
+
+// DefaultAreaKeyMap returns the editing keys, and alt+enter to submit, or
+// ctrl+enter in a terminal that tells it apart from enter.
+func DefaultAreaKeyMap() AreaKeyMap {
+	return AreaKeyMap{
+		Edit:   textedit.DefaultKeyMap(),
+		Submit: key.New("area.submit", "submit", "alt+enter", "ctrl+enter"),
+	}
+}
+
+// Registered, so a [key.Map] knows the area's IDs.
+var _ = key.Register(DefaultAreaKeyMap())

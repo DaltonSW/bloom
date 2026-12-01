@@ -1,0 +1,8 @@
+╭─\x1b[1m Commit message \x1b[m───────────────\x1b[2;3m 121/500 \x1b[m─╮
+│                                          │
+│ The matcher trimmed "/" before           ┃
+│ comparing, so /api/ and /api hit         ┃
+│ different handlers.                      ┃
+╰──────────────────────────────────────────╯
+                                            
+                                            

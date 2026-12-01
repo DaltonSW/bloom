@@ -87,3 +87,50 @@ func ExampleStylesFor() {
 	//        ─────────────────────────
 	// Branch feat/petals             ×
 }
+
+// typeArea types s into a, a key at a time, a newline with enter.
+func typeArea(a *input.Area, s string) {
+	for _, r := range s {
+		msg := tea.KeyPressMsg{Code: r, Text: string(r)}
+		if r == '\n' {
+			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
+		}
+		a.Update(msg, nil)
+	}
+}
+
+// A commit message, boxed with its label and counter on the border, that
+// grows from 2 rows to 4 as it's typed, its lines wrapping at words.
+func ExampleArea() {
+	msg := input.NewArea().Styles(input.StylesFor(style.Default().Scope, input.Boxed)).
+		Label("Commit message").Rows(2, 4).Limit(500).Counter(true)
+	msg.Blur()
+	fmt.Println(show(msg, 40, 6))
+
+	msg.Focus()
+	typeArea(msg, "fix(router): keep the trailing slash\n\nCompare cleaned paths.")
+	fmt.Println(show(msg, 40, 6))
+	// Output:
+	// ╭─ Commit message ───────────── 0/500 ─╮
+	// │                                      │
+	// │                                      │
+	// ╰──────────────────────────────────────╯
+	// ╭─ Commit message ──────────── 60/500 ─╮
+	// │ fix(router): keep the trailing       │
+	// │ slash                                │
+	// │                                      │
+	// │ Compare cleaned paths.               │
+	// ╰──────────────────────────────────────╯
+}
+
+// Line numbers and a prompt go before the rows, a number on a line's first.
+func ExampleArea_LineNumbers() {
+	quote := input.NewArea().Rows(1, 4).LineNumbers(true).Prompt("> ").
+		SetValue("Keyboard first,\nmouse equal: anything that looks clickable is.")
+	quote.Blur()
+	fmt.Println(show(quote, 36, 4))
+	// Output:
+	//  1 > Keyboard first,
+	//  2 > mouse equal: anything that
+	//    > looks clickable is.
+}

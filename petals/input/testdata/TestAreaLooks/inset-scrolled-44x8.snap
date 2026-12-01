@@ -1,0 +1,8 @@
+\x1b[1mCommit message\x1b[m                              
+ \x1b[1;4mfix(router): keep the trailing slash      \x1b[m 
+ \x1b[1;4m                                          \x1b[m 
+ \x1b[1;4mThe matcher trimmed "/" before comparing, \x1b[m 
+ \x1b[1;4mso /api/ and /api hit different handlers. \x1b[m 
+                                     \x1b[90m121/500\x1b[m
+                                            
+                                            

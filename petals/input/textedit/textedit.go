@@ -134,14 +134,24 @@ type Model struct {
 	onCut   func(text string) tea.Cmd
 	onPaste func() tea.Cmd
 	pasting bool // a paste asked for the clipboard, and waits for it
+
+	// count is Count, as of the buffer's revision countRev, so a counter
+	// drawn every frame doesn't walk the text each time.
+	count    int
+	countRev uint64
+	counted  bool
 }
 
 // New returns an empty, single-line model with the default keys.
 func New() *Model {
-	return &Model{
-		buf: bloom.NewBuffer(""), keys: DefaultKeyMap(), goal: -1,
+	m := &Model{
+		buf: &bloom.Buffer{}, keys: DefaultKeyMap(), goal: -1,
 		onCut: tea.SetClipboard, onPaste: readClipboard,
 	}
+	// Empty text is one empty line, as it is once edited, rather than none:
+	// a viewport draws a gutter, such as a line's number, beside it.
+	m.buf.SetLines("")
+	return m
 }
 
 // Multiline lets the text hold more than one line, and turns on the keys
@@ -255,7 +265,12 @@ func (m *Model) Line(i int) string { return m.buf.Text(i) }
 
 // Count returns how many graphemes the text holds, as [Model.Limit] counts
 // them.
-func (m *Model) Count() int { return graphemes(m.Value()) }
+func (m *Model) Count() int {
+	if rev := m.buf.Rev(); !m.counted || m.countRev != rev {
+		m.count, m.countRev, m.counted = graphemes(m.Value()), rev, true
+	}
+	return m.count
+}
 
 // Cursor returns where the caret is.
 func (m *Model) Cursor() Pos { return m.sel.Head }

@@ -1,0 +1,8 @@
+\x1b[34m╭─\x1b[39;1m Commit message \x1b[34;22m─╮\x1b[m
+\x1b[34m│\x1b[m comparing, so    \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m /api/ and /api   \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m hit different    \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m handlers.        \x1b[34m┃\x1b[m
+\x1b[34m╰──────────────────╯\x1b[m
+                    
+                    

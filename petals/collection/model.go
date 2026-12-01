@@ -30,10 +30,6 @@ const (
 	SelectMultiple
 )
 
-// WheelStep is how far a step of the mouse wheel goes, in rows, as bloom's
-// viewports go.
-const WheelStep = 3
-
 // Model is a collection: the items of a [Source], with a cursor over them, a
 // selection, a filter, and for a tree, what's expanded. It lays out only the
 // rows in sight. Make one with [New].
@@ -55,6 +51,7 @@ type Model struct {
 	keepOrder bool
 
 	wrap, free, typeahead, skipDisabled, doubleClick, noScrollbar bool
+	wheelStep                                                     int // rows a step of the wheel goes; 0 for the Root's
 
 	focus   *bloom.Focus
 	focused bool
@@ -199,6 +196,11 @@ func (m *Model) SkipDisabled(on bool) *Model {
 // something of its own, such as a preview, that a click should show before
 // committing to the item.
 func (m *Model) ActivateOnDoubleClick(on bool) *Model { m.doubleClick = on; return m }
+
+// WheelStep sets how many rows a step of the mouse wheel goes: the cursor
+// moves that many, or a [Model.Free] collection's rows scroll that many. Zero
+// or less, the default, uses the Root's [bloom.WithWheelStep], 3 unless set.
+func (m *Model) WheelStep(rows int) *Model { m.wheelStep = max(rows, 0); return m }
 
 // HideScrollbar sets whether the scrollbar is left out of the collection's
 // layout, such as to place [Model.Scrollbar] on the edge of a box around it.
@@ -693,17 +695,18 @@ func (m *Model) offset() int {
 	return v.First
 }
 
-// wheel scrolls the rows, or moves the cursor along them, leaving the wheel
-// to what the collection is in once it can't.
-func (m *Model) wheel(dy int) tea.Cmd {
+// wheel scrolls the rows, or moves the cursor along them, step rows a step
+// of the wheel, leaving the wheel to what the collection is in once it
+// can't.
+func (m *Model) wheel(dy, step int) tea.Cmd {
 	if m.free {
-		if m.scroll(m.offset() + dy*WheelStep) {
+		if m.scroll(m.offset() + dy*step) {
 			return nil
 		}
 		return passCmd
 	}
 	was := m.cur
-	if cmd := m.Step(dy * WheelStep); cmd != nil || m.cur != was {
+	if cmd := m.Step(dy * step); cmd != nil || m.cur != was {
 		return cmd
 	}
 	return passCmd // at its end: what it's in scrolls

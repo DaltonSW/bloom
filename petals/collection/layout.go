@@ -5,6 +5,7 @@
 package collection
 
 import (
+	"cmp"
 	"strings"
 
 	"bloomfx.dev/bloom"
@@ -51,11 +52,12 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 		body = bloom.Text(strings.Repeat(" ", st.Pad+lipgloss.Width(st.Lead)) + m.empty).Style(st.Note).Truncate()
 	} else {
 		cols := m.columns(&st)
+		step := cmp.Or(m.wheelStep, ctx.WheelStep())
 		list := bloom.List(n, func(j int) bloom.Child { return m.rowNode(ctx, &st, cols, j) }).
 			ID(m.listID).Offset(m.offsetIn(ctx.Frame())).Gap(st.Gap).
 			On(on.Scroll(func(_, dy int) tea.Cmd {
 				m.sync(ctx.Frame())
-				return m.wheel(dy)
+				return m.wheel(dy, step)
 			}))
 		if !m.loose && m.cur >= 0 {
 			list = list.Keep(m.cur)

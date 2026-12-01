@@ -86,6 +86,19 @@ func typed(m *Model, s string) {
 	}
 }
 
+// Empty text is one empty line, as a viewport shows it, before an edit as
+// after one.
+func TestEmptyIsALine(t *testing.T) {
+	m := New().Multiline(true)
+	if n := m.Buffer().Len(); n != 1 {
+		t.Fatalf("a new model's buffer has %d lines, want 1", n)
+	}
+	m.Reset("a").Reset("")
+	if n := m.Buffer().Len(); n != 1 {
+		t.Fatalf("reset to empty, the buffer has %d lines, want 1", n)
+	}
+}
+
 func TestTyping(t *testing.T) {
 	m := New()
 	typed(m, "hello world")

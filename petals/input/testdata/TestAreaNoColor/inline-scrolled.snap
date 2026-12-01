@@ -1,0 +1,8 @@
+\x1b[1mCommit message\x1b[m                              
+fix(router): keep the trailing slash        
+                                            
+The matcher trimmed "/" before comparing,   
+so /api/ and /api hit different handlers.   
+                                     \x1b[2;3m121/500\x1b[m
+                                            
+                                            

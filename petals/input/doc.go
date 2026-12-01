@@ -3,10 +3,16 @@
 // the LICENSE file.
 
 // Package input holds the text-entry petals, which share one editing core,
-// [bloomfx.dev/petals/input/textedit]. [Text] is a one-line field:
+// [bloomfx.dev/petals/input/textedit]. [Text] is a one-line field, and
+// [Area] multi-line text that grows with what's typed:
 //
 //	port := input.NewText().Label("Port").Restrict(unicode.IsDigit).Limit(5).Counter(true).
 //		Validate(checkPort).FocusFrom(&m.focus)
+//	msg := input.NewArea().Label("Commit message").Rows(4, 10).Limit(500).Counter(true).
+//		FocusFrom(&m.focus)
+//
+// Most of what follows is said of a Text, and holds for an Area too, but
+// where the Area section says otherwise.
 //
 // # Editing
 //
@@ -33,6 +39,25 @@
 // clears the value, and [Text.Counter] counts its characters, of its limit.
 // [Text.Label] goes before the field, or on its top edge with the counter in
 // a look with a border.
+//
+// # Text areas
+//
+// An [Area] is as tall as its text, wrapped at words, between the least and
+// most rows of [Area.Rows], past which it scrolls, keeping the caret in
+// sight; with no most, it grows into the room it's given. Enter starts a
+// line, up and down move by the rows lines wrap to, keeping to a column,
+// and pgup and pgdown by the field's height. [Area.Wrap] turns wrapping off,
+// for lines that scroll sideways. What's pasted keeps its lines and tabs.
+//
+// The wheel scrolls the text, by the Root's [bloom.WithWheelStep] rows a
+// step, or [Area.WheelStep]'s, and a scrollbar shows on the field's right
+// border, or in its last column without one, while the text doesn't all
+// fit. [Area.HideScrollbar] leaves them out, for scrollbars drawn outside
+// the area, such as on a box around it, following [Area.TextID].
+// [Area.LineNumbers] numbers the lines, and [Area.Prompt] and
+// [Area.PromptFunc] put a prompt before each row. Its label goes above the
+// field and its counter below it, unless the field has a top border to put
+// them on. It has no suffix, prefix, suggestions or clear button.
 //
 // # Validation
 //
@@ -65,19 +90,29 @@
 //
 // # Keys
 //
-// The input's bindings, in [DefaultKeyMap], by ID, besides those of the
+// The input's bindings, in [DefaultTextKeyMap], by ID, besides those of the
 // editing core (see [textedit.DefaultKeyMap]):
 //
 //	input.accept  tab    take the ghost text (right and end do too, at the end)
 //	input.submit  enter  check the value, and send it once it's valid
 //	input.clear   esc    clear a clearable input, while it holds a value
 //
+// An area's, in [DefaultAreaKeyMap], besides the editing core's, whose
+// textedit.newline, enter, starts a line:
+//
+//	area.submit   alt+enter, ctrl+enter  check the value, and send it once it's valid
+//
+// A message composer that sends on enter binds area.submit to enter, which
+// comes before the editing core's keys, and textedit.newline to shift+enter.
+//
 // # Styles
 //
-// [Styles] is how the input looks, from a [style.Scope]: [DefaultStyles],
+// [Styles] is how the inputs look, from a [style.Scope]: [DefaultStyles],
 // or [StylesFor] a [Look]: a filled [Inset] well, [Boxed] in a line with
-// the label on it, an [Underline], or [Inline] with no frame at all.
+// the label on it, an [Underline], or [Inline] with no frame at all. A Text
+// and an Area share them, each using the slots it has parts for.
 //
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.WithWheelStep]: https://pkg.go.dev/bloomfx.dev/bloom#WithWheelStep
 package input

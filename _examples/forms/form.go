@@ -65,7 +65,7 @@ func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
 	}
 	// The language input's enter picks a suggestion, with the form's binding
 	// on its node, rather than submitting.
-	km := input.DefaultKeyMap()
+	km := input.DefaultTextKeyMap()
 	km.Submit = km.Submit.WithDisabled(true)
 	f.inputs[fieldLanguage].KeyMap(km).Keys(key.Do(f.keys.Pick, func() tea.Cmd {
 		f.inputs[fieldLanguage].SetValue(f.suggestions()[0])

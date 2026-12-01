@@ -5,6 +5,7 @@
 package help
 
 import (
+	"cmp"
 	"strings"
 
 	"bloomfx.dev/bloom"
@@ -46,6 +47,7 @@ type Overlay struct {
 	snap   []bloom.KeyScope // the bindings as the overlay opened
 	filter *input.Text
 	offset int // how far the overlay is scrolled
+	wheel  int // rows a step of the wheel scrolls; 0 for the Root's
 }
 
 // NewOverlay returns an overlay of the bindings of root, the program's,
@@ -119,7 +121,7 @@ func (m *Overlay) km() *KeyMap {
 // [Bar] leaves them out.
 func (m *Overlay) syncFilter() {
 	km := m.keys.Get()
-	fk := input.DefaultKeyMap()
+	fk := input.DefaultTextKeyMap()
 	fk.Submit = fk.Submit.WithDisabled(true)
 	keep := fk.Clear.ID
 	key.Each(&fk, func(b *key.Binding) {
@@ -138,6 +140,11 @@ func (m *Overlay) syncFilter() {
 // [Bar.Annotate]). Give a [Bar] the same, so the two agree. The overlay
 // shows every hint, [key.Binding.Secondary] or not.
 func (m *Overlay) Annotate(fn func(h *Hint)) *Overlay { m.annotate = fn; return m }
+
+// WheelStep sets how many rows a step of the mouse wheel scrolls the
+// overlay, while its keys don't fit. Zero or less, the default, uses the
+// Root's [bloom.WithWheelStep], 3 unless set.
+func (m *Overlay) WheelStep(rows int) *Overlay { m.wheel = max(rows, 0); return m }
 
 // ScopeName sets fn to name each scope of the overlay, above its keys,
 // given its bindings but for the overlay's own. By default, and where fn
@@ -421,6 +428,7 @@ func (m *Overlay) overlay(ctx bloom.Context) bloom.Child {
 		}
 	}
 	page := max(view-1, 1)
+	step := cmp.Or(m.wheel, ctx.WheelStep())
 
 	edge := lipgloss.NewStyle()
 	if bg := box.GetBorderTopBackground(); isColor(bg) {
@@ -438,7 +446,7 @@ func (m *Overlay) overlay(ctx bloom.Context) bloom.Child {
 			m.offset = max(min(o, maxOff), 0)
 			return nil
 		})).
-		On(on.Scroll(func(_, dy int) tea.Cmd { return scroll(dy)() })).
+		On(on.Scroll(func(_, dy int) tea.Cmd { return scroll(dy * step)() })).
 		Keys(
 			// Scrolling goes without saying, so a bar leaves it out.
 			key.Do(km.Up.WithHidden(), scroll(-1)),

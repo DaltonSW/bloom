@@ -115,7 +115,7 @@ func newModel() *model {
 		})
 	m.list.SetExpanded("net", true).SetExpanded("net/http", true)
 	// The filter's enter is done's, which goes back to the list.
-	fkm := input.DefaultKeyMap()
+	fkm := input.DefaultTextKeyMap()
 	fkm.Submit = fkm.Submit.WithDisabled(true)
 	m.filter = input.NewText().SetID(paneFilter).FocusFrom(&m.focus).KeyMap(fkm).
 		Keys(key.Do(m.fk.Done, func() tea.Cmd { m.focus.Set(paneList); return nil })).

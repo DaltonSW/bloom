@@ -31,7 +31,7 @@ func (m *model) openSearch() tea.Cmd {
 // quits. Enter, and the keys that move through the results, are theirs, and
 // esc is the dialog's.
 func (m *model) newQuery() *input.Text {
-	km := input.DefaultKeyMap()
+	km := input.DefaultTextKeyMap()
 	km.Submit = km.Submit.WithDisabled(true)
 	km.Clear = m.keys.search.Clear
 	st := input.StylesFor(m.st.theme.On(style.Raised), input.Inline)

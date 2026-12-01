@@ -158,7 +158,7 @@ func (m *model) handlers() []key.Handler {
 func (m *model) annotate(h *help.Hint) {
 	k := &m.log.keys
 	switch h.ID {
-	case input.DefaultKeyMap().Submit.ID:
+	case input.DefaultTextKeyMap().Submit.ID:
 		h.Label = "find"
 	case k.Clear.ID:
 		h.Secondary = m.log.term == ""

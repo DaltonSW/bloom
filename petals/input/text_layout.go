@@ -5,40 +5,14 @@
 package input
 
 import (
-	"strconv"
-
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
-
-// field returns the box around the text as the input is now, and the style
-// of its label.
-func (m *Text) field(st *Styles) (box, label lipgloss.Style) {
-	invalid, focused := m.ShowsErr(), m.Focused()
-	switch {
-	case m.disabled:
-		return st.Disabled, st.LabelDisabled
-	case invalid && focused:
-		return st.InvalidFocused, st.LabelInvalid
-	case invalid:
-		return st.Invalid, st.LabelInvalid
-	case focused:
-		return st.Focused, st.LabelFocused
-	}
-	return st.Field, st.Label
-}
-
-// inkOf is the colors and attributes of box, without its frame, for what's
-// drawn in it.
-func inkOf(box lipgloss.Style) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(box.GetForeground()).Background(box.GetBackground()).
-		Bold(box.GetBold()).Italic(box.GetItalic()).Faint(box.GetFaint()).
-		Underline(box.GetUnderline()).Reverse(box.GetReverse())
-}
 
 // Layout implements [bloom.Child]: the field, with its label before it or
 // on its top edge, and the error under it once it shows. It doesn't change
@@ -47,7 +21,7 @@ func inkOf(box lipgloss.Style) lipgloss.Style {
 // sets from the mouse, and copies.
 func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	st := m.st()
-	box, labelStyle := m.field(&st)
+	box, labelStyle := m.look(&st)
 	ink := inkOf(box)
 	edged := box.GetBorderTopSize() > 0
 	km := m.km()
@@ -89,18 +63,9 @@ func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 		parts = append(parts, side(bloom.Text(s), s, st.MarkStyle, 6))
 	}
 
-	field := bloom.Box(box, bloom.Row(parts...)).ID(m.id)
-	switch {
-	case m.disabled:
-	case m.focus != nil:
-		// A click on it focuses it, with the model's focus: the Root moves
-		// that as the button goes down, and gives it keys while it has it.
-		field = field.Keys(m.handlers(ctx.Frame)...).Focusable()
-	case m.focused:
-		// Without the model's focus, the node can't take it, so it takes
-		// keys wherever the focus is: only while the input is focused.
-		field = field.Keys(m.handlers(ctx.Frame)...)
-	}
+	field := m.keyed(bloom.Box(box, bloom.Row(parts...)).ID(m.id), func() []key.Handler {
+		return m.handlers(ctx.Frame)
+	})
 	if edged {
 		edge := lipgloss.NewStyle().Background(box.GetBorderTopBackground())
 		if m.label != "" {
@@ -124,20 +89,6 @@ func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	return out
 }
 
-// count is the counter, how many characters the value holds, of its
-// limit, and its style.
-func (m *Text) count(st *Styles) (string, lipgloss.Style) {
-	n, limit := m.ed.Count(), m.ed.MaxLen()
-	s, cs := strconv.Itoa(n), st.Counter
-	if limit > 0 {
-		s += "/" + strconv.Itoa(limit)
-		if n >= limit {
-			cs = st.CounterFull
-		}
-	}
-	return s, cs
-}
-
 // minText is the fewest cells the text is given, before what's beside it
 // is dropped to make room.
 const minText = 6
@@ -147,8 +98,8 @@ const minText = 6
 func (m *Text) text(st *Styles, ink lipgloss.Style) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		pos := m.scrolled(ctx.Width())
-		vp := bloom.Viewport(m.ed.Buffer()).ID(m.textID()).At(pos).Style(ink).
-			OnScroll(func(p bloom.ViewportPos) tea.Cmd { m.pos = p; return nil })
+		vp := bloom.Viewport(m.ed.Buffer()).ID(m.TextID()).At(pos).Style(ink).
+			WheelStep(m.wheel).OnScroll(func(p bloom.ViewportPos) tea.Cmd { m.pos = p; return nil })
 		focused := m.Focused()
 		cur := st.Cursor
 		if !m.disabled {

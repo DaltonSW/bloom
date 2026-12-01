@@ -262,7 +262,7 @@ func (m *model) taskMenu() bloom.LayerNode {
 // its cursor as it changes, and while they're open, it takes every key, so
 // their keys come before the rest. Enter, as tab, takes one.
 func (m *model) newCommandLine() *input.Text {
-	km := input.DefaultKeyMap()
+	km := input.DefaultTextKeyMap()
 	km.Submit = km.Submit.WithDisabled(true)
 	return input.NewText().SetID(cmdID).FocusFrom(&m.focus).KeyMap(km).
 		Styles(input.DefaultStyles(m.st.theme.Scope)).

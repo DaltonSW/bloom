@@ -1,0 +1,8 @@
+\x1b[1mCommit message\x1b[m      
+ \x1b[1;4mbefore comparing, \x1b[m 
+ \x1b[1;4mso /api/ and /api \x1b[m 
+ \x1b[1;4mhit different     \x1b[34;22;24m┃\x1b[m
+ \x1b[1;4mhandlers.         \x1b[34;22;24m┃\x1b[m
+             \x1b[90m121/500\x1b[m
+                    
+                    
