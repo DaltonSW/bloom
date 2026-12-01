@@ -117,7 +117,6 @@ type renderer struct {
 	cursor   *tea.Cursor    // the cursor shown, picked from placed
 	placed   []placedCursor // the cursors painted this frame that may be shown
 	prev     []placedCursor // and those of the last frame
-	focus    *Focus         // the Root's focus, given by WithFocus
 	out      string
 	drawn    image.Point // size of the last composited frame
 	drawnEnv canvas.Env

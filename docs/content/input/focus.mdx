@@ -160,7 +160,9 @@ shows a cursor inside a focusable node only while that node is focused, so every
 cursor follows the focus. The cursor can be on the focusable node itself or anywhere inside it, such as on the text
 in a focusable box. The node that decides is the nearest focusable one with an ID: a focusable node without one,
 which `Focus` passes over, doesn't hide the cursor. A cursor in no such node is shown too, unless the focused node's
-cursor is in sight; of those, the one drawn last is shown. Without `WithFocus`, bloom shows the cursor drawn last, so give it only to the focused input:
+cursor is in sight; of those, the one drawn last is shown. A component laid out inside a node learns the same, for
+its own looks, from [`ctx.Focus()`](/bubble-tea/writing-components#look-focused-only-while-keys-reach-it). Without
+`WithFocus`, bloom shows the cursor drawn last, so give it only to the focused input:
 
 ```go
 in := bloom.Text(value).Style(style).ID(id).Focusable()

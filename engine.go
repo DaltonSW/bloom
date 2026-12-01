@@ -108,6 +108,7 @@ type engine struct {
 	screen     func() *Frame     // the Root's frame on screen, for Context.Frame; nil outside a Root
 	lastFrame  func() *Frame     // the Root's frame drawn last, which the screen can be behind; nil outside a Root
 	wheel      int               // rows a step of the mouse wheel scrolls; 0 for DefaultWheelStep
+	focus      *Focus            // the Root's focus, given by WithFocus; nil without one
 	// seeds counts the boxes this layout looked up in the last frame, to
 	// start animating from where they were then, and seedAt is where the
 	// last frame drew each ID, once more than scanSeeds are looked up. The
@@ -357,7 +358,9 @@ func (e *engine) expand(i int, c Child, avail Size) int {
 	s := new(laidSpace)
 	s.w.Store(int64(avail.W))
 	s.h.Store(int64(avail.H))
-	child := c.Layout(Context{space: s, wc: e.method == ansi.WcWidth, screen: e.screen, side: e.side, wheel: e.wheel})
+	ctx := Context{space: s, wc: e.method == ansi.WcWidth, screen: e.screen, side: e.side, wheel: e.wheel}
+	ctx.focused, ctx.focusOK = e.focusAt(i)
+	child := c.Layout(ctx)
 	root := -1
 	if child != nil && !absent(child) {
 		root = e.build(child, i, -1)
@@ -365,6 +368,26 @@ func (e *engine) expand(i int, c Child, avail Size) int {
 	b := &e.boxes[i]
 	b.expanded, b.expandedIn, b.space = root, e.side, s
 	return root
+}
+
+// focusAt reports how the Root's focus reaches box i, as it does keys and
+// the cursor (see [renderer.rankCursor]): ok when a node around it, or it,
+// can take the focus, and focused when the nearest such node with an ID
+// has it. One in something animating out, which takes no input, isn't
+// focused.
+func (e *engine) focusAt(i int) (focused, ok bool) {
+	if e.focus == nil {
+		return false, false
+	}
+	if e.boxes[i].inert {
+		return false, true
+	}
+	for j := i; j >= 0; j = e.boxes[j].parent {
+		if m := &e.boxes[j].meta; m.focusable && !m.id.IsZero() {
+			return e.focus.Is(m.id), true
+		}
+	}
+	return false, false
 }
 
 // viewOf returns the View of box i, a [ViewNode], calling it once per

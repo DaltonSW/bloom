@@ -283,6 +283,27 @@ the keys around them ([`key.Captures`](https://pkg.go.dev/bloomfx.dev/bloom/key#
 such as animation frames, from the parent's `Update`. See
 [Route keys to the focused node](/input/focus#route-keys-to-the-focused-node).
 
+### Look focused only while keys reach it
+
+A component that is part of another one, such as the rows of a list or the field inside a picker, doesn't take the
+focus itself: its node isn't focusable, and keys reach it while the node around it that is focusable has the focus.
+[`ctx.Focus()`](https://pkg.go.dev/bloomfx.dev/bloom#Context.Focus) tells it, as it's laid out, whether that's so, by
+the same rule the keys follow, so it can look focused exactly when it takes keys, without the parent telling it each
+time the focus moves:
+
+```go
+func (r *Rows) Layout(ctx bloom.Context) bloom.Child {
+	focused := r.active // as the parent set it
+	if in, ok := ctx.Focus(); ok {
+		focused = focused && in // and only while the focus reaches it
+	}
+	return r.draw(focused)
+}
+```
+
+`ok` is false when no node around the component can take the focus, or the root has no focus: keys reach it wherever
+the focus is then, and it's as focused as it was told.
+
 ### Give it an Update for parents that route keys themselves
 
 A program that routes keys with `Root.Key` doesn't need this. For one that doesn't, such as a parent that already

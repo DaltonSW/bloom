@@ -6,6 +6,7 @@ package bloom
 
 import (
 	"image"
+	"maps"
 	"slices"
 	"testing"
 
@@ -849,5 +850,58 @@ func TestFocusCursorPickedOnScreen(t *testing.T) {
 	)
 	if got := New().View(10, 2, tree).Cursor; got != nil {
 		t.Fatalf("without a focus, a cursor drawn before a covered one is shown at %v", got.Position)
+	}
+}
+
+func TestContextFocus(t *testing.T) {
+	t.Parallel()
+
+	type seen struct{ focused, ok bool }
+	got := map[string]seen{}
+	part := func(name string) Child {
+		return LayoutFunc(func(ctx Context) Child {
+			f, ok := ctx.Focus()
+			got[name] = seen{f, ok}
+			return Text(name)
+		})
+	}
+	tree := Column(
+		// A part of a node that takes the focus, as a list's rows are, even
+		// in a box between them without an ID.
+		Box(lipgloss.NewStyle(), Column(Box(lipgloss.NewStyle(), part("in")).Focusable(), part("in2"))).ID("pane").Focusable(),
+		// One of a node with an ID that can't take the focus is outside it.
+		Box(lipgloss.NewStyle(), part("free")).ID("label"),
+		// One inside another node that can take the focus belongs to the
+		// nearest.
+		Box(lipgloss.NewStyle(), Box(lipgloss.NewStyle(), part("inner")).ID("inner").Focusable()).ID("outer").Focusable(),
+	)
+
+	var f Focus
+	r := New(WithFocus(&f))
+	r.Render(20, 6, tree)
+	want := map[string]seen{"in": {false, true}, "in2": {false, true}, "free": {false, false}, "inner": {false, true}}
+	if !maps.Equal(got, want) {
+		t.Fatalf("nothing focused: %v, want %v", got, want)
+	}
+	f.Set("pane")
+	r.Render(20, 6, tree)
+	if !got["in"].focused || !got["in2"].focused || got["inner"].focused {
+		t.Fatalf("pane focused: %v", got)
+	}
+	f.Set("outer")
+	r.Render(20, 6, tree)
+	if got["inner"].focused || got["in"].focused {
+		t.Fatalf("outer focused: %v", got)
+	}
+	f.Set("inner")
+	r.Render(20, 6, tree)
+	if !got["inner"].focused {
+		t.Fatalf("inner focused: %v", got)
+	}
+
+	// Without a focus, nothing says.
+	Render(20, 6, tree)
+	if got["in"].ok {
+		t.Fatalf("without a focus: %v", got)
 	}
 }

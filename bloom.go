@@ -130,6 +130,8 @@ type Context struct {
 	screen func() *Frame // the Root's frame on screen, or nil outside a Root
 	side   Direction     // the side the layer the component is in went on; see Side
 	wheel  int           // rows a step of the mouse wheel scrolls; see WheelStep
+
+	focused, focusOK bool // how the focus reaches the component; see Focus
 }
 
 // laidSpace is the space a component is laid out in, which the [Context] it
@@ -178,6 +180,16 @@ func (c Context) Size() Size {
 // unless it's set, for a component that scrolls with the wheel itself, as
 // a viewport given [ViewportNode.OnScroll] does.
 func (c Context) WheelStep() int { return cmp.Or(c.wheel, DefaultWheelStep) }
+
+// Focus reports how the model's focus (see [WithFocus]) reaches the
+// component, as it reaches keys and the cursor: ok when a node around it can
+// take the focus (see [BoxNode.Focusable]), and focused when the nearest of
+// them has it. Keys reach the component only then, so a part of another
+// component, such as the rows of a list or the field of a picker, looks
+// focused only then too, whatever it was told. With no such node around
+// it, or no focus, ok is false, and keys reach the component wherever the
+// focus is. A component animating out has no focus.
+func (c Context) Focus() (focused, ok bool) { return c.focused, c.focusOK }
 
 // Side returns the side or corner of its node that the layer the component
 // is in was placed against with [LayerNode.AnchorTo], which is the opposite
