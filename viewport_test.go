@@ -2576,3 +2576,61 @@ func TestViewportShow(t *testing.T) {
 		t.Errorf("Show after an edit = %+v", got)
 	}
 }
+
+// A caret in sight is kept in sight as the viewport changes size, and the
+// viewport stays where that left it until the model scrolls it.
+func TestViewportCaretKeptInSightOnResize(t *testing.T) {
+	t.Parallel()
+
+	lines := make([]string, 10)
+	for i := range lines {
+		lines[i] = fmt.Sprintf("line %d", i)
+	}
+	b := NewBuffer(strings.Join(lines, "\n"))
+	sel := caretAt(8, 0)
+	pos := ViewportPos{Line: 2}
+	vp := func() ViewportNode {
+		return Viewport(b).ID("vp").At(pos).Caret(&sel).OnScroll(func(p ViewportPos) tea.Cmd { pos = p; return nil })
+	}
+	r := New()
+	top := func(h int) int {
+		t.Helper()
+		r.View(12, h, Column(Fixed(h, vp())))
+		v, ok := r.Frame().Viewport("vp")
+		if !ok {
+			t.Fatal("the viewport wasn't laid out")
+		}
+		if _, in := v.CaretCell(sel); !in {
+			t.Fatalf("at %d rows, the caret is out of sight, from line %d", h, v.First)
+		}
+		return v.First
+	}
+	if got := top(8); got != 2 {
+		t.Fatalf("at 8 rows, line %d is at the top, want 2, as asked", got)
+	}
+	if got := top(4); got != 5 {
+		t.Fatalf("shrunk to 4 rows, line %d is at the top, want 5, the caret on the last", got)
+	}
+	// The model still asks for line 2, which the viewport has moved from.
+	if got := top(4); got != 5 {
+		t.Fatalf("drawn again, line %d is at the top, want 5", got)
+	}
+	// The caret moved up to line 2, and the model asks for line 2 again to
+	// show it: that's the model's own request, which the viewport takes.
+	sel = caretAt(2, 0)
+	if got := top(4); got != 2 {
+		t.Fatalf("asked for line 2 again with the caret there, line %d is at the top", got)
+	}
+
+	// Scrolled by the model, the viewport goes where it's told, even with
+	// the caret out of sight, and stays there as it changes size.
+	pos = ViewportPos{Line: 0}
+	r.View(12, 4, Column(Fixed(4, vp())))
+	if v, _ := r.Frame().Viewport("vp"); v.First != 0 {
+		t.Fatalf("scrolled to line 0, line %d is at the top", v.First)
+	}
+	r.View(12, 3, Column(Fixed(3, vp())))
+	if v, _ := r.Frame().Viewport("vp"); v.First != 0 {
+		t.Fatalf("with the caret out of sight, resizing moved the top to line %d", v.First)
+	}
+}

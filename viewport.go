@@ -285,6 +285,12 @@ func (n ViewportNode) WheelStep(rows int) ViewportNode { n.wheel = max(rows, 0);
 // where it is drawn and read. The methods of [ViewportView] move the caret
 // by the rows the lines wrap to, to the ends of rows, and by pages, and
 // keep it in sight.
+//
+// As the viewport changes size, such as with the terminal, a caret that was
+// in sight is kept in sight, the viewport scrolled as little as it takes,
+// and it stays there while the model asks for the position it asked for
+// before; [ViewportView.Pos] in [Frame.Viewport] has where it went, to
+// scroll from.
 func (n ViewportNode) Caret(sel *Range) ViewportNode { n.caret = sel; return n }
 
 // OnCaret calls fn when the mouse moves the caret or changes what is
@@ -382,6 +388,13 @@ type ViewportView struct {
 	follow bool
 	gutter int  // how many columns the gutters took
 	caret  bool // a column past Width is kept for the caret
+
+	// For keeping a caret in sight as the viewport changes size: the
+	// position the model asked for, the buffer's revision, and whether Pos
+	// was moved from what was asked to keep the caret in sight.
+	asked ViewportPos
+	rev   uint64
+	kept  bool
 }
 
 // index returns the rows of the view's buffer at its width.
@@ -744,16 +757,35 @@ func (e *engine) layoutViewport(i int, n ViewportNode, r image.Rectangle) {
 		lines := n.buf.Len()
 		l.view.gutter = min(gutterWidth(n.gutters, lines), r.Dx())
 		l.content.Min.X += l.view.gutter
-		e.viewportRows(&l, n, lines)
+		e.viewportRows(&l, n, lines, e.lastView(i, n))
 	}
 	l.rows[1] = len(e.vpRows)
 	e.vps = append(e.vps, l)
 	e.boxes[i].vp = len(e.vps)
 }
 
+// lastView returns how viewport n, box i, was laid out in the frame drawn
+// last, when it has a caret to keep in sight and that frame showed it, with
+// the same buffer.
+func (e *engine) lastView(i int, n ViewportNode) *ViewportView {
+	if n.caret == nil || e.lastFrame == nil {
+		return nil
+	}
+	f := e.lastFrame()
+	if f == nil {
+		return nil
+	}
+	if j := f.find(e.boxes[i].key()); j >= 0 && f.entries[j].isVP && f.entries[j].vp.buf == n.buf {
+		return &f.entries[j].vp
+	}
+	return nil
+}
+
 // viewportRows clamps the position of viewport n, laid out as l, and notes
-// the rows in sight.
-func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int) {
+// the rows in sight. With prev, how it was laid out in the frame before,
+// a caret in sight there is kept in sight as the viewport changes size, and
+// from then on, until the model scrolls it.
+func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int, prev *ViewportView) {
 	v := &l.view
 	w, h := l.content.Dx(), l.content.Dy()
 	if n.caret != nil {
@@ -774,23 +806,58 @@ func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int) {
 	}
 
 	bottom := max(v.TotalRows-h, 0)
-	p := n.pos
-	row := 0
-	switch {
-	case p.Line >= lines:
-		row = bottom
-	case p.Line >= 0:
-		row = x.RowsBefore(p.Line) + min(max(p.Row, 0), x.RowsOf(p.Line)-1)
+	var line, sub, col int
+	place := func(p ViewportPos) {
+		row := 0
+		switch {
+		case p.Line >= lines:
+			row = bottom
+		case p.Line >= 0:
+			row = x.RowsBefore(p.Line) + min(max(p.Row, 0), x.RowsOf(p.Line)-1)
+		}
+		row = min(row, bottom)
+		line, sub = x.LineAt(row)
+		col = 0
+		if x.Uniform() {
+			col = min(max(p.X, 0), max(m.Widest-w, 0))
+		}
+		v.Row, v.First, v.Pos = row, line, ViewportPos{Line: line, Row: sub, X: col}
+		if n.follow && row == bottom {
+			v.Pos = ViewportPos{Line: ViewportEnd.Line, X: col}
+		}
 	}
-	row = min(row, bottom)
-	line, sub := x.LineAt(row)
-	col := 0
-	if x.Uniform() {
-		col = min(max(p.X, 0), max(m.Widest-w, 0))
-	}
-	v.Row, v.First, v.Pos = row, line, ViewportPos{Line: line, Row: sub, X: col}
-	if n.follow && row == bottom {
-		v.Pos = ViewportPos{Line: ViewportEnd.Line, X: col}
+
+	v.asked, v.rev = n.pos, n.buf.Rev()
+	place(n.pos)
+	if prev != nil {
+		// Where the caret is is worked out only when one of these needs it.
+		sel := clampRange(n.buf, *n.caret)
+		crow, cell := -1, 0
+		shows := func() bool {
+			if crow < 0 {
+				var scratch []int
+				crow, cell = x.CaretIn(linebuf.Pos(sel.Head), sel.EndOfRow, &scratch)
+			}
+			return v.show(x, v.Pos, v.Row, crow, cell) == v.Pos
+		}
+		if prev.kept && n.pos == prev.asked {
+			// The model hasn't asked for another position since the caret
+			// was last kept in sight, so the viewport stays where that left
+			// it, while that still shows the caret: a request equal to the
+			// old one that moves to the caret is the model's own.
+			place(prev.Pos)
+			if v.kept = shows(); !v.kept {
+				place(n.pos)
+			}
+		}
+		if prev.rev == v.rev && (prev.Rows != h || prev.Width != w) {
+			// The viewport changed size: a caret in sight before is kept in
+			// sight, scrolled to as little as it takes.
+			if _, seen := prev.CaretCell(sel); seen && !shows() {
+				place(v.show(x, v.Pos, v.Row, crow, cell))
+				v.kept = true
+			}
+		}
 	}
 
 	e.vpRows = x.InSight(line, sub, h, col, e.vpRows)
