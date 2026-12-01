@@ -1,0 +1,22 @@
+ Looks  Editor 2  Sidebar                                                       
+━━━━━━━─────────────────────────────────────────────────────────────────────────
+                                                                                
+  pill                                                                          
+   Services   Deploys 3   Logs   Settings                                       
+  compact pill, which makes room for the active tab                             
+   Services  Deploys 3 Logs Settings                                            
+  folder                                                                        
+   ╭──────────╮                                                                 
+   │ Services │  Deploys 3    Logs    Settings                                  
+  ─╯          ╰───────────────────────────────────────────────────────────────  
+  powerline                                                                     
+   Services  Deploys 3   Logs   Settings                                       
+  on-border                                                                     
+  ╭─[Services] Deploys 3  Logs  Settings ────────────────────────────────────╮  
+  │ showing services                                                         │  
+  ╰──────────────────────────────────────────────────────────────────────────╯  
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+ - · [/] switch tab · tab next · ctrl+c quit                                    

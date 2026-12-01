@@ -1,0 +1,22 @@
+ Looks  Editor 3  Sidebar                                                       
+─────────────────━━━━━━━━━──────────────────────────────────────────────────────
+                                                                                
+  vertical            ╭──────────────────────────────────────────────────────╮  
+  ▌ General           │ the general settings                                 │  
+    Network       2   │                                                      │  
+    Storage           │                                                      │  
+    Security          │                                                      │  
+    Billing           │                                                      │  
+    About             │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      │                                                      │  
+                      ╰──────────────────────────────────────────────────────╯  
+                                                                                
+ settings: general · ↑↓ switch tab · [/] switch tab · tab next · ctrl+c quit    
