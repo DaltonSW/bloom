@@ -1,0 +1,14 @@
+package main                  
+                              
+func main() {}                
+                              
+                              
+                              
+                              
+─ \x1b[1mspace\x1b[m ───────── \x1b[1mesc\x1b[m cancel ─
+ \x1b[1mf\x1b[22;2;3m → \x1b[mfind file                
+ \x1b[1mg\x1b[22;2;3m → \x1b[22;23;1m+git\x1b[m                     
+ \x1b[1mq\x1b[22;2;3m → \x1b[mquit                     
+ \x1b[1mQ\x1b[22;2;3m → \x1b[mquit all                 
+ \x1b[1mr\x1b[22;2;3m → \x1b[mrecent files             
+ \x1b[1mw\x1b[22;2;3m → \x1b[22;23;1m+window\x1b[m                  

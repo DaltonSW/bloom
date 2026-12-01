@@ -180,6 +180,112 @@ func DefaultOverlayStyles(sc style.Scope) OverlayStyles {
 	}
 }
 
+// Shape is where a [WhichKey] goes, and how it lays out its keys.
+type Shape uint8
+
+const (
+	// Sheet is a sheet across the bottom edge, as wide as the screen, its
+	// keys in a grid of as many columns as fit: neovim's which-key, or
+	// spacemacs.
+	Sheet Shape = iota
+	// Popup is a small box of one column, below the node [WhichKey.Near]
+	// names, or above it where there's no room, or in the bottom right
+	// corner: helix's infobox.
+	Popup
+	// Columns is a box in the bottom right corner, its keys in short
+	// columns, groups first, each marked with an icon: zellij's modes.
+	Columns
+)
+
+// WhichKeyStyles is how a [WhichKey] looks, and where it goes. Build them
+// from a scope with [DefaultWhichKeyStyles] or [WhichKeyStylesFor].
+type WhichKeyStyles struct {
+	// Shape is where the popup goes, and how it lays out its keys.
+	Shape Shape
+	// Box is the box around the popup, with the keys pressed so far on its
+	// top edge, and the sequence keys, such as back, at the end of its
+	// bottom edge, or of its top edge where it has no bottom border.
+	Box lipgloss.Style
+	// Crumb is each key pressed so far, on Box's top edge, with CrumbSep
+	// between them, such as " › ", in CrumbSepStyle.
+	Crumb         lipgloss.Style
+	CrumbSep      string
+	CrumbSepStyle lipgloss.Style
+	// Hints draws each key and its label, and the mark of a
+	// [feedback.Status] that can't run, or may not.
+	Hints feedback.Styles
+	// Arrow goes between a key and its label, in ArrowStyle, such as
+	// " → ".
+	Arrow      string
+	ArrowStyle lipgloss.Style
+	// Group is the label of a key that more keys go on from, after
+	// GroupMark, such as "+" in "+git".
+	Group     lipgloss.Style
+	GroupMark string
+	// GroupIcon is the icon of a group without one of its own from
+	// [WhichKey.Icon], such as "▸", in IconStyle, in a cell before each
+	// key. With neither, there is no such cell.
+	GroupIcon string
+	IconStyle lipgloss.Style
+	// GroupsFirst lists groups before the keys that run something.
+	GroupsFirst bool
+	// Hover is an entry under the pointer, which a click presses.
+	Hover lipgloss.Style
+	// Sep goes between the sequence keys' hints, such as " · ", in
+	// SepStyle.
+	Sep      string
+	SepStyle lipgloss.Style
+	// More is the note of how many keys didn't fit, such as "+3 more".
+	More lipgloss.Style
+	// Gap is the cells between columns of keys.
+	Gap int
+	// Open is how the popup comes in, and Close how it goes. The zero
+	// value of either is at once.
+	Open, Close style.Transition
+}
+
+// DefaultWhichKeyStyles returns the styles for a [Sheet] over sc.
+func DefaultWhichKeyStyles(sc style.Scope) WhichKeyStyles { return WhichKeyStylesFor(sc, Sheet) }
+
+// WhichKeyStylesFor returns the styles for a which-key of shape over sc,
+// drawn on its theme's [style.Overlay] layer.
+func WhichKeyStylesFor(sc style.Scope, shape Shape) WhichKeyStyles {
+	t := sc.Theme()
+	sc = t.On(style.Overlay)
+	s := WhichKeyStyles{
+		Shape:         shape,
+		Box:           sc.Frame(style.Neutral, style.Idle).Padding(0, 1),
+		Crumb:         sc.Heading(),
+		CrumbSep:      " › ",
+		CrumbSepStyle: sc.Subtle(),
+		Hints:         feedback.DefaultStyles(sc),
+		Arrow:         " → ",
+		ArrowStyle:    sc.Subtle(),
+		Group:         sc.ToneText(style.Primary).Bold(true),
+		GroupMark:     "+",
+		IconStyle:     sc.ToneText(style.Primary),
+		Hover:         sc.Row(style.Hover),
+		Sep:           " · ",
+		SepStyle:      sc.Subtle(),
+		More:          sc.Subtle().Italic(true),
+		Gap:           3,
+		Open:          t.Motion(style.MotionPopup),
+		Close:         t.Motion(style.MotionClose),
+	}
+	// The labels read in the text's own color, as they're what's read.
+	s.Hints.Label = sc.Text()
+	switch shape {
+	case Sheet:
+		// Only a line above it, as it runs from edge to edge.
+		s.Box = s.Box.BorderLeft(false).BorderRight(false).BorderBottom(false)
+	case Popup:
+		s.Arrow, s.Gap = "  ", 2
+	case Columns:
+		s.Arrow, s.GroupMark, s.GroupIcon, s.GroupsFirst = "  ", "", "▸", true
+	}
+	return s
+}
+
 // isColor reports whether c is a color, rather than none.
 func isColor(c color.Color) bool {
 	if c == nil {

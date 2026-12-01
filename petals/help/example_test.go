@@ -85,6 +85,55 @@ func ExampleOverlay_Attach() {
 	// enter open · q quit · ? more
 }
 
+// A which-key over the app: once "space" has waited its delay, here none,
+// it lists the keys that can follow, a group of git keys among them, named
+// for their IDs, which "g" opens. Rendering it is all the app does: the
+// root routes the keys.
+func ExampleWhichKey() {
+	ui := newRoot()
+	which := help.NewWhichKey(ui).Delay(0).Styles(help.WhichKeyStylesFor(theme.Scope, help.Popup))
+	app := func() bloom.Child {
+		return which.Attach(bloom.Text("main.go").ID("app").Keys(
+			key.Do(key.New("files.find", "find file", "space f"), noop),
+			key.Do(key.New("git.status", "status", "space g s"), noop),
+			key.Do(key.New("git.push", "push", "space g p"), noop),
+		))
+	}
+	press := func(k string) {
+		ui.Render(40, 8, app())
+		strokes, _ := key.Parse(k)
+		ui.Key(strokes[0].Msg())
+	}
+
+	press("space")
+	fmt.Println(strip(ui.Render(30, 7, app())))
+	press("g")
+	fmt.Println(strip(ui.Render(30, 7, app())))
+	// Output:
+	// main.go
+	//
+	//              ╭─ space ──────╮
+	//              │ f  find file │
+	//              │ g  +git      │
+	//              ╰─ esc cancel ─╯
+	//
+	// main.go
+	//
+	//          ╭─ space › g ──────╮
+	//          │ p  push          │
+	//          │ s  status        │
+	//          ╰─ backspace back ─╯
+}
+
+// strip returns s without its styles or the spaces that end its lines.
+func strip(s string) string {
+	lines := strings.Split(ansi.Strip(s), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
 // lastLine returns the last line of s, without its styles or the spaces
 // after it.
 func lastLine(s string) string {

@@ -1,0 +1,14 @@
+package main                                                            
+                                                                        
+func main() {}                                                          
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+\x1b[90m─\x1b[m \x1b[1mspace\x1b[90;22m › \x1b[39;1mg\x1b[m \x1b[90m──────────────────────────────\x1b[m \x1b[1mbackspace\x1b[m back\x1b[90m · \x1b[39;1mesc\x1b[m cancel \x1b[90m─\x1b[m
+ \x1b[1mb\x1b[90;22m → \x1b[34;1m+blame line\x1b[m   \x1b[90m∅ c → commit\x1b[m   \x1b[1mp\x1b[90;22m → \x1b[mpush   \x1b[1ms\x1b[90;22m → \x1b[mstatus                 
