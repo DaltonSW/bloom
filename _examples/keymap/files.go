@@ -62,6 +62,7 @@ func newFileList(id bloom.ID, lk *look, focus *bloom.Focus, files []string) *fil
 		SetID(id).
 		FocusFrom(focus).
 		KeyMap(keys.List).
+		HideScrollbar(true). // on the panel's border instead
 		Empty("no files match").
 		StylesFunc(func() collection.Styles { return fileStyles(lk.theme) }).
 		OnActivate(func(e collection.Event) tea.Cmd {
@@ -84,9 +85,11 @@ func (l *fileList) remove() tea.Cmd {
 	return func() tea.Msg { return statusMsg("deleted " + r.Key) }
 }
 
-// Layout implements [bloom.Child].
-func (l *fileList) Layout(bloom.Context) bloom.Child {
+// Layout implements [bloom.Child]: the list in a panel, its scrollbar on
+// the panel's right border.
+func (l *fileList) Layout(ctx bloom.Context) bloom.Child {
 	sc := l.look.theme.On(style.Surface)
 	title := bloom.Text("Files").Style(sc.Heading())
-	return bloom.Box(sc.Box(state(l.list.Focused())).Padding(0, 1), bloom.Column(bloom.Fixed(1, title), bloom.Fill(l.list)))
+	return bloom.Box(sc.Box(state(l.list.Focused())).Padding(0, 1), bloom.Column(bloom.Fixed(1, title), bloom.Fill(l.list))).
+		Edge(bloom.Right, bloom.Stretch, l.list.Scrollbar(ctx))
 }

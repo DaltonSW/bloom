@@ -2,12 +2,12 @@
    feedback    secret/app/db   keys brackets   read-only on   [o] read-only  [v] keys  [q] quit     
                                                                                                     
                                                                                                     
-      copy           [c]        One mark, wherever it shows                                         
-      ◇ edit         [e]        allowed     [d] delete      Runs                                    
-      ◇ rotate       [r]        unknown     [d]? delete     Not checked yet, so it may not run      
-    ▎ ◇ delete       [d]        denied      ⊘ [d] delete    You aren't allowed to do this           
-      ◇ promote      [p]        unavailable ∅ [d] delete    Not possible here                       
-      ∅ seal         [S]        read-only   ◇ [d] delete    Read-only: changes are turned off       
+      copy            [c]       One mark, wherever it shows                                         
+      ◇ edit          [e]       allowed     [d] delete      Runs                                    
+      ◇ rotate        [r]       unknown     [d]? delete     Not checked yet, so it may not run      
+    ▎ ◇ delete        [d]       denied      ⊘ [d] delete    You aren't allowed to do this           
+      ◇ promote       [p]       unavailable ∅ [d] delete    Not possible here                       
+      ∅ seal          [S]       read-only   ◇ [d] delete    Read-only: changes are turned off       
                                 pending     ⧗ [d] delete    Runs once it's approved                 
                                                                                                     
                                                                                                     

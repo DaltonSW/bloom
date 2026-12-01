@@ -156,6 +156,7 @@ func newModel() *model {
 		SetID(paneFiles).
 		FocusFrom(&m.focus).
 		StylesFunc(func() collection.Styles { return collection.DefaultStyles(m.theme.On(style.Surface)) }).
+		HideScrollbar(true). // on the panel's border instead
 		OnActivate(func(e collection.Event) tea.Cmd { m.status = "opened " + e.Key; return nil }).
 		Keys(m.fileHandlers()...)
 	m.focus.Set(paneFiles)
@@ -346,7 +347,11 @@ func (m *model) layout() bloom.Child {
 		setting("read-only", onOff(m.readOnly)),
 	).Gap(3)
 
-	list := bloom.Box(panel.Box(state(m.files.Focused())).Padding(0, 1), m.files)
+	// The files' scrollbar is on the panel's right border.
+	list := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
+		return bloom.Box(panel.Box(state(m.files.Focused())).Padding(0, 1), m.files).
+			Edge(bloom.Right, bloom.Stretch, m.files.Scrollbar(ctx))
+	})
 	info := bloom.Box(panel.Box(style.Idle).Padding(0, 1), bloom.Text(about).Style(panel.Muted()))
 	footer := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		return bloom.Row(bloom.Fixed(ctx.Width()*widths[m.width]/100, m.bar))

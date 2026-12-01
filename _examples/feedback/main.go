@@ -147,6 +147,7 @@ func newModel() *model {
 		SetID(paneMenu).
 		FocusFrom(&m.focus).
 		StylesFunc(func() collection.Styles { return collection.DefaultStyles(m.theme.On(style.Surface)) }).
+		HideScrollbar(true). // on the panel's border instead
 		Render(m.menuRow).
 		// Items aren't disabled, so what can't run is still activated, and
 		// says why.
@@ -345,7 +346,11 @@ func (m *model) layout() bloom.Child {
 		m.appHints(t.Scope),
 	).Gap(3)
 
-	menu := bloom.Box(panel.Box(state(m.menu.Focused())).Padding(0, 1), m.menu)
+	// The menu's scrollbar is on the panel's right border.
+	menu := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
+		return bloom.Box(panel.Box(state(m.menu.Focused())).Padding(0, 1), m.menu).
+			Edge(bloom.Right, bloom.Stretch, m.menu.Scrollbar(ctx))
+	})
 	legend := bloom.Box(panel.Box(style.Idle).Padding(0, 1), m.legend(panel))
 	return bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fixed(1, head),

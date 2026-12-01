@@ -4,12 +4,12 @@
    / filter                                                                               
                                                                                           
                                                                                           
-    ▎ [ ] ▸ archive                                                                  ┃    
-      [ ]   bufio                                                                    ┃    
-      [ ]   bytes                                                                    ┃    
-      [ ]   cmp                                                                      ┃    
-      [ ] ▸ compress                                                                 ┃    
-      [ ] ▸ container                                                                ┃    
+    ▎ [ ] ▸ archive                                                                    ┃  
+      [ ]   bufio                                                                      ┃  
+      [ ]   bytes                                                                      ┃  
+      [ ]   cmp                                                                        ┃  
+      [ ] ▸ compress                                                                   ┃  
+      [ ] ▸ container                                                                  ┃  
       [ ]   context                                                                       
       [ ] ▸ crypto                                                                        
       [ ] ▸ database                                                                      

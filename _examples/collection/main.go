@@ -103,6 +103,7 @@ func newModel() *model {
 		SetID(paneList).
 		FocusFrom(&m.focus).
 		Selection(modes[m.mode]).
+		HideScrollbar(true). // on the panel's border instead
 		Empty("no packages match").
 		StylesFunc(m.styles).
 		OnActivate(func(e collection.Event) tea.Cmd {
@@ -205,7 +206,11 @@ func (m *model) layout() bloom.Child {
 		setting("selection", modeNames[m.mode]),
 	).Gap(3)
 
-	list := bloom.Box(panel.Box(state(m.list.Focused())).Padding(0, 1), m.list)
+	// The list's scrollbar is on the panel's right border.
+	list := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
+		return bloom.Box(panel.Box(state(m.list.Focused())).Padding(0, 1), m.list).
+			Edge(bloom.Right, bloom.Stretch, m.list.Scrollbar(ctx))
+	})
 	footer := bloom.Row(bloom.Fill(bloom.Text(m.status).Style(t.Subtle()).Truncate()), m.bar)
 	return bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fixed(1, head),
