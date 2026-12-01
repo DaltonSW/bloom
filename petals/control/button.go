@@ -284,10 +284,13 @@ func (b *Button) SetLoading(on bool) tea.Cmd {
 // IsLoading reports whether the button is loading.
 func (b *Button) IsLoading() bool { return b.loading }
 
-// FocusFrom has the button take focus from f, the model's focus: it's
-// focused while f has its ID, and its node can be focused, so tab and a
-// click focus it, with [bloom.WithFocus]. Without it, the button keeps its
-// own, which only [Button.Focus] and [Button.Blur] move.
+// FocusFrom has the button take focus from f, the model's focus: it's focused
+// while f has its ID, and its node can be focused, so tab and a click focus
+// it, with [bloom.WithFocus]. Without it, the button keeps its own, which
+// only [Button.Focus] and [Button.Blur] move. Keeping its own, it's drawn
+// focused only while the focus reaches it too: while the nearest node around
+// it that can take the focus has it, if there's one (see
+// [bloom.Context.Focus]).
 func (b *Button) FocusFrom(f *bloom.Focus) *Button { b.focus = f; return b }
 
 // Focus focuses the button, unless it's disabled.

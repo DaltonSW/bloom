@@ -244,11 +244,11 @@ func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = f
 // focused while f has its ID, and its node can be focused, so [bloom.Root]
 // routes keys to it only then, and a click focuses it, with
 // [bloom.WithFocus]. Without it, the collection keeps its own, which only
-// [Model.Focus] and [Model.Blur] move: share the model's focus once
-// anything else on screen can take it. Keeping its own, it's drawn focused
-// only while the focus reaches it too, as keys do: while the nearest node
-// around it that can take the focus has it, if there is one (see
-// [bloom.Context.Focus]), as the rows of a list do as part of the list.
+// [Model.Focus] and [Model.Blur] move: share the model's focus once anything
+// else on screen can take it. Keeping its own, it's drawn focused only while
+// the focus reaches it too: while the nearest node around it that can take
+// the focus has it, if there is one (see [bloom.Context.Focus]), as the rows
+// of a list do as part of the list.
 func (m *Model) FocusFrom(f *bloom.Focus) *Model { m.focus = f; return m }
 
 // Focus focuses the collection.

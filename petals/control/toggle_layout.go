@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/drawfocus"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
@@ -23,11 +24,9 @@ import (
 // with the detail under it, wrapped to the room it's given, at its own
 // size otherwise. A click anywhere on it, the label too, flips it. It
 // doesn't change the toggle; the handlers it makes do, when they run.
-func (t *Toggle) Layout(bloom.Context) bloom.Child {
+func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
 	st := t.st()
-	// The focus shows as a browser's :focus-visible does: not once a click
-	// put it here, until a key is pressed.
-	focused := t.Focused() && (t.focus == nil || t.focus.Visible())
+	focused := drawfocus.Visible(ctx, t.Focused(), t.focus)
 	mk := st.Marks.Mark(t.status)
 	dim := t.disabled || mk.Dim
 	labeled := t.label != "" || mk.Prefix != ""

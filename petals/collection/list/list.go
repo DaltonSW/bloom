@@ -376,11 +376,13 @@ func (m *Model) OnActivate(fn func(e Event) tea.Cmd) *Model { m.onActivate = fn;
 // sends a [SelectMsg].
 func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = fn; return m }
 
-// FocusFrom has the list take focus from f, the model's focus: it's
-// focused while f has its ID, and its node can be focused, so [bloom.Root]
-// routes keys to it only then, and a click focuses it, with
-// [bloom.WithFocus]. Without it, the list keeps its own, which only
-// [Model.Focus] and [Model.Blur] move.
+// FocusFrom has the list take focus from f, the model's focus: it's focused
+// while f has its ID, and its node can be focused, so [bloom.Root] routes
+// keys to it only then, and a click focuses it, with [bloom.WithFocus].
+// Without it, the list keeps its own, which only [Model.Focus] and
+// [Model.Blur] move. Keeping its own, it's drawn focused only while the focus
+// reaches it too: while the nearest node around it that can take the focus
+// has it, if there's one (see [bloom.Context.Focus]).
 func (m *Model) FocusFrom(f *bloom.Focus) *Model {
 	m.focus = f
 	m.focusParts()

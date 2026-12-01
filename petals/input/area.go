@@ -228,8 +228,8 @@ func (m *Area) SetValue(s string) *Area {
 // keys to it only then, and a click focuses it, with [bloom.WithFocus].
 // Without it, the area keeps its own, which only [Area.Focus] and [Area.Blur]
 // move. Keeping its own, it's drawn focused only while the focus reaches it
-// too, as keys do: while the nearest node around it that can take the focus
-// has it, if there is one (see [bloom.Context.Focus]).
+// too: while the nearest node around it that can take the focus has it, if
+// there is one (see [bloom.Context.Focus]).
 func (m *Area) FocusFrom(f *bloom.Focus) *Area { m.focus = f; return m }
 
 // Update handles a message while the area has focus, given f, the frame on

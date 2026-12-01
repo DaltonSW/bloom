@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/drawfocus"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -24,7 +25,7 @@ import (
 // its key after it, in a box, one line tall unless the box has a frame, at
 // its own size however much room it's given. It doesn't change the button;
 // the handlers it makes do, when they run.
-func (b *Button) Layout(bloom.Context) bloom.Child {
+func (b *Button) Layout(ctx bloom.Context) bloom.Child {
 	st := b.st()
 	sk := b.shortcut.Get()
 	m := b.mnemonicAt(sk)
@@ -32,9 +33,7 @@ func (b *Button) Layout(bloom.Context) bloom.Child {
 	if sk.Enabled() && !m.ok {
 		k = plainKeys.Binding(*sk)
 	}
-	// The focus shows as a browser's :focus-visible does: not once a click
-	// put it here, until a key is pressed.
-	focused := b.Focused() && (b.focus == nil || b.focus.Visible())
+	focused := drawfocus.Visible(ctx, b.Focused(), b.focus)
 	dim := b.dimmed(&st)
 	lk := st.look(dim, b.pressing(), focused, b.hovered)
 

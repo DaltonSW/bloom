@@ -182,13 +182,14 @@ func (c Context) Size() Size {
 func (c Context) WheelStep() int { return cmp.Or(c.wheel, DefaultWheelStep) }
 
 // Focus reports how the model's focus (see [WithFocus]) reaches the
-// component, as it reaches keys and the cursor: ok when a node around it can
-// take the focus (see [BoxNode.Focusable]), and focused when the nearest of
-// them has it. Keys reach the component only then, so a part of another
-// component, such as the rows of a list or the field of a picker, looks
-// focused only then too, whatever it was told. With no such node around
-// it, or no focus, ok is false, and keys reach the component wherever the
-// focus is. A component animating out has no focus.
+// component: ok when a node around it can take the focus (see
+// [BoxNode.Focusable]), and focused when the nearest of them has it, as a
+// cursor inside it is shown only then. Keys reach the component then too,
+// so a part of another component that doesn't take the focus itself, such
+// as the rows of a list or the field of a picker, looks focused while its
+// owner has the focus, whatever it was told. With no such node around it,
+// or no focus, ok is false, and keys reach the component wherever the focus
+// is. A component animating out has no focus.
 func (c Context) Focus() (focused, ok bool) { return c.focused, c.focusOK }
 
 // Side returns the side or corner of its node that the layer the component

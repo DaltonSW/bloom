@@ -8,6 +8,8 @@ import (
 	"cmp"
 	"strings"
 
+	"bloomfx.dev/petals/internal/drawfocus"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
@@ -53,7 +55,7 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	} else {
 		cols := m.columns(&st)
 		step := cmp.Or(m.wheelStep, ctx.WheelStep())
-		focused := m.focusedIn(ctx)
+		focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
 		list := bloom.List(n, func(j int) bloom.Child { return m.rowNode(ctx, &st, cols, j, focused) }).
 			ID(m.listID).Offset(m.offsetIn(ctx.Frame())).Gap(st.Gap).
 			On(on.Scroll(func(_, dy int) tea.Cmd {
@@ -109,17 +111,6 @@ func (m *Model) offsetIn(f *bloom.Frame) int {
 		}
 	}
 	return m.offset()
-}
-
-// focusedIn reports whether the collection is drawn focused, laid out in
-// ctx: as it has the model's focus, or without it, as Focus and Blur set it,
-// and the focus reaches it, as it does keys (see [bloom.Context.Focus]).
-func (m *Model) focusedIn(ctx bloom.Context) bool {
-	focused := m.Focused()
-	if in, ok := ctx.Focus(); ok && m.focus == nil {
-		focused = focused && in
-	}
-	return focused
 }
 
 // rowNode lays out row j, drawn focused when focused is set.

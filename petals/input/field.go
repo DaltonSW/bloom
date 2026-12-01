@@ -189,17 +189,6 @@ func (m *field) Blur() {
 	m.shown = m.shown || m.edited
 }
 
-// focusedIn reports whether the input is drawn focused, laid out in ctx:
-// as it has the model's focus, or without it, as Focus and Blur set it, and
-// the focus reaches it, as it does keys (see [bloom.Context.Focus]).
-func (m *field) focusedIn(ctx bloom.Context) bool {
-	focused := m.Focused()
-	if in, ok := ctx.Focus(); ok && m.focus == nil {
-		focused = focused && in
-	}
-	return focused
-}
-
 // Focused reports whether the input has focus.
 func (m *field) Focused() bool {
 	if m.disabled {

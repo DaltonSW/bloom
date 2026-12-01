@@ -184,10 +184,13 @@ func (t *Toggle) changeable() bool { return !t.disabled && t.status.Runs() }
 // [ToggleMsg].
 func (t *Toggle) OnChange(fn func(ToggleMsg) tea.Cmd) *Toggle { t.onChange = fn; return t }
 
-// FocusFrom has the toggle take focus from f, the model's focus: it's
-// focused while f has its ID, and its node can be focused, so tab and a
-// click focus it, with [bloom.WithFocus]. Without it, the toggle keeps its
-// own, which only [Toggle.Focus] and [Toggle.Blur] move.
+// FocusFrom has the toggle take focus from f, the model's focus: it's focused
+// while f has its ID, and its node can be focused, so tab and a click focus
+// it, with [bloom.WithFocus]. Without it, the toggle keeps its own, which
+// only [Toggle.Focus] and [Toggle.Blur] move. Keeping its own, it's drawn
+// focused only while the focus reaches it too: while the nearest node around
+// it that can take the focus has it, if there's one (see
+// [bloom.Context.Focus]).
 func (t *Toggle) FocusFrom(f *bloom.Focus) *Toggle { t.focus = f; return t }
 
 // Focus focuses the toggle, unless it's disabled.

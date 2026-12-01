@@ -229,10 +229,13 @@ func (c *Choice[T]) OnChange(fn func(ChoiceMsg[T]) tea.Cmd) *Choice[T] {
 	return c
 }
 
-// FocusFrom has the choice take focus from f, the model's focus: it's
-// focused while f has its ID, and its node can be focused, so tab and a
-// click focus it, with [bloom.WithFocus]. Without it, the choice keeps its
-// own, which only [Choice.Focus] and [Choice.Blur] move.
+// FocusFrom has the choice take focus from f, the model's focus: it's focused
+// while f has its ID, and its node can be focused, so tab and a click focus
+// it, with [bloom.WithFocus]. Without it, the choice keeps its own, which
+// only [Choice.Focus] and [Choice.Blur] move. Keeping its own, it's drawn
+// focused only while the focus reaches it too: while the nearest node around
+// it that can take the focus has it, if there's one (see
+// [bloom.Context.Focus]).
 func (c *Choice[T]) FocusFrom(f *bloom.Focus) *Choice[T] { c.focus = f; return c }
 
 // Focus focuses the choice, unless it's disabled.

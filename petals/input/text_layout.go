@@ -5,6 +5,8 @@
 package input
 
 import (
+	"bloomfx.dev/petals/internal/drawfocus"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
@@ -21,7 +23,7 @@ import (
 // sets from the mouse, and copies.
 func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	st := m.st()
-	focused := m.focusedIn(ctx)
+	focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
 	box, labelStyle := m.look(&st, focused)
 	ink := inkOf(box)
 	edged := box.GetBorderTopSize() > 0

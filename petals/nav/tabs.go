@@ -184,11 +184,13 @@ func (t *Tabs[T]) OnChange(fn func(TabMsg[T]) tea.Cmd) *Tabs[T] { t.onChange = f
 func (t *Tabs[T]) OnClose(fn func(CloseMsg[T]) tea.Cmd) *Tabs[T] { t.onClose = fn; return t }
 
 // FocusFrom has the tabs take focus from f, the model's focus: they're
-// focused while f has their ID, and their node can be focused, so tab and
-// a click focus them, with [bloom.WithFocus], and the arrows switch tabs
-// while they have it. Without it, the tabs keep their own, which only
-// [Tabs.Focus] and [Tabs.Blur] move, and are switched by the keys that work
-// wherever the focus is, and the mouse.
+// focused while f has their ID, and their node can be focused, so tab and a
+// click focus them, with [bloom.WithFocus], and the arrows switch tabs while
+// they have it. Without it, the tabs keep their own, which only [Tabs.Focus]
+// and [Tabs.Blur] move, and are switched by the keys that work wherever the
+// focus is, and the mouse. Keeping their own, they're drawn focused only
+// while the focus reaches them too: while the nearest node around them that
+// can take the focus has it, if there's one (see [bloom.Context.Focus]).
 func (t *Tabs[T]) FocusFrom(f *bloom.Focus) *Tabs[T] { t.focus = f; return t }
 
 // Focus focuses the tabs.

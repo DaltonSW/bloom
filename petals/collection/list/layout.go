@@ -8,10 +8,12 @@ import (
 	"strconv"
 	"strings"
 
+	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/internal/drawfocus"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -30,7 +32,7 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	if m.rowKeys.Sync() {
 		m.applyKeys()
 	}
-	focused := m.Focused()
+	focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
 
 	frame := st.Frame
 	if focused {

@@ -8,6 +8,8 @@ import (
 	"math"
 	"strings"
 
+	"bloomfx.dev/petals/internal/drawfocus"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
@@ -39,12 +41,10 @@ func (c *Choice[T]) stateOf(i, cursor int, focused bool) optionState {
 // they're given, but for the details of radios and cards laid out down,
 // which wrap to it. It doesn't change the choice; the handlers it makes
 // do, when they run.
-func (c *Choice[T]) Layout(bloom.Context) bloom.Child {
+func (c *Choice[T]) Layout(ctx bloom.Context) bloom.Child {
 	st := c.st()
-	// The focus shows as a browser's :focus-visible does: not once a click
-	// put it here, until a key is pressed. With none chosen, it's on the
-	// option the next key chooses.
-	focused := c.Focused() && (c.focus == nil || c.focus.Visible())
+	// With none chosen, the focus is on the option the next key chooses.
+	focused := drawfocus.Visible(ctx, c.Focused(), c.focus)
 	cursor := c.chosen
 	if cursor < 0 {
 		cursor = c.step(-1, 1)

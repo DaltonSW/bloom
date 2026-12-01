@@ -239,8 +239,8 @@ func (m *Text) SetValue(s string) *Text {
 // Without it, the input keeps its own, which only [Text.Focus] and
 // [Text.Blur] move: share the model's focus once anything else on screen can
 // take it. Keeping its own, it's drawn focused only while the focus reaches
-// it too, as keys do: while the nearest node around it that can take the
-// focus has it, if there is one (see [bloom.Context.Focus]).
+// it too: while the nearest node around it that can take the focus has it, if
+// there is one (see [bloom.Context.Focus]).
 func (m *Text) FocusFrom(f *bloom.Focus) *Text { m.focus = f; return m }
 
 // Update handles a message while the input has focus, given f, the frame on

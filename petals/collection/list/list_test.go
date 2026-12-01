@@ -16,6 +16,7 @@ import (
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -473,5 +474,30 @@ func TestScrollbarOnBorder(t *testing.T) {
 	}
 	if got := lastCol(New(many).Styles(Boxed(DefaultStyles(sc), sc)).HideScrollbar(true)); strings.Contains(got, "┃") {
 		t.Fatalf("the border, hidden: %q", got)
+	}
+}
+
+func TestOwnFocusInPane(t *testing.T) {
+	t.Parallel()
+
+	// A list that keeps its own focus, its frame and its rows, looks
+	// focused only while the pane it's in has the model's.
+	sc := style.Default().Scope
+	inPane := func(m *Model, focused bool) string {
+		var f bloom.Focus
+		if focused {
+			f.Set("pane")
+		}
+		r := bloom.New(bloom.WithFocus(&f))
+		return r.Render(40, 10, bloom.Box(lipgloss.NewStyle(), m).ID("pane").Focusable())
+	}
+	focused := New(services()).Styles(Boxed(DefaultStyles(sc), sc))
+	blurred := New(services()).Styles(Boxed(DefaultStyles(sc), sc))
+	blurred.Blur()
+	if inPane(focused, true) == inPane(blurred, true) {
+		t.Fatal("focused and blurred look the same")
+	}
+	if inPane(focused, false) != inPane(blurred, true) {
+		t.Fatal("drawn focused in a pane without the focus")
 	}
 }

@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 
+	"bloomfx.dev/petals/internal/drawfocus"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
@@ -194,9 +196,7 @@ func (t *Tabs[T]) events(i int) []on.Handler {
 // doesn't change the tabs; the handlers it makes do, when they run.
 func (t *Tabs[T]) Layout(ctx bloom.Context) bloom.Child {
 	st := t.st()
-	// The focus shows as a browser's :focus-visible does: not once a click
-	// put it here, until a key is pressed.
-	focused := t.Focused() && (t.focus == nil || t.focus.Visible())
+	focused := drawfocus.Visible(ctx, t.Focused(), t.focus)
 
 	var body bloom.Child
 	if st.Look == Vertical {
