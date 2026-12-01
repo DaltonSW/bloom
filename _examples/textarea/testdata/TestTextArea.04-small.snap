@@ -1,0 +1,16 @@
+                                                
+  boxed · grows from 4 rows to 6, then scroll…  
+  ╭─ Commit message ─────────────── 209/500 ─╮  
+  │ fix(router): keep the trailing slash     ┃  
+  │                                          │  
+  │ The matcher trimmed the slash before     │  
+  ╰──────────────────────────────────────────╯  
+                                                
+  Notes                                         
+   Needs a note in the changelog.            ┃  
+                                                
+  ╭─ /etc/hosts ─────────────────────────────╮  
+  │ 4 .com db postgres.internal.example.com  ┃  
+  ╰───────────────────━━━━━━━━━━━━━━━━━━━━━━─╯  
+                                                
+ host…  alt+enter submit · ctrl+c quit · f1 more

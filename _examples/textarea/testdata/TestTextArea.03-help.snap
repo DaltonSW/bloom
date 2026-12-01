@@ -1,0 +1,30 @@
+                                                                            
+  boxed · grows from 4 rows to 6, then scrolls · counter                    
+  ╭─ Commit message ─────────────────────────────── 209/500 ─╮              
+  │ fix(router): keep the trailing slash                     ┃              
+  │                                                          ┃              
+  │ The matcher trimmed the slash before comparing, so       ┃              
+  │ /api/ and /api hit different handlers. Compare cleaned   ┃              
+  │ paths and redirect once.                                 ┃              
+  │ Fixes the flaky router test.                             │              
+  ╭─ Keys ──────────────────────────────────── type to filter           ─╮  
+  │ Area                              App            Focus               │  
+  │ alt+enter  submit                 f1      help   tab        next     │  
+  │ alt+a      select all             ctrl+c  quit   shift+tab  previous │  
+  │ ctrl+w     delete word back                                          │  
+  │ ctrl+u     delete to line start                                      │  
+  │ ctrl+z     undo                                                      │  
+  │ ∅ ctrl+y   redo                                                      │  
+  │ ∅ ctrl+x   cut                                                       │  
+  │ ctrl+v     paste                                                     │  
+  ╰──────────────────────────────────────────────────────────────────────╯  
+  │ 3 .internal.example.com api                              │              
+  │ 4 internal.example.com db postgres.internal.example.com  │              
+  ╰─────────────━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━─╯              
+                                                                            
+                                                                            
+                                                                            
+                                                                            
+                                                                            
+                                                                            
+ hosts: 4 lines                                esc close · tab next · ? help
