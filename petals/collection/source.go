@@ -35,8 +35,10 @@ type Item struct {
 	Reason   string
 	// Danger marks an item that destroys something.
 	Danger bool
-	// Inert marks a row that isn't an item, such as a heading or a
-	// separator: the cursor passes over it, and a filter leaves it out.
+	// Inert marks a row that isn't an item, such as a heading, which has
+	// text, or a separator, which hasn't: the cursor passes over it, and a
+	// filter leaves it out, but for a heading above items it matches (see
+	// [Model.FilterHeadings]).
 	Inert bool
 
 	// Children are the item's children, which makes it a branch of a tree

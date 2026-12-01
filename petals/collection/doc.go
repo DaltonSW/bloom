@@ -28,21 +28,24 @@
 //
 // # The cursor and scrolling
 //
-// One cursor, which keys, clicks, the mouse wheel and the scrollbar all
-// move, scrolling the rows as little as it can to keep it in sight. Rows
-// can be any height; only those in sight are laid out, with [bloom.List].
+// One cursor, which keys, clicks, the mouse wheel, the scrollbar and a drag
+// across the rows all move, scrolling the rows as little as it can to keep
+// it in sight. Rows can be any height; only those in sight are laid out,
+// with [bloom.List]. [Model.Drag] turns dragging off.
 //
 // # Selection
 //
 // [SelectNone] only activates items, [SelectSingle] selects the one
 // activated, and [SelectMultiple] marks any number, with ranges from shift
-// and a move or a click.
+// and a move or a click, or a drag.
 //
 // # Filtering
 //
 // [Model.Filter] shows the items whose text matches a query, best first,
 // with where they matched for highlighting. [Fuzzy] is the default
-// [Matcher], and [Contains] the plain one. [Model.Typeahead] moves the
+// [Matcher], and [Contains] the plain one. A heading stays above the
+// matches of its group, which go best first among themselves, unless
+// [Model.FilterHeadings] turns that off. [Model.Typeahead] moves the
 // cursor to the item starting with what's typed.
 //
 // # Keys

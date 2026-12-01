@@ -112,8 +112,12 @@ type view struct {
 	// direct is set while the rows are the source's own items, n of them.
 	direct bool
 	n      int
-	flat   bool // no item is a branch
-	src    Source
+	// matched is how many items the filter matched.
+	matched int
+	// headings keeps the headings of the groups a filter matches in.
+	headings bool
+	flat     bool // no item is a branch
+	src      Source
 }
 
 // count is how many rows there are.
@@ -151,9 +155,9 @@ func flagsOf(it *Item) rowFlags {
 
 // build works the rows out from src, expanded as expanded has it, filtered
 // by match when it isn't nil, the best matches first when rank is set and
-// src is flat.
+// src is flat: within each heading's group, while the headings stay.
 func (v *view) build(src Source, match MatchFunc, expanded map[string]bool, rank bool) {
-	v.rows, v.pos, v.src, v.direct, v.n = v.rows[:0], v.pos[:0], src, false, 0
+	v.rows, v.pos, v.src, v.direct, v.n, v.matched = v.rows[:0], v.pos[:0], src, false, 0, 0
 	v.flat = true
 	if src == nil {
 		v.direct, v.src = true, Items(nil)
@@ -163,7 +167,16 @@ func (v *view) build(src Source, match MatchFunc, expanded map[string]bool, rank
 		// The filter finds whether src is flat as it reads it.
 		v.filter(src, 0, -1, match, expanded, false)
 		if rank && v.flat {
-			slices.SortStableFunc(v.rows, func(a, b row) int { return b.score - a.score })
+			// Each heading's group on its own, as the headings stay put.
+			byScore := func(a, b row) int { return b.score - a.score }
+			from := 0
+			for j := range v.rows {
+				if v.rows[j].has(rowInert) {
+					slices.SortStableFunc(v.rows[from:j], byScore)
+					from = j + 1
+				}
+			}
+			slices.SortStableFunc(v.rows[from:], byScore)
 		}
 		return
 	}
@@ -201,15 +214,28 @@ func (v *view) walk(src Source, depth, parent int, expanded map[string]bool) {
 // descendants that match, expanded to show them whatever was expanded
 // before, reporting whether it added any. With all, it adds every item but
 // inert ones, as it does the children of an expanded branch that matched,
-// or of one among such children, matching them all the same.
+// or of one among such children, matching them all the same. With the
+// view's headings, a heading stays above the items it adds after it, up to
+// the next inert row; separators don't stay.
 func (v *view) filter(src Source, depth, parent int, match MatchFunc, expanded map[string]bool, all bool) bool {
 	start := len(v.rows)
+	// head is the row of the heading added last, until an item is added
+	// after it, or -1: a heading with nothing under it is taken back.
+	head := -1
 	for i := range src.Len() {
 		it := src.Item(i)
 		if depth == 0 && it.branch() {
 			v.flat = false
 		}
 		if it.Inert {
+			if head >= 0 {
+				v.rows = v.rows[:head]
+			}
+			head = -1
+			if v.headings && it.Text != "" {
+				head = len(v.rows)
+				v.rows = append(v.rows, row{src: src, i: i, parent: parent, depth: depth, flags: flagsOf(&it)})
+			}
 			continue
 		}
 		at, pat := len(v.rows), len(v.pos)
@@ -218,6 +244,7 @@ func (v *view) filter(src Source, depth, parent int, match MatchFunc, expanded m
 		r := row{src: src, i: i, parent: parent, depth: depth, score: score, pos: pat, npos: len(pos) - pat, flags: flagsOf(&it)}
 		if ok {
 			r.flags |= rowMatched
+			v.matched++
 		}
 		v.rows = append(v.rows, r)
 		every := (ok || all) && r.has(rowBranch) && expanded[it.key()]
@@ -233,6 +260,12 @@ func (v *view) filter(src Source, depth, parent int, match MatchFunc, expanded m
 		case !ok && !all:
 			v.rows, v.pos = v.rows[:at], v.pos[:pat]
 		}
+		if len(v.rows) > at {
+			head = -1
+		}
+	}
+	if head >= 0 {
+		v.rows = v.rows[:head]
 	}
 	return len(v.rows) > start
 }

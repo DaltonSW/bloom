@@ -262,3 +262,54 @@ func TestMouseTreeArrowAfterReload(t *testing.T) {
 	h.Locate(reel.Contains("docs")).Offset(-2, 0).LeftClick()
 	h.Wait("x-ray").Wait("on x-ray | -")
 }
+
+func TestMouseDrag(t *testing.T) {
+	t.Parallel()
+
+	// A drag takes the cursor along, and isn't a click: nothing activates.
+	h := drive(t, New(words()), 40, 4)
+	from := h.Locate(reel.Contains("alpha"))
+	from.LeftDrag(h.Locate(reel.Contains("charlie")))
+	h.Wait("on charlie | -")
+
+	// Past the bottom, onto the status line, it scrolls the rows a row at
+	// a time as it moves.
+	from = h.Locate(reel.Contains("delta"))
+	from.LeftDrag(from.Offset(0, 1))
+	h.Wait("on echo | -").WaitNot("alpha")
+}
+
+func TestMouseDragMarks(t *testing.T) {
+	t.Parallel()
+
+	// In a multiple selection, a drag marks every row from where it
+	// started, on top of what's marked.
+	h := drive(t, New(Strings("alpha", "bravo", "charlie", "delta", "echo")).Selection(SelectMultiple), 60, 5)
+	h.Locate(reel.Contains("echo")).LeftClick().Wait("selected echo")
+	// A drag over rows sends a selection for each, in any order, so the
+	// screen says what's marked.
+	h.Locate(reel.Contains("alpha")).LeftDrag(h.Locate(reel.Contains("charlie")))
+	h.Wait("on charlie |").Wait("[x] alpha").Wait("[x] bravo").Wait("[x] charlie").Wait("[ ] delta").Wait("[x] echo")
+}
+
+func TestMouseDragWithinRow(t *testing.T) {
+	t.Parallel()
+
+	// A drag that stays on the row it started on is the click it would
+	// have been.
+	h := drive(t, New(words()), 40, 4)
+	at := h.Locate(reel.Contains("charlie"))
+	at.LeftDrag(at.Offset(3, 0))
+	h.Wait("on charlie | activated charlie")
+}
+
+func TestMouseDragOff(t *testing.T) {
+	t.Parallel()
+
+	h := drive(t, New(words()).Drag(false), 40, 4)
+	h.Locate(reel.Contains("alpha")).LeftDrag(h.Locate(reel.Contains("charlie")))
+	h.WaitSettle()
+	if got := h.View(); !strings.Contains(got, "on alpha |") {
+		t.Fatalf("a drag moved the cursor with Drag off:\n%s", got)
+	}
+}

@@ -50,8 +50,8 @@ type Model struct {
 	empty     string
 	keepOrder bool
 
-	wrap, free, typeahead, skipDisabled, doubleClick, noScrollbar bool
-	wheelStep                                                     int // rows a step of the wheel goes; 0 for the Root's
+	wrap, free, typeahead, skipDisabled, doubleClick, noScrollbar, drag bool
+	wheelStep                                                           int // rows a step of the wheel goes; 0 for the Root's
 
 	focus   *bloom.Focus
 	focused bool
@@ -71,6 +71,7 @@ type Model struct {
 	seen             bloom.ListView
 	off              int
 	loose, pinned    bool
+	held             dragState // a drag of the rows
 	selected         map[string]struct{}
 	anchor           string              // where a range of marks starts
 	anchorAt         int                 // the row anchor was last found on
@@ -88,6 +89,7 @@ func New(src Source) *Model {
 	id := bloom.NewID("collection")
 	m := &Model{
 		id: id, listID: id.Sub("rows"), matcher: Fuzzy, empty: "nothing here", focused: true,
+		headings: true, drag: true,
 		keys: key.NewKeys(DefaultKeyMap()), cur: -1, hover: -1,
 		selected: map[string]struct{}{}, expanded: map[string]bool{},
 	}
@@ -197,6 +199,18 @@ func (m *Model) SkipDisabled(on bool) *Model {
 // committing to the item.
 func (m *Model) ActivateOnDoubleClick(on bool) *Model { m.doubleClick = on; return m }
 
+// Drag sets whether dragging across the rows takes the cursor along, row by
+// row, and past the top or the bottom, scrolls them a row at a time as the
+// pointer moves; in a multiple selection, it marks every row from the one
+// the drag started on, as shift and a click do. It's on by default.
+func (m *Model) Drag(on bool) *Model {
+	m.drag = on
+	if !on {
+		m.held = dragState{} // a drag going on won't hear its end
+	}
+	return m
+}
+
 // WheelStep sets how many rows a step of the mouse wheel goes: the cursor
 // moves that many, or a [Model.Free] collection's rows scroll that many. Zero
 // or less, the default, uses the Root's [bloom.WithWheelStep], 3 unless set.
@@ -231,7 +245,10 @@ func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = f
 // routes keys to it only then, and a click focuses it, with
 // [bloom.WithFocus]. Without it, the collection keeps its own, which only
 // [Model.Focus] and [Model.Blur] move: share the model's focus once
-// anything else on screen can take it.
+// anything else on screen can take it. Keeping its own, it's drawn focused
+// only while the focus reaches it too, as keys do: while the nearest node
+// around it that can take the focus has it, if there is one (see
+// [bloom.Context.Focus]), as the rows of a list do as part of the list.
 func (m *Model) FocusFrom(f *bloom.Focus) *Model { m.focus = f; return m }
 
 // Focus focuses the collection.
@@ -320,8 +337,10 @@ func (m *Model) SetExpanded(k string, expanded bool) *Model {
 // Filter shows only the items that match query, as the [Matcher] has it,
 // best first, unless [Model.KeepOrder]; a tree keeps its order, and shows
 // the ancestors of each item that matches, and all the children of a branch
-// that matches once it's expanded. Inert rows show only without a
-// query. A new query moves the cursor to the first row.
+// that matches once it's expanded. A heading stays above the items that
+// match under it, which go best first among themselves, unless
+// [Model.FilterHeadings] turns that off; other inert rows show only without
+// a query. A new query moves the cursor to the first row.
 func (m *Model) Filter(query string) *Model {
 	if query != m.query {
 		m.filter(query)
@@ -358,6 +377,10 @@ func (m *Model) filter(query string) {
 // Query returns the filter's query.
 func (m *Model) Query() string { return m.query }
 
+// Matches returns how many items the filter's query matched, which in a
+// tree leaves out the ancestors shown for them, or 0 without a query.
+func (m *Model) Matches() int { return m.matched }
+
 // Matcher sets how a filter matches items: [Fuzzy], the default, or
 // [Contains], or one of the program's own.
 func (m *Model) Matcher(fn Matcher) *Model {
@@ -373,6 +396,20 @@ func (m *Model) Matcher(fn Matcher) *Model {
 func (m *Model) KeepOrder(on bool) *Model {
 	if m.keepOrder != on {
 		m.keepOrder = on
+		if m.query != "" {
+			m.rebuild()
+		}
+	}
+	return m
+}
+
+// FilterHeadings sets whether a filter keeps each heading, an inert row with
+// text, above the items it matches under it, up to the next inert row, so
+// matches stay in their groups. It's on by default; off, a filter shows no
+// inert rows, and ranks the matches across the groups.
+func (m *Model) FilterHeadings(on bool) *Model {
+	if m.headings != on {
+		m.headings = on
 		if m.query != "" {
 			m.rebuild()
 		}

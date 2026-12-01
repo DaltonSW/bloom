@@ -53,12 +53,16 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	} else {
 		cols := m.columns(&st)
 		step := cmp.Or(m.wheelStep, ctx.WheelStep())
-		list := bloom.List(n, func(j int) bloom.Child { return m.rowNode(ctx, &st, cols, j) }).
+		focused := m.focusedIn(ctx)
+		list := bloom.List(n, func(j int) bloom.Child { return m.rowNode(ctx, &st, cols, j, focused) }).
 			ID(m.listID).Offset(m.offsetIn(ctx.Frame())).Gap(st.Gap).
 			On(on.Scroll(func(_, dy int) tea.Cmd {
 				m.sync(ctx.Frame())
 				return m.wheel(dy, step)
 			}))
+		if m.drag {
+			list = list.On(on.Drag(func(e on.Event) tea.Cmd { return m.dragged(ctx, e) }))
+		}
 		if !m.loose && m.cur >= 0 {
 			list = list.Keep(m.cur)
 		}
@@ -107,8 +111,19 @@ func (m *Model) offsetIn(f *bloom.Frame) int {
 	return m.offset()
 }
 
-// rowNode lays out row j.
-func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int) bloom.Child {
+// focusedIn reports whether the collection is drawn focused, laid out in
+// ctx: as it has the model's focus, or without it, as Focus and Blur set it,
+// and the focus reaches it, as it does keys (see [bloom.Context.Focus]).
+func (m *Model) focusedIn(ctx bloom.Context) bool {
+	focused := m.Focused()
+	if in, ok := ctx.Focus(); ok && m.focus == nil {
+		focused = focused && in
+	}
+	return focused
+}
+
+// rowNode lays out row j, drawn focused when focused is set.
+func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focused bool) bloom.Child {
 	if j >= m.count() {
 		return nil
 	}
@@ -118,6 +133,7 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int) bloo
 		return m.inert(st, &it)
 	}
 	row := m.describe(j, &r, it)
+	row.Focused = focused
 
 	fill, ink := st.Item, st.Text
 	switch {
@@ -141,7 +157,7 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int) bloo
 			if fill.GetReverse() {
 				under = lipgloss.NewStyle()
 			}
-			lead = bloom.Text(st.Lead).Style(style.Onto(pick(row.Focused, st.LeadStyle, st.LeadBlurred), under))
+			lead = leadOf(st.Lead, st.LeadTail, style.Onto(pick(row.Focused, st.LeadStyle, st.LeadBlurred), under))
 		}
 		cells = append(cells, bloom.Fixed(cols.lead, lead))
 	}
@@ -177,11 +193,21 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int) bloo
 			switch {
 			case over:
 				m.hover = at
+				if m.held.phase != dragIdle {
+					return m.dragOnto(ctx, j, k)
+				}
 			case m.hover == at:
 				m.hover = -1
 			}
 			return nil
 		}),
+	}
+	if m.drag {
+		// Before the drag starts, which is the list's.
+		handlers = append(handlers, on.Down(func() tea.Cmd {
+			m.held.key, m.held.at = k, at
+			return nil
+		}))
 	}
 	if m.doubleClick || m.mode == SelectMultiple {
 		handlers = append(handlers, on.DoubleClick(func() tea.Cmd {
@@ -194,6 +220,19 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int) bloo
 		}))
 	}
 	return bloom.Box(fill, bloom.Row(cells...)).On(handlers...)
+}
+
+// leadOf is the cursor's lead, in ls: glyph on the row's first line, and
+// tail down the rest of a row of more, as the left border of a box with
+// nothing in it, which asks for no height of its own.
+func leadOf(glyph, tail string, ls lipgloss.Style) bloom.Child {
+	first := bloom.Fixed(1, bloom.Text(glyph).Style(ls))
+	if tail == "" {
+		return bloom.Column(first)
+	}
+	b := lipgloss.NewStyle().Border(lipgloss.Border{Left: tail}, false, false, false, true).
+		BorderForeground(ls.GetForeground()).BorderBackground(ls.GetBackground())
+	return bloom.Column(first, bloom.Fill(bloom.Box(b, nil)))
 }
 
 // inert lays out a row that isn't an item: a heading, or a separator.

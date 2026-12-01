@@ -32,8 +32,10 @@ type Styles struct {
 
 	// Lead goes at the left edge of the cursor's row, in LeadStyle, or in
 	// LeadBlurred while the collection doesn't have focus, and as many
-	// spaces go on other rows. Empty is no lead.
-	Lead                   string
+	// spaces go on other rows. Empty is no lead. LeadTail goes under it,
+	// down the rest of a row taller than a line, as wide as it is: a bar
+	// goes on, and an arrow doesn't.
+	Lead, LeadTail         string
 	LeadStyle, LeadBlurred lipgloss.Style
 
 	// Check goes before a marked row of a multiple selection, in
@@ -150,6 +152,7 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		Text:               text,
 		CursorText:         cursorText,
 		Lead:               "▎",
+		LeadTail:           "▎",
 		LeadStyle:          sc.ToneText(style.Primary),
 		LeadBlurred:        sc.Subtle(),
 		Check:              "[x]",
@@ -188,7 +191,7 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 			Match:    on.Bold(true).Underline(true),
 		}
 		s.CursorCheckStyle, s.CursorBranchStyle = on, on
-		s.Lead = ""
+		s.Lead, s.LeadTail = "", ""
 	case Arrow:
 		// Only the arrow and the text's weight mark the cursor's row; the
 		// pointer still shades the row it's over.
@@ -197,7 +200,7 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		s.CursorText = text
 		s.CursorText.Text = text.Text.Bold(true)
 		s.CursorCheckStyle, s.CursorBranchStyle = s.CheckStyle, s.BranchStyle
-		s.Lead = "›"
+		s.Lead, s.LeadTail = "›", ""
 		s.LeadStyle = s.LeadStyle.Bold(true)
 	case Bar:
 	}

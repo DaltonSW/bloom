@@ -27,6 +27,10 @@ func (m *Model) Selected() []string {
 	return out
 }
 
+// SelectedLen returns how many items are selected, without walking the
+// source as [Model.Selected] does.
+func (m *Model) SelectedLen() int { return len(m.selected) }
+
 // IsSelected reports whether the item with key k is selected.
 func (m *Model) IsSelected(k string) bool {
 	_, ok := m.selected[k]

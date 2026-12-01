@@ -513,10 +513,60 @@ func TestFilter(t *testing.T) {
 		t.Fatalf("shown %v, with Contains", got)
 	}
 
-	// Inert rows show only without a query.
+	// A heading stays above its group's matches, and a separator, or a
+	// heading without one, doesn't.
 	m = New(fruits()).Filter("an")
-	if got := shown(m); !slices.Equal(got, []string{"banana", "d"}) {
+	if got := shown(m); !slices.Equal(got, []string{"Fruit", "banana", "d"}) {
 		t.Fatalf("shown %v", got)
+	}
+	m.FilterHeadings(false)
+	if !slices.Equal(shown(m), []string{"banana", "d"}) {
+		t.Fatalf("shown %v, without headings", shown(m))
+	}
+	if got := m.Matches(); got != 2 {
+		t.Fatalf("%d matches, want 2", got)
+	}
+	m = New(fruits()).Filter("zz")
+	if got := shown(m); len(got) != 0 {
+		t.Fatalf("shown %v, with no matches", got)
+	}
+}
+
+func TestFilterGroups(t *testing.T) {
+	t.Parallel()
+
+	src := Items{
+		{Text: "Deployed", Inert: true},
+		{Text: "web-api"},
+		{Text: "api-gateway"},
+		{Text: "worker"},
+		{Text: "Staging", Inert: true},
+		{Text: "api-mock"},
+		{Text: "cron"},
+		{Text: "Archived", Inert: true},
+		{Text: "legacy"},
+	}
+	// The best matches first within each group, and the groups as they are.
+	m := New(src).Filter("api")
+	want := []string{"Deployed", "api-gateway", "web-api", "Staging", "api-mock"}
+	if got := shown(m); !slices.Equal(got, want) {
+		t.Fatalf("shown %v, want %v", got, want)
+	}
+	if got := cursorKey(m); got != "api-gateway" {
+		t.Fatalf("cursor on %q, want the first match, past its heading", got)
+	}
+	keys(t, m, "down", "down")
+	if got := cursorKey(m); got != "api-mock" {
+		t.Fatalf("cursor on %q, want it past the heading", got)
+	}
+	m.KeepOrder(true)
+	if got := shown(m); !slices.Equal(got, []string{"Deployed", "web-api", "api-gateway", "Staging", "api-mock"}) {
+		t.Fatalf("shown %v, keeping the order", got)
+	}
+	// Without headings, the best match goes first across the groups.
+	m.KeepOrder(false).FilterHeadings(false)
+	if got := shown(m); got[0] == "Deployed" || len(got) != 3 {
+		t.Fatalf("shown %v, without headings", got)
 	}
 }
 
@@ -750,11 +800,16 @@ func TestFilterCollapsesUnderExpandedMatch(t *testing.T) {
 		t.Fatalf("left on util, expanded under a match, left %v", got)
 	}
 
-	// Inert rows stay out, under an expanded match too.
-	m = New(Items{{Key: "a", Text: "a", Children: Items{{Text: "Heading", Inert: true}, {Key: "a/b", Text: "b"}}}})
+	// A heading stays above what's shown under an expanded match too, and a
+	// separator doesn't.
+	m = New(Items{{Key: "a", Text: "a", Children: Items{{Text: "Heading", Inert: true}, {Key: "a/b", Text: "b"}, {Inert: true}}}})
 	m.SetExpanded("a", true).Filter("a")
-	if got := shown(m); !slices.Equal(got, []string{"a", ".a/b"}) {
+	if got := shown(m); !slices.Equal(got, []string{"a", ".Heading", ".a/b"}) {
 		t.Fatalf("shown %v", got)
+	}
+	m.FilterHeadings(false)
+	if !slices.Equal(shown(m), []string{"a", ".a/b"}) {
+		t.Fatalf("shown %v, without headings", shown(m))
 	}
 }
 
