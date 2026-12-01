@@ -413,3 +413,17 @@ func is(msg tea.KeyPressMsg, s string) bool {
 func IsText(msg tea.KeyPressMsg) bool {
 	return msg.Text != "" && msg.Mod&^(tea.ModShift|tea.ModCapsLock|tea.ModNumLock) == 0
 }
+
+// TypesText reports whether key k, as a binding has it, starts with a key
+// that types text, such as "q", "G", "space" or "space f", which a node that
+// captures text takes, so a sequence it starts never runs there. A widget
+// that types, such as a filter, can leave such keys out of the bindings it
+// shares the keys with.
+func TypesText(k string) bool {
+	strokes, err := Parse(k)
+	if err != nil || len(strokes) == 0 {
+		return false
+	}
+	s := strokes[0]
+	return s.Mod&^tea.ModShift == 0 && (s.Key == spaceKey || utf8.RuneCountInString(s.Key) == 1)
+}

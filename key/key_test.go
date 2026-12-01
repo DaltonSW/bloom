@@ -635,3 +635,16 @@ func TestSwallow(t *testing.T) {
 		t.Fatalf("used %v, ran the handler after it %v", used, ran)
 	}
 }
+
+func TestTypesText(t *testing.T) {
+	t.Parallel()
+
+	for k, want := range map[string]bool{
+		"q": true, "G": true, "space": true, "space f": true, "g g": true,
+		"ctrl+a": false, "enter": false, "up": false, "alt+x": false, "": false,
+	} {
+		if got := TypesText(k); got != want {
+			t.Errorf("TypesText(%q) = %v, want %v", k, got, want)
+		}
+	}
+}

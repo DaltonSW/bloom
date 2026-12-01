@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
@@ -475,7 +474,7 @@ func keyRows(steps []keyStep, typed func(entry int) bool) []KeyBinding {
 					t, ok := seen[strings.Join(strokes[:i], " ")]
 					taken = ok && t != st.turn
 				}
-				if !taken && (!text || !typesText(k)) {
+				if !taken && (!text || !key.TypesText(k)) {
 					reach = append(reach, k)
 				}
 				if _, ok := seen[norm]; !ok && !st.h.Shows() {
@@ -491,18 +490,6 @@ func keyRows(steps []keyStep, typed func(entry int) bool) []KeyBinding {
 		rows[n] = kb
 	}
 	return rows
-}
-
-// typesText reports whether k starts with a key that types text, such as
-// "q", "G", "space" or "space f", which a node that captures text takes, so
-// a sequence it starts never does.
-func typesText(k string) bool {
-	strokes, err := key.Parse(k)
-	if err != nil || len(strokes) == 0 {
-		return false
-	}
-	s := strokes[0]
-	return s.Mod&^tea.ModShift == 0 && (s.Key == "space" || utf8.RuneCountInString(s.Key) == 1)
 }
 
 // Run runs the binding with id that keys reach in the last frame drawn,
