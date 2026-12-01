@@ -43,8 +43,8 @@ func TestBorders(t *testing.T) {
 
 	// The tabs on the border can be clicked: "pki", whose list fits, with no
 	// scrollbar, then "all".
-	h.LeftClick(54, 0).Wait("1-12 of 12").Sleep(demo.Hold(900 * time.Millisecond))
-	h.LeftClick(47, 0).Wait("1-16 of 36").Sleep(demo.Hold(500 * time.Millisecond))
+	h.LeftClick(52, 0).Wait("1-12 of 12").Sleep(demo.Hold(900 * time.Millisecond))
+	h.LeftClick(43, 0).Wait("1-16 of 36").Sleep(demo.Hold(500 * time.Millisecond))
 
 	h.Key("space").Sleep(demo.Hold(300 * time.Millisecond))
 	h.Key("q")

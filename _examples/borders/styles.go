@@ -34,8 +34,6 @@ type styles struct {
 	text  lipgloss.Style // the lines of the list and the log
 	title lipgloss.Style // a box's name, on its top edge
 	label lipgloss.Style // quieter text, such as the status line
-	tab   lipgloss.Style // a filter tab
-	onTab lipgloss.Style // the filter tab chosen, or under the pointer
 	icon  lipgloss.Style // an icon down the list's side
 	onTip lipgloss.Style // an icon under the pointer
 	side  lipgloss.Style // the log's name down its side
@@ -51,7 +49,6 @@ type styles struct {
 func newStyles(t *style.Theme) styles {
 	g := t.Palette().Background
 	panel := t.Box(style.Idle)
-	tab := t.Muted()
 	on := t.ToneText(style.Primary).Bold(true)
 	return styles{
 		theme:  t,
@@ -67,8 +64,6 @@ func newStyles(t *style.Theme) styles {
 		text:  t.Text(),
 		title: t.Heading().Padding(0, 1),
 		label: t.Muted().Padding(0, 1),
-		tab:   tab,
-		onTab: on,
 		icon:  t.Text(),
 		onTip: on,
 		side:  t.ToneText(style.Secondary).Bold(true),

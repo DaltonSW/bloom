@@ -30,6 +30,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -46,9 +47,9 @@ type model struct {
 	drops   fx.Drops
 	pointer image.Point // where the pointer is, and where it last left a drop
 	trail   image.Point
-	hovered bool // whether the pointer has moved since starting
-	screen  int  // index into screens
-	backed  int  // index into dialogs
+	hovered bool           // whether the pointer has moved since starting
+	screens *nav.Tabs[int] // the screen's backdrop, by its index into screens
+	backed  int            // index into dialogs
 	dialog  *dialog
 }
 
@@ -59,6 +60,11 @@ func newModel() *model {
 		clock: anim.NewTicker(),
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	tabs := make([]nav.Tab[int], len(screens))
+	for i, s := range screens {
+		tabs[i] = nav.Tab[int]{Value: i, Label: s.name}
+	}
+	m.screens = nav.NewTabs(tabs...).Styles(m.st.screens).KeyMap(screenKeys())
 	m.dialog = newDialog(m.st, func() tea.Cmd { return m.showDialog((m.backed + 1) % len(dialogs)) })
 	m.bar = help.NewBar(m.ui).Styles(m.st.keys)
 	return m
@@ -102,18 +108,10 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// handlers are the app's bindings, which switch the backdrops, open the
-// dialog, and pause.
+// handlers are the app's bindings, which open the dialog, switch its
+// backdrop, and pause.
 func (m *model) handlers() []key.Handler {
-	step := func(by int) func() tea.Cmd {
-		return func() tea.Cmd {
-			m.screen = (m.screen + len(screens) + by) % len(screens)
-			return nil
-		}
-	}
 	return []key.Handler{
-		key.Do(m.keys.Next, step(1)),
-		key.Do(m.keys.Prev, step(-1)),
 		// The first press opens the dialog; while it is open, its own b
 		// switches its backdrop.
 		key.Do(m.keys.Backdrop, func() tea.Cmd { return m.showDialog(m.backed) }),
@@ -121,12 +119,6 @@ func (m *model) handlers() []key.Handler {
 		key.Do(m.keys.Pause, m.clock.Toggle),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}
-}
-
-// pickScreen switches the screen's backdrop to i.
-func (m *model) pickScreen(i int) tea.Cmd {
-	m.screen = i
-	return nil
 }
 
 // showDialog opens the dialog with backdrop i.
@@ -147,7 +139,8 @@ func (m *model) lens() int {
 // layout places the panel over the screen's backdrop, with the keys at the
 // bottom, and the dialog over it all.
 func (m *model) layout() bloom.Child {
-	screen, backed := screens[m.screen], dialogs[m.backed]
+	i, _ := m.screens.Value()
+	screen, backed := screens[i], dialogs[m.backed]
 
 	state := "running"
 	if !m.clock.Animating() {
@@ -159,8 +152,8 @@ func (m *model) layout() bloom.Child {
 	)
 	page := bloom.Column(
 		bloom.Fill(bloom.Centered(panel{
-			st: &m.st, screen: m.screen, backed: m.backed,
-			pickScreen: m.pickScreen, pickDialog: m.showDialog,
+			st: &m.st, screens: m.screens, about: screen.about, backed: m.backed,
+			pickDialog: m.showDialog,
 		})),
 		footer,
 	)

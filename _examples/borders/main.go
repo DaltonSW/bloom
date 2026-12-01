@@ -75,7 +75,8 @@ func newModel() *model {
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
 	m.list = secrets{st: m.st, keys: defaultSecretsKeys(), phase: &m.phase, paths: paths, listed: &bloom.Buffer{}}
 	m.log = logBox{st: m.st, keys: defaultLogKeys(), lines: bloom.NewBuffer(strings.Join(log, "\n"))}
-	m.list.setFilter(0)
+	m.list.filters = m.list.newFilters()
+	m.list.showFilter()
 	return m
 }
 
