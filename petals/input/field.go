@@ -189,6 +189,17 @@ func (m *field) Blur() {
 	m.shown = m.shown || m.edited
 }
 
+// focusedIn reports whether the input is drawn focused, laid out in ctx:
+// as it has the model's focus, or without it, as Focus and Blur set it, and
+// the focus reaches it, as it does keys (see [bloom.Context.Focus]).
+func (m *field) focusedIn(ctx bloom.Context) bool {
+	focused := m.Focused()
+	if in, ok := ctx.Focus(); ok && m.focus == nil {
+		focused = focused && in
+	}
+	return focused
+}
+
 // Focused reports whether the input has focus.
 func (m *field) Focused() bool {
 	if m.disabled {
@@ -241,10 +252,10 @@ func (m *field) changed() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// look returns the box around the text as the input is now, and the style
-// of its label.
-func (m *field) look(st *Styles) (box, label lipgloss.Style) {
-	invalid, focused := m.ShowsErr(), m.Focused()
+// look returns the box around the text as the input is now, drawn focused
+// or not, and the style of its label.
+func (m *field) look(st *Styles, focused bool) (box, label lipgloss.Style) {
+	invalid := m.ShowsErr()
 	switch {
 	case m.disabled:
 		return st.Disabled, st.LabelDisabled

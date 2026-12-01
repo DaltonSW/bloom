@@ -21,7 +21,8 @@ import (
 // sets from the mouse, and copies.
 func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	st := m.st()
-	box, labelStyle := m.look(&st)
+	focused := m.focusedIn(ctx)
+	box, labelStyle := m.look(&st, focused)
 	ink := inkOf(box)
 	edged := box.GetBorderTopSize() > 0
 	km := m.km()
@@ -39,8 +40,8 @@ func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 		s := m.prefix + " "
 		parts = append(parts, side(bloom.Text(s), s, st.Prefix, 4))
 	}
-	parts = append(parts, bloom.Fill(m.text(&st, ink)).Min(minText))
-	if st.AcceptHint && km.Accept.Enabled() && m.Ghost() != "" {
+	parts = append(parts, bloom.Fill(m.text(&st, ink, focused)).Min(minText))
+	if st.AcceptHint && km.Accept.Enabled() && m.ghost(focused) != "" {
 		s := " " + st.Hint.Binding(km.Accept)
 		parts = append(parts, side(bloom.Text(s).On(on.Click(func() tea.Cmd { return m.accept(ctx.Frame) })), s, lipgloss.NewStyle(), 1))
 	}
@@ -95,12 +96,11 @@ const minText = 6
 
 // text is the value, in a viewport scrolled sideways to keep the caret in
 // sight, with the placeholder while it's empty, or the ghost text after it.
-func (m *Text) text(st *Styles, ink lipgloss.Style) bloom.Child {
+func (m *Text) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		pos := m.scrolled(ctx.Width())
 		vp := bloom.Viewport(m.ed.Buffer()).ID(m.TextID()).At(pos).Style(ink).
 			WheelStep(m.wheel).OnScroll(func(p bloom.ViewportPos) tea.Cmd { m.pos = p; return nil })
-		focused := m.Focused()
 		cur := st.Cursor
 		if !m.disabled {
 			vp = vp.Caret(m.ed.Caret()).OnCaret(func(bloom.Range) tea.Cmd {
@@ -118,7 +118,7 @@ func (m *Text) text(st *Styles, ink lipgloss.Style) bloom.Child {
 
 		s, sty := m.placeholder, st.Placeholder
 		if !m.ed.Empty() {
-			s, sty = m.Ghost(), st.Ghost
+			s, sty = m.ghost(focused), st.Ghost
 		}
 		x := ansi.StringWidth(m.ed.Line(0)) - pos.X
 		w := ctx.Width()
@@ -136,7 +136,7 @@ func (m *Text) text(st *Styles, ink lipgloss.Style) bloom.Child {
 			node = node.Cursor(&c)
 		}
 		var layer bloom.Child = node
-		if m.Ghost() != "" {
+		if m.ghost(focused) != "" {
 			layer = node.On(on.Click(func() tea.Cmd { return m.accept(ctx.Frame) }))
 		}
 		return bloom.Overlay(vp, bloom.Layer(layer).Anchor(bloom.Start, bloom.Start).Offset(x, 0))

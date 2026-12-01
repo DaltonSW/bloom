@@ -160,8 +160,12 @@ func Complete(options ...string) func(value string) string {
 }
 
 // Ghost returns the ghost text shown after the value, if any.
-func (m *Text) Ghost() string {
-	if m.suggestion == "" || m.disabled || !m.Focused() || !m.ed.AtEnd() {
+func (m *Text) Ghost() string { return m.ghost(m.Focused()) }
+
+// ghost is the ghost text shown after the value of an input focused, or
+// not.
+func (m *Text) ghost(focused bool) string {
+	if m.suggestion == "" || m.disabled || !focused || !m.ed.AtEnd() {
 		return ""
 	}
 	v := m.Value()
@@ -229,12 +233,14 @@ func (m *Text) SetValue(s string) *Text {
 	return m
 }
 
-// FocusFrom has the input take focus from f, the model's focus: it's
-// focused while f has its ID, and its field can be focused, so
-// [bloom.Root] routes keys to it only then, and a click focuses it, with
-// [bloom.WithFocus]. Without it, the input keeps its own, which only
-// [Text.Focus] and [Text.Blur] move: share the model's focus once anything
-// else on screen can take it.
+// FocusFrom has the input take focus from f, the model's focus: it's focused
+// while f has its ID, and its field can be focused, so [bloom.Root] routes
+// keys to it only then, and a click focuses it, with [bloom.WithFocus].
+// Without it, the input keeps its own, which only [Text.Focus] and
+// [Text.Blur] move: share the model's focus once anything else on screen can
+// take it. Keeping its own, it's drawn focused only while the focus reaches
+// it too, as keys do: while the nearest node around it that can take the
+// focus has it, if there is one (see [bloom.Context.Focus]).
 func (m *Text) FocusFrom(f *bloom.Focus) *Text { m.focus = f; return m }
 
 // Update handles a message while the input has focus, given f, the frame on

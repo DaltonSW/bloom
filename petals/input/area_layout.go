@@ -24,7 +24,8 @@ import (
 // from the mouse, scrolls with the wheel, and copies.
 func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 	st := m.st()
-	box, labelStyle := m.look(&st)
+	focused := m.focusedIn(ctx)
+	box, labelStyle := m.look(&st, focused)
 	ink := inkOf(box)
 	edged := box.GetBorderTopSize() > 0
 
@@ -42,7 +43,7 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 		}
 		least = min(least, max(room-chrome, 1))
 	}
-	text := bloom.Column(bloom.Fill(m.text(&st, ink)).Min(least).Max(m.maxRows))
+	text := bloom.Column(bloom.Fill(m.text(&st, ink, focused)).Min(least).Max(m.maxRows))
 	bars := st.Scrollbar
 	if !style.HasColor(bars.ThumbStyle.GetForeground()) {
 		bars.ThumbStyle = bars.ThumbStyle.Foreground(box.GetBorderTopForeground())
@@ -119,11 +120,10 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 
 // text is the value, in a viewport with its gutters, scrolled to where it
 // was left, with the placeholder while it's empty.
-func (m *Area) text(st *Styles, ink lipgloss.Style) bloom.Child {
+func (m *Area) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		vp := bloom.Viewport(m.ed.Buffer()).ID(m.TextID()).At(m.pos).Wrap(m.wrap).Style(ink).WheelStep(m.wheel).
 			OnScroll(func(p bloom.ViewportPos) tea.Cmd { m.pos = p; return nil })
-		focused := m.Focused()
 		gutter := 0
 		if m.numbers {
 			w := len(strconv.Itoa(m.ed.Len())) + 1
