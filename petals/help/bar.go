@@ -381,7 +381,7 @@ func (st *BarStyles) moreItem(end key.Binding, ok bool) barItem {
 }
 
 // segmented reports whether hints are drawn as segments.
-func (st *BarStyles) segmented() bool { return isColor(st.Segment.GetBackground()) }
+func (st *BarStyles) segmented() bool { return style.HasColor(st.Segment.GetBackground()) }
 
 // node returns it as a node of the bar, which click runs, if it isn't nil,
 // with a tooltip saying why it can't run, or may not. Of a group's hint,

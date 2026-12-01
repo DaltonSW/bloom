@@ -5,7 +5,6 @@
 package control
 
 import (
-	"image/color"
 	"strings"
 	"time"
 	"unicode"
@@ -97,22 +96,4 @@ func mnemonicIn(label, k string) mnemonic {
 		}
 	}
 	return mnemonic{}
-}
-
-// isColor reports whether c is a color, rather than none.
-func isColor(c color.Color) bool {
-	if c == nil {
-		return false
-	}
-	_, none := c.(lipgloss.NoColor)
-	return !none
-}
-
-// focusOn is st with the keyboard's focus, as [style.Scope.Tone] shows it:
-// underlined, or italic where it's underlined or reversed already.
-func focusOn(st lipgloss.Style) lipgloss.Style {
-	if !st.GetUnderline() && !st.GetReverse() {
-		return st.Underline(true)
-	}
-	return st.Italic(true)
 }

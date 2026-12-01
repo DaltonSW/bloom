@@ -44,7 +44,7 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 	}
 	text := bloom.Column(bloom.Fill(m.text(&st, ink)).Min(least).Max(m.maxRows))
 	bars := st.Scrollbar
-	if _, unset := bars.ThumbStyle.GetForeground().(lipgloss.NoColor); unset {
+	if !style.HasColor(bars.ThumbStyle.GetForeground()) {
 		bars.ThumbStyle = bars.ThumbStyle.Foreground(box.GetBorderTopForeground())
 	}
 	bar := bloom.ScrollbarOf(m.TextID()).Style(bars).HoverStyle(st.ScrollbarHover)

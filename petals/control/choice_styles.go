@@ -159,11 +159,11 @@ func ChoiceStylesFor(sc style.Scope, look ChoiceLook, t style.Tone) ChoiceStyles
 	s.Hover = base
 	s.Hover.Mark = tone
 	s.Focused = base
-	s.Focused.Label = focusOn(text)
+	s.Focused.Label = style.Focused(text)
 	s.Chosen = base
 	s.Chosen.Mark = tone.Bold(true)
 	s.ChosenFocused = s.Chosen
-	s.ChosenFocused.Label = focusOn(text)
+	s.ChosenFocused.Label = style.Focused(text)
 	s.Disabled = OptionLook{Mark: subtle, Label: subtle.Strikethrough(true), Detail: subtle, Box: lipgloss.NewStyle()}
 	s.ChosenDisabled = OptionLook{Mark: subtle, Label: subtle, Detail: subtle, Box: lipgloss.NewStyle()}
 
@@ -202,7 +202,7 @@ func (s *ChoiceStyles) segments(sc style.Scope, t style.Tone) {
 		fill := sc.Tone(t, v, st&^style.Focus)
 		box := lipgloss.NewStyle().Background(fill.GetBackground()).Foreground(fill.GetForeground()).
 			Reverse(fill.GetReverse()).Padding(0, 1)
-		if !isColor(fill.GetBackground()) {
+		if !style.HasColor(fill.GetBackground()) {
 			box = box.Reverse(true)
 		}
 		label := lipgloss.NewStyle().Bold(true)
@@ -210,7 +210,7 @@ func (s *ChoiceStyles) segments(sc style.Scope, t style.Tone) {
 			label = subtle
 		}
 		if st.Has(style.Focus) {
-			label = focusOn(label.Reverse(box.GetReverse()))
+			label = style.Focused(label.Reverse(box.GetReverse()))
 		}
 		return OptionLook{Label: label, Box: box}
 	}
@@ -246,7 +246,7 @@ func (s *ChoiceStyles) cards(sc style.Scope, t style.Tone) {
 	s.Chosen = card(s.Chosen, chosen(sc.Frame(t, style.Idle)))
 	s.Chosen.Label = tone.Bold(true)
 	s.ChosenFocused = card(s.ChosenFocused, chosen(sc.Frame(t, style.Focus)))
-	s.ChosenFocused.Label = focusOn(tone.Bold(true))
+	s.ChosenFocused.Label = style.Focused(tone.Bold(true))
 	s.Disabled = card(s.Disabled, quiet)
 	s.ChosenDisabled = card(s.ChosenDisabled, chosen(strong))
 }
@@ -264,7 +264,7 @@ func (s *ChoiceStyles) cycle(sc style.Scope, t style.Tone) {
 	s.Chosen = arrows(s.Chosen, tone)
 	s.Chosen.Label = text.Bold(true)
 	s.ChosenFocused = arrows(s.ChosenFocused, tone.Bold(true))
-	s.ChosenFocused.Label = focusOn(text.Bold(true))
+	s.ChosenFocused.Label = style.Focused(text.Bold(true))
 }
 
 // look returns the look of an option in state o: chosen or not, disabled,

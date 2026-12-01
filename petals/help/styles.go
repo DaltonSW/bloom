@@ -5,8 +5,6 @@
 package help
 
 import (
-	"image/color"
-
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
@@ -131,7 +129,7 @@ func BarStylesFor(sc style.Scope, look Look) BarStyles {
 		if !sc.SoftShaded(style.Neutral, style.Idle) {
 			seg = sc.Tone(style.Neutral, style.Solid, style.Idle)
 		}
-		if bg := seg.GetBackground(); !isColor(bg) {
+		if bg := seg.GetBackground(); !style.HasColor(bg) {
 			s.Sep = "  "
 			break
 		}
@@ -152,7 +150,7 @@ func DefaultOverlayStyles(sc style.Scope) OverlayStyles {
 	t := sc.Theme()
 	sc = t.On(style.Overlay)
 	edge := lipgloss.NewStyle()
-	if bg := sc.Fill().GetBackground(); isColor(bg) {
+	if bg := sc.Fill().GetBackground(); style.HasColor(bg) {
 		edge = edge.Background(bg)
 	}
 	filter := input.StylesFor(sc, input.Inline)
@@ -284,13 +282,4 @@ func WhichKeyStylesFor(sc style.Scope, shape Shape) WhichKeyStyles {
 		s.Arrow, s.GroupMark, s.GroupIcon, s.GroupsFirst = "  ", "", "▸", true
 	}
 	return s
-}
-
-// isColor reports whether c is a color, rather than none.
-func isColor(c color.Color) bool {
-	if c == nil {
-		return false
-	}
-	_, none := c.(lipgloss.NoColor)
-	return !none
 }

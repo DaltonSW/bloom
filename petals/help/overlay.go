@@ -431,7 +431,7 @@ func (m *Overlay) overlay(ctx bloom.Context) bloom.Child {
 	step := cmp.Or(m.wheel, ctx.WheelStep())
 
 	edge := lipgloss.NewStyle()
-	if bg := box.GetBorderTopBackground(); isColor(bg) {
+	if bg := box.GetBorderTopBackground(); style.HasColor(bg) {
 		edge = edge.Background(bg)
 	}
 	title := bloom.Text(" " + st.Title + " ").Style(st.TitleStyle.Inherit(edge)).NoWrap()

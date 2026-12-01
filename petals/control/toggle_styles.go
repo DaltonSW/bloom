@@ -174,7 +174,7 @@ func ToggleStylesFor(sc style.Scope, look ToggleLook, t style.Tone) ToggleStyles
 	s := ToggleStyles{
 		Look:           look,
 		Label:          text,
-		LabelFocused:   focusOn(text),
+		LabelFocused:   style.Focused(text),
 		LabelDisabled:  subtle.Strikethrough(true),
 		Detail:         muted,
 		DetailDisabled: subtle,

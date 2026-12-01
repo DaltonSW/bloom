@@ -134,7 +134,7 @@ func (t *Toggle) box(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 	mark := t.markText(st)
 	ms := t.markStyle(st, dim)
 	if focus {
-		ms = focusOn(ms)
+		ms = style.Focused(ms)
 	}
 	sb.WriteString(ms.Render(padTo(mark, st.markWidth())))
 }
@@ -160,7 +160,7 @@ func (t *Toggle) track(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 		ahead = st.MarkOff
 	}
 	if focus {
-		rail, ahead, knob, ends = focusOn(rail), focusOn(ahead), focusOn(knob), focusOn(ends)
+		rail, ahead, knob, ends = style.Focused(rail), style.Focused(ahead), style.Focused(knob), style.Focused(ends)
 	}
 	if st.Open != "" {
 		sb.WriteString(ends.Render(st.Open))

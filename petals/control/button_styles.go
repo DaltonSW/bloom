@@ -106,7 +106,7 @@ func ButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles
 		case st.Has(style.Disabled) && st.Has(style.Focus):
 			// Disabled wins over focus in the contract, but a button that
 			// says why it can't run takes focus all the same.
-			face = focusOn(face)
+			face = style.Focused(face)
 		}
 		// A link is underlined, and its padding would be too.
 		pad := 1
@@ -162,9 +162,7 @@ func ButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles
 
 // apart reports whether fills a and b both show, and show apart.
 func apart(a, b color.Color) bool {
-	_, noA := a.(lipgloss.NoColor)
-	_, noB := b.(lipgloss.NoColor)
-	if a == nil || b == nil || noA || noB {
+	if !style.HasColor(a) || !style.HasColor(b) {
 		return false
 	}
 	r1, g1, b1, a1 := a.RGBA()

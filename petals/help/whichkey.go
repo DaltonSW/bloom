@@ -375,7 +375,7 @@ func (m *WhichKey) layout(ctx bloom.Context, st *WhichKeyStyles) bloom.Child {
 	grid, gridW := arrange(st, cells, icons, innerW, innerH, func(e Entry) tea.Cmd { return m.press(pending, e) })
 
 	edge := lipgloss.NewStyle()
-	if bg := box.GetBorderTopBackground(); isColor(bg) {
+	if bg := box.GetBorderTopBackground(); style.HasColor(bg) {
 		edge = edge.Background(bg)
 	}
 	crumbs, crumbW := m.crumbs(st, strokes, edge)

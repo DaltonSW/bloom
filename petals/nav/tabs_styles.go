@@ -5,7 +5,6 @@
 package nav
 
 import (
-	"image/color"
 	"strconv"
 
 	"bloomfx.dev/bloom/style"
@@ -254,7 +253,7 @@ func TabsStylesFor(sc style.Scope, look TabsLook, t style.Tone) TabsStyles {
 		// The arrow is the fill's color on the bar's, where the fill has
 		// one, and in the tone where it's reverse video.
 		s.Active.Ends = tone
-		if bg := fill.GetBackground(); isColor(bg) {
+		if bg := fill.GetBackground(); style.HasColor(bg) {
 			s.Active.Ends = plain.Foreground(bg).Background(s.Bar.GetBackground())
 		}
 	case OnBorder:
@@ -282,7 +281,7 @@ func TabsStylesFor(sc style.Scope, look TabsLook, t style.Tone) TabsStyles {
 		s.Prev, s.Next = "↑", "↓"
 	}
 	s.ActiveFocused = s.Active
-	s.ActiveFocused.Label = focusOn(s.Active.Label)
+	s.ActiveFocused.Label = style.Focused(s.Active.Label)
 	return s
 }
 
@@ -293,7 +292,7 @@ func TabsStylesFor(sc style.Scope, look TabsLook, t style.Tone) TabsStyles {
 func onFill(fill lipgloss.Style, l TabLook, label lipgloss.Style) TabLook {
 	box := lipgloss.NewStyle().Background(fill.GetBackground()).Foreground(fill.GetForeground()).
 		Reverse(fill.GetReverse()).Underline(fill.GetUnderline())
-	if !isColor(fill.GetBackground()) && !fill.GetUnderline() {
+	if !style.HasColor(fill.GetBackground()) && !fill.GetUnderline() {
 		box = box.Reverse(true)
 	}
 	l.Box = box
@@ -326,22 +325,4 @@ func (s *TabsStyles) badge(t style.Tone) lipgloss.Style {
 		return s.Badges[t]
 	}
 	return lipgloss.NewStyle()
-}
-
-// isColor reports whether c is a color, rather than none.
-func isColor(c color.Color) bool {
-	if c == nil {
-		return false
-	}
-	_, none := c.(lipgloss.NoColor)
-	return !none
-}
-
-// focusOn is st with the keyboard's focus, as [style.Scope.Tone] shows it:
-// underlined, or italic where it's underlined or reversed already.
-func focusOn(st lipgloss.Style) lipgloss.Style {
-	if !st.GetUnderline() && !st.GetReverse() {
-		return st.Underline(true)
-	}
-	return st.Italic(true)
 }
