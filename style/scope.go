@@ -5,6 +5,8 @@
 package style
 
 import (
+	"image/color"
+
 	"charm.land/lipgloss/v2"
 )
 
@@ -80,7 +82,7 @@ func (s Scope) Shaded() bool {
 // another way.
 func (s Scope) SoftShaded(t Tone, st State) bool {
 	bg := s.Tone(t, Soft, st).GetBackground()
-	if _, none := bg.(lipgloss.NoColor); none {
+	if !HasColor(bg) {
 		return false
 	}
 	return !same(bg, s.g().Fill.Color)
@@ -138,6 +140,18 @@ func (s Scope) Filled(st lipgloss.Style) lipgloss.Style { return Onto(st, s.Fill
 // Onto(sc.Subtle(), sc.Field(st)), not the other way around, which keeps the
 // field's own text color.
 func Onto(st, fill lipgloss.Style) lipgloss.Style { return st.Inherit(fill) }
+
+// HasColor reports whether c is a color, rather than none: nil, or
+// [lipgloss.NoColor], as a style with no background, or a role at a depth
+// that has no color for it, gives. A widget that draws a fill checks it to
+// fall back to reverse video, so the fill shows at any depth.
+func HasColor(c color.Color) bool {
+	if c == nil {
+		return false
+	}
+	_, none := c.(lipgloss.NoColor)
+	return !none
+}
 
 // Row is the fill of a list's row in state st: the selection, a row under
 // the pointer, or one pressed. With [Focus], the list has focus: a list
@@ -242,18 +256,21 @@ func (s Scope) Tone(t Tone, v Variant, st State) lipgloss.Style {
 	}
 	out = legible(out)
 	if st.Has(Focus) {
-		out = focused(out)
+		out = Focused(out)
 	}
 	return out
 }
 
-// focused is st, already legible, with the keyboard's focus: underlined, or
-// italic where it's underlined or reversed already, or where it's italic
-// too, underlined in place of its reverse video, or the other way around.
-// Swapping, rather than only turning reverse off, keeps a state carried by
-// reverse, such as a selection with no color, from looking idle. It never
-// leaves st both reversed and underlined.
-func focused(st lipgloss.Style) lipgloss.Style {
+// Focused is st with the keyboard's focus, as [Scope.Tone] shows it:
+// underlined, or italic where it's underlined or reversed already, or where
+// it's italic too, underlined in place of its reverse video, or the other
+// way around. Swapping, rather than only turning reverse off, keeps a state
+// carried by reverse, such as a selection with no color, from looking idle.
+// It never leaves st both reversed and underlined. A widget that builds a
+// focused part from its own styles, such as a label on a fill, marks it
+// with Focused, so focus looks the same in every widget.
+func Focused(st lipgloss.Style) lipgloss.Style {
+	st = legible(st)
 	switch {
 	case !st.GetUnderline() && !st.GetReverse():
 		return st.Underline(true)
@@ -268,7 +285,7 @@ func focused(st lipgloss.Style) lipgloss.Style {
 // Lip Gloss draws the spaces of underlined text without reverse video, which
 // leaves holes in a reversed fill, as a button's padding.
 //
-// TODO: delete legible, and let focused underline reversed styles, once a
+// TODO: delete legible, and let [Focused] underline reversed styles, once a
 // Lip Gloss release includes https://github.com/charmbracelet/lipgloss/pull/795,
 // which keeps reverse video on underlined spaces.
 func legible(st lipgloss.Style) lipgloss.Style {

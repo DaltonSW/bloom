@@ -702,3 +702,47 @@ func TestSoftShaded(t *testing.T) {
 		t.Errorf("unset hover shade: SoftShaded idle %v, hover %v", sc.SoftShaded(Neutral, Idle), sc.SoftShaded(Neutral, Hover))
 	}
 }
+
+// Focused marks every style, whatever it already has: an italic, reversed
+// one swaps its reverse video for an underline, so a widget's own parts
+// show focus as a tone does.
+func TestFocused(t *testing.T) {
+	t.Parallel()
+
+	plain := lipgloss.NewStyle()
+	type attrs struct{ underline, italic, reverse bool }
+	tests := []struct {
+		name string
+		in   lipgloss.Style
+		want attrs
+	}{
+		{"plain", plain, attrs{underline: true}},
+		{"reversed", plain.Reverse(true), attrs{italic: true, reverse: true}},
+		{"underlined", plain.Underline(true), attrs{underline: true, italic: true}},
+		// Italic already: reverse video and the underline swap.
+		{"italic reversed", plain.Italic(true).Reverse(true), attrs{underline: true, italic: true}},
+		{"italic underlined", plain.Italic(true).Underline(true), attrs{italic: true, reverse: true}},
+		// Made legible first: italic, not underlined, in reverse video.
+		{"reversed underlined", plain.Reverse(true).Underline(true), attrs{underline: true, italic: true}},
+	}
+	for _, tt := range tests {
+		got := Focused(tt.in)
+		if a := (attrs{got.GetUnderline(), got.GetItalic(), got.GetReverse()}); a != tt.want {
+			t.Errorf("%s: got %+v, want %+v", tt.name, a, tt.want)
+		}
+	}
+}
+
+// HasColor takes neither nil nor NoColor for a color.
+func TestHasColor(t *testing.T) {
+	t.Parallel()
+
+	for _, c := range []struct {
+		c    color.Color
+		want bool
+	}{{nil, false}, {lipgloss.NoColor{}, false}, {lipgloss.Color("#ff0000"), true}, {lipgloss.Red, true}} {
+		if got := HasColor(c.c); got != c.want {
+			t.Errorf("HasColor(%#v) = %v, want %v", c.c, got, c.want)
+		}
+	}
+}
