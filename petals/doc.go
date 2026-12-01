@@ -8,7 +8,8 @@
 // rest, [bloomfx.dev/petals/feedback] for saying how things stand, such as
 // whether an action can run, [bloomfx.dev/petals/input] for entering text,
 // [bloomfx.dev/petals/control] for choices and actions, such as buttons,
-// radio buttons, checkboxes and switches, [bloomfx.dev/petals/help] for the
+// radio buttons, checkboxes and switches, [bloomfx.dev/petals/nav] for
+// moving around a program, such as tabs, [bloomfx.dev/petals/help] for the
 // keys that work now, and more to come.
 //
 // Every petal is drawn from [bloomfx.dev/bloom/style] roles, never colors,
