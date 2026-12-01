@@ -91,6 +91,48 @@ func TestHelp(t *testing.T) {
 	h.Wait("copied the path of go.mod")
 	beat(1000)
 
+	// Space is a leader key: a moment after it, the which-key lists what
+	// can follow along the bottom, in groups a key away, and backspace goes
+	// back up.
+	h.Key("j").Wait("▎ main.go")
+	beat(800)
+	h.Key("space").Wait("+file").Wait("+toggle")
+	beat(2500)
+	h.AssertSnapshot(snapshot.WithSuffix("which-key"))
+	h.Key("f").Wait("space › f").Wait("copy path")
+	beat(2500)
+	h.Key("backspace").WaitNot("space › f").Wait("+toggle")
+	beat(1500)
+
+	// Its toggles move it by the files, as a popup, where a click opens a
+	// group, and another runs an action.
+	h.Key("t").Wait("which-key shape")
+	beat(2000)
+	h.Key("w").Wait("which-key shape: popup")
+	beat(1000)
+	h.Key("space").Wait("+file")
+	beat(2500)
+	h.Locate(reel.Contains("+file")).LeftClick()
+	h.Wait("space › f").Wait("copy path")
+	beat(2000)
+	h.Locate(reel.Contains("copy path")).LeftClick()
+	h.WaitNot("space › f").Wait("copied the path of main.go")
+	beat(1200)
+
+	// Or in columns in the corner, groups first, opened at once with ?.
+	h.Key("space").Key("?").Wait("+file")
+	beat(600)
+	h.Key("t").Wait("which-key shape")
+	beat(600)
+	h.Key("w").Wait("which-key shape: columns")
+	beat(1000)
+	h.Key("space").Key("?").Wait("toggle")
+	beat(2500)
+	h.Key("t").Wait("space › t").Wait("read-only")
+	beat(2000)
+	h.Key("esc").WaitNot("toggle")
+	beat(800)
+
 	// The same footer, in each look.
 	for _, look := range []string{"plain", "chips", "powerline"} {
 		h.Key("v").Wait("look " + look)

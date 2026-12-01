@@ -8,11 +8,14 @@
 // from, and a dialog with its own keys on its border, only as wide as they
 // are. Each file's actions are marked with whether they can run: README.md
 // can't be deleted, sharing hasn't been checked yet, and read-only mode
-// blocks every write.
+// blocks every write. Space is a leader key: a moment after it, the
+// which-key lists what can follow, in groups.
 //
 // Keys: the files' own (enter, e, r, d, s, y), ? for every key, o turns
 // read-only mode on and off, v changes how the footer looks, [ and ] narrow
-// and widen it, and q quits. Every hint is a click away, too.
+// and widen it, and q quits. After space: f and a file's action, t and a
+// toggle (w changes where the which-key goes), or q to quit. Every hint is
+// a click away, too.
 package main
 
 import (
@@ -41,15 +44,19 @@ const (
 // appKeys are the app's own bindings, on the root, so they work wherever
 // the focus is.
 type appKeys struct {
-	Quit, Exit, ReadOnly, Look, Narrow, Widen key.Binding
+	Quit, Exit, ReadOnly, Look, Shape, Narrow, Widen key.Binding
 }
 
+// The keys after the leader, space, are second keys of the bindings that
+// have one of their own, which the footer shows, and the which-key lists
+// in groups: "space f" the files', "space t" the toggles.
 func defaultAppKeys() appKeys {
 	return appKeys{
-		Quit:     key.New("app.quit", "quit", "q").WithWeight(2),
+		Quit:     key.New("app.quit", "quit", "q", "space q").WithWeight(2),
 		Exit:     key.New("app.exit", "quit", "ctrl+c").WithPriority().WithHidden(),
-		ReadOnly: key.New("app.read-only", "read-only", "o"),
-		Look:     key.New("app.look", "look", "v"),
+		ReadOnly: key.New("app.read-only", "read-only", "o", "space t o"),
+		Look:     key.New("app.look", "look", "v", "space t v"),
+		Shape:    key.New("app.shape", "which-key shape", "space t w").WithSecondary(),
 		Narrow:   key.New("app.narrow", "narrower", "[").WithGroup("width"),
 		Widen:    key.New("app.widen", "wider", "]").WithGroup("width"),
 	}
@@ -74,11 +81,11 @@ type fileKeys struct {
 
 func defaultFileKeys() fileKeys {
 	return fileKeys{
-		Edit:   key.New("file.edit", "edit", "e").WithWeight(1),
-		Rename: key.New("file.rename", "rename", "r").WithWeight(1),
-		Delete: key.New("file.delete", "delete", "d").WithWeight(1),
-		Share:  key.New("file.share", "share", "s").WithWeight(1),
-		Copy:   key.New("file.copy", "copy path", "y").WithWeight(1),
+		Edit:   key.New("file.edit", "edit", "e", "space f e").WithWeight(1),
+		Rename: key.New("file.rename", "rename", "r", "space f r").WithWeight(1),
+		Delete: key.New("file.delete", "delete", "d", "space f d").WithWeight(1),
+		Share:  key.New("file.share", "share", "s", "space f s").WithWeight(1),
+		Copy:   key.New("file.copy", "copy path", "y", "space f y").WithWeight(1),
 	}
 }
 
@@ -93,6 +100,12 @@ var looks = []struct {
 	name string
 	look help.Look
 }{{"dots", help.Dots}, {"plain", help.Plain}, {"chips", help.Chips}, {"powerline", help.Powerline}}
+
+// shapes are where the which-key can go, which space t w cycles through.
+var shapes = []struct {
+	name  string
+	shape help.Shape
+}{{"sheet", help.Sheet}, {"popup", help.Popup}, {"columns", help.Columns}}
 
 // widths are how wide the footer can be, of the window, in percent, which
 // [ and ] step through.
@@ -110,14 +123,16 @@ type model struct {
 	w, h    int
 
 	files *collection.Model
-	bar   *help.Bar     // the footer
-	keys  *help.Overlay // every key, on ?
-	ask   *help.Bar     // the delete dialog's keys, on its border
+	bar   *help.Bar      // the footer
+	keys  *help.Overlay  // every key, on ?
+	which *help.WhichKey // the keys that can follow space
+	ask   *help.Bar      // the delete dialog's keys, on its border
 
 	readOnly bool
 	shared   map[string]bool // files shared, whose sharing is known to work
 	deleting string          // the file the dialog asks to delete, if it's open
 	look     int
+	shape    int
 	width    int
 	status   string
 }
@@ -160,6 +175,13 @@ func newModel() *model {
 			}
 			return "" // named for its keys, such as "Focus"
 		})
+	// The which-key names the toggles' group, which would be named "app"
+	// for its bindings' IDs, and goes by the files as a popup.
+	m.which = help.NewWhichKey(m.ui).
+		StylesFunc(func() help.WhichKeyStyles { return help.WhichKeyStylesFor(m.theme.Scope, shapes[m.shape].shape) }).
+		Annotate(m.annotate).
+		Group("space t", "toggle").
+		Near(func() bloom.ID { return paneFiles })
 	// The dialog's bar is its own keys alone: the focus keys, and the
 	// overlay's toggle, go without saying there.
 	m.ask = help.NewBar(m.ui).
@@ -262,6 +284,11 @@ func (m *model) handlers() []key.Handler {
 			return nil
 		}),
 		key.Do(m.app.Look, func() tea.Cmd { m.look = (m.look + 1) % len(looks); return nil }),
+		key.Do(m.app.Shape, func() tea.Cmd {
+			m.shape = (m.shape + 1) % len(shapes)
+			m.status = "which-key shape: " + shapes[m.shape].name
+			return nil
+		}),
 		key.Do(m.app.Narrow, func() tea.Cmd { m.width = min(m.width+1, len(widths)-1); return nil }),
 		key.Do(m.app.Widen, func() tea.Cmd { m.width = max(m.width-1, 0); return nil }),
 	}
@@ -340,8 +367,8 @@ func (m *model) layout() bloom.Child {
 		layers = append(layers, m.dialog())
 	}
 	// The overlay goes over it all, the dialog too, and ? opens it from
-	// anywhere.
-	return m.keys.Attach(bloom.Overlay(page, layers...).ID("app").Keys(m.handlers()...))
+	// anywhere. The which-key goes over that.
+	return m.which.Attach(m.keys.Attach(bloom.Overlay(page, layers...).ID("app").Keys(m.handlers()...)))
 }
 
 // dialog asks whether to delete a file, with its keys on its border, as

@@ -12,8 +12,8 @@
 //
 // The filter captures text, so typing "q" there types it rather than
 // quitting, while ctrl+c, a priority binding, still quits. "g g" and
-// "space f" are sequences: the footer shows the keys pressed so far, and a
-// popup lists what comes next. ctrl+k swaps in a keymap of other keys by ID,
+// "space f" are sequences: the footer shows the keys pressed so far, and the
+// help petal's which-key lists what comes next, once a sequence waits. ctrl+k swaps in a keymap of other keys by ID,
 // such as from a config file, and every binding follows; ctrl+g changes the
 // glyphs keys are written in, program-wide, and ctrl+l how they're drawn:
 // as keycaps, in brackets, or bare.
@@ -22,12 +22,12 @@ package main
 import (
 	"fmt"
 	"os"
-	"time"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 )
@@ -106,7 +106,7 @@ type model struct {
 	filter *input.Text
 	dialog *confirmDialog
 	help   *helpPanel
-	which  *whichKey
+	which  *help.WhichKey
 }
 
 func newModel() *model {
@@ -116,14 +116,17 @@ func newModel() *model {
 		keys:   defaultAppKeys(),
 		status: "tab moves the focus · the panel shows what works now",
 	}
-	// A sequence waits two seconds for its next key, so its popup can be
-	// read.
-	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithKeymap(m.km), bloom.WithKeyTimeout(2*time.Second))
+	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithKeymap(m.km))
 	m.files = newFileList(paneFiles, m.look, &m.focus, startFiles)
 	m.filter = newFilter(paneFilter, m.look, &m.focus, m.files.SetQuery)
 	m.dialog = newConfirmDialog(dialogOpen, m.look)
 	m.help = &helpPanel{ui: m.ui, look: m.look}
-	m.which = &whichKey{ui: m.ui, look: m.look}
+	// The which-key draws keys as the rest of the app does, in the corner.
+	m.which = help.NewWhichKey(m.ui).StylesFunc(func() help.WhichKeyStyles {
+		st := help.WhichKeyStylesFor(m.look.theme.Scope, help.Popup)
+		st.Hints.Kbd = m.look.keys(m.look.theme.On(style.Overlay), style.Idle)
+		return st
+	})
 	m.focus.Set(paneFiles)
 	key.SetGlyphs(glyphSets[m.glyphs].g)
 	return m
@@ -218,7 +221,7 @@ func (m *model) handlers() []key.Handler {
 }
 
 // layout is a header, the filter and the files beside the help panel, and
-// a footer, with the dialog and the which-key popup over them. The app's
+// a footer, with the dialog and the which-key over them. The app's
 // bindings go on the outermost node.
 func (m *model) layout() bloom.Child {
 	t := m.look.theme
@@ -232,9 +235,10 @@ func (m *model) layout() bloom.Child {
 		setting("keys", kbdLooks[m.look.kbd].name),
 	).Gap(3)
 
-	footer := bloom.Child(bloom.Text(m.status).Style(t.Subtle()))
-	if m.which.Pending() {
-		footer = m.which.Indicator()
+	footer := bloom.Text(m.status).Style(t.Subtle())
+	if p := m.ui.Pending(); p != "" {
+		// The keys of the sequence pressed so far.
+		footer = bloom.Text("keys: " + key.Format(p) + " …").Style(t.ToneText(style.Warning).Bold(true))
 	}
 
 	page := bloom.Box(t.Fill().Padding(1, 2), bloom.Column(
@@ -252,8 +256,5 @@ func (m *model) layout() bloom.Child {
 	if m.dialog.IsOpen() {
 		layers = append(layers, m.dialog.Layer())
 	}
-	if m.which.Pending() {
-		layers = append(layers, m.which.Layer())
-	}
-	return bloom.Overlay(page, layers...).ID("app").Keys(m.handlers()...)
+	return m.which.Attach(bloom.Overlay(page, layers...).ID("app").Keys(m.handlers()...))
 }
