@@ -153,3 +153,62 @@ func TestChoiceMidSlide(t *testing.T) {
 		})
 	}
 }
+
+// toggles draws toggles of st in each state worth drawing, a row each:
+// each value, then with the focus, under the pointer, with a status that
+// keeps it from being changed, and disabled; then a detail, and a group.
+func toggles(st ToggleStyles) bloom.Child {
+	tg := func(label string) *Toggle { return newToggle(label, st) }
+	focused := tg("Focused").SetState(Checked)
+	focused.Focus()
+	bare := tg("").SetState(Checked)
+	bare.Focus()
+	hovered := tg("Hovered")
+	hovered.hovered = true
+	return bloom.Column(
+		bloom.Row(tg("Checked").SetState(Checked), tg("Off"), tg("Mixed").SetState(Mixed)).Gap(2),
+		bloom.Row(focused, hovered, bare).Gap(2),
+		bloom.Row(tg("Denied").Status(feedback.Denied, "admins only"), tg("Disabled").SetState(Checked).Disabled(true)).Gap(2),
+		tg("Notify").Detail("when a deploy fails or is promoted to production"),
+		NewGroup(tg("All"), tg("One").SetState(Checked), tg("Two")),
+	)
+}
+
+func TestToggleLooks(t *testing.T) {
+	t.Parallel()
+
+	for depth, sc := range depths() {
+		for _, look := range ToggleLooks() {
+			for _, w := range []int{64, 28} {
+				t.Run(fmt.Sprintf("%s-%s-%d", depth, look, w), func(t *testing.T) {
+					t.Parallel()
+					snapshot.RequireEqual(t, bloom.New().Render(w, 0, toggles(ToggleStylesFor(sc, look, style.Primary))))
+				})
+			}
+		}
+	}
+}
+
+// A switch's knob, partway from off to on.
+func TestToggleMidSlide(t *testing.T) {
+	t.Parallel()
+
+	for depth, sc := range depths() {
+		for _, look := range ToggleLooks() {
+			if !look.Switch() {
+				continue
+			}
+			t.Run(depth+"-"+look.String(), func(t *testing.T) {
+				t.Parallel()
+				st := ToggleStylesFor(sc, look, style.Primary)
+				st.Slide = style.Transition{Duration: time.Second}
+				at := time.Unix(0, 0)
+				tg := newToggle("Wrap", st)
+				tg.now = func() time.Time { return at }
+				tg.Flip()
+				at = at.Add(time.Second / 2)
+				snapshot.RequireEqual(t, bloom.New().Render(20, 1, tg))
+			})
+		}
+	}
+}

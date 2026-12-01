@@ -1,0 +1,8 @@
+\x1b[1m━━━?\x1b[m Checked  \x1b[2m○\x1b[m─── Off  ──\x1b[2m◐\x1b[m─ Mixed                   
+\x1b[1m━━━?\x1b[m \x1b[4mFocused\x1b[m  \x1b[1m○\x1b[m─── Hovered  \x1b[1;4m━━━?\x1b[m                     
+\x1b[2;3m○───\x1b[m \x1b[2;3m⊘ \x1b[9mDenied\x1b[m  \x1b[2;3m━━━?\x1b[m \x1b[2;3mDisabled\x1b[m                         
+\x1b[2m○\x1b[m─── Notify                                          
+     \x1b[2mwhen a deploy fails or is promoted to production\x1b[m
+──\x1b[2m◐\x1b[m─ All                                             
+     \x1b[1m━━━?\x1b[m One                                        
+     \x1b[2m○\x1b[m─── Two                                        

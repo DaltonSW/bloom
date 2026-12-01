@@ -4,8 +4,9 @@
 
 // Package control holds the petals of choices and forms. [Button] is a
 // clickable action that shows its key, in the variants and tones every
-// petal shares, and [Choice] is one of a few options, as radio buttons,
-// segments, cards or a cycle:
+// petal shares, [Choice] is one of a few options, as radio buttons,
+// segments, cards or a cycle, and [Toggle] is a checkbox or a switch, alone
+// or in a [Group] under a select-all:
 //
 //	save := control.NewButton("Save").Key(keys.Save).FocusFrom(&m.focus).
 //		Styles(control.ButtonStylesFor(sc, style.Primary, style.Solid)).
@@ -15,6 +16,10 @@
 //		control.Option[string]{Value: "free", Label: "Free", Detail: "1 seat"},
 //		control.Option[string]{Value: "team", Label: "Team", Detail: "10 seats"},
 //	).FocusFrom(&m.focus).Styles(control.ChoiceStylesFor(sc, control.Cards, style.Primary))
+//
+//	wrap := control.NewSwitch("Wrap lines").FocusFrom(&m.focus).
+//		Styles(control.ToggleStylesFor(sc, control.Rail, style.Primary)).
+//		OnChange(m.setWrap)
 //
 // # Button looks
 //
@@ -176,6 +181,79 @@
 // colors can't show, the option chosen is still set apart: by its mark, by
 // the thumb in reverse video, or by a card's thick line, and the focus by
 // an underline.
+//
+// # Toggle looks
+//
+// [ToggleStylesFor] draws a toggle as one of eight [ToggleLook]s, in a
+// [style.Tone]: two checkboxes, and six switches, for settings that take
+// effect at once. Make one with [NewCheckbox] or [NewSwitch], which differ
+// only in their default styles: [Brackets] and [Rail].
+//
+//	             checked   unchecked   mixed
+//	brackets     [x]       [ ]         [-]
+//	glyphs       ☑         ☐           ⊟
+//	rail         ━━━●      ○───        ──◐─
+//	heavyrail    ━━━●      ●━━━        ━━●━
+//	dots         ···●      ●···        ··●·
+//	square       [  ■]     [■  ]       [ ■ ]
+//	round        (  ●)     (●  )       ( ● )
+//	onoff         ON       OFF           –
+//
+// A switch's knob slides to its value, as [style.MotionChange] moves, the
+// rail filling in behind it: with motion reduced or off, it moves at once.
+// Its rail and knob are in the tone while it's on, and quiet otherwise. But
+// for [OnOff], whose words sit in a well of the soft fill, or between
+// brackets where that doesn't show, none needs a fill, so each looks the
+// same at any depth; and where colors can't show, the value is still set
+// apart, by the mark, or by where the knob is.
+//
+// [Toggle.Detail] is under the label, in line with it, wrapped to the room
+// it's given. A toggle with no label, such as a switch in a table, shows
+// the focus on its mark, or its switch.
+//
+// # Toggling
+//
+// A toggle is a stop for tab, and space flips it while it has focus: from
+// checked to unchecked, and from unchecked or mixed to checked, but for a
+// select-all, which flips its items (see Groups). A click
+// anywhere on it, its label and detail too, flips it and focuses it,
+// without showing the focus until a key is pressed, as a button does.
+// Changed by the user, it runs [Toggle.OnChange], or sends a [ToggleMsg].
+// [Toggle.SetState] and [Toggle.SetChecked] set it for a program, sending
+// nothing.
+//
+// [Toggle.Disabled] dims a toggle and takes it out of the focus order.
+// [Toggle.Status] marks one that can't be changed as [feedback] marks an
+// action everywhere: a mark before its label, which is struck through, and
+// why in its tooltip, on hover. It still takes focus, so the keyboard
+// reaches why, and a key or a click shows it for a while, changing nothing.
+//
+// The toggle's bindings, in [DefaultToggleKeyMap], by ID:
+//
+//	toggle.flip  space  check or uncheck it, or turn it on or off
+//
+// Enter is left to the nodes around it, such as a form that submits on
+// it. Route keys to the toggle as to a button, and pass it the program's
+// other messages, for the frames of a switch's knob as it slides:
+//
+//	cmd, _ := m.wrap.Update(msg)
+//
+// # Groups
+//
+// [NewGroup] puts toggles under a select-all, which is checked or
+// unchecked while every item is, and [Mixed] otherwise. Flipped, it
+// checks every item that can be changed, or unchecks them once each one
+// is: an item that's disabled, or whose status keeps it from being
+// changed, keeps its value. Each toggle is still its own stop for tab, and
+// runs its own OnChange as the user changes it, through the select-all or
+// not. A Group is a [bloom.Child] that lays the select-all out over its
+// items, indented to its label:
+//
+//	[-] Notify me about
+//	    [x] Deploys
+//	        when one fails or is promoted
+//	    [ ] Incidents
+//	    [x] ⊘ Billing
 //
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [style.Tone]: https://pkg.go.dev/bloomfx.dev/bloom/style#Tone

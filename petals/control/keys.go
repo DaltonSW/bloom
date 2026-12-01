@@ -58,3 +58,20 @@ func DefaultChoiceKeyMap() ChoiceKeyMap {
 
 // Registered, so a [key.Map] knows the choice's IDs.
 var _ = key.Register(DefaultChoiceKeyMap())
+
+// ToggleKeyMap is the keys a [Toggle] handles while it has focus.
+type ToggleKeyMap struct {
+	// Flip checks the toggle, or unchecks it, or turns a switch on or off.
+	Flip key.Binding
+}
+
+// DefaultToggleKeyMap returns space to flip. Enter is left to the nodes
+// around the toggle, such as a form that submits on it.
+func DefaultToggleKeyMap() ToggleKeyMap {
+	return ToggleKeyMap{
+		Flip: key.New("toggle.flip", "toggle", "space"),
+	}
+}
+
+// Registered, so a [key.Map] knows the toggle's IDs.
+var _ = key.Register(DefaultToggleKeyMap())

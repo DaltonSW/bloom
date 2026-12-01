@@ -188,3 +188,80 @@ func ExampleOption_key() {
 	// Output:
 	// p
 }
+
+// A checkbox, with a detail under its label, flipped by its key.
+func ExampleNewCheckbox() {
+	deploys := control.NewCheckbox("Deploys").Detail("when one fails or is promoted").
+		OnChange(func(msg control.ToggleMsg) tea.Cmd {
+			fmt.Println("deploys", msg.State)
+			return nil
+		})
+	fmt.Println(show(deploys, 40, 2))
+	// A program that routes keys itself passes them on; one that routes
+	// them with Root.Key needn't.
+	deploys.Focus()
+	deploys.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	fmt.Println(show(deploys, 40, 1))
+	// Output:
+	// [ ] Deploys
+	//     when one fails or is promoted
+	// deploys checked
+	// [x] Deploys
+}
+
+// A switch, for a setting that takes effect at once.
+func ExampleNewSwitch() {
+	deploy := control.NewSwitch("Auto-deploy")
+	fmt.Println(show(deploy, 30, 1))
+	deploy.SetChecked(true)
+	fmt.Println(show(deploy, 30, 1))
+	// Output:
+	// ○─── Auto-deploy
+	// ━━━● Auto-deploy
+}
+
+// Every look, checked and not.
+func ExampleToggleStylesFor() {
+	sc := style.Default().Scope
+	for _, look := range control.ToggleLooks() {
+		st := control.ToggleStylesFor(sc, look, style.Primary)
+		on := control.NewCheckbox("On").Styles(st).SetChecked(true)
+		off := control.NewCheckbox("Off").Styles(st)
+		fmt.Println(show(bloom.Row(on, off).Gap(2), 40, 1))
+	}
+	// Output:
+	// [x] On  [ ] Off
+	// ☑ On  ☐ Off
+	// ━━━● On  ○─── Off
+	// ━━━● On  ●━━━ Off
+	// ···● On  ●··· Off
+	// [  ■] On  [■  ] Off
+	// (  ●) On  (●  ) Off
+	// [  ON ] On  [ OFF ] Off
+}
+
+// A group under a select-all, which is mixed while only some of its items
+// are checked. Flipped, it checks every item that can be changed: billing
+// can't, so it stays mixed.
+func ExampleNewGroup() {
+	all := control.NewCheckbox("Notify me about")
+	g := control.NewGroup(all,
+		control.NewCheckbox("Deploys").SetChecked(true),
+		control.NewCheckbox("Incidents"),
+		control.NewCheckbox("Billing").Status(feedback.Denied, "admins only"),
+	)
+	fmt.Println(show(g, 30, 4))
+	all.Flip()
+	fmt.Println(all.State())
+	fmt.Println(show(g, 30, 4))
+	// Output:
+	// [-] Notify me about
+	//     [x] Deploys
+	//     [ ] Incidents
+	//     [ ] ⊘ Billing
+	// mixed
+	// [-] Notify me about
+	//     [x] Deploys
+	//     [x] Incidents
+	//     [ ] ⊘ Billing
+}

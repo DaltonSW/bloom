@@ -1,0 +1,10 @@
+\x1b[34;1m[x]\x1b[m Check…  \x1b[2m[ ]\x1b[m O…  \x1b[34;1m[-]\x1b[m Mix…
+\x1b[34;1m[x]\x1b[m \x1b[4mFocused\x1b[m  \x1b[34m[ ]\x1b[m Hovered  \x1b[34;1;4m[x\x1b[m
+\x1b[90m[ ]\x1b[m \x1b[90m⊘ \x1b[9mDenied\x1b[m  \x1b[90m[x]\x1b[m \x1b[90mDisabled\x1b[m  
+\x1b[2m[ ]\x1b[m Notify                  
+    \x1b[2mwhen a deploy fails or\x1b[m  
+    \x1b[2mis promoted to\x1b[m          
+    \x1b[2mproduction\x1b[m              
+\x1b[34;1m[-]\x1b[m All                     
+    \x1b[34;1m[x]\x1b[m One                 
+    \x1b[2m[ ]\x1b[m Two                 
