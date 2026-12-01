@@ -1,0 +1,9 @@
+╭─\x1b[1m Services \x1b[m──────────────\x1b[1m 1 selected \x1b[m─╮
+│\x1b[1m/ \x1b[ma                            \x1b[2;3m 4 of 5\x1b[m│
+│\x1b[1;2m  Deployed\x1b[m                            │
+│\x1b[1m▎\x1b[22;7m \x1b[1m[x]\x1b[22m \x1b[1;4ma\x1b[22;24mpi-gateway\x1b[2m  ok · 12 r…  v2.4.1\x1b[22m \x1b[m│
+│  \x1b[2;3m[ ]\x1b[m \x1b[1ma\x1b[mpps-router new        \x1b[2m  v1.9.0\x1b[m │
+│\x1b[1;2m  Staging\x1b[m                             │
+│  \x1b[2;3m[ ]\x1b[m \x1b[1;2;3ma\x1b[22;2mpi-mock  ⊘ read-only\x1b[m           │
+│  \x1b[2;3m[ ]\x1b[m \x1b[1;3mdrop-t\x1b[23ma\x1b[3mbles\x1b[m                 \x1b[2m  d\x1b[m │
+╰──────────────────────────────────────╯

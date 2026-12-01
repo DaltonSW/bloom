@@ -1,0 +1,7 @@
+\x1b[1mServices\x1b[m                      \x1b[34m1 selected\x1b[m
+\x1b[1;2m  Deployed\x1b[m                             \x1b[90m┃\x1b[m
+\x1b[34m▎\x1b[39;7m \x1b[34m[x] \x1b[39mapi-gateway\x1b[2m  ok · 12 re…  v2.4.1\x1b[22m \x1b[90;27m┃\x1b[m
+  \x1b[90m[ ]\x1b[m apps-router\x1b[36m new\x1b[m         \x1b[2m  v1.9.0\x1b[m \x1b[90m┃\x1b[m
+  \x1b[90m[ ]\x1b[m ledger-sync\x1b[2m  degraded · 3/5 rea…\x1b[m \x1b[90m┃\x1b[m
+\x1b[90m───────────────────────────────────────┃\x1b[m
+\x1b[1;2m  Staging\x1b[m                               

@@ -1,0 +1,146 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package list_test
+
+import (
+	"fmt"
+	"strings"
+
+	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/collection/list"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// show draws c, without its styles, trimming the spaces at the ends of its
+// lines.
+func show(c bloom.Child, w, h int) string {
+	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Items have a detail beside the title, a hint at the right edge, and a
+// badge, can be disabled with a reason, or dangerous, and fall into groups
+// under headings.
+func Example() {
+	services := list.New(list.Items{
+		list.Heading("Deployed"),
+		{Key: "gw", Title: "api-gateway", Detail: "12 replicas", Hint: "v2.4.1"},
+		{Key: "router", Title: "apps-router", Hint: "v1.9.0", Badge: "new", Tone: style.Info},
+		list.Separator(),
+		list.Heading("Staging"),
+		{Key: "mock", Title: "api-mock", Disabled: true, Reason: "read-only"},
+	})
+	fmt.Println(show(services, 40, 6))
+	// Output:
+	//   Deployed
+	// ▎ api-gateway  12 replicas      v2.4.1
+	//   apps-router new               v1.9.0
+	// ───────────────────────────────────────
+	//   Staging
+	//   api-mock  ⊘ read-only
+}
+
+// / opens the filter, which shows the items matching what's typed, under
+// the headings of their groups, and how many match.
+func ExampleModel_Filter() {
+	fruits := list.New(list.Items{
+		list.Heading("Pome"),
+		{Title: "apple"},
+		{Title: "pear"},
+		list.Heading("Stone"),
+		{Title: "apricot"},
+		{Title: "cherry"},
+	})
+	fruits.Update(tea.KeyPressMsg{Code: '/', Text: "/"}, nil)
+	fruits.Update(tea.KeyPressMsg{Code: 'a', Text: "a"}, nil)
+	fruits.Update(tea.KeyPressMsg{Code: 'p', Text: "p"}, nil)
+	fmt.Println(fruits.Matched())
+	fmt.Println(show(fruits, 24, 5))
+	// Output:
+	// 2 4
+	// / ap              2 of 4
+	//   Pome
+	// ▎ apple
+	//   Stone
+	//   apricot
+}
+
+// A multiple selection marks items with space, and shows how many.
+func ExampleModel_Selection() {
+	m := list.New(list.Strings("alpha", "bravo", "charlie")).Title("Pick some").
+		Selection(list.SelectMultiple)
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
+	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
+	fmt.Println(m.Selected())
+	fmt.Println(show(m, 30, 4))
+	// Output:
+	// [alpha bravo]
+	// Pick some           2 selected
+	//   [x] alpha
+	// ▎ [x] bravo
+	//   [ ] charlie
+}
+
+// DetailLines puts each item's detail under its title, wrapped to as many
+// lines as it allows.
+func ExampleModel_DetailLines() {
+	m := list.New(list.Items{
+		{Title: "ledger-sync", Detail: "ok · 12 replicas"},
+		{Title: "notifier", Detail: "degraded: 3 of 5 replicas ready, 2 crash looping on a missing secret"},
+		{Title: "search"},
+	}).DetailLines(2)
+	fmt.Println(show(m, 30, 6))
+	// Output:
+	// ▎ ledger-sync
+	// ▎ ok · 12 replicas
+	//   notifier
+	//   degraded: 3 of 5 replicas
+	//   ready, 2 crash looping on…
+	//   search
+}
+
+// Of makes a list of any values.
+func ExampleOf() {
+	type user struct{ id, name, role string }
+	users := []user{{"1", "ada", "admin"}, {"2", "grace", "dev"}}
+	m := list.New(list.Of(users, func(u user) list.Item {
+		return list.Item{Key: u.id, Title: u.name, Hint: u.role}
+	}))
+	fmt.Println(show(m, 20, 2))
+	// Output:
+	// ▎ ada        admin
+	//   grace        dev
+}
+
+// Render draws rows the program's way, around the list's own content, and
+// a row can be as many lines tall as it likes.
+func ExampleModel_Render() {
+	jobs := list.New(list.Items{
+		{Key: "build", Title: "build", Hint: "2m"},
+		{Key: "deploy", Title: "deploy", Hint: "queued"},
+	})
+	jobs.Render(func(r list.Row) bloom.Child {
+		mark := "✓ "
+		if r.Item.Hint == "queued" {
+			mark = "· "
+		}
+		row := bloom.Row(bloom.Text(mark), bloom.Fill(jobs.Content(r)))
+		if !r.Cursor {
+			return row
+		}
+		return bloom.Column(bloom.Fixed(1, row), bloom.Fixed(1, bloom.Text("  logs: 214 lines").Style(r.Ink.Muted)))
+	})
+	fmt.Println(show(jobs, 24, 3))
+	// Output:
+	// ▎ ✓ build           2m
+	// ▎   logs: 214 lines
+	//   · deploy      queued
+}

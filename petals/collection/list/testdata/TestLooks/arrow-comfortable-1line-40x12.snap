@@ -1,0 +1,12 @@
+\x1b[1;2m   Deployed\x1b[m                            \x1b[90m┃\x1b[m
+                                       \x1b[90m┃\x1b[m
+   api-gateway\x1b[2m  ok · 12 repl…  v2.4.1\x1b[m  \x1b[90m┃\x1b[m
+                                       \x1b[90m┃\x1b[m
+\x1b[34;1m›\x1b[m  \x1b[1mapps-router\x1b[36;22m new\x1b[m           \x1b[2m  v1.9.0\x1b[m  \x1b[90m┃\x1b[m
+                                       \x1b[90m┃\x1b[m
+   ledger-sync\x1b[2m  degraded · 3/5 ready\x1b[m   \x1b[90m┃\x1b[m
+                                       \x1b[90m┃\x1b[m
+\x1b[90m───────────────────────────────────────┃\x1b[m
+                                        
+\x1b[1;2m   Staging\x1b[m                              
+                                        
