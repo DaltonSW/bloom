@@ -51,6 +51,8 @@ func keyPress(s string) tea.KeyPressMsg {
 		}
 	case "down":
 		k.Code = tea.KeyDown
+	case "backspace":
+		k.Code = tea.KeyBackspace
 	default:
 		k.Code, _ = utf8.DecodeRuneInString(s)
 		if k.Mod&^tea.ModShift == 0 {
@@ -122,13 +124,40 @@ func (h *keyHarness) key(keys ...string) bool {
 
 // timeout ends the wait for a sequence, as its tick would.
 func (h *keyHarness) timeout() {
-	cmds := h.cmds
-	h.cmds = nil
-	for _, c := range cmds {
-		if msg := c(); msg != nil {
-			if _, ok := msg.(keyTimeoutMsg); ok {
-				h.r.Update(msg)
+	h.fire(func(m tea.Msg) bool { _, ok := m.(keyTimeoutMsg); return ok })
+}
+
+// hint ends the delays before hints show.
+func (h *keyHarness) hint() { h.fire(func(m tea.Msg) bool { _, ok := m.(keyHintMsg); return ok }) }
+
+// fire gives the root the messages of the commands kept that is takes,
+// keeping the rest for later.
+func (h *keyHarness) fire(is func(tea.Msg) bool) {
+	var msgs []tea.Msg
+	var flat func(c tea.Cmd)
+	flat = func(c tea.Cmd) {
+		if c == nil {
+			return
+		}
+		switch m := c().(type) {
+		case tea.BatchMsg:
+			for _, c := range m {
+				flat(c)
 			}
+		case nil:
+		default:
+			msgs = append(msgs, m)
+		}
+	}
+	for _, c := range h.cmds {
+		flat(c)
+	}
+	h.cmds = nil
+	for _, m := range msgs {
+		if is(m) {
+			h.r.Update(m)
+		} else {
+			h.cmds = append(h.cmds, func() tea.Msg { return m })
 		}
 	}
 }
@@ -337,6 +366,132 @@ func TestKeySequence(t *testing.T) {
 	h.cmds = old
 	h.timeout()
 	h.want()
+}
+
+// TestKeySequenceKeys checks the keys that work while a sequence waits:
+// back, and hints, and the wait without a timeout while hints show.
+func TestKeySequenceKeys(t *testing.T) {
+	t.Parallel()
+	h := newKeyHarness(t)
+	deep := key.New("test.deep", "deep", "space g s")
+	h.layout = func() Child {
+		return Column(
+			Text("list").ID("list").Focusable().Keys(h.log.do(kbTop, "top"), h.log.do(kbGo, "go")),
+		).ID("app").Keys(h.log.do(kbFind, "find"), h.log.do(deep, "deep"), h.log.do(kbHelp, "help"))
+	}
+
+	// Back drops the last key, and with the only one, the wait.
+	h.key("space", "g", "backspace")
+	if p := h.r.Pending(); p != "space" {
+		t.Fatalf("back left %q pending, want space", p)
+	}
+	h.key("backspace")
+	if p := h.r.Pending(); p != "" {
+		t.Fatalf("back left %q pending", p)
+	}
+	h.want()
+
+	// Hints are off: ? finishes nothing, and is a key of its own.
+	h.key("space", "?")
+	h.want("help")
+	if h.r.Hinting() {
+		t.Error("hinting with hints off")
+	}
+
+	h.r.SetKeyHints(time.Second)
+	h.cmds = nil
+	h.key("space")
+	if h.r.Hinting() {
+		t.Fatal("hinting before the delay")
+	}
+	// With hints on, the timeout doesn't end the wait, before they show or
+	// after.
+	h.timeout()
+	if h.r.Pending() != "space" {
+		t.Fatalf("the timeout ended a wait for hints: pending %q", h.r.Pending())
+	}
+	h.hint()
+	if !h.r.Hinting() {
+		t.Fatal("not hinting after the delay")
+	}
+	h.timeout()
+	if h.r.Pending() != "space" {
+		t.Fatalf("the timeout ended a hinted wait: pending %q", h.r.Pending())
+	}
+	// They keep showing as the sequence goes on, and back.
+	h.key("g")
+	if !h.r.Hinting() || h.r.Pending() != "space g" {
+		t.Fatalf("pending %q, hinting %v", h.r.Pending(), h.r.Hinting())
+	}
+	h.key("backspace")
+	if !h.r.Hinting() || h.r.Pending() != "space" {
+		t.Fatalf("after back: pending %q, hinting %v", h.r.Pending(), h.r.Hinting())
+	}
+	h.key("f")
+	h.want("find")
+	if h.r.Hinting() {
+		t.Error("hinting with nothing pending")
+	}
+
+	// ? shows them at once.
+	h.cmds = nil
+	h.key("space", "?")
+	h.want()
+	if !h.r.Hinting() || h.r.Pending() != "space" {
+		t.Fatalf("? didn't hint: pending %q, hinting %v", h.r.Pending(), h.r.Hinting())
+	}
+	h.key("esc")
+	if h.r.Hinting() || h.r.Pending() != "" {
+		t.Fatal("esc didn't end the wait")
+	}
+
+	// A binding on the keys pressed so far still runs as the wait ends.
+	h.focus.Set("list")
+	h.cmds = nil
+	h.key("g", "?")
+	h.timeout()
+	h.want("go")
+
+	// SetPending presses keys, as a click does.
+	h.cmds = h.cmds[:0]
+	h.draw()
+	if h.r.SetPending("space g") == nil || h.r.Pending() != "space g" {
+		t.Fatalf("SetPending: pending %q", h.r.Pending())
+	}
+	h.key("s")
+	h.want("deep")
+	h.r.SetPending("space")
+	h.r.SetPending("")
+	if h.r.Pending() != "" {
+		t.Error("SetPending(\"\") left keys pending")
+	}
+
+	// Zero delay hints at once.
+	h.r.SetKeyHints(0)
+	h.key("space")
+	if !h.r.Hinting() {
+		t.Error("no hints with no delay")
+	}
+	h.key("esc")
+}
+
+// TestKeySequenceKeysRebind checks that the sequence keys follow the
+// keymap.
+func TestKeySequenceKeysRebind(t *testing.T) {
+	t.Parallel()
+	km, err := key.NewMap(map[string][]string{"keys.back": {"ctrl+h"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := newKeyHarness(t, WithKeymap(km))
+	h.layout = func() Child { return Column().ID("app").Keys(h.log.do(kbFind, "find")) }
+	if got := h.r.SequenceKeys().Back.Keys; !slices.Equal(got, []string{"ctrl+h"}) {
+		t.Fatalf("back keys %q", got)
+	}
+	h.key("space", "ctrl+h")
+	if h.r.Pending() != "" {
+		t.Errorf("ctrl+h didn't go back: pending %q", h.r.Pending())
+	}
 }
 
 // TestKeyWhenShow checks bindings that work only sometimes, and those that

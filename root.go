@@ -90,6 +90,7 @@ type config struct {
 	keyTimeout   time.Duration
 	focusKeys    *FocusKeyMap
 	wheel        int
+	seqKeys      *SequenceKeyMap
 }
 
 // WithWidthMethod sets how the width of graphemes is measured. It must match
@@ -153,10 +154,13 @@ func New(opts ...Option) *Root {
 		clickDelay: !c.noClickDelay,
 		clipboard:  c.clipboard,
 		after:      tea.Tick,
-		keys:       keyState{lookup: c.keymap, timeout: c.keyTimeout, focus: DefaultFocusKeyMap()},
+		keys:       keyState{lookup: c.keymap, timeout: c.keyTimeout, focus: DefaultFocusKeyMap(), seqKeys: DefaultSequenceKeyMap(), hintDelay: -1},
 	}
 	if c.focusKeys != nil {
 		r.keys.focus = *c.focusKeys
+	}
+	if c.seqKeys != nil {
+		r.keys.seqKeys = *c.seqKeys
 	}
 	r.r.motion = motion.New(c.now)
 	r.r.presence = newLayerPresences(c.now, c.method)
@@ -224,6 +228,7 @@ func (r *Root) Update(msg tea.Msg) tea.Cmd {
 		r.blurred = true
 	}
 	r.checkHeld()
+	r.keyHint(msg)
 	return tea.Batch(
 		r.input(msg), r.tick(msg),
 		r.scrollSelection(msg), r.selectionDone(msg), r.runHeldClick(msg), r.flashFrame(msg),

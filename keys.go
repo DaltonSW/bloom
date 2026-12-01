@@ -42,6 +42,40 @@ func DefaultFocusKeyMap() FocusKeyMap {
 // so a [key.Map] knows its IDs.
 var defaultFocusKeys = key.Register(DefaultFocusKeyMap())
 
+// SequenceKeyMap is the keys that work while a sequence waits for its next
+// key, for [Root.Key]: they take a key only when no binding goes on with
+// it, so "space ?" still runs where it's bound. Rebind them by ID with
+// [WithKeymap].
+type SequenceKeyMap struct {
+	// Cancel drops the keys pressed so far. It takes its key first, before
+	// any binding that goes on with it.
+	Cancel key.Binding
+	// Back drops the last key pressed, as a which-key popup goes up a
+	// level; dropping the only one ends the wait.
+	Back key.Binding
+	// Hint shows the hints of the keys that go on from those pressed so
+	// far at once, rather than after the delay given to
+	// [Root.SetKeyHints], while hints are on.
+	Hint key.Binding
+}
+
+// DefaultSequenceKeyMap returns the sequence keys: esc cancels, backspace
+// goes back a key, and ? shows the hints.
+func DefaultSequenceKeyMap() SequenceKeyMap {
+	return SequenceKeyMap{
+		Cancel: key.New("keys.cancel", "cancel", "esc"),
+		Back:   key.New("keys.back", "back", "backspace"),
+		Hint:   key.New("keys.hint", "show keys", "?"),
+	}
+}
+
+// Registered so a [key.Map] knows the sequence keys' IDs.
+var _ = key.Register(DefaultSequenceKeyMap())
+
+// WithSequenceKeys sets the keys that work while a sequence waits, in
+// place of [DefaultSequenceKeyMap]. Turn one off with its Disabled field.
+func WithSequenceKeys(km SequenceKeyMap) Option { return func(c *config) { c.seqKeys = &km } }
+
 // WithKeymap resolves every binding [Root.Key] routes and [Root.Bindings]
 // lists with lk, such as a [key.Map] of the user's keys, so a binding
 // rebound by ID is rebound wherever it is used, the focus keys too. A Map
@@ -51,7 +85,8 @@ func WithKeymap(lk key.Lookup) Option { return func(c *config) { c.keymap = lk }
 // WithKeyTimeout sets how long [Root.Key] waits for the next key of a
 // sequence, such as the second "g" of "g g", defaulting to one second. When
 // it runs out, a binding on the keys pressed so far runs, as when "g" is
-// bound too, and otherwise the keys are dropped.
+// bound too, and otherwise the keys are dropped; with hints on (see
+// [Root.SetKeyHints]), the sequence waits for its next key instead.
 func WithKeyTimeout(d time.Duration) Option { return func(c *config) { c.keyTimeout = d } }
 
 // WithFocusKeys sets the keys [Root.Key] moves the focus and presses the
@@ -64,6 +99,12 @@ type keyState struct {
 	lookup  key.Lookup
 	timeout time.Duration
 	focus   FocusKeyMap
+	seqKeys SequenceKeyMap
+
+	// hintDelay is how long a sequence waits before its hints show, or
+	// negative while hints are off, and hinting is whether they show.
+	hintDelay time.Duration
+	hinting   bool
 
 	// pending are the keys of a sequence pressed so far, and seq tells the
 	// wait's end apart from that of an earlier wait.
@@ -79,6 +120,12 @@ type keyState struct {
 
 // keyTimeoutMsg is the end of the wait for the next key of a sequence.
 type keyTimeoutMsg struct {
+	root *Root
+	seq  int
+}
+
+// keyHintMsg is the end of the delay before a sequence's hints show.
+type keyHintMsg struct {
 	root *Root
 	seq  int
 }
@@ -125,10 +172,11 @@ type keyTimeoutMsg struct {
 //
 // A key that starts a sequence, such as "g" of "g g", is taken, and the
 // next keys finish it. While a sequence waits, [Root.Pending] reports the
-// keys pressed so far; esc drops them, and a key that finishes nothing is
-// handled anew, after a binding on the keys before it runs, if one still
-// works. Pass every message to [Root.Update], which ends the wait (see
-// [WithKeyTimeout]).
+// keys pressed so far; esc drops them, backspace drops the last, and a key
+// that finishes nothing is handled anew, after a binding on the keys before
+// it runs, if one still works (see [SequenceKeyMap]). Pass every message to
+// [Root.Update], which ends the wait (see [WithKeyTimeout]), or shows its
+// hints (see [Root.SetKeyHints]).
 func (r *Root) Key(msg tea.Msg) (tea.Cmd, bool) {
 	k, ok := msg.(tea.KeyPressMsg)
 	if !ok || r.r.frame == nil {
@@ -141,15 +189,32 @@ func (r *Root) Key(msg tea.Msg) (tea.Cmd, bool) {
 		return r.press([]tea.KeyPressMsg{k})
 	}
 	pending := r.keys.pending
-	r.clearPending()
-	if k.Code == tea.KeyEscape && k.Mod == 0 {
+	sk := r.SequenceKeys()
+	if sk.Cancel.Matches(k) {
+		r.clearPending()
 		return nil, true
 	}
-	if cmd, used := r.press(append(pending, k)); used {
+	// The hints stay with the sequence as it goes on, and go as it ends.
+	r.keys.pending = nil
+	if cmd, used := r.press(append(slices.Clip(pending), k)); used {
+		if len(r.keys.pending) == 0 {
+			r.clearPending()
+		}
 		return cmd, true
+	}
+	switch {
+	case sk.Back.Matches(k) && len(pending) > 1:
+		return r.wait(pending[:len(pending)-1]), true
+	case sk.Back.Matches(k):
+		r.clearPending()
+		return nil, true
+	case r.keys.hintDelay >= 0 && sk.Hint.Matches(k):
+		r.keys.pending, r.keys.hinting = pending, true
+		return nil, true
 	}
 	// Nothing goes on from the keys pressed: a binding on those before k
 	// runs, and k is a key of its own.
+	r.clearPending()
 	cmd := r.finish(pending)
 	next, used := r.press([]tea.KeyPressMsg{k})
 	return tea.Batch(cmd, next), used
@@ -168,6 +233,56 @@ func (r *Root) Pending() string {
 		sb.WriteString(k.String())
 	}
 	return sb.String()
+}
+
+// Hinting reports whether the sequence waiting shows its hints, such as a
+// which-key popup of the keys that go on from [Root.Pending]: hints are on
+// (see [Root.SetKeyHints]), and it waited their delay, or [SequenceKeyMap]
+// Hint was pressed. With hints on, a sequence waits for its next key with
+// no timeout, as its hints show, but where a binding is on the keys pressed
+// so far, as "g" is beside "g g", which runs as the wait ends, as ever.
+func (r *Root) Hinting() bool { return r.keys.hinting && len(r.keys.pending) > 0 }
+
+// SetKeyHints turns on hints for sequences, which show once a sequence has
+// waited delay for its next key, or at once with [SequenceKeyMap] Hint (see
+// [Root.Hinting]). A negative delay turns them off, as they are by default,
+// which leaves the Hint key to the bindings, and ends a sequence waiting.
+// A which-key popup turns them on.
+func (r *Root) SetKeyHints(delay time.Duration) {
+	r.keys.hintDelay = delay
+	if delay < 0 {
+		r.clearPending()
+	}
+}
+
+// SetPending sets the keys of the sequence pressed so far to seq, written
+// as a sequence is, such as "space g", as though they were pressed, and
+// returns the command that ends the wait for the next. "" ends the wait.
+// It is for a which-key popup's clicks, to go into a group or back up out
+// of it; a seq that isn't [key.Valid] does nothing. The hints keep showing,
+// if they were.
+func (r *Root) SetPending(seq string) tea.Cmd {
+	if seq == "" {
+		r.clearPending()
+		return nil
+	}
+	strokes, err := key.Parse(seq)
+	if err != nil {
+		return nil
+	}
+	pressed := make([]tea.KeyPressMsg, len(strokes))
+	for i, s := range strokes {
+		pressed[i] = s.Msg()
+	}
+	return r.wait(pressed)
+}
+
+// SequenceKeys returns the keys that work while a sequence waits, as the
+// keymap has them (see [WithSequenceKeys] and [WithKeymap]), such as for a
+// which-key popup's hints.
+func (r *Root) SequenceKeys() SequenceKeyMap {
+	sk := r.keys.seqKeys
+	return SequenceKeyMap{Cancel: r.resolve(sk.Cancel), Back: r.resolve(sk.Back), Hint: r.resolve(sk.Hint)}
 }
 
 // KeyScope is a node's bindings on the path that keys take, from
@@ -723,15 +838,24 @@ func startsSequence(steps []keyStep, turn int, pressed []tea.KeyPressMsg) bool {
 	return false
 }
 
+// ending returns the handlers of the bindings that work now on the keys
+// pressed, which [Root.finish] tries in turn.
+func (r *Root) ending(pressed []tea.KeyPressMsg) []key.Handler {
+	kr := r.keyRoute(r.r.frame)
+	var out []key.Handler
+	for _, st := range r.keySteps(&kr, key.IsText(pressed[0])) {
+		if !st.h.IsFunc() && !st.h.Shows() && st.h.Active() && st.b.Match(pressed...) == key.Full {
+			out = append(out, st.h)
+		}
+	}
+	return out
+}
+
 // finish runs the first binding that works now on the keys pressed, ending
 // a sequence that no more keys come for, and returns its command.
 func (r *Root) finish(pressed []tea.KeyPressMsg) tea.Cmd {
-	kr := r.keyRoute(r.r.frame)
-	for _, st := range r.keySteps(&kr, key.IsText(pressed[0])) {
-		if st.h.IsFunc() || st.h.Shows() || !st.h.Active() || st.b.Match(pressed...) != key.Full {
-			continue
-		}
-		if cmd, used := st.h.Run(); used {
+	for _, h := range r.ending(pressed) {
+		if cmd, used := h.Run(); used {
 			return cmd
 		}
 	}
@@ -745,11 +869,27 @@ func (r *Root) wait(pressed []tea.KeyPressMsg) tea.Cmd {
 	s.pending = pressed
 	s.seq++
 	seq := s.seq
-	return r.after(s.timeout, func(time.Time) tea.Msg { return keyTimeoutMsg{root: r, seq: seq} })
+	timeout := r.after(s.timeout, func(time.Time) tea.Msg { return keyTimeoutMsg{root: r, seq: seq} })
+	switch {
+	case s.hintDelay < 0 || s.hinting:
+		return timeout
+	case s.hintDelay == 0:
+		s.hinting = true
+		return timeout
+	}
+	return tea.Batch(timeout, r.after(s.hintDelay, func(time.Time) tea.Msg { return keyHintMsg{root: r, seq: seq} }))
 }
 
 func (r *Root) clearPending() {
-	r.keys.pending = nil
+	r.keys.pending, r.keys.hinting = nil, false
+}
+
+// keyHint shows the hints of the sequence waiting once msg, the end of
+// their delay, comes.
+func (r *Root) keyHint(msg tea.Msg) {
+	if h, ok := msg.(keyHintMsg); ok && h.root == r && h.seq == r.keys.seq && len(r.keys.pending) > 0 && r.keys.hintDelay >= 0 {
+		r.keys.hinting = true
+	}
 }
 
 // keyTimeout ends the wait for the next key of a sequence once msg, the end
@@ -759,6 +899,9 @@ func (r *Root) keyTimeout(msg tea.Msg) tea.Cmd {
 	t, ok := msg.(keyTimeoutMsg)
 	if !ok || t.root != r || t.seq != r.keys.seq || len(r.keys.pending) == 0 || r.r.frame == nil {
 		return nil
+	}
+	if r.keys.hintDelay >= 0 && len(r.ending(r.keys.pending)) == 0 {
+		return nil // its hints show, or will: it waits for the next key
 	}
 	pending := r.keys.pending
 	r.clearPending()
