@@ -151,12 +151,8 @@ func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m m
 
 	label := b.label
 	spinner := ""
-	if b.loading && len(st.Spinner) > 0 {
-		i := 0
-		if every := st.SpinnerEvery; every > 0 {
-			i = int(b.spin.Elapsed()/every) % len(st.Spinner)
-		}
-		spinner = st.Spinner[i]
+	if b.loading && st.Spinner.Len() > 0 {
+		spinner = st.Spinner.Text(st.Spinner.Index(b.spin.Elapsed()))
 	}
 	// The glyph keeps a space from the label, if there is one.
 	gap := " "

@@ -7,6 +7,7 @@ package feedback_test
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -63,6 +64,77 @@ func ExampleStyles_State() {
 	fmt.Println(trim(bloom.Render(12, 1, bloom.Row(bloom.Auto(node)))))
 	// Output:
 	//  ⊘ Delete
+}
+
+// Spinners that have finished, each with a mark of how it went, and the
+// time it took.
+func ExampleSpinner_Finish() {
+	sc := style.Default().Scope
+	steps := []struct {
+		label string
+		o     feedback.Outcome
+	}{
+		{"Built bloom", feedback.Succeeded},
+		{"Linted, with 2 warnings", feedback.Warned},
+		{"Tests failed", feedback.Failed},
+		{"Deploy canceled", feedback.Canceled},
+	}
+	rows := make([]bloom.Child, 0, len(steps))
+	for _, step := range steps {
+		s := feedback.NewSpinner(step.label).Styles(feedback.DefaultSpinnerStyles(sc))
+		s.Start()
+		rows = append(rows, s.Finish(step.o))
+	}
+
+	fmt.Println(trim(bloom.Render(30, len(rows), bloom.Column(rows...))))
+	// Output:
+	// ✓ Built bloom
+	// ! Linted, with 2 warnings
+	// ✗ Tests failed
+	// – Deploy canceled
+}
+
+// A spin's frames, unstyled, as a button draws them in its own style.
+func ExampleSpin_Text() {
+	for _, sp := range []feedback.Spin{feedback.Dots, feedback.Meter, feedback.Scanner(5)} {
+		frames := make([]string, 0, 4)
+		for i := range 4 {
+			frames = append(frames, sp.Text(i))
+		}
+		fmt.Println(strings.Join(frames, " "))
+	}
+	// Output:
+	// ⠋ ⠙ ⠹ ⠸
+	// ▱▱▱ ▰▱▱ ▰▰▱ ▰▰▰
+	// ●···· •●··· ••●·· •••●·
+}
+
+// A spin of one's own: a half circle that turns.
+func ExampleNewSpin() {
+	sp := feedback.NewSpin(100*time.Millisecond, "◐", "◓", "◑", "◒")
+	fmt.Println(sp.Len(), sp.Width(), sp.Period(), sp.Text(sp.Index(250*time.Millisecond)))
+	// Output:
+	// 4 1 400ms ◑
+}
+
+// Spinners given a metronome of their own share its beats, apart from the
+// rest of the program's, at most 10 times a second: one asks for the next
+// beat, the other finds it on its way.
+func ExampleMetronome() {
+	beat := feedback.NewMetronome().FPS(10)
+	a := feedback.NewSpinner("Fetching").Metronome(beat)
+	b := feedback.NewSpinner("Compiling").Metronome(beat)
+	fmt.Println(a.Start() != nil, b.Start() != nil)
+	// Output:
+	// true false
+}
+
+// Glyphs of one's own, changing at random: bits.
+func ExampleScrambleOf() {
+	sp := feedback.ScrambleOf(8, "01")
+	fmt.Println(sp.Width(), strings.Trim(sp.Text(0), "01") == "")
+	// Output:
+	// 8 true
 }
 
 // trim strips s of its styles and of the spaces that end its lines.

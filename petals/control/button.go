@@ -273,7 +273,7 @@ func (b *Button) SetLoading(on bool) tea.Cmd {
 		return nil
 	}
 	b.endHold()
-	every := b.st().SpinnerEvery
+	every := b.st().Spinner.Every
 	if every <= 0 {
 		return nil
 	}

@@ -60,11 +60,10 @@ type ButtonStyles struct {
 	// held so far, which grows across it, and HoldTrack the rest.
 	HoldFill, HoldTrack lipgloss.Style
 
-	// Spinner is the frames of the spinner of a loading button, each one
-	// cell wide, shown in turn every SpinnerEvery. With motion off, the
-	// first is shown, still.
-	Spinner      []string
-	SpinnerEvery time.Duration
+	// Spinner is how the spinner of a loading button moves, such as
+	// [feedback.Dots], drawn in the button's own style. With motion off,
+	// its first frame is shown, still.
+	Spinner feedback.Spin
 
 	// Flash is how long a press shows the button pressed, after a key or a
 	// click: zero for not at all.
@@ -145,8 +144,7 @@ func ButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles
 		Mnemonic:        lipgloss.NewStyle().Underline(true),
 		HoldFill:        sc.Tone(t, style.Solid, style.Idle),
 		HoldTrack:       sc.Tone(t, style.Soft, style.Idle),
-		Spinner:         []string{"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"},
-		SpinnerEvery:    80 * time.Millisecond,
+		Spinner:         feedback.Dots,
 		Marks:           feedback.DefaultStyles(sc),
 	}
 	if v == style.Outline {
