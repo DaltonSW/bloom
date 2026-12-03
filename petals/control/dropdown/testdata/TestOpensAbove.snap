@@ -1,0 +1,16 @@
+other                                           
+  ╭────────────────────────────╮                
+  │  Europe                    │                
+  │▎ ✓ Dublin     eu-west-1    │                
+  │    Frankfurt  eu-central-1 │                
+  │    Paris      eu-west-3    │                
+  │────────────────────────────│                
+  │  Asia Pacific              │                
+  │    Mumbai     ap-south-1   │                
+  │    Seoul      ⊘ no quota   │                
+  │  Ireland, three zones      │                
+  ╰────────────────────────────╯                
+   Dublin               ▴                       
+                                                
+                                                
+value eu-west-1 | page  | focus region          

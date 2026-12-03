@@ -6,6 +6,7 @@ package collection
 
 import (
 	"maps"
+	"time"
 
 	"bloomfx.dev/petals/internal/typeahead"
 
@@ -923,7 +924,7 @@ func (m *Model) Collapse() tea.Cmd {
 // typeAhead moves the cursor to the next item starting with what's been
 // typed, with s typed now, reporting whether it took s.
 func (m *Model) typeAhead(s string) (tea.Cmd, bool) {
-	prefix, next := m.typed.Type(s)
+	prefix, next := m.typed.Type(time.Now(), s)
 	from := m.cur
 	if next {
 		from++

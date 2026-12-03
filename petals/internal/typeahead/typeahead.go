@@ -11,6 +11,7 @@ package typeahead
 import (
 	"slices"
 	"time"
+	"unicode/utf8"
 
 	"bloomfx.dev/petals/internal/match"
 )
@@ -25,26 +26,36 @@ type Buffer struct {
 	at    time.Time
 }
 
-// Type adds s, typed now, starting over if the last letter came more than
-// [Timeout] before. It returns the prefix to find, and whether to look
-// from the item after the current one, rather than the current one: the
-// first letter, and a letter repeated, move on, while more letters narrow
-// what's found from where the cursor is.
-func (b *Buffer) Type(s string) (prefix string, next bool) {
-	now := time.Now()
-	if now.Sub(b.at) > Timeout {
-		b.typed = ""
-	}
+// Type adds s, typed at now, starting over if the last letter came more
+// than [Timeout] before. It returns the prefix to find, as [Buffer.Prefix]
+// does, and whether to look from the item after the current one, rather
+// than the current one: the first letter, and a letter repeated, move on,
+// while more letters narrow what's found from where the cursor is.
+func (b *Buffer) Type(now time.Time, s string) (prefix string, next bool) {
+	b.typed = b.Typed(now) + s
 	b.at = now
-	b.typed += s
-	rs := []rune(b.typed)
-	switch {
-	case len(rs) == 1:
-		return b.typed, true
-	case !slices.ContainsFunc(rs[1:], func(r rune) bool { return r != rs[0] }):
-		return string(rs[:1]), true
+	prefix = b.Prefix(now)
+	return prefix, utf8.RuneCountInString(prefix) == 1
+}
+
+// Typed returns the letters typed, at now, while the next still adds to
+// them, or "".
+func (b *Buffer) Typed(now time.Time) string {
+	if now.Sub(b.at) > Timeout {
+		return ""
 	}
-	return b.typed, false
+	return b.typed
+}
+
+// Prefix returns what the letters typed find, at now: all of them, or the
+// first where it's one letter typed over and over, to step through the
+// items starting with it.
+func (b *Buffer) Prefix(now time.Time) string {
+	rs := []rune(b.Typed(now))
+	if len(rs) > 1 && !slices.ContainsFunc(rs[1:], func(r rune) bool { return r != rs[0] }) {
+		return string(rs[:1])
+	}
+	return string(rs)
 }
 
 // Find returns the first of n items, from start and going round from the

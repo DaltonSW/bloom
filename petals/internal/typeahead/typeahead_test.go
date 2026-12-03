@@ -30,7 +30,7 @@ func TestBuffer(t *testing.T) {
 		}
 		for i, st := range steps {
 			time.Sleep(st.after)
-			prefix, next := b.Type(st.s)
+			prefix, next := b.Type(time.Now(), st.s)
 			if prefix != st.prefix || next != st.next {
 				t.Errorf("step %d, %q: got %q %v, want %q %v", i, st.s, prefix, next, st.prefix, st.next)
 			}

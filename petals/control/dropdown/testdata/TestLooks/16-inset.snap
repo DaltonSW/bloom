@@ -1,0 +1,28 @@
+\x1b[2mPicked\x1b[m  \x1b[4mDublin\x1b[m                   \x1b[4m \x1b[2m▾\x1b[m 
+                                    
+\x1b[1mFocused\x1b[m  \x1b[1;4mDublin\x1b[m                  \x1b[4m \x1b[1;2m▾\x1b[m 
+                                    
+\x1b[2mEmpty\x1b[m  \x1b[90;3;4mChoose…\x1b[m                   \x1b[4m \x1b[2m▾\x1b[m 
+                                    
+\x1b[2mClearable\x1b[m  \x1b[4mDublin\x1b[m              \x1b[90;4m ×\x1b[39m \x1b[2m▾\x1b[m 
+                                    
+\x1b[2mStatus\x1b[m  \x1b[90;4;9mDublin\x1b[m                   \x1b[90;4m ⊘\x1b[m 
+                                    
+\x1b[90mDisabled\x1b[m  \x1b[90mDublin\x1b[m                 \x1b[90;2m ▾\x1b[m 
+                                    
+\x1b[31mRequired\x1b[m  \x1b[90;3;4mChoose…\x1b[m              \x1b[31;4m \x1b[1m✗\x1b[22m \x1b[2m▾\x1b[m 
+         \x1b[31mrequired\x1b[m                   
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    
+                                    

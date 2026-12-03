@@ -9,9 +9,11 @@
 // over the rest, [bloomfx.dev/petals/feedback] for saying how things stand,
 // such as whether an action can run, [bloomfx.dev/petals/input] for entering
 // text, [bloomfx.dev/petals/control] for choices and actions, such as
-// buttons, radio buttons, checkboxes and switches, [bloomfx.dev/petals/nav]
-// for moving around a program, such as tabs, [bloomfx.dev/petals/help] for
-// the keys that work now, and more to come.
+// buttons, radio buttons, checkboxes and switches,
+// [bloomfx.dev/petals/control/dropdown] for fields that open a menu of
+// options, such as a select, [bloomfx.dev/petals/nav] for moving around a
+// program, such as tabs, [bloomfx.dev/petals/help] for the keys that work
+// now, and more to come.
 //
 // Every petal is drawn from [bloomfx.dev/bloom/style] roles, never colors,
 // takes its keys from a [bloomfx.dev/bloom/key] keymap with stable IDs, and
