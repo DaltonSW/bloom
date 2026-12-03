@@ -42,6 +42,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/petals/control"
+	"bloomfx.dev/petals/feedback/toast"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -77,7 +78,7 @@ type model struct {
 	w, h int
 
 	form    *form
-	toast   toast
+	toasts  *toast.Stack
 	buttons struct{ cancel, confirm, back, overwrite *control.Button } // the dialogs'
 
 	focus bloom.Focus
@@ -105,7 +106,7 @@ func newModel() *model {
 	m.buttons.confirm = newButton(m.st.buttonMain, &m.focus, buttonConfirm, m.confirmSave)
 	m.buttons.back = newButton(m.st.button, &m.focus, buttonBack, m.closeTop).Key(m.keys.Close)
 	m.buttons.overwrite = newButton(m.st.buttonDanger, &m.focus, buttonOverwrite, m.save)
-	m.toast = toast{st: m.st, presence: anim.NewPresence(anim.Duration(600*time.Millisecond), anim.Ease(anim.Linear))}
+	m.toasts = toast.New().Styles(toast.DefaultStyles(m.st.theme)).Durations(toast.Durations{Default: 2 * time.Second})
 	m.focus.Set(fieldName)
 	return m
 }
@@ -127,7 +128,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	// Text the terminal pastes goes to the input with focus, and the
 	// language sees the focus leave, which the keys above may have moved.
-	cmds = append(cmds, m.form.Update(msg, m.ui.Frame()), anim.Update(msg, &m.confirm, &m.overwrite, &m.drop, &m.toast.presence))
+	tcmd, _ := m.toasts.Update(msg)
+	cmds = append(cmds, m.form.Update(msg, m.ui.Frame()), tcmd, anim.Update(msg, &m.confirm, &m.overwrite, &m.drop))
 	return m, tea.Batch(cmds...)
 }
 
@@ -173,7 +175,7 @@ func (m *model) closeTop() tea.Cmd {
 
 func (m *model) save() tea.Cmd {
 	m.saved++
-	return tea.Batch(m.closeTop(), m.closeTop(), m.toast.show())
+	return tea.Batch(m.closeTop(), m.closeTop(), m.toasts.Show(toast.Success("Profile saved")))
 }
 
 func (m *model) dialogs() int {
@@ -187,8 +189,9 @@ func (m *model) dialogs() int {
 	return n
 }
 
-// layout places the form, with the status line below it, and the layers
-// over them. The app's bindings go on the outermost node.
+// layout places the form, with the status line below it, the dialogs over
+// them, and the toasts over everything. The app's bindings go on the
+// outermost node of its own.
 func (m *model) layout() bloom.Child {
 	status := fmt.Sprintf(
 		" focus: %s · in the form: %v · dialogs open: %d · saved %d times",
@@ -199,10 +202,11 @@ func (m *model) layout() bloom.Child {
 		bloom.Fill(bloom.Centered(bloom.Row(bloom.Fixed(60, m.form).ID(scopeForm).Scope()))),
 		bloom.Fixed(1, bloom.Text(status).Style(m.st.statusBar)),
 	)
-	return bloom.Overlay(base, m.layers()...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
+	page := bloom.Overlay(base, m.layers()...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
+	return m.toasts.Attach(page)
 }
 
-// layers are the dialogs and the toast. Each dialog is a modal layer, which
+// layers are the dialogs. Each dialog is a modal layer, which
 // keys stop at, so each closes with esc on its own button. The language's
 // menu is a layer of its own, in the combo's layout.
 func (m *model) layers() []bloom.LayerNode {
@@ -241,7 +245,7 @@ func (m *model) layers() []bloom.LayerNode {
 		Shadow(2, 1, fx.Dim{Amount: 0.7}).
 		Presence(m.overwrite, fx.Fade{})
 
-	return []bloom.LayerNode{confirm, overwrite, m.toast.Layer()}
+	return []bloom.LayerNode{confirm, overwrite}
 }
 
 // newButton returns a button with ID id, labeled with it, drawn with st,

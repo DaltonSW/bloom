@@ -25,7 +25,6 @@ type styles struct {
 	label       lipgloss.Style
 	dialog      lipgloss.Style
 	danger      lipgloss.Style
-	toastBox    lipgloss.Style
 	statusBar   lipgloss.Style
 	backdrop    fx.Recolor
 
@@ -52,7 +51,6 @@ func newStyles(t *style.Theme) styles {
 		label:       t.Muted(),
 		dialog:      t.Frame(style.Primary, style.Idle).Border(thick).Padding(1, 3),
 		danger:      t.Frame(style.Danger, style.Idle).Border(thick).Padding(1, 3),
-		toastBox:    t.Frame(style.Success, style.Idle).Padding(0, 1),
 		statusBar:   t.Muted(),
 		backdrop:    fx.Recolor{Fg: p.Line.Color, Bg: p.Inset.Color},
 
