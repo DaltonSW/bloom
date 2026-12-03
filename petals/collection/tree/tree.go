@@ -6,13 +6,13 @@ package tree
 
 import (
 	"strconv"
-	"strings"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/collection/internal/shell"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 )
@@ -36,26 +36,17 @@ const (
 // and a filter typed into a line above them. It lays out only the rows in
 // sight. Make one with [New].
 type Model struct {
-	id     bloom.ID
-	rows   *collection.Model
-	filter *input.Text
-	src    Source
+	// sh is the filter, the focus and the frame around the rows; rows is
+	// its Rows, for short.
+	sh   *shell.Model
+	rows *collection.Model
+	src  Source
 
-	mode     SelectionMode
 	styles   Styles
 	stylesFn func() Styles
 	drawn    Styles // the styles of the layout drawn last, for its rows
 	keys     key.Keys[KeyMap]
-	rowKeys  key.Keys[collection.KeyMap]
-	extra    []key.Handler
-
-	title, empty, emptyHint, noMatch string
-
-	filterable, filtering, noScrollbar bool
-	render                             func(r Row) bloom.Child
-
-	focus   *bloom.Focus
-	focused bool
+	render   func(r Row) bloom.Child
 
 	// reads are the branches whose children are being read, or couldn't
 	// be. spin turns while any are being read.
@@ -71,12 +62,7 @@ type Model struct {
 // New returns a tree of src, focused, with the cursor on its first item,
 // nothing expanded, nothing selected, and a filter that / opens.
 func New(src Source) *Model {
-	m := &Model{
-		filterable: true, focused: true,
-		empty: "Nothing here", noMatch: "Nothing matches",
-		keys: key.NewKeys(DefaultKeyMap()), rowKeys: key.NewKeys(collection.DefaultKeyMap()),
-		reads: map[string]readState{},
-	}
+	m := &Model{keys: key.NewKeys(DefaultKeyMap()), reads: map[string]readState{}}
 	m.styles = DefaultStyles(style.Default().Scope)
 	m.drawn = m.styles
 	// The tree places the rows' scrollbar itself, on its frame's border.
@@ -89,29 +75,17 @@ func New(src Source) *Model {
 		OnExpand(m.expanded).
 		OnSelect(m.selected).
 		OnDrop(m.dropped)
-	// The filter's enter and esc are the tree's, which apply and clear it.
-	fkm := input.DefaultTextKeyMap()
-	fkm.Submit = fkm.Submit.WithDisabled(true)
-	fkm.Clear = fkm.Clear.WithDisabled(true)
-	m.filter = input.NewText().KeyMap(fkm).Prefix("/").Placeholder("filter").
-		StylesFunc(func() input.Styles { return m.drawn.Filter }).
-		OnChange(func(msg input.ChangeMsg) tea.Cmd {
-			m.setQuery(strings.TrimSpace(msg.Value))
-			return nil
-		})
-	m.filter.Blur()
+	m.sh = shell.New(m.rows, func() input.Styles { return m.drawn.Filter }, m.matchSuffix)
 	return m.SetID(bloom.NewID("tree")).SetSource(src)
 }
 
 // ID is the tree's ID, the ID of its node in the frame.
-func (m *Model) ID() bloom.ID { return m.id }
+func (m *Model) ID() bloom.ID { return m.sh.ID }
 
 // SetID sets the tree's ID, such as one of the program's for [bloom.Focus]
 // to focus, in place of the one [New] made.
 func (m *Model) SetID(id bloom.ID) *Model {
-	m.id = id
-	m.rows.SetID(id.Sub("rows"))
-	m.filter.SetID(id.Sub("filter"))
+	m.sh.SetID(id)
 	return m
 }
 
@@ -128,7 +102,7 @@ func (m *Model) SetSource(src Source) *Model {
 	m.src = src
 	m.settle()
 	m.rows.SetSource(nodes{src})
-	m.counted()
+	m.sh.Counted()
 	return m
 }
 
@@ -138,10 +112,7 @@ func (m *Model) Source() Source { return m.src }
 // Selection sets how many items can be selected. Changing it clears the
 // selection.
 func (m *Model) Selection(mode SelectionMode) *Model {
-	if mode != m.mode {
-		m.mode = mode
-		m.rows.Selection(mode)
-	}
+	m.sh.SetSelection(mode)
 	return m
 }
 
@@ -158,7 +129,7 @@ func (m *Model) Cascade(cascade bool) *Model {
 
 // Title sets the tree's title: on the top border of a [Styles] Frame with
 // one, or on a line above the rows, with the count of what's selected.
-func (m *Model) Title(s string) *Model { m.title = s; return m }
+func (m *Model) Title(s string) *Model { m.sh.Title = s; return m }
 
 // Render sets fn to draw each row's content, in place of the tree's own
 // ([Model.Content]): what goes right of the cursor's lead, the indent and
@@ -188,19 +159,13 @@ func (m *Model) KeyMap(km KeyMap) *Model { m.keys.Set(km); return m }
 // RowKeyMap sets the keys that move through the rows, expand and collapse
 // them, and select, activate and move them, as the collection under the
 // tree takes them.
-func (m *Model) RowKeyMap(km collection.KeyMap) *Model {
-	m.rowKeys.Set(km)
-	m.applyKeys()
-	return m
-}
+func (m *Model) RowKeyMap(km collection.KeyMap) *Model { m.sh.RowKeyMap(km); return m }
 
 // Rebind has the tree take its keys from lk, such as the user's keymap, by
 // their IDs: its own, the rows', and the filter's.
 func (m *Model) Rebind(lk key.Lookup) *Model {
 	m.keys.Use(lk)
-	m.rowKeys.Use(lk)
-	m.filter.Rebind(lk)
-	m.applyKeys()
+	m.sh.Rebind(lk)
 	return m
 }
 
@@ -208,18 +173,12 @@ func (m *Model) Rebind(lk key.Lookup) *Model {
 // such as a key that deletes the item under the cursor, so they work while
 // it has focus, and help lists them with its own. While the filter is open,
 // it types the letters they're bound to.
-func (m *Model) Keys(hs ...key.Handler) *Model { m.extra = append(m.extra, hs...); return m }
+func (m *Model) Keys(hs ...key.Handler) *Model { m.sh.Extra = append(m.sh.Extra, hs...); return m }
 
 // Filterable sets whether / opens the filter, a line above the rows that
 // shows only the items whose text matches what's typed into it, with their
 // ancestors. It's on by default. Turning it off clears the filter.
-func (m *Model) Filterable(on bool) *Model {
-	m.filterable = on
-	if !on {
-		m.ClearFilter()
-	}
-	return m
-}
+func (m *Model) Filterable(on bool) *Model { m.sh.SetFilterable(on); return m }
 
 // Filter shows only the items whose text matches query, the letters matched
 // highlighted, in the tree's order, with their ancestors expanded to show
@@ -227,17 +186,7 @@ func (m *Model) Filterable(on bool) *Model {
 // query. It doesn't open the filter for typing. Clearing it puts back what
 // was expanded. A branch whose children aren't read yet matches only by its
 // own text.
-func (m *Model) Filter(query string) *Model {
-	m.filter.SetValue(query)
-	m.setQuery(strings.TrimSpace(query))
-	return m
-}
-
-// setQuery filters the rows by query, and says how many match.
-func (m *Model) setQuery(query string) {
-	m.rows.Filter(query)
-	m.counted()
-}
+func (m *Model) Filter(query string) *Model { m.sh.SetFilter(query); return m }
 
 // Query returns the filter's query.
 func (m *Model) Query() string { return m.rows.Query() }
@@ -247,74 +196,23 @@ func (m *Model) Query() string { return m.rows.Query() }
 func (m *Model) Matches() int { return m.rows.Matches() }
 
 // Filtering reports whether the filter is open for typing.
-func (m *Model) Filtering() bool { return m.filtering }
+func (m *Model) Filtering() bool { return m.sh.Filtering() }
 
 // OpenFilter opens the filter for typing, as / does.
-func (m *Model) OpenFilter() *Model {
-	if m.filterable {
-		m.setFiltering(true)
-	}
-	return m
-}
+func (m *Model) OpenFilter() *Model { m.sh.OpenFilter(); return m }
 
 // ApplyFilter closes the filter for typing, keeping what it shows, as enter
 // does in it, so the keys move through the rows again.
-func (m *Model) ApplyFilter() *Model { m.setFiltering(false); return m }
+func (m *Model) ApplyFilter() *Model { m.sh.ApplyFilter(); return m }
 
 // ClearFilter clears the filter and closes it, as esc does.
-func (m *Model) ClearFilter() *Model {
-	m.setFiltering(false)
-	if m.filter.Value() != "" || m.Query() != "" {
-		m.Filter("")
-	}
-	return m
-}
-
-// setFiltering opens or closes the filter for typing: while it's open, it
-// takes the keys that type, and the rows only those that don't.
-func (m *Model) setFiltering(on bool) {
-	if on == m.filtering {
-		return
-	}
-	m.filtering = on
-	m.focusParts()
-	m.applyKeys()
-}
-
-// focusParts focuses the rows, and the filter while it's open, as the tree
-// is. With the model's focus, they stay focused, and the tree's node, which
-// takes it, decides whether the focus reaches them, as it is laid out (see
-// [bloom.Context.Focus]); with the tree's own, they follow it.
-func (m *Model) focusParts() {
-	on := m.focus != nil || m.focused
-	if on {
-		m.rows.Focus()
-	} else {
-		m.rows.Blur()
-	}
-	switch {
-	case on && m.filtering:
-		m.filter.Focus()
-	case m.filter.Focused():
-		m.filter.Blur()
-	}
-}
-
-// applyKeys gives the rows their keys, and while the filter is open, only
-// those that don't type.
-func (m *Model) applyKeys() {
-	km := *m.rowKeys.Get()
-	if m.filtering {
-		km = km.Typing()
-	}
-	m.rows.KeyMap(km)
-}
+func (m *Model) ClearFilter() *Model { m.sh.ClearFilter(); return m }
 
 // Matcher sets how the filter matches text: [collection.Fuzzy], the
 // default, or [collection.Contains], or one of the program's own.
 func (m *Model) Matcher(fn collection.Matcher) *Model {
 	m.rows.Matcher(fn)
-	m.counted()
+	m.sh.Counted()
 	return m
 }
 
@@ -355,16 +253,16 @@ func (m *Model) WheelStep(rows int) *Model { m.rows.WheelStep(rows); return m }
 // layout, such as to place [Model.Scrollbar] somewhere of the program's.
 // Shown, it's on the right border of the tree's frame, if it has one (see
 // [Styles] Frame), and otherwise in a column beside the rows.
-func (m *Model) HideScrollbar(hide bool) *Model { m.noScrollbar = hide; return m }
+func (m *Model) HideScrollbar(hide bool) *Model { m.sh.NoScrollbar = hide; return m }
 
 // Empty sets what shows when there are no items, and hint, under it, what
 // to do about it, such as "a adds one". An empty hint shows none.
-func (m *Model) Empty(text, hint string) *Model { m.empty, m.emptyHint = text, hint; return m }
+func (m *Model) Empty(text, hint string) *Model { m.sh.Empty, m.sh.EmptyHint = text, hint; return m }
 
 // NoMatch sets what shows before the query when the filter matches
 // nothing, such as "No files match". Under it, the tree says how to clear
 // the filter.
-func (m *Model) NoMatch(text string) *Model { m.noMatch = text; return m }
+func (m *Model) NoMatch(text string) *Model { m.sh.NoMatch = text; return m }
 
 // OnMove sets fn to run when the cursor moves onto another item. Without
 // it, the tree sends a [MoveMsg].
@@ -401,38 +299,16 @@ func (m *Model) OnDrop(fn func(msg DropMsg) tea.Cmd) *Model { m.onDrop = fn; ret
 // [Model.Blur] move. Keeping its own, it's drawn focused only while the focus
 // reaches it too: while the nearest node around it that can take the focus
 // has it, if there's one (see [bloom.Context.Focus]).
-func (m *Model) FocusFrom(f *bloom.Focus) *Model {
-	m.focus = f
-	m.focusParts()
-	return m
-}
+func (m *Model) FocusFrom(f *bloom.Focus) *Model { m.sh.FocusFrom(f); return m }
 
 // Focus focuses the tree.
-func (m *Model) Focus() tea.Cmd {
-	if m.focus != nil {
-		m.focus.Set(m.id)
-	}
-	m.focused = true
-	m.focusParts()
-	return nil
-}
+func (m *Model) Focus() tea.Cmd { m.sh.Focus(); return nil }
 
 // Blur takes the focus from the tree.
-func (m *Model) Blur() {
-	if m.focus != nil && m.focus.Is(m.id) {
-		m.focus.Clear()
-	}
-	m.focused = false
-	m.focusParts()
-}
+func (m *Model) Blur() { m.sh.Blur() }
 
 // Focused reports whether the tree has focus.
-func (m *Model) Focused() bool {
-	if m.focus != nil {
-		return m.focus.Is(m.id)
-	}
-	return m.focused
-}
+func (m *Model) Focused() bool { return m.sh.Focused() }
 
 // Len returns how many rows are shown: the items at the top level, and the
 // children of those expanded, or those the filter shows.
@@ -504,40 +380,22 @@ func (m *Model) Collection() *collection.Model { return m.rows }
 // itself, rather than with [bloom.Root.Key], the tree's keys, as [key.Run]
 // does. Pass it every message while a branch can load.
 func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
-	k, ok := msg.(tea.KeyPressMsg)
-	if !ok {
+	if _, ok := msg.(tea.KeyPressMsg); !ok {
 		if cmd := m.spin.Update(msg); cmd != nil {
 			return cmd, true
 		}
-		if m.filtering && m.Focused() {
-			return m.filter.Update(msg, f)
-		}
-		return nil, false
 	}
-	// In the order Root.Key gives them the key: the rows, the filter, and
-	// the tree.
-	if cmd, used := m.rows.Update(k, f); used {
-		return cmd, true
-	}
-	if m.filtering {
-		if cmd, used := m.filter.Update(k, f); used {
-			return cmd, true
-		}
-	}
-	return key.Run(k, m.handlers()...)
+	return m.sh.Update(msg, f, m.handlers)
 }
 
-// counted has the filter say, after a query, how many items it matched.
-func (m *Model) counted() {
-	suffix := ""
-	if m.Query() != "" {
-		n := m.Matches()
-		suffix = strconv.Itoa(n) + " match"
-		if n != 1 {
-			suffix += "es"
-		}
+// matchSuffix is how many items the filter matched, for the filter's line to
+// say.
+func (m *Model) matchSuffix() string {
+	n := m.Matches()
+	if n == 1 {
+		return "1 match"
 	}
-	m.filter.Suffix(suffix)
+	return strconv.Itoa(n) + " matches"
 }
 
 // Event is an item of a tree that something happened to.
@@ -605,7 +463,7 @@ func loadMsg(e Event) tea.Msg     { return LoadMsg{e} }
 
 // event is the tree's event of e.
 func (m *Model) event(e collection.Event) Event {
-	return Event{ID: m.id, Key: e.Key, Item: item(e.Source, e.Index), Index: e.Index}
+	return Event{ID: m.sh.ID, Key: e.Key, Item: item(e.Source, e.Index), Index: e.Index}
 }
 
 // emit runs fn with the tree's event of e, or sends msg of it.
@@ -615,7 +473,7 @@ func (m *Model) emit(e collection.Event, fn func(Event) tea.Cmd, msg func(Event)
 
 // selected runs OnSelect, with the tree's ID.
 func (m *Model) selected(msg collection.SelectMsg) tea.Cmd {
-	out := SelectMsg{ID: m.id, Keys: msg.Keys}
+	out := SelectMsg{ID: m.sh.ID, Keys: msg.Keys}
 	if m.onSelect != nil {
 		return m.onSelect(out)
 	}
@@ -624,7 +482,7 @@ func (m *Model) selected(msg collection.SelectMsg) tea.Cmd {
 
 // dropped runs OnDrop, with the tree's ID.
 func (m *Model) dropped(msg collection.DropMsg) tea.Cmd {
-	out := DropMsg{ID: m.id, Keys: msg.Keys, Parent: msg.Parent, Before: msg.Before, Index: msg.Index}
+	out := DropMsg{ID: m.sh.ID, Keys: msg.Keys, Parent: msg.Parent, Before: msg.Before, Index: msg.Index}
 	if m.onDrop != nil {
 		return m.onDrop(out)
 	}

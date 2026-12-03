@@ -110,7 +110,7 @@ func (m *Model) Retry(k string) tea.Cmd {
 	}
 	r := m.rows.Row(j)
 	m.rows.SetExpanded(k, true)
-	return m.load(Event{ID: m.id, Key: k, Item: item(r.Source, r.Index), Index: r.Index})
+	return m.load(Event{ID: m.sh.ID, Key: k, Item: item(r.Source, r.Index), Index: r.Index})
 }
 
 // settle forgets the branches loading, or that failed, that are gone, and

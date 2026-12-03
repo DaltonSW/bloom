@@ -7,6 +7,7 @@ package list
 import (
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/collection/internal/shell"
 	"bloomfx.dev/petals/input"
 	"charm.land/lipgloss/v2"
 )
@@ -122,4 +123,12 @@ func Boxed(s Styles, sc style.Scope) Styles {
 	s.Frame, s.FrameFocused = sc.Frame(style.Neutral, style.Idle), sc.Frame(style.Neutral, style.Focus)
 	s.Rows.Scrollbar.ThumbStyle = s.Rows.Scrollbar.ThumbStyle.UnsetForeground()
 	return s
+}
+
+// shell is what the frame around the rows is drawn with, of s.
+func (s *Styles) shell() shell.Styles {
+	return shell.Styles{
+		Rows: &s.Rows, Frame: s.Frame, FrameFocused: s.FrameFocused, Title: s.Title, Count: s.Count,
+		Empty: s.Empty, Query: s.Query, Hint: s.Hint,
+	}
 }

@@ -6,6 +6,7 @@ package tree
 
 import (
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/petals/collection/internal/shell"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -40,25 +41,21 @@ func DefaultKeyMap() KeyMap {
 // Registered, so a [key.Map] knows the tree's IDs.
 var _ = key.Register(DefaultKeyMap())
 
+// shell is the keys of km the filter takes.
+func (km *KeyMap) shell() shell.Keys {
+	return shell.Keys{Filter: km.Filter, Apply: km.Apply, Clear: km.Clear}
+}
+
 // handlers are the tree's bindings, for its node, after those of its rows
 // and its filter, and the program's after them.
 func (m *Model) handlers() []key.Handler {
 	km := m.keys.Get()
-	hs := []key.Handler{
-		key.Do(km.Filter, func() tea.Cmd { m.OpenFilter(); return nil }).When(func() bool {
-			return m.filterable && !m.filtering
-		}),
-		key.Do(km.Apply, func() tea.Cmd { m.ApplyFilter(); return nil }).When(func() bool { return m.filtering }),
-		key.Do(km.Clear, func() tea.Cmd { m.ClearFilter(); return nil }).When(func() bool {
-			return m.filtering || m.Query() != ""
-		}),
-		key.Do(km.Retry, func() tea.Cmd {
-			_, k, _ := m.Cursor()
-			return m.Retry(k)
-		}).When(func() bool {
-			_, k, ok := m.Cursor()
-			return ok && !m.filtering && m.Failed(k) != ""
-		}),
-	}
-	return append(hs, m.extra...)
+	k := km.shell()
+	return m.sh.Handlers(&k, key.Do(km.Retry, func() tea.Cmd {
+		_, ck, _ := m.Cursor()
+		return m.Retry(ck)
+	}).When(func() bool {
+		_, ck, ok := m.Cursor()
+		return ok && !m.Filtering() && m.Failed(ck) != ""
+	}))
 }

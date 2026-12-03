@@ -226,16 +226,16 @@ func TestSelection(t *testing.T) {
 	if !ok || !slices.Equal(msg.Keys, []string{"gw", "router"}) || msg.ID != m.ID() {
 		t.Fatalf("select: %+v %v", msg, ok)
 	}
-	if got := m.count(); got != "2 selected" {
+	if got := m.sh.Count(); got != "2 selected" {
 		t.Fatalf("count %q", got)
 	}
 	// Marks stay through a filter, and the count with them.
 	u.keys("/", "l", "e", "enter")
-	if got := m.count(); got != "2 selected" || !m.IsSelected("gw") {
+	if got := m.sh.Count(); got != "2 selected" || !m.IsSelected("gw") {
 		t.Fatalf("count %q, filtered", got)
 	}
 	m.SetSource(services()[:2])
-	if got := m.count(); got != "1 selected" {
+	if got := m.sh.Count(); got != "1 selected" {
 		t.Fatalf("count %q, once router is gone", got)
 	}
 	// What's counted is the new source's.
@@ -250,7 +250,7 @@ func TestSelection(t *testing.T) {
 		t.Fatalf("matched %d of %d, unfiltered, in the new source", shown, total)
 	}
 	m.Selection(SelectSingle)
-	if got := m.count(); got != "" {
+	if got := m.sh.Count(); got != "" {
 		t.Fatalf("count %q, in a single selection", got)
 	}
 }
@@ -261,8 +261,8 @@ func TestSelectSpaceTypesInFilter(t *testing.T) {
 	m := New(services()).Selection(SelectMultiple)
 	u := newUI(t, m)
 	u.keys("/", "a", "space")
-	if len(m.Selected()) != 0 || m.filter.Value() != "a " {
-		t.Fatalf("space while typing: selected %v, value %q", m.Selected(), m.filter.Value())
+	if len(m.Selected()) != 0 || m.sh.Filter.Value() != "a " {
+		t.Fatalf("space while typing: selected %v, value %q", m.Selected(), m.sh.Filter.Value())
 	}
 }
 
