@@ -1,0 +1,12 @@
+╭─\x1b[1m Project \x1b[m───────────────\x1b[1m 1 selected \x1b[m─╮
+│  \x1b[2m▾\x1b[m \x1b[1m▣\x1b[m \x1b[1mbloom/\x1b[m                          │
+│  ├─\x1b[2m▾\x1b[m \x1b[1m▣\x1b[m \x1b[1mlayer/\x1b[m                        │
+│\x1b[1m▎\x1b[22;7m \x1b[2m│ ├──\x1b[22m \x1b[1m□\x1b[22m layer.go             \x1b[2m  4.1K\x1b[22m \x1b[m│
+│  │ └── \x1b[1m■\x1b[m stack.go             \x1b[2m  2.0K\x1b[m │
+│  ├─\x1b[2m▸\x1b[m \x1b[2;3m□\x1b[m \x1b[1mfocus/\x1b[22;2m  (3)\x1b[m                   │
+│  ├─? \x1b[2;3m□\x1b[m \x1b[1mcmd/\x1b[22;2m  loading…\x1b[m                │
+│  └─\x1b[1;3m✗\x1b[m \x1b[2;3m□\x1b[m \x1b[1;3mvendor/\x1b[22;23;2m  permission denied\x1b[m    │
+│    \x1b[2;3m□\x1b[m ? api-1                         │
+│    \x1b[2;3m□\x1b[m \x1b[1m▲ \x1b[3mapi-2\x1b[m                         │
+│                                      │
+╰──────────────────────────────────────╯

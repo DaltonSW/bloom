@@ -1,0 +1,7 @@
+\x1b[34m╭─\x1b[39;1m Files \x1b[34;22m──────────────────────────────╮\x1b[m
+\x1b[34m│\x1b[1m/ \x1b[mgen                       \x1b[90m 2 matches\x1b[34m│\x1b[m
+\x1b[34m│\x1b[m  \x1b[2m▾\x1b[m \x1b[1;2msrc/\x1b[m                              \x1b[34m│\x1b[m
+\x1b[34m│▎\x1b[39;7m \x1b[2m└─▾\x1b[22m \x1b[1;4mgen\x1b[24m/\x1b[22m                            \x1b[34;27m│\x1b[m
+\x1b[34m│\x1b[m  \x1b[90m  └──\x1b[m \x1b[34;1mgen\x1b[merate.go                   \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m                                      \x1b[34m│\x1b[m
+\x1b[34m╰──────────────────────────────────────╯\x1b[m

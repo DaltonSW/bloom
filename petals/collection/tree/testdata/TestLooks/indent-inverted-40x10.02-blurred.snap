@@ -1,0 +1,10 @@
+ \x1b[1mbloom/\x1b[m                                 
+   \x1b[1;4mlayer/\x1b[m                               
+     \x1b[4mlayer.go\x1b[m                   \x1b[4m  \x1b[2m4.1K\x1b[m  
+     stack.go                   \x1b[2m  2.0K\x1b[m  
+   \x1b[1mfocus/\x1b[22;2m  (3)\x1b[m                          
+   \x1b[1mcmd/\x1b[22;2m  loading…\x1b[m                       
+   \x1b[31;1mvendor/\x1b[39;22;2m  permission denied\x1b[m           
+ \x1b[32m? \x1b[mapi-1                                
+ \x1b[33m▲ \x1b[31mapi-2\x1b[m                                
+                                        
