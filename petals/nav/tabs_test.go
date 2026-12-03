@@ -367,3 +367,14 @@ func TestTabsFocusedOnly(t *testing.T) {
 	h.send(arrowRight)
 	h.want("deploys")
 }
+
+func TestTabsLabelFromValue(t *testing.T) {
+	t.Parallel()
+
+	// A tab without a label is named by its value.
+	h := newHarness(t, NewTabs(Tab[string]{Value: "main.go"}, Tab[string]{Value: "mod", Label: "go.mod"}), Underline)
+	h.draw()
+	if !strings.Contains(h.out, "main.go") || !strings.Contains(h.out, "go.mod") || strings.Contains(h.out, "mod ") {
+		t.Fatalf("want each tab named:\n%s", h.out)
+	}
+}

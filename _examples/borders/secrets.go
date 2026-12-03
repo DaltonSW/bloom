@@ -78,7 +78,7 @@ func (s *secrets) newFilters() *nav.Tabs[string] {
 	km.Next.Label = "next filter"
 	tabs := make([]nav.Tab[string], len(filterNames))
 	for i, f := range filterNames {
-		tabs[i] = nav.Tab[string]{Value: f, Label: f}
+		tabs[i] = nav.Tab[string]{Value: f}
 	}
 	return nav.NewTabs(tabs...).KeyMap(km).
 		Styles(nav.TabsStylesFor(s.st.theme.Scope, nav.OnBorder, style.Primary)).

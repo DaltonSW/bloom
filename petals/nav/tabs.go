@@ -5,6 +5,8 @@
 package nav
 
 import (
+	"fmt"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
@@ -16,7 +18,8 @@ import (
 type Tab[T comparable] struct {
 	// Value is what the tab stands for, such as the page it shows.
 	Value T
-	// Label names the tab.
+	// Label names the tab. Empty is the value, as fmt.Sprint prints it,
+	// so tabs of strings need only their values.
 	Label string
 	// Badge is after the label, such as a count of what's unread, in
 	// Tone: a neutral badge is muted. Empty is none.
@@ -36,6 +39,14 @@ type Tab[T comparable] struct {
 	// it over, and Why is its tooltip, such as "needs admin".
 	Disabled bool
 	Why      string
+}
+
+// name is the tab's label, or its value without one.
+func (tab *Tab[T]) name() string {
+	if tab.Label != "" {
+		return tab.Label
+	}
+	return fmt.Sprint(tab.Value)
 }
 
 // TabMsg is another tab made active by the user, as sent without

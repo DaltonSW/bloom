@@ -74,9 +74,9 @@ func ExampleTabsStylesFor() {
 func ExampleTabsStylesFor_onBorder() {
 	sc := style.Default().Scope
 	views := nav.NewTabs(
-		nav.Tab[string]{Value: "all", Label: "all"},
-		nav.Tab[string]{Value: "kv", Label: "kv"},
-		nav.Tab[string]{Value: "pki", Label: "pki"},
+		nav.Tab[string]{Value: "all"},
+		nav.Tab[string]{Value: "kv"},
+		nav.Tab[string]{Value: "pki"},
 	).Styles(nav.TabsStylesFor(sc, nav.OnBorder, style.Primary)).Select(1)
 	box := bloom.Box(lipgloss.NewStyle().Border(lipgloss.RoundedBorder()), bloom.Text("kv/app/db")).
 		Edge(bloom.Top, bloom.Start, views)
@@ -108,9 +108,9 @@ func ExampleTabsStylesFor_vertical() {
 // Closable tabs, which the owner removes when asked to close one.
 func ExampleTabs_OnClose() {
 	files := nav.NewTabs(
-		nav.Tab[string]{Value: "main.go", Label: "main.go", Closable: true},
-		nav.Tab[string]{Value: "go.mod", Label: "go.mod", Closable: true, Modified: true},
-		nav.Tab[string]{Value: "README.md", Label: "README.md", Closable: true},
+		nav.Tab[string]{Value: "main.go", Closable: true},
+		nav.Tab[string]{Value: "go.mod", Closable: true, Modified: true},
+		nav.Tab[string]{Value: "README.md", Closable: true},
 	)
 	files.OnClose(func(msg nav.CloseMsg[string]) tea.Cmd {
 		files.Remove(msg.Index)

@@ -101,7 +101,7 @@ func files() []nav.Tab[string] {
 	}
 	tabs := make([]nav.Tab[string], len(names))
 	for i, n := range names {
-		tabs[i] = nav.Tab[string]{Value: n, Label: n, Closable: true, Tip: "~/src/petals/nav/" + n}
+		tabs[i] = nav.Tab[string]{Value: n, Closable: true, Tip: "~/src/petals/nav/" + n}
 	}
 	tabs[1].Modified = true
 	tabs[4].Modified = true
@@ -213,7 +213,7 @@ func (m *model) countModified() {
 func (m *model) open() tea.Cmd {
 	m.opened++
 	name := fmt.Sprintf("untitled-%d.go", m.opened)
-	m.files.SetTabs(append(m.files.Tabs(), nav.Tab[string]{Value: name, Label: name, Closable: true, Modified: true})...)
+	m.files.SetTabs(append(m.files.Tabs(), nav.Tab[string]{Value: name, Closable: true, Modified: true})...)
 	m.files.SetValue(name)
 	m.last = "opened: " + name
 	m.countModified()

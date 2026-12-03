@@ -55,7 +55,7 @@ func (t *Tabs[T]) markW(i int, st *TabsStyles) int {
 // mark, the ends either side, and a folder's sides.
 func (t *Tabs[T]) width(i int, st *TabsStyles, lk TabLook) int {
 	tab := &t.tabs[i]
-	w := lk.Box.GetPaddingLeft() + lk.Box.GetPaddingRight() + ansi.StringWidth(tab.Label)
+	w := lk.Box.GetPaddingLeft() + lk.Box.GetPaddingRight() + ansi.StringWidth(tab.name())
 	if tab.Badge != "" {
 		w += 1 + ansi.StringWidth(tab.Badge)
 	}
@@ -86,7 +86,7 @@ func (t *Tabs[T]) face(i int, st *TabsStyles, s tabState) bloom.Child {
 		}
 	}
 	head.WriteString(spaces(lk.Box.GetPaddingLeft()))
-	head.WriteString(ink.Render(tab.Label))
+	head.WriteString(ink.Render(tab.name()))
 	if tab.Badge != "" {
 		badge := ink
 		if !lk.PlainBadge {
@@ -364,7 +364,7 @@ func (t *Tabs[T]) gap(st *TabsStyles, n int, sep bool) string {
 func (t *Tabs[T]) marker(st *TabsStyles, s string, from, dir int) bloom.Child {
 	var names []string
 	for i := from; i >= 0 && i < len(t.tabs); i += dir {
-		names = append(names, t.tabs[i].Label)
+		names = append(names, t.tabs[i].name())
 	}
 	if dir < 0 {
 		slices.Reverse(names)
