@@ -1,0 +1,26 @@
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                Deploy                                                  
+                strict · fuzzy · recent first · create                  
+                ╭─ Service ────────────────────────────╮                
+                │ payments-v2                          │                
+                ╰──────────────────────────────────────╯                
+                free text · searched as you type                        
+                ╭─ Image ──────────────────────────────╮                
+                │ my-app:dev                           │                
+                ╰──────────────────────────────────────╯                
+                ghost only · tab or → takes it                          
+                ╭─ Branch ─────────────────────────────╮                
+                │ feat/combo                      tab  │                
+                ╰──────────────────────────────────────╯                
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+ image: took "my-app:dev" · tab accept · down next · up previous · …    

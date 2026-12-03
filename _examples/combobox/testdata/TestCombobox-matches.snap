@@ -1,0 +1,26 @@
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                Deploy                                                  
+                strict · fuzzy · recent first · create                  
+                ╭─ Service ────────────────────────────╮                
+                │ kbn                                  │                
+                ╰──────────────────────────────────────╯                
+                ▎   k8s-bundle-ctl    svc                               
+                    kube-bench        job                               
+                    + Create "kbn"                                      
+                ╰──────────────────────────────────────╯                
+                ghost only · tab or → takes it                          
+                ╭─ Branch ─────────────────────────────╮                
+                │ main                                 │                
+                ╰──────────────────────────────────────╯                
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+                                                                        
+ type to narrow · esc close · down next · up previous · enter pick · …  

@@ -23,8 +23,6 @@ type styles struct {
 	heading     lipgloss.Style
 	headingWarn lipgloss.Style // the heading of the overwrite dialog
 	label       lipgloss.Style
-	dropdown    lipgloss.Style
-	option      lipgloss.Style
 	dialog      lipgloss.Style
 	danger      lipgloss.Style
 	toastBox    lipgloss.Style
@@ -41,8 +39,6 @@ type styles struct {
 // theme for a role, never a color, so the example reads on any theme, dark
 // or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
-	overlay := t.On(style.Overlay) // for drawing on the dropdown
-
 	// The dialogs are framed in a heavy line, which always shows: the
 	// primary tone's, or, for the dialog that warns, the danger tone's.
 	thick := lipgloss.ThickBorder()
@@ -54,8 +50,6 @@ func newStyles(t *style.Theme) styles {
 		heading:     t.ToneText(style.Primary).Bold(true),
 		headingWarn: t.ToneText(style.Danger).Bold(true),
 		label:       t.Muted(),
-		dropdown:    overlay.Frame(style.Primary, style.Idle).Border(lipgloss.NormalBorder()),
-		option:      overlay.Text().Padding(0, 1),
 		dialog:      t.Frame(style.Primary, style.Idle).Border(thick).Padding(1, 3),
 		danger:      t.Frame(style.Danger, style.Idle).Border(thick).Padding(1, 3),
 		toastBox:    t.Frame(style.Success, style.Idle).Padding(0, 1),

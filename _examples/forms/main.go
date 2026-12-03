@@ -4,7 +4,8 @@
 
 // Command forms is a profile form with stacked confirmation dialogs, in the
 // style of vex. Inputs are focusable and show the terminal cursor, the
-// language field suggests matches in a dropdown anchored below it, and
+// language field is a combo, the dropdown petal's, which suggests the
+// languages matching what's typed in a menu that floats below it, and
 // saving asks for confirmation in a modal dialog, then again in a second one
 // stacked on top when a profile was saved before. Each dialog is a focus
 // scope: tab only moves between its buttons, and closing it gives focus
@@ -13,15 +14,18 @@
 //
 // The inputs are the input petal's, which edit, place the cursor, and take
 // the mouse themselves; text the terminal pastes goes to the focused one.
+// The combo keeps its menu in a layer of its own layout, so the program
+// never gathers it into its overlay.
 // The buttons are the control petal's, which take enter, space and a click
 // themselves, and flash as they're pressed.
 //
 // Keys: tab and shift+tab move focus, typing edits the focused input, enter
-// or space presses the focused button, enter picks the first suggestion, esc
-// closes the top dialog, ctrl+c quits. A click outside a dialog closes it.
-// Each key is a binding with an ID, on the node it belongs to: the app's in
-// keys.go, the form's around the language input, in form.go, and a
-// button's on it. The styles are made from a bloom/style theme in
+// or space presses the focused button, up and down move through the
+// languages suggested, enter or a click picks one, tab takes the ghost text,
+// esc closes the top dialog, ctrl+c quits. A click outside a dialog closes
+// it. Each key is a binding with an ID, on the node it belongs to: the
+// app's in keys.go, on the outermost node and the dialogs, and the
+// petals' own on their fields and buttons. The styles are made from a bloom/style theme in
 // styles.go.
 package main
 
@@ -120,14 +124,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// and then move the focus, or press a focused button.
 		kcmd, _ := m.ui.Key(msg)
 		cmds = append(cmds, kcmd)
-	default:
-		// Text the terminal pastes goes to the input with focus.
-		if in, ok := m.form.inputs[m.focus.Current()]; ok {
-			icmd, _ := in.Update(msg, m.ui.Frame())
-			cmds = append(cmds, icmd)
-		}
 	}
-	cmds = append(cmds, anim.Update(msg, &m.confirm, &m.overwrite, &m.drop, &m.toast.presence))
+	// Text the terminal pastes goes to the input with focus, and the
+	// language sees the focus leave, which the keys above may have moved.
+	cmds = append(cmds, m.form.Update(msg, m.ui.Frame()), anim.Update(msg, &m.confirm, &m.overwrite, &m.drop, &m.toast.presence))
 	return m, tea.Batch(cmds...)
 }
 
@@ -202,16 +202,10 @@ func (m *model) layout() bloom.Child {
 	return bloom.Overlay(base, m.layers()...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// layers are the dropdown, the dialogs and the toast. Each dialog is a modal
-// layer, which keys stop at, so each closes with esc on its own button.
+// layers are the dialogs and the toast. Each dialog is a modal layer, which
+// keys stop at, so each closes with esc on its own button. The language's
+// menu is a layer of its own, in the combo's layout.
 func (m *model) layers() []bloom.LayerNode {
-	var layers []bloom.LayerNode
-
-	// The dropdown is a plain layer under the language input, not modal.
-	if menu, ok := m.form.dropdown(); ok {
-		layers = append(layers, menu)
-	}
-
 	profile := fmt.Sprintf("%s <%s>, %s",
 		m.form.value(fieldName), m.form.value(fieldEmail), m.form.value(fieldLanguage))
 	confirmBody := bloom.Column(
@@ -247,7 +241,7 @@ func (m *model) layers() []bloom.LayerNode {
 		Shadow(2, 1, fx.Dim{Amount: 0.7}).
 		Presence(m.overwrite, fx.Fade{})
 
-	return append(layers, confirm, overwrite, m.toast.Layer())
+	return []bloom.LayerNode{confirm, overwrite, m.toast.Layer()}
 }
 
 // newButton returns a button with ID id, labeled with it, drawn with st,
