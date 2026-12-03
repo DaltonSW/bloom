@@ -10,8 +10,8 @@ import (
 
 	"bloomfx.dev/bloom/_examples/internal/demo"
 	"getsteep.dev/steep"
+	"getsteep.dev/steep/reel"
 	"getsteep.dev/steep/reel/effects"
-	"getsteep.dev/steep/reel/vt"
 )
 
 func TestDropdowns(t *testing.T) {
@@ -20,37 +20,41 @@ func TestDropdowns(t *testing.T) {
 	h := steep.NewHarness(t, newModel(), demo.Options("dropdowns", 64, 24, effects.Mouse())...)
 	h.Wait("press s").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// The profile's field is on the last row, so its list opens above it,
-	// with the options on rows 19 to 22.
-	h.LeftClick(50, 23).Wait("presentation").Sleep(demo.Hold(500 * time.Millisecond))
-	for y := 19; y <= 21; y++ {
-		h.Mouse(vt.MouseMotion, vt.MouseUnknown, 50, y).Sleep(demo.Hold(250 * time.Millisecond))
-	}
-	h.LeftClick(50, 21).Wait("Profile: presentation").Sleep(demo.Hold(600 * time.Millisecond))
+	// The profile's field is on the last row, so its menu opens above it.
+	h.Locate(reel.Contains("default")).LeftClick()
+	h.Wait("presentation").Sleep(demo.Hold(500 * time.Millisecond))
+	at := h.Locate(reel.Contains("presentation"))
+	at.Offset(0, -1).Hover().Sleep(demo.Hold(250 * time.Millisecond))
+	at.Hover().Sleep(demo.Hold(250 * time.Millisecond))
+	at.LeftClick()
+	h.Wait("Profile: presentation").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// The dialog's fields are on rows 9, 11, and 13. The language's list
-	// hangs past the dialog's bottom edge, with Français on row 17.
+	// The theme previews each option across the screen as the cursor
+	// moves, and esc puts it back.
 	h.Key("s").Wait("Settings").Sleep(300 * time.Millisecond)
-	h.LeftClick(35, 13).Wait("Svenska").Sleep(demo.Hold(500 * time.Millisecond))
-	for y := 14; y <= 17; y++ {
-		h.Mouse(vt.MouseMotion, vt.MouseUnknown, 35, y).Sleep(demo.Hold(250 * time.Millisecond))
-	}
-	h.AssertSnapshot()
-	h.LeftClick(35, 17).Wait("Language: Français").Sleep(demo.Hold(600 * time.Millisecond))
+	h.Key("enter").Wait("Latte").Sleep(demo.Hold(400 * time.Millisecond))
+	h.Key("down").Sleep(demo.Hold(500 * time.Millisecond))
+	h.Key("down").Sleep(demo.Hold(500 * time.Millisecond))
+	h.Key("down").Wait("esc restores").Sleep(demo.Hold(700 * time.Millisecond))
+	h.Key("esc").WaitNot("esc restores").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// The theme, with the keyboard.
-	h.Key("shift+tab").Key("shift+tab").Key("enter").Wait("Frappé").Sleep(demo.Hold(400 * time.Millisecond))
-	h.Key("down").Sleep(demo.Hold(300 * time.Millisecond))
-	h.Key("down").Sleep(demo.Hold(300 * time.Millisecond))
+	// Typing finds Frappé, which enter picks.
+	h.Key("f").Wait("Frappé").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("enter").Wait("Theme: Frappé").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// A click in the dialog, outside the font's list, closes the list and
-	// leaves the dialog open.
-	h.LeftClick(35, 11).Wait("16").Sleep(demo.Hold(600 * time.Millisecond))
-	h.LeftClick(16, 15).WaitNot("16").Wait("Settings").Sleep(demo.Hold(600 * time.Millisecond))
+	// The region's menu hangs past the dialog's bottom edge, in groups,
+	// with Seoul out of quota.
+	h.Locate(reel.Contains("Frankfurt")).LeftClick()
+	h.Wait("Asia Pacific").Wait("no quota").Sleep(demo.Hold(500 * time.Millisecond))
+	h.Key("up").Wait("Closest to most").Sleep(demo.Hold(600 * time.Millisecond))
+	h.AssertSnapshot()
+	h.Key("enter").Wait("Region: Dublin").Sleep(demo.Hold(600 * time.Millisecond))
 
-	h.Key("tab").Key("tab").Key("tab").Sleep(demo.Hold(300 * time.Millisecond))
-	h.Key("enter").Wait("saved: Frappé, 14pt, Français").WaitNot("Settings").Sleep(demo.Hold(time.Second))
+	// Backups can't be changed on this plan, and the field says why.
+	h.Key("tab").Key("enter").Wait("need a paid plan").Sleep(demo.Hold(900 * time.Millisecond))
+
+	h.Key("tab").Key("tab").Sleep(demo.Hold(300 * time.Millisecond))
+	h.Key("enter").Wait("saved: Dublin, Frappé, 14pt").WaitNot("Settings").Sleep(demo.Hold(time.Second))
 
 	h.Key("q")
 	h.WaitFinished()

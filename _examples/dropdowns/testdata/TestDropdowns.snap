@@ -2,23 +2,23 @@
                                                                 
                                                                 
                                                                 
-                                                                
-    ╭───────╭──────────────────────────────────────╮───────╮    
-    │       │                                      │       │    
-    │  Dropd│  Settings                            │       │    
-    │       │                                      │       │    
-    │  Each │  Theme        Macchiato          ▾   │ts     │    
-    │  own, │                                      │t's    │    
-    │  drawn│  Font size    14                 ▾   │ in.   │    
-    │       │                                      │       │    
-    │  The p│  Language     English            ▴   │ere's  │    
-    │  no ro│              │ English            │  │       │    
-    │       │              │ Deutsch            │  │       │    
-    ╰───────│              │ Español            │  │───────╯    
-            ╰──────────────│ Français           │──╯            
-                           │ Italiano           │               
-                           │ 日本語             │               
-                           │ Português          │               
-                           │ Svenska            │               
- Profile: presentation     └────────────────────┘               
- settings                         Profile  presentation       ▾ 
+           ╭────────────────────────────────────────╮           
+    ╭──────│                                        │──────╮    
+    │      │  Settings                              │      │    
+    │  Drop│                                        │      │    
+    │      │  Theme        Frappé               ▾   │      │    
+    │  Each│                                        │s     │    
+    │  own,│  Font size    14 pt                ▾   │'s    │    
+    │  draw│                                        │in.   │    
+    │      │  Region       Frankfurt            ▴   │      │    
+    │  The │                Europe                    ves  │    
+    │  over│  Backups     ▎   Dublin     eu-west-1         │    
+    │      │                ✓ Frankfurt  eu-central-1      │    
+    ╰──────│                  Paris      eu-west-3    ─────╯    
+           │              ────────────────────────────          
+           ╰──────────────  Asia Pacific                        
+                              Mumbai     ap-south-1             
+                              Seoul      ⊘ no quota             
+                            Closest to most of the t…           
+ Theme: Frappé                                                  
+ settings                       Profile  presentation       × ▾ 
