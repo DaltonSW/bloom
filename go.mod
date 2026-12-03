@@ -5,7 +5,7 @@ go 1.27.3
 require (
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1
-	getsteep.dev/steep v0.0.0-alpha.18
+	getsteep.dev/steep v0.0.0-alpha.20
 	github.com/charmbracelet/colorprofile v0.4.3
 	github.com/charmbracelet/ultraviolet v0.0.0-20261125122737-8ed499892fb4
 	github.com/charmbracelet/x/ansi v0.12.0
@@ -13,7 +13,7 @@ require (
 )
 
 require (
-	getsteep.dev/steep/reel v0.0.0-alpha.18 // indirect
+	getsteep.dev/steep/reel v0.0.0-alpha.20 // indirect
 	github.com/aymanbagabas/go-udiff v0.4.2 // indirect
 	github.com/charmbracelet/x/conpty v0.2.0 // indirect
 	github.com/charmbracelet/x/term v0.2.2 // indirect
