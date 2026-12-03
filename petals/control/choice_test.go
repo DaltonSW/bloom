@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/redraw"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -165,7 +166,7 @@ func TestChoiceDisabledWhy(t *testing.T) {
 	if !c.pinnedAt(2) {
 		t.Fatal("why didn't show")
 	}
-	h.now = h.now.Add(tipFor)
+	h.now = h.now.Add(redraw.TipFor)
 	if c.pinnedAt(2) {
 		t.Fatal("why still shows")
 	}

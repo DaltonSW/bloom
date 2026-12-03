@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/redraw"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -351,7 +352,7 @@ func (b *Button) run() tea.Cmd {
 	var cmd tea.Cmd
 	if d := b.st().Flash; d > 0 {
 		b.flashTo = b.now().Add(d)
-		cmd = redraw(d)
+		cmd = redraw.After(d)
 	}
 	if b.onPress != nil {
 		return tea.Batch(cmd, b.onPress())
@@ -369,8 +370,8 @@ func (b *Button) blocked() tea.Cmd {
 	if b.loading {
 		return nil
 	}
-	b.pinTo = b.now().Add(tipFor)
-	return redraw(tipFor)
+	b.pinTo = b.now().Add(redraw.TipFor)
+	return redraw.After(redraw.TipFor)
 }
 
 // keyDown is the button's key pressed, or repeated as it's held down.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/redraw"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -360,7 +361,7 @@ func TestButtonStatus(t *testing.T) {
 	if !b.Focused() || !b.pinned() {
 		t.Fatalf("focused %v, showing why %v", b.Focused(), b.pinned())
 	}
-	h.advance(tipFor)
+	h.advance(redraw.TipFor)
 	if b.pinned() {
 		t.Fatal("why still shows")
 	}

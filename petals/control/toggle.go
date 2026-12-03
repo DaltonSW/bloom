@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/redraw"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -298,8 +299,8 @@ func (t *Toggle) blocked() tea.Cmd {
 	if feedback.Tip(t.status, t.why) == "" {
 		return nil
 	}
-	t.pinTo = t.now().Add(tipFor)
-	return redraw(tipFor)
+	t.pinTo = t.now().Add(redraw.TipFor)
+	return redraw.After(redraw.TipFor)
 }
 
 // pinned reports whether why the toggle can't be changed shows now, after a

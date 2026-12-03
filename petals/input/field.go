@@ -241,31 +241,6 @@ func (m *field) changed() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// look returns the box around the text as the input is now, drawn focused
-// or not, and the style of its label.
-func (m *field) look(st *Styles, focused bool) (box, label lipgloss.Style) {
-	invalid := m.ShowsErr()
-	switch {
-	case m.disabled:
-		return st.Disabled, st.LabelDisabled
-	case invalid && focused:
-		return st.InvalidFocused, st.LabelInvalid
-	case invalid:
-		return st.Invalid, st.LabelInvalid
-	case focused:
-		return st.Focused, st.LabelFocused
-	}
-	return st.Field, st.Label
-}
-
-// inkOf is the colors and attributes of box, without its frame, for what's
-// drawn in it.
-func inkOf(box lipgloss.Style) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(box.GetForeground()).Background(box.GetBackground()).
-		Bold(box.GetBold()).Italic(box.GetItalic()).Faint(box.GetFaint()).
-		Underline(box.GetUnderline()).Reverse(box.GetReverse())
-}
-
 // count is the counter, how many characters the value holds, of its
 // limit, and its style.
 func (m *field) count(st *Styles) (string, lipgloss.Style) {

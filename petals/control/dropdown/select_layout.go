@@ -27,7 +27,7 @@ import (
 // slot of its own size, the field stays put as the value changes.
 func (m *Select[T]) Measure(avail bloom.Size) bloom.Size {
 	st := m.st()
-	box, _ := m.look(&st, false)
+	box, _, _ := st.State(false, m.ShowsErr(), m.disabled)
 	w := max(ansi.StringWidth(m.placeholder), m.wide.label) + box.GetHorizontalFrameSize()
 	// What sits beside the value, each a space from it, as Layout draws it.
 	beside := func(s string) {
@@ -70,8 +70,7 @@ func (m *Select[T]) Layout(ctx bloom.Context) bloom.Child {
 	m.km()
 	open := m.menu.IsOpen()
 	focused := open || drawfocus.Visible(ctx, m.Focused(), m.focus)
-	box, labelStyle := m.look(&st, focused)
-	ink := inkOf(box)
+	box, ink, labelStyle := st.State(focused, m.ShowsErr(), m.disabled)
 	edged := box.GetBorderTopSize() > 0
 
 	// What sits beside the value keeps a space toward it, drawn in the
@@ -153,31 +152,6 @@ func (m *Select[T]) value(st *Styles, ink lipgloss.Style) bloom.Child {
 		vs = st.Struck
 	}
 	return bloom.Text(m.opts[i].Label).Style(style.Onto(vs, ink)).Truncate()
-}
-
-// look returns the box around the value as the select is now, drawn
-// focused or not, and the style of its label.
-func (m *Select[T]) look(st *Styles, focused bool) (box, label lipgloss.Style) {
-	invalid := m.ShowsErr()
-	switch {
-	case m.disabled:
-		return st.Disabled, st.LabelDisabled
-	case invalid && focused:
-		return st.InvalidFocused, st.LabelInvalid
-	case invalid:
-		return st.Invalid, st.LabelInvalid
-	case focused:
-		return st.Focused, st.LabelFocused
-	}
-	return st.Field, st.Label
-}
-
-// inkOf is the colors and attributes of box, without its frame, for what's
-// drawn in it.
-func inkOf(box lipgloss.Style) lipgloss.Style {
-	return lipgloss.NewStyle().Foreground(box.GetForeground()).Background(box.GetBackground()).
-		Bold(box.GetBold()).Italic(box.GetItalic()).Faint(box.GetFaint()).
-		Underline(box.GetUnderline()).Reverse(box.GetReverse())
 }
 
 // menuBody is the open menu: the options and their scrollbar, the hint of

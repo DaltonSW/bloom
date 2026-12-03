@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/collection/list"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/redraw"
 	"bloomfx.dev/petals/internal/typeahead"
 	"bloomfx.dev/petals/overlay"
 	"github.com/charmbracelet/x/ansi"
@@ -120,7 +121,7 @@ type Select[T comparable] struct {
 	pinTo time.Time        // why the select can't open shows until then
 
 	now       func() time.Time
-	tick      func(time.Duration, func(time.Time) tea.Msg) tea.Cmd
+	after     func(time.Duration) tea.Cmd // redraw.After, or nothing in tests
 	onChange  func(ChangeMsg[T]) tea.Cmd
 	onPreview func(PreviewMsg[T]) tea.Cmd
 }
@@ -136,7 +137,7 @@ func New[T comparable](opts ...Option[T]) *Select[T] {
 		keys:    key.NewKeys(DefaultKeyMap()),
 		rowKeys: key.NewKeys(DefaultRowKeyMap()),
 		now:     time.Now,
-		tick:    tea.Tick,
+		after:   redraw.After,
 	}
 	m.drawn = m.styles
 	m.list = list.New(nil).Filterable(false).HideScrollbar(true).Selection(list.SelectSingle).
@@ -531,25 +532,12 @@ func (m *Select[T]) blocked() tea.Cmd {
 	if m.disabled || feedback.Tip(m.status, m.why) == "" {
 		return nil
 	}
-	m.pinTo = m.now().Add(tipFor)
-	return m.redraw(tipFor)
+	m.pinTo = m.now().Add(redraw.TipFor)
+	return m.after(redraw.TipFor)
 }
 
 // pinned reports whether why the select can't open shows now.
 func (m *Select[T]) pinned() bool { return m.now().Before(m.pinTo) }
-
-// tipFor is how long why the select can't open shows, after a key or a
-// click that would open it.
-const tipFor = 2500 * time.Millisecond
-
-// redrawMsg draws the frame again, as any message does, such as to stop
-// showing what's typed, or why the select can't open.
-type redrawMsg struct{}
-
-// redraw draws the frame again after d.
-func (m *Select[T]) redraw(d time.Duration) tea.Cmd {
-	return m.tick(d, func(time.Time) tea.Msg { return redrawMsg{} })
-}
 
 // pick picks option i for the user, closing the menu, and sends what
 // changed.
@@ -640,7 +628,7 @@ func (m *Select[T]) find(s string) tea.Cmd {
 	if i >= 0 {
 		moved = m.list.Collection().MoveTo(m.rowOf[i], 1)
 	}
-	return tea.Batch(open, moved, m.redraw(typeahead.Timeout+50*time.Millisecond))
+	return tea.Batch(open, moved, m.after(typeahead.Timeout+50*time.Millisecond))
 }
 
 // typingNow returns what's been typed to find an option, while it still

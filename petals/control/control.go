@@ -6,33 +6,17 @@ package control
 
 import (
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
-	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
-// What the controls share: how long they say why, how they draw a label in
-// parts, with the letter of its key marked, and how they show the focus.
-
-// tipFor is how long why a control can't do what was asked shows: a press
-// of a button whose status keeps it from running, or the choice of an
-// option that can't be chosen.
-const tipFor = 2500 * time.Millisecond
-
-// redrawMsg draws the frame again, as any message does, such as to end a
-// button's flash, or stop showing why something can't be done.
-type redrawMsg struct{}
-
-// redraw draws the frame again after d, as any message does.
-func redraw(d time.Duration) tea.Cmd {
-	return tea.Tick(d, func(time.Time) tea.Msg { return redrawMsg{} })
-}
+// What the controls share: how they draw a label in parts, with the
+// letter of its key marked, and how they show the focus.
 
 // part is a run of a label's text, drawn in the label's style, or with
 // over drawn onto it, such as the letter of its key. pad is padding, which

@@ -11,6 +11,7 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/redraw"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -85,7 +86,7 @@ func newRig(s *Select[string], w, h, y int) *rig {
 	r := &rig{ui: bloom.New(bloom.WithFocus(fc)), focus: fc, s: s, w: w, h: h, y: y, layoutW: 24}
 	s.FocusFrom(fc).Styles(still(s.st()))
 	// Commands run at once here, which don't wait for a redraw.
-	s.tick = func(time.Duration, func(time.Time) tea.Msg) tea.Cmd { return nil }
+	s.after = func(time.Duration) tea.Cmd { return nil }
 	s.Focus()
 	r.draw()
 	return r
@@ -117,7 +118,7 @@ func (r *rig) run(cmd tea.Cmd) {
 		return
 	}
 	switch msg := cmd().(type) {
-	case nil, redrawMsg:
+	case nil, redraw.Msg:
 	case tea.BatchMsg:
 		for _, c := range msg {
 			r.run(c)

@@ -27,8 +27,7 @@ import (
 func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 	st := m.st()
 	focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
-	box, labelStyle := m.look(&st, focused)
-	ink := inkOf(box)
+	box, ink, labelStyle := st.State(focused, m.ShowsErr(), m.disabled)
 	edged := box.GetBorderTopSize() > 0
 
 	// The least rows give way to the room the area is given, down to a row,

@@ -19,47 +19,24 @@ import (
 // [StylesFor]. The selection, and the band that sweeps across text as it's
 // copied, are bloom's, drawn as it draws every other selection.
 type Styles struct {
-	// Field is the box around the text and what sits beside it in it: at
-	// rest, Focused while the input has focus, Invalid while it shows an
-	// error, InvalidFocused while it does with focus, and Disabled while
-	// it's disabled. Their frames should be the same size, so nothing moves
-	// as the state does. A field with a top border has the label and the
-	// counter on it. Otherwise, a Text's label goes before the field and its
-	// counter in it, and an Area's label goes above the field and its
-	// counter below it.
-	Field, Focused, Invalid, InvalidFocused, Disabled lipgloss.Style
+	// FieldStyles is the field, its label and its error. A field with a top
+	// border has the counter on it too. Otherwise, a Text's label goes
+	// before the field and its counter in it, and an Area's label goes
+	// above the field and its counter below it. A Text's Mark goes in its
+	// field, and an Area's beside its counter.
+	FieldStyles
 
-	// Placeholder is the text shown while the input is empty, and Ghost the
-	// rest of a suggested value after what's typed. Each is drawn onto the
-	// field's fill (see [style.Onto]).
-	Placeholder, Ghost lipgloss.Style
+	// Ghost is the rest of a suggested value after what's typed, drawn
+	// onto the field's fill (see [style.Onto]).
+	Ghost lipgloss.Style
 
 	// Prefix and Suffix are the adornments before and after the text, such
 	// as an icon or a unit.
 	Prefix, Suffix lipgloss.Style
 
-	// Clear is the button that clears the value, in ClearStyle, or
-	// ClearHover under the pointer.
-	Clear                  string
-	ClearStyle, ClearHover lipgloss.Style
-
 	// Counter is how many characters the value holds, of its limit, and
 	// CounterFull the count once the value is at its limit.
 	Counter, CounterFull lipgloss.Style
-
-	// Mark goes at the end of a field that shows an error, in MarkStyle,
-	// so the error shows without color: in a Text's field, and beside an
-	// Area's counter. Empty is no mark.
-	Mark      string
-	MarkStyle lipgloss.Style
-
-	// Label is the input's label, and LabelFocused the label while the
-	// input has focus, LabelInvalid while it shows an error, and
-	// LabelDisabled while it's disabled.
-	Label, LabelFocused, LabelInvalid, LabelDisabled lipgloss.Style
-
-	// Error is the error under the field, which wraps to its width.
-	Error lipgloss.Style
 
 	// Hint is the key that accepts ghost text, drawn at the end of the
 	// field while there is any to accept, if AcceptHint is set.
@@ -83,6 +60,61 @@ type Styles struct {
 	// input has focus: its shape, blink, and color, a nil color being the
 	// terminal's. Its position is the input's to set.
 	Cursor tea.Cursor
+}
+
+// FieldStyles is how a field looks: an input's, and that of a field that
+// sits beside one in a form and matches it, such as a select.
+type FieldStyles struct {
+	// Field is the box around the value and what sits beside it in it: at
+	// rest, Focused while it has focus, Invalid while it shows an error,
+	// InvalidFocused while it does with focus, and Disabled while it's
+	// disabled. Their frames should be the same size, so nothing moves as
+	// the state does. A field with a top border has the label on it.
+	Field, Focused, Invalid, InvalidFocused, Disabled lipgloss.Style
+
+	// Placeholder is the text shown while there's no value, drawn onto the
+	// field's fill (see [style.Onto]).
+	Placeholder lipgloss.Style
+
+	// Clear is the button that clears the value, in ClearStyle, or
+	// ClearHover under the pointer.
+	Clear                  string
+	ClearStyle, ClearHover lipgloss.Style
+
+	// Mark goes at the end of a field that shows an error, in MarkStyle,
+	// so the error shows without color. Empty is no mark.
+	Mark      string
+	MarkStyle lipgloss.Style
+
+	// Label is the field's label, and LabelFocused the label while the
+	// field has focus, LabelInvalid while it shows an error, and
+	// LabelDisabled while it's disabled.
+	Label, LabelFocused, LabelInvalid, LabelDisabled lipgloss.Style
+
+	// Error is the error under the field, which wraps to its width.
+	Error lipgloss.Style
+}
+
+// State returns the field's box as it is now, focused, showing an error,
+// or disabled, the colors and attributes of its fill, without its frame,
+// for what's drawn in it, and the style of its label.
+func (s *FieldStyles) State(focused, invalid, disabled bool) (box, ink, label lipgloss.Style) {
+	switch {
+	case disabled:
+		box, label = s.Disabled, s.LabelDisabled
+	case invalid && focused:
+		box, label = s.InvalidFocused, s.LabelInvalid
+	case invalid:
+		box, label = s.Invalid, s.LabelInvalid
+	case focused:
+		box, label = s.Focused, s.LabelFocused
+	default:
+		box, label = s.Field, s.Label
+	}
+	ink = lipgloss.NewStyle().Foreground(box.GetForeground()).Background(box.GetBackground()).
+		Bold(box.GetBold()).Italic(box.GetItalic()).Faint(box.GetFaint()).
+		Underline(box.GetUnderline()).Reverse(box.GetReverse())
+	return box, ink, label
 }
 
 // Look is how an input's field is framed.

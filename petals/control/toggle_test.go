@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/redraw"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -206,7 +207,7 @@ func TestToggleStatus(t *testing.T) {
 	if !tg.pinned() || tg.Checked() {
 		t.Fatalf("a key: shows why %v, checked %v", tg.pinned(), tg.Checked())
 	}
-	h.now = h.now.Add(tipFor)
+	h.now = h.now.Add(redraw.TipFor)
 	if tg.pinned() {
 		t.Fatal("why still shows")
 	}

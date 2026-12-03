@@ -36,43 +36,25 @@ const (
 // Styles is how a [Select] looks: its field, and the menu its options
 // float in. Build them from a theme with [DefaultStyles] or [StylesFor].
 type Styles struct {
-	// Field is the box around the value, the arrow and what sits beside
-	// them: at rest, Focused while the select has focus or is open, Invalid
-	// while it shows an error, InvalidFocused while it does with focus, and
-	// Disabled while it's disabled, or its status keeps it from opening.
-	// Their frames should be the same size, so nothing moves as the state
-	// does. A field with a top border has the label on it; otherwise the
-	// label goes before the field.
-	Field, Focused, Invalid, InvalidFocused, Disabled lipgloss.Style
+	// FieldStyles is the field, as a text input's is (see
+	// [input.FieldStyles]), so the select matches one beside it: the box
+	// around the value, the arrow and what sits beside them, Focused while
+	// the select has focus or is open, with the label before it, or on its
+	// top border where it has one; the placeholder shown while nothing is
+	// picked; the button that clears a [Select.Clearable] select; and the
+	// error, under the field, with its mark at the field's end.
+	input.FieldStyles
 
 	// Value is the label of the value picked, or of the option previewed
-	// while the menu is open, Placeholder the text shown while nothing is,
-	// and Struck the value while the status keeps the select from opening.
-	// Each is drawn onto the field's fill (see [style.Onto]).
-	Value, Placeholder, Struck lipgloss.Style
+	// while the menu is open, and Struck the value while the status keeps
+	// the select from opening. Each is drawn onto the field's fill (see
+	// [style.Onto]).
+	Value, Struck lipgloss.Style
 
 	// Arrow is drawn at the end of the field while the menu is closed, and
 	// ArrowOpen while it's open, in ArrowStyle.
 	Arrow, ArrowOpen string
 	ArrowStyle       lipgloss.Style
-
-	// Clear is the button that clears the value of a [Select.Clearable]
-	// select, in ClearStyle, or ClearHover under the pointer.
-	Clear                  string
-	ClearStyle, ClearHover lipgloss.Style
-
-	// Mark goes at the end of a field that shows an error, in MarkStyle, so
-	// the error shows without color. Empty is no mark.
-	Mark      string
-	MarkStyle lipgloss.Style
-
-	// Label is the select's label, and LabelFocused the label while the
-	// select has focus, LabelInvalid while it shows an error, and
-	// LabelDisabled while it's disabled.
-	Label, LabelFocused, LabelInvalid, LabelDisabled lipgloss.Style
-
-	// Error is the error under the field.
-	Error lipgloss.Style
 
 	// Marks is how a [Select.Status] marks the select: its mark at the end
 	// of the field, in place of the arrow, and why it can't be changed in
@@ -119,7 +101,6 @@ func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Inset) }
 // the menu on the [style.Overlay] layer: set apart by its shade alone, or
 // where the shade can't show, as with 16 colors or none, in a line.
 func StylesFor(sc style.Scope, look Look) Styles {
-	in := input.StylesFor(sc, look)
 	t := sc.Theme()
 	menu := t.On(style.Overlay)
 
@@ -140,32 +121,14 @@ func StylesFor(sc style.Scope, look Look) Styles {
 	fs.Box, fs.Framed = lipgloss.NewStyle(), lipgloss.NewStyle()
 
 	return Styles{
-		Field:          in.Field,
-		Focused:        in.Focused,
-		Invalid:        in.Invalid,
-		InvalidFocused: in.InvalidFocused,
-		Disabled:       in.Disabled,
+		FieldStyles: input.StylesFor(sc, look).FieldStyles,
 
-		Value:       lipgloss.NewStyle(),
-		Placeholder: in.Placeholder,
-		Struck:      sc.Subtle().Strikethrough(true),
+		Value:  lipgloss.NewStyle(),
+		Struck: sc.Subtle().Strikethrough(true),
 
 		Arrow:      "▾",
 		ArrowOpen:  "▴",
 		ArrowStyle: sc.Muted(),
-
-		Clear:      in.Clear,
-		ClearStyle: in.ClearStyle,
-		ClearHover: in.ClearHover,
-
-		Mark:      in.Mark,
-		MarkStyle: in.MarkStyle,
-
-		Label:         in.Label,
-		LabelFocused:  in.LabelFocused,
-		LabelInvalid:  in.LabelInvalid,
-		LabelDisabled: in.LabelDisabled,
-		Error:         in.Error,
 
 		Marks: feedback.DefaultStyles(sc),
 

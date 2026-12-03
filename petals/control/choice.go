@@ -15,6 +15,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/redraw"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -381,8 +382,8 @@ func (c *Choice[T]) pin(i int) tea.Cmd {
 	if c.opts[i].Why == "" {
 		return nil
 	}
-	c.pinned, c.pinTo = i, c.now().Add(tipFor)
-	return redraw(tipFor)
+	c.pinned, c.pinTo = i, c.now().Add(redraw.TipFor)
+	return redraw.After(redraw.TipFor)
 }
 
 // pinnedAt reports whether why option i can't be chosen shows now.
