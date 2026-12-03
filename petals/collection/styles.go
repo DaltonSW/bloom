@@ -142,6 +142,14 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		Danger:   sel.ToneText(style.Danger),
 		Match:    sel.ToneText(style.Primary).Bold(true).Underline(true),
 	}
+	cursorCheck := sel.ToneText(style.Primary)
+	if cursorText.Text.GetReverse() {
+		// Where the row is drawn in reverse video, as with 16 colors, a
+		// color of a glyph's own fills its cell, so the check and the
+		// letters matched are in the row's own text, marked by weight.
+		cursorText.Match = cursorText.Text.Bold(true).Underline(true)
+		cursorCheck = cursorText.Text.Bold(true)
+	}
 	s := Styles{
 		Item:               lipgloss.NewStyle(),
 		Hover:              sc.Row(style.Hover),
@@ -160,7 +168,7 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		Chosen:             "✓",
 		CheckStyle:         sc.ToneText(style.Primary),
 		UncheckStyle:       sc.Subtle(),
-		CursorCheckStyle:   sel.ToneText(style.Primary),
+		CursorCheckStyle:   cursorCheck,
 		Indent:             "  ",
 		Expanded:           "▾",
 		Collapsed:          "▸",
