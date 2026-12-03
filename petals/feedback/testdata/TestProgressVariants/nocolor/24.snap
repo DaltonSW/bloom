@@ -1,0 +1,10 @@
+fetch  \x1b[1m██▍\x1b[m░ \x1b[1m 62%\x1b[m \x1b[2m19 MB/s\x1b[m
+blend  \x1b[1m█████▏\x1b[m░░░░░░ \x1b[1m 43%\x1b[m
+build  \x1b[1m███████\x1b[7m62%\x1b[27m▌\x1b[m░░░░░░
+deploy ■ ■ ■ ■ □ □ \x1b[1m 7/10\x1b[m
+line   ━━━━━━╾───── \x1b[1m 55%\x1b[m
+sweep  ░░░░░░░░░░░░\x1b[1m███\x1b[m░░
+heat   \x1b[1m███████▏\x1b[m░░░░ \x1b[1m 60%\x1b[m
+/      \x1b[1m█████\x1b[m░░░░░░░ \x1b[1m 42%\x1b[m
+/home  \x1b[1m█████████▎\x1b[m░░ \x1b[1m 78%\x1b[m
+/var   \x1b[1m███████████▍\x1b[m \x1b[1m 95%\x1b[m

@@ -20,7 +20,9 @@ const parkFor = 5 * time.Second
 const blurGap = time.Second / 5
 
 // Metronome gives spinners one beat at a time to share, so a page of them
-// is drawn as often as one is, rather than once for each of them.
+// is drawn as often as one is, rather than once for each of them. A
+// [Progress] bar moves on beats too, as it sweeps, or shows a time, and
+// shares them as a spinner does.
 //
 // Spinners don't need one given: those in a program share beats on their
 // own. Each starts with a metronome of its own, and as it's passed another
@@ -194,4 +196,39 @@ func (c *Metronome) note(msg tea.Msg) bool {
 		return true
 	}
 	return false
+}
+
+// beats is the place on a [Metronome] of what moves on one, a spinner or a
+// progress bar: the one it was given, or else its own, or that of those it
+// joined.
+type beats struct{ m *Metronome }
+
+// metronome returns the metronome it moves on, making its own the first
+// time.
+func (b *beats) metronome() *Metronome {
+	if b.m == nil {
+		b.m = ownMetronome()
+	}
+	return b.m
+}
+
+// setMetronome moves it to m, leaving its own, or nil to go back to
+// sharing the program's beats.
+func (b *beats) setMetronome(m *Metronome) {
+	if b.m != nil && b.m.own {
+		b.m.leave()
+	}
+	b.m = m
+}
+
+// beat notes msg, reporting whether it's a beat of its metronome. Passed
+// the beat of another's own metronome, in the same program, it joins that
+// one, so they share beats from then on.
+func (b *beats) beat(msg tea.Msg) bool {
+	m := b.metronome()
+	if bm, ok := msg.(beatMsg); ok && m.joins(bm.m) {
+		m = m.join(bm.m)
+		b.m = m
+	}
+	return m.note(msg)
 }

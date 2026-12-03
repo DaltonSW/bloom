@@ -5,6 +5,7 @@
 package feedback
 
 import (
+	"math"
 	"strconv"
 	"time"
 
@@ -44,6 +45,12 @@ func (o Outcome) String() string {
 // breathe is how long a breath takes, with motion reduced.
 const breathe = 1600 * time.Millisecond
 
+// breathAt is how lit a breath is at el, from floor to 1 and back.
+func breathAt(el time.Duration, floor float64) float64 {
+	ph := float64(el%breathe) / float64(breathe)
+	return floor + (1-floor)*(0.5-0.5*math.Cos(2*math.Pi*ph))
+}
+
 // Spinner says something is working: a small animated glyph, and
 // optionally a label, which may shimmer, and the time spent. It finishes
 // with a mark of how it went, such as ✓. Make one with [NewSpinner].
@@ -54,6 +61,8 @@ const breathe = 1600 * time.Millisecond
 // as in a tab that isn't shown. Spinners in a program share their beats, so
 // a page of them is drawn as often as one: see [Metronome].
 type Spinner struct {
+	beats
+
 	label    string
 	styles   SpinnerStyles
 	stylesFn func() SpinnerStyles
@@ -67,8 +76,6 @@ type Spinner struct {
 	ended    time.Time
 	spinning bool
 	outcome  Outcome
-
-	beat *Metronome // the one it was given, its own, or that of the spinners it joined
 }
 
 // NewSpinner returns a spinner labeled label, or of its glyph alone for
@@ -123,22 +130,7 @@ func (s *Spinner) SlowAfter(d time.Duration) *Spinner { s.slowAfter = d; return 
 // Metronome has the spinner move on m's beats, which it shares with the
 // other spinners given m, rather than with the rest of the program's. Nil
 // goes back to sharing those. Set it before the spinner starts.
-func (s *Spinner) Metronome(m *Metronome) *Spinner {
-	if s.beat != nil && s.beat.own {
-		s.beat.leave()
-	}
-	s.beat = m
-	return s
-}
-
-// metronome is the metronome the spinner moves on: the one it was given,
-// or else its own, or that of the spinners it joined.
-func (s *Spinner) metronome() *Metronome {
-	if s.beat == nil {
-		s.beat = ownMetronome()
-	}
-	return s.beat
-}
+func (s *Spinner) Metronome(m *Metronome) *Spinner { s.setMetronome(m); return s }
 
 // Start starts the spinner, from no time spent, as [Running], whether or
 // not it was finished. Return the command, which spins it.
@@ -182,24 +174,17 @@ func (s *Spinner) Elapsed() time.Duration {
 // doesn't use a beat, so it goes on to the next spinner sharing it, which
 // may be.
 func (s *Spinner) Update(msg tea.Msg) (tea.Cmd, bool) {
-	m := s.metronome()
-	if b, ok := msg.(beatMsg); ok && m.joins(b.m) {
-		// Another spinner's, in the same program, as it's passed here:
-		// they share beats from now on.
-		m = m.join(b.m)
-		s.beat = m
-	}
-	if !m.note(msg) || !s.spinning {
+	if !s.beat(msg) || !s.spinning {
 		return nil, false
 	}
 	// The spinner asks for the next beat, which comes as what it draws
 	// changes.
-	return m.want(), true
+	return s.metronome().want(), true
 }
 
-// motion is how much the spinner moves now: the lower of its styles' and
-// the program's.
-func motion(st *SpinnerStyles) anim.MotionLevel { return max(st.Motion, anim.Motion()) }
+// motion is how much a spinner or a bar moves now: the lower of l, from
+// its styles, and the program's.
+func motion(l anim.MotionLevel) anim.MotionLevel { return max(l, anim.Motion()) }
 
 // formatElapsed formats d as the time spent: "12s", "1m04s" or "1h02m".
 func formatElapsed(d time.Duration) string {

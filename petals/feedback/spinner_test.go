@@ -5,7 +5,6 @@
 package feedback
 
 import (
-	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -368,12 +367,6 @@ func TestSpinnerUpdate(t *testing.T) {
 	if cmd, used := s.Update(tea.KeyPressMsg{Code: 'a'}); used || cmd != nil {
 		t.Error("a finished spinner used a key")
 	}
-}
-
-func sameColor(a, b color.Color) bool {
-	ar, ag, ab, aa := a.RGBA()
-	br, bg, bb, ba := b.RGBA()
-	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
 // Reversed, the frames run last to first, the gradient flows the other way,

@@ -3,8 +3,8 @@
 // the LICENSE file.
 
 // Package feedback holds the petals that say how things stand: a
-// [Spinner], for something working, and [Status], for whether an action
-// can run.
+// [Spinner], for something working, a [Progress] bar, for how far along it
+// is, and [Status], for whether an action can run.
 //
 // # Spinners
 //
@@ -58,6 +58,60 @@
 // With motion reduced, the spin stands still as "…", breathing in and out
 // where colors can be mixed, and with motion off, it's still. The time
 // spent still counts up.
+//
+// # Progress bars
+//
+// A [Progress] bar is how far along something is: a bar, filled as much as
+// is done, with readouts after it, the percent, the count, the rate, and
+// the time spent and left ([Readout]):
+//
+//	Downloading ████████▋░░░░░  62% 18 MB/s eta 7s
+//
+//	m.dl = feedback.NewProgress().Total(size).
+//		Unit(feedback.Bytes).Readouts(feedback.Percent | feedback.Rate | feedback.ETA)
+//	return m.dl.Start() // in Init, or once the work starts
+//
+//	// as the work moves on:
+//	return m, m.dl.Add(float64(n))
+//
+//	// in Update, for every message:
+//	if cmd, ok := m.dl.Update(msg); ok {
+//		return m, cmd
+//	}
+//
+// It has no label of its own: put one beside it, so a label can be styled,
+// truncated, or lined up in a column with others, as you like:
+//
+//	bloom.Row(bloom.Fixed(12, bloom.Text("Downloading").Truncate()), bloom.Fill(m.dl)).Gap(1)
+//
+// Its values are fractions, from 0 to 1, until [Progress.Total] sets how
+// much there is. [Progress.To] and [Progress.Add] spring the fill to the
+// new value, and [Progress.Set] jumps there. Its edge moves in eighths of
+// a cell. The rate is a moving average of the last few seconds, which
+// fades once the work stalls, and the time left is worked out from it.
+//
+// What it's drawn of is a [Bar]: [BlockBar], [LineBar], a thin gauge, or
+// [SegmentBar], a segment for each step. [ProgressStyles.Color] colors each
+// cell, a [ColorFunc] of how much is done and where the cell is:
+// [Gradient] spans what's done, [GradientAcross] the whole bar, so more of
+// it shows as the bar fills, and [Thresholds] colors the bar by how much is
+// done, such as a disk turning to the warning tone once it's 70% full.
+// [ProgressStylesFor] colors it in one tone, or along a gradient of
+// several. Where colors blend, a block bar draws its fill in half cells,
+// each of two colors, so a gradient is smooth, and its track as a fill of
+// the track's color ([ProgressStyles.TrackFill]). With 16 colors or none,
+// it's drawn of whole cells and the track's glyph.
+// [ProgressStyles.Inside] draws the percent over the bar's middle, and
+// [ProgressStyles.TintPercent] colors the percent as the bar.
+//
+// While its total isn't known, a band of light sweeps across the bar, to
+// say it's working. [ProgressStyles.Glint] passes a band of light over the
+// fill of a bar whose total is known, while the work moves on. Bars share
+// the beats of the spinners in the program, on a [Metronome], and ask for
+// them only while what they draw moves with time: as they sweep or glint,
+// or show a time or a rate. With motion reduced or off, the fill jumps to
+// each value, there's no glint, and the sweep stands still in the middle,
+// breathing while motion is reduced.
 //
 // # Status
 //

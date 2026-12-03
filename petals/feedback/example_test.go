@@ -145,3 +145,46 @@ func trim(s string) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// A progress bar of a fraction, its edge moving in eighths of a cell, the
+// percent after it, and a label of its own before it.
+func ExampleProgress() {
+	p := feedback.NewProgress().Set(0.62)
+	row := bloom.Row(bloom.Auto(bloom.Text("Indexing")), bloom.Fill(p)).Gap(1)
+
+	fmt.Println(trim(bloom.Render(32, 1, row)))
+	// Output:
+	// Indexing ███████████▏░░░░░░  62%
+}
+
+// A download, in bytes: how much is done of the total.
+func ExampleProgress_Total() {
+	p := feedback.NewProgress().Total(48e6).Unit(feedback.Bytes).Readouts(feedback.Count)
+	p.Set(18.2e6)
+
+	fmt.Println(trim(bloom.Render(36, 1, p)))
+	// Output:
+	// █████████░░░░░░░░░░░░░░░ 18 MB/48 MB
+}
+
+// The package's bars: blocks, a thin line, and segments, one for each step
+// of a total that's whole.
+func ExampleBar() {
+	sc := style.Default().Scope
+	for _, bar := range []feedback.Bar{feedback.BlockBar, feedback.LineBar, feedback.SegmentBar} {
+		p := feedback.NewProgress().Styles(feedback.ProgressStylesFor(sc, bar)).
+			Total(8).Set(5).Readouts(feedback.Count)
+		fmt.Println(trim(bloom.Render(24, 1, p)))
+	}
+	// Output:
+	// ████████████▌░░░░░░░ 5/8
+	// ━━━━━━━━━━━━╾─────── 5/8
+	// ■ ■ ■ ■ ■ □ □ □ 5/8
+}
+
+// Amounts as a count, and in bytes.
+func ExampleBytes() {
+	fmt.Println(feedback.Number(7), feedback.Number(12_345), feedback.Bytes(512), feedback.Bytes(18.2e6))
+	// Output:
+	// 7 12k 512 B 18 MB
+}

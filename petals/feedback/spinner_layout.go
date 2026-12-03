@@ -26,7 +26,7 @@ import (
 func (s *Spinner) Layout(bloom.Context) bloom.Child {
 	el := s.Elapsed()
 	st := s.st()
-	level := motion(&st)
+	level := motion(st.Motion)
 	if s.spinning && el < s.delay {
 		// Laid out, it's about to be drawn, once its delay is up.
 		s.metronome().laidOut(s.delay - el)
@@ -218,8 +218,7 @@ func (s *Spinner) glyph(st *SpinnerStyles, level anim.MotionLevel, el time.Durat
 		padRight(&sb, w-sw)
 	case s.spinning && level == anim.Reduced && st.Blend:
 		// A breath: from dim to lit and back, in place.
-		ph := float64(el%breathe) / float64(breathe)
-		lit := 0.3 + 0.7*(0.5-0.5*math.Cos(2*math.Pi*ph))
+		lit := breathAt(el, 0.3)
 		c := mix(st.Dim.GetForeground(), st.color(0, 1, el), lit)
 		sb.WriteString(st.Glyph.Foreground(c).Render(st.Still))
 		padRight(&sb, w-ansi.StringWidth(st.Still))
@@ -298,11 +297,18 @@ func (s *SpinnerStyles) color(x, w int, el time.Duration) color.Color {
 	if pos > float64(n-1) {
 		pos = 2*float64(n-1) - pos
 	}
-	if !s.Blend {
-		return s.Gradient[int(math.Round(pos))]
+	return stopAt(s.Gradient, s.Blend, pos)
+}
+
+// stopAt is the color pos along stops, from 0 to the last's index: mixed
+// between the stops either side, or where colors can't be mixed, the
+// nearest of them.
+func stopAt(stops []color.Color, blend bool, pos float64) color.Color {
+	if !blend {
+		return stops[int(math.Round(pos))]
 	}
-	i := min(int(pos), n-2)
-	return mix(s.Gradient[i], s.Gradient[i+1], pos-float64(i))
+	i := min(int(pos), len(stops)-2)
+	return mix(stops[i], stops[i+1], pos-float64(i))
 }
 
 // shimmer draws label in Dull, a band of light ShimmerWidth cells wide in
