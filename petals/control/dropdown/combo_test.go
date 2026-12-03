@@ -5,6 +5,7 @@
 package dropdown
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"strings"
@@ -327,7 +328,9 @@ func TestComboLoad(t *testing.T) {
 	t.Parallel()
 
 	var asked []string
-	c := NewCombo[string]().Load(func(q string) ([]Option[string], error) {
+	var ctxs []context.Context
+	c := NewCombo[string]().Load(func(ctx context.Context, q string) ([]Option[string], error) {
+		ctxs = append(ctxs, ctx)
 		asked = append(asked, q)
 		if q == "zz" {
 			return nil, errors.New("registry unreachable")
@@ -361,9 +364,16 @@ func TestComboLoad(t *testing.T) {
 	if got := shown(c); !slices.Equal(got, []string{"checkout-api", "kube-bench", "search-indexer", "…"}) {
 		t.Fatalf("loading ch shows %v", got)
 	}
+	// The request for c, superseded, is canceled; the one for ch isn't.
+	if len(ctxs) != 3 || ctxs[1].Err() == nil || ctxs[2].Err() != nil {
+		t.Fatalf("contexts %v", ctxs)
+	}
 	r.release()
 	if got := shown(c); !slices.Equal(got, []string{"checkout-api", "kube-bench", "search-indexer"}) {
 		t.Fatalf("ch loaded shows %v", got)
+	}
+	if ctxs[2].Err() == nil {
+		t.Fatal("the context of the options that arrived wasn't released")
 	}
 	if !slices.Equal(asked, []string{"", "c", "ch"}) {
 		t.Fatalf("asked %v", asked)
@@ -388,7 +398,11 @@ func TestComboLoad(t *testing.T) {
 	// loading row, and what the last one gives.
 	r.hold = true
 	r.key("ctrl+u").typing("x")
-	c.Load(func(string) ([]Option[string], error) { return nil, nil })
+	held := ctxs[len(ctxs)-1]
+	c.Load(func(context.Context, string) ([]Option[string], error) { return nil, nil })
+	if held.Err() == nil {
+		t.Fatal("another function didn't cancel the request on its way")
+	}
 	r.release()
 	if got := shown(c); slices.Contains(got, "…") || c.loading || len(c.Options()) != 1 {
 		t.Fatalf("after another function, shows %v, loading %v, options %v", got, c.loading, c.Options())

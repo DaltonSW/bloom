@@ -175,8 +175,9 @@
 // While they're on their way, a row says so, under the options it had,
 // matched to what's typed; they show as given once they arrive, and an
 // error on that row in their place. Only the answer to the last request
-// counts. Pass the combo every message, with the frame on screen, after
-// Root.Key, as a select is, which it needs for those it loads too:
+// counts, and the context of those before it is canceled. Pass the combo
+// every message, with the frame on screen, after Root.Key, as a select
+// is, which it needs for those it loads too:
 //
 //	cmd, _ := m.service.Update(msg, m.ui.Frame())
 //

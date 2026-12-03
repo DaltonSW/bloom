@@ -5,6 +5,7 @@
 package dropdown
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"time"
@@ -76,7 +77,8 @@ type Combo[T comparable] struct {
 	dismissed bool
 	moved     bool // the user moved the cursor since what's typed changed
 
-	load      func(query string) ([]Option[T], error)
+	load      func(ctx context.Context, query string) ([]Option[T], error)
+	stop      context.CancelFunc // cancels the request on its way, or nil
 	loadDelay time.Duration
 	seq       int  // the request for options asked for last
 	loading   bool // a request is on its way
@@ -308,13 +310,19 @@ func (m *Combo[T]) RecentOptions() []Option[T] { return m.recent }
 // on their way meanwhile, as those it has are matched to what's typed. The
 // options it gives show as given, the letters that match lit up. An error
 // shows on that row in their place, keeping the options it had.
-func (m *Combo[T]) Load(fn func(query string) ([]Option[T], error)) *Combo[T] {
+//
+// ctx is canceled once the options fn is giving are no longer wanted, as
+// what's typed is edited, asking for others, or another function is set:
+// fn can stop then, and what it gives is dropped. It's canceled too once
+// they arrive, to release it.
+func (m *Combo[T]) Load(fn func(ctx context.Context, query string) ([]Option[T], error)) *Combo[T] {
 	if m.loading {
 		// What the last function gives is no longer wanted.
 		m.seq++
 		m.loading = false
 		m.spinner.Finish(feedback.Running)
 	}
+	m.cancel()
 	m.load, m.loaded, m.loadErr = fn, false, nil
 	m.rebuild()
 	return m
@@ -550,6 +558,7 @@ func (m *Combo[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 		}
 		used = true
 		if msg.seq == m.seq {
+			m.cancel()
 			m.loading, m.loaded, m.loadedFor, m.loadErr = false, msg.err == nil, msg.query, msg.err
 			m.spinner.Finish(feedback.Running)
 			if msg.err == nil {

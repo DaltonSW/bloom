@@ -27,6 +27,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -80,9 +81,14 @@ var images = []string{
 // errPrivate is what the registry says to a search of its private images.
 var errPrivate = errors.New("registry: private images need a login")
 
-// search is the registry's search, which takes a moment.
-func search(q string) ([]dropdown.Option[string], error) {
-	time.Sleep(450 * time.Millisecond)
+// search is the registry's search, which takes a moment, unless what's
+// typed changes first.
+func search(ctx context.Context, q string) ([]dropdown.Option[string], error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(450 * time.Millisecond):
+	}
 	if strings.HasPrefix(q, "private/") {
 		return nil, errPrivate
 	}
