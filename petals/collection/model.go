@@ -42,6 +42,7 @@ type Model struct {
 
 	mode      SelectionMode
 	render    func(r Row) bloom.Child
+	arrowFn   func(r Row) bloom.Child
 	styles    Styles
 	stylesFn  func() Styles
 	keys      key.Keys[KeyMap]
@@ -51,8 +52,8 @@ type Model struct {
 	empty     string
 	keepOrder bool
 
-	wrap, free, typeahead, skipDisabled, doubleClick, noScrollbar, drag bool
-	wheelStep                                                           int // rows a step of the wheel goes; 0 for the Root's
+	wrap, free, typeahead, skipDisabled, doubleClick, noScrollbar, drag, movable, cascade bool
+	wheelStep                                                                             int // rows a step of the wheel goes; 0 for the Root's
 
 	focus   *bloom.Focus
 	focused bool
@@ -74,6 +75,7 @@ type Model struct {
 	loose, pinned    bool
 	held             dragState // a drag of the rows
 	selected         map[string]struct{}
+	marksIn          map[string]int      // how many are marked inside each branch with any
 	anchor           string              // where a range of marks starts
 	anchorAt         int                 // the row anchor was last found on
 	base             map[string]struct{} // the marks before the range
@@ -82,6 +84,7 @@ type Model struct {
 	onMove, onActive func(Event) tea.Cmd
 	onExpand         func(ExpandMsg) tea.Cmd
 	onSelect         func(SelectMsg) tea.Cmd
+	onDrop           func(DropMsg) tea.Cmd
 }
 
 // New returns a collection of src, focused, with the cursor on its first
@@ -90,9 +93,9 @@ func New(src Source) *Model {
 	id := bloom.NewID("collection")
 	m := &Model{
 		id: id, listID: id.Sub("rows"), matcher: Fuzzy, empty: "nothing here", focused: true,
-		headings: true, drag: true,
+		headings: true, drag: true, cascade: true,
 		keys: key.NewKeys(DefaultKeyMap()), cur: -1, hover: -1,
-		selected: map[string]struct{}{}, expanded: map[string]bool{},
+		selected: map[string]struct{}{}, marksIn: map[string]int{}, expanded: map[string]bool{},
 	}
 	m.styles = DefaultStyles(style.Default().Scope)
 	return m.SetSource(src)
@@ -119,6 +122,7 @@ func (m *Model) SetSource(src Source) *Model {
 	m.src = src
 	m.prune()
 	m.rebuild()
+	m.settle()
 	return m
 }
 
@@ -131,6 +135,7 @@ func (m *Model) Selection(mode SelectionMode) *Model {
 	if mode != m.mode {
 		m.mode = mode
 		clear(m.selected)
+		clear(m.marksIn)
 		m.anchor, m.base = "", nil
 	}
 	return m
@@ -141,6 +146,12 @@ func (m *Model) Selection(mode SelectionMode) *Model {
 // item's text, with the letters a filter matched in [RowText] Match, and
 // for a disabled item, its reason.
 func (m *Model) Render(fn func(r Row) bloom.Child) *Model { m.render = fn; return m }
+
+// RenderArrow sets fn to draw the arrow of a branch of a tree, in place of
+// [Styles] Expanded and Collapsed, whenever it returns something: such as a
+// spinner while the branch's children are read. A click on it still expands
+// or collapses the branch. It's as wide as those arrows are.
+func (m *Model) RenderArrow(fn func(r Row) bloom.Child) *Model { m.arrowFn = fn; return m }
 
 // Styles sets how the collection looks.
 func (m *Model) Styles(s Styles) *Model { m.styles = s; return m }
@@ -297,9 +308,12 @@ func (m *Model) describe(j int, r *row, it Item) Row {
 		Cursor: j == m.cur, Hovered: j == m.hover, Focused: m.Focused(),
 		Matches:  m.pos[r.pos : r.pos+r.npos : r.pos+r.npos],
 		Ancestor: r.has(rowAncestor),
+		lines:    r.lines,
 	}
 	if m.mode != SelectNone {
 		_, out.Selected = m.selected[k]
+		out.Inside = m.marksIn[k]
+		out.Partial = m.cascading() && !out.Selected && out.Inside > 0
 	}
 	return out
 }

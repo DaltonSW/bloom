@@ -37,7 +37,9 @@
 //
 // [SelectNone] only activates items, [SelectSingle] selects the one
 // activated, and [SelectMultiple] marks any number, with ranges from shift
-// and a move or a click, or a drag.
+// and a move or a click, or a drag. In a tree, marking a branch marks
+// everything inside it, and a branch with only some of it marked shows
+// [Styles] Partial, unless [Model.Cascade] turns that off.
 //
 // # Filtering
 //
@@ -47,6 +49,13 @@
 // matches of its group, which go best first among themselves, unless
 // [Model.FilterHeadings] turns that off. [Model.Typeahead] moves the
 // cursor to the item starting with what's typed.
+//
+// # Moving items
+//
+// [Model.Movable] lets items be dragged to another place, or moved with
+// alt and an arrow, each sending a [DropMsg] that says where they go, for
+// the program to move them in its source. A line shows where a drag would
+// put them as it goes.
 //
 // # Keys
 //
@@ -68,6 +77,10 @@
 //	collection.extend-end       shift+end (multiple selection)
 //	collection.select-all       ctrl+a (multiple selection)
 //	collection.clear-selection  esc (multiple selection, with marks)
+//	collection.move-up          alt+up (movable)
+//	collection.move-down        alt+down (movable)
+//	collection.outdent          alt+left (movable trees)
+//	collection.indent           alt+right (movable trees)
 //
 // They're on the collection's node, for [bloom.Root.Key] to route to it.
 // [Model.Update] handles them as [key.Run] does, for a program that routes
@@ -77,7 +90,8 @@
 //
 // [Styles] is how rows look, from a [style.Scope]: [DefaultStyles], or
 // [StylesFor] a [Look] (a soft [Bar], [Inverted], or an [Arrow]) at a
-// [Density].
+// [Density]. A tree draws its lines in the indent with a [Guide], such as
+// [GuideLines] or [GuideRounded].
 //
 // [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope

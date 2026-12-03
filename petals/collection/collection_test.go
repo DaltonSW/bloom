@@ -79,6 +79,12 @@ func press(s string) tea.KeyPressMsg {
 	case "ctrl+a":
 		return tea.KeyPressMsg{Code: 'a', Mod: tea.ModCtrl}
 	}
+	if rest, ok := strings.CutPrefix(s, "alt+"); ok {
+		k := press(rest)
+		k.Mod |= tea.ModAlt
+		k.Text = ""
+		return k
+	}
 	r, _ := utf8.DecodeRuneInString(s)
 	return tea.KeyPressMsg{Code: r, Text: s}
 }

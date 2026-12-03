@@ -5,6 +5,9 @@
 package collection
 
 import (
+	"slices"
+	"strings"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	tea "charm.land/bubbletea/v2"
@@ -28,12 +31,18 @@ type KeyMap struct {
 	ExtendUp, ExtendDown, ExtendHome, ExtendEnd key.Binding
 	// SelectAll marks every item shown, and ClearSelection selects none.
 	SelectAll, ClearSelection key.Binding
+	// MoveUp and MoveDown move the item under the cursor past its sibling
+	// before or after it, and in a tree, Outdent moves it out of its parent,
+	// after it, and Indent into the branch before it, last, with items that
+	// can be moved (see [Model.Movable]).
+	MoveUp, MoveDown, Outdent, Indent key.Binding
 }
 
 // DefaultKeyMap returns the arrows, j and k, and ctrl+n and ctrl+p to move,
 // the usual paging keys, right and left (l and h) to expand and collapse,
 // enter to activate, space to select, shift with a move to mark a range,
-// ctrl+a to mark all, and esc to clear the selection. Short help shows up
+// ctrl+a to mark all, esc to clear the selection, and alt with an arrow to
+// move items that can be moved. Short help shows up
 // and down as one hint, "↑↓ move", first, and leaves the paging keys and
 // those of a multiple selection but space to full help (see
 // [key.Binding.Group], [key.Binding.Order] and [key.Binding.Secondary]).
@@ -55,7 +64,47 @@ func DefaultKeyMap() KeyMap {
 		ExtendEnd:      key.New("collection.extend-end", "select to last", "shift+end").WithSecondary(),
 		SelectAll:      key.New("collection.select-all", "select all", "ctrl+a").WithSecondary(),
 		ClearSelection: key.New("collection.clear-selection", "select none", "esc").WithSecondary(),
+		MoveUp:         key.New("collection.move-up", "move up", "alt+up").WithSecondary(),
+		MoveDown:       key.New("collection.move-down", "move down", "alt+down").WithSecondary(),
+		Outdent:        key.New("collection.outdent", "move out", "alt+left").WithSecondary(),
+		Indent:         key.New("collection.indent", "move in", "alt+right").WithSecondary(),
 	}
+}
+
+// Typing returns km for while something above the rows takes what's typed,
+// such as a filter: only the keys that move the cursor and mark a range, and
+// of them only those that don't type, so letters, spaces, home and end, and
+// enter and esc go to what types, and the arrows still move the cursor.
+func (km KeyMap) Typing() KeyMap {
+	for _, b := range []*key.Binding{&km.Up, &km.Down, &km.PageUp, &km.PageDown, &km.ExtendUp, &km.ExtendDown} {
+		*b = untyped(*b)
+	}
+	for _, b := range []*key.Binding{
+		&km.Home, &km.End, &km.Expand, &km.Collapse, &km.Activate, &km.Toggle,
+		&km.ExtendHome, &km.ExtendEnd, &km.SelectAll, &km.ClearSelection,
+		&km.MoveUp, &km.MoveDown, &km.Outdent, &km.Indent,
+	} {
+		*b = b.WithDisabled(true)
+	}
+	return km
+}
+
+// untyped is b without the keys that type, and its help without them too,
+// such as "↑/k" without k.
+func untyped(b key.Binding) key.Binding {
+	var gone []string
+	keys := slices.DeleteFunc(slices.Clone(b.Keys), func(k string) bool {
+		if key.TypesText(k) {
+			gone = append(gone, k)
+			return true
+		}
+		return false
+	})
+	if b.Help != "" && len(gone) > 0 {
+		parts := slices.DeleteFunc(strings.Split(b.Help, "/"), func(p string) bool { return slices.Contains(gone, p) })
+		b.Help = strings.Join(parts, "/")
+	}
+	return b.WithKeys(keys...)
 }
 
 // Registered, so a [key.Map] knows the collection's IDs.
@@ -104,6 +153,16 @@ func (m *Model) handlers(frame func() *bloom.Frame) []key.Handler {
 			do(km.SelectAll, m.SelectAll).When(some),
 			do(km.ClearSelection, m.ClearSelection).When(func() bool { return len(m.selected) > 0 }),
 		)
+	}
+	if m.movable {
+		can := func() bool { _, ok := m.movableRow(); return ok }
+		hs = append(hs,
+			do(km.MoveUp, func() tea.Cmd { return m.shift(-1) }).When(can),
+			do(km.MoveDown, func() tea.Cmd { return m.shift(1) }).When(can),
+		)
+		if !m.flat {
+			hs = append(hs, do(km.Outdent, m.outdent).When(can), do(km.Indent, m.indent).When(can))
+		}
 	}
 	// The program's own bindings before typing ahead, which takes every
 	// letter left.

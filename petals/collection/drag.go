@@ -5,6 +5,7 @@
 package collection
 
 import (
+	"image"
 	"maps"
 
 	"bloomfx.dev/bloom"
@@ -32,15 +33,35 @@ type dragState struct {
 	// pointer has moved at all, which keeps the press from being a click.
 	phase  dragPhase
 	jitter bool
+
+	// move is the drag moving items (see [Model.Movable]) once it has
+	// started, or nil.
+	move *moveState
+}
+
+// moveState is a drag moving the items with keys, also in set, which go to
+// target, as aimed by the row under the pointer, p on screen, and x, its x
+// across the rows.
+type moveState struct {
+	keys   []string
+	set    map[string]struct{}
+	target dropTarget
+	p      image.Point
+	x      int
 }
 
 // dragged follows a drag of the rows, which takes the cursor along: onto
 // the rows the pointer moves over, as their hover tells, and a row at a
 // time past the top or the bottom of them, scrolling them.
-func (m *Model) dragged(ctx bloom.Context, e on.Event) tea.Cmd {
+func (m *Model) dragged(ctx bloom.Context, e on.Event, cols columns, st *Styles) tea.Cmd {
 	switch {
 	case e.Done:
-		cmd := m.dragDone(ctx, e)
+		var cmd tea.Cmd
+		if m.held.move != nil {
+			cmd = m.moveDone(e)
+		} else {
+			cmd = m.dragDone(ctx, e)
+		}
 		m.held = dragState{}
 		return cmd
 	case m.held.phase == dragIdle: // the button went down
@@ -49,6 +70,12 @@ func (m *Model) dragged(ctx bloom.Context, e on.Event) tea.Cmd {
 	}
 	if e.Screen != e.Start {
 		m.held.jitter = true
+	}
+	if m.canMove() {
+		return m.moveDrag(ctx, e, cols, st)
+	}
+	if !m.drag {
+		return nil
 	}
 	dir := 0
 	switch {
@@ -61,6 +88,32 @@ func (m *Model) dragged(ctx bloom.Context, e on.Event) tea.Cmd {
 	}
 	m.sync(ctx.Frame())
 	return m.dragMove(func() tea.Cmd { return m.Step(dir) })
+}
+
+// moveDrag follows a drag moving items, which starts once the pointer
+// leaves the line it went down on: it aims where they'd go, and past the top
+// or the bottom of the rows, scrolls them, leaving the cursor on what's
+// moved.
+func (m *Model) moveDrag(ctx bloom.Context, e on.Event, cols columns, st *Styles) tea.Cmd {
+	h := &m.held
+	var cmd tea.Cmd
+	if h.move == nil {
+		if h.phase != dragPressed || e.Screen.Y == e.Start.Y {
+			return nil
+		}
+		if cmd = m.moveStart(); h.move == nil {
+			return cmd
+		}
+	}
+	h.move.p, h.move.x = e.Screen, e.X
+	switch {
+	case e.Y < 0:
+		m.scroll(m.offset() - 1)
+	case e.Y >= e.H:
+		m.scroll(m.offset() + 1)
+	}
+	m.aim(ctx.Frame(), cols, st)
+	return cmd
 }
 
 // dragOnto takes the cursor of a drag onto row j, of the item with key k,

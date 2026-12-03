@@ -32,14 +32,15 @@ func TestCollection(t *testing.T) {
 	h.Wait("flate").Key("h").Key("h").WaitNot("flate")
 	beat(400)
 
-	// Marks, and a range of them with shift.
-	h.Key("space").Wait("1 selected")
+	// Marks, a branch's with everything inside it, and a range of them
+	// with shift.
+	h.Key("space").Wait("5 selected")
 	beat(300)
-	h.Key("shift+down").Key("shift+down").Wait("3 selected")
+	h.Key("shift+down").Key("shift+down").Wait("10 selected")
 	beat(600)
 
 	// A click moves the cursor and marks; the wheel moves the cursor.
-	h.Locate(reel.Contains("embed")).LeftClick().Wait("4 selected")
+	h.Locate(reel.Contains("embed")).LeftClick().Wait("11 selected")
 	beat(500)
 	h.Locate(reel.Contains("errors")).Wheel(vt.MouseWheelDown)
 	beat(500)

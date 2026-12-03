@@ -282,7 +282,7 @@ func (m *Model) focusParts() {
 func (m *Model) applyKeys() {
 	km := *m.rowKeys.Get()
 	if m.filtering {
-		km = typingKeys(km)
+		km = km.Typing()
 	}
 	m.rows.KeyMap(km)
 	m.rows.Typeahead(m.typeahead && !m.filtering)

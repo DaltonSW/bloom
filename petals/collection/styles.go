@@ -39,12 +39,13 @@ type Styles struct {
 	LeadStyle, LeadBlurred lipgloss.Style
 
 	// Check goes before a marked row of a multiple selection, in
-	// CheckStyle, and Uncheck before a row that isn't, in UncheckStyle;
-	// Chosen goes before the selected row of a single selection, in
-	// CheckStyle, and as many spaces before the others. An empty one shows
-	// no column for them. On the cursor's row while the collection has
-	// focus, they're in CursorCheckStyle.
-	Check, Uncheck, Chosen                     string
+	// CheckStyle, Partial before a branch with only some of what's inside
+	// it marked, also in CheckStyle, and Uncheck before a row that isn't
+	// marked, in UncheckStyle; Chosen goes before the selected row of a
+	// single selection, in CheckStyle, and as many spaces before the others.
+	// An empty one shows no column for them. On the cursor's row while the
+	// collection has focus, they're in CursorCheckStyle.
+	Check, Partial, Uncheck, Chosen            string
 	CheckStyle, UncheckStyle, CursorCheckStyle lipgloss.Style
 
 	// Indent is repeated once for each ancestor of a row of a tree.
@@ -54,6 +55,11 @@ type Styles struct {
 	// before a leaf.
 	Indent, Expanded, Collapsed    string
 	BranchStyle, CursorBranchStyle lipgloss.Style
+	// Guide draws a tree's lines in the indent, in GuideStyle, from each
+	// row to its parent, such as [GuideLines]. Empty draws none, only the
+	// indent.
+	Guide      Guide
+	GuideStyle lipgloss.Style
 
 	// Locked goes before the reason an item is disabled.
 	Locked string
@@ -70,10 +76,34 @@ type Styles struct {
 	// Note is the text shown when there are no rows.
 	Note lipgloss.Style
 
+	// Drop is the line that shows where items dragged would go, of
+	// SeparatorChar, and DropInto the fill of a branch they'd go into (see
+	// [Model.Movable]).
+	Drop, DropInto lipgloss.Style
+
 	// Scrollbar is how the scrollbar looks, and ScrollbarHover how it looks
 	// under the pointer.
 	Scrollbar, ScrollbarHover bloom.ScrollbarStyle
 }
+
+// Guide is how a tree's lines are drawn in the indent, each part as wide as
+// [Styles] Indent.
+type Guide struct {
+	// Pipe goes where the line of an ancestor with siblings after it passes
+	// a row. Tee goes before a row with siblings after it, and Elbow before
+	// the last of them.
+	Pipe, Tee, Elbow string
+	// Leaf goes in a leaf's arrow's place, below the top level, carrying
+	// Tee or Elbow on to its text.
+	Leaf string
+}
+
+var (
+	// GuideLines draws a tree's lines square: │ ├─ └─.
+	GuideLines = Guide{Pipe: "│ ", Tee: "├─", Elbow: "└─", Leaf: "─"}
+	// GuideRounded draws a tree's lines with a rounded last corner: │ ├─ ╰─.
+	GuideRounded = Guide{Pipe: "│ ", Tee: "├─", Elbow: "╰─", Leaf: "─"}
+)
 
 // RowText is the text drawn on a row.
 type RowText struct {
@@ -164,6 +194,7 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		LeadStyle:          sc.ToneText(style.Primary),
 		LeadBlurred:        sc.Subtle(),
 		Check:              "[x]",
+		Partial:            "[-]",
 		Uncheck:            "[ ]",
 		Chosen:             "✓",
 		CheckStyle:         sc.ToneText(style.Primary),
@@ -180,6 +211,9 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		SeparatorChar:      "─",
 		Pad:                1,
 		Note:               sc.Subtle().Italic(true),
+		GuideStyle:         sc.Line(),
+		Drop:               sc.ToneText(style.Primary),
+		DropInto:           sc.Tone(style.Primary, style.Soft, style.Idle),
 		Scrollbar:          bloom.ScrollbarStyle{ThumbStyle: sc.Line()},
 		ScrollbarHover:     bloom.ScrollbarStyle{ThumbStyle: sc.LineStrong()},
 	}

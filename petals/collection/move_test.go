@@ -1,0 +1,244 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package collection
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
+	"getsteep.dev/steep"
+	"getsteep.dev/steep/reel"
+	"getsteep.dev/steep/reel/vt"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// plain draws m at w×h without styles, the spaces at the ends of its lines
+// trimmed.
+func plain(m *Model, w, h int) string {
+	lines := strings.Split(ansi.Strip(bloom.Render(w, h, m)), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(l, " ")
+	}
+	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
+}
+
+func TestGuides(t *testing.T) {
+	t.Parallel()
+
+	st := DefaultStyles(style.Default().Scope)
+	st.Guide = GuideLines
+	m := New(Items{
+		{Key: "a", Text: "a", Children: Items{
+			{Key: "a/b", Text: "b", Children: Items{{Key: "a/b/c", Text: "c"}, {Key: "a/b/d", Text: "d"}}},
+			{Key: "a/e", Text: "e"},
+		}},
+		{Key: "f", Text: "f", Children: Items{{Key: "f/g", Text: "g"}}},
+	}).Styles(st).HideScrollbar(true)
+	m.SetExpanded("a", true).SetExpanded("a/b", true).SetExpanded("f", true)
+	want := strings.Join([]string{
+		"▎ ▾ a",
+		"  ├─▾ b",
+		"  │ ├── c",
+		"  │ └── d",
+		"  └── e",
+		"  ▾ f",
+		"  └── g",
+	}, "\n")
+	if got := plain(m, 20, 7); got != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// The lines follow the rows a filter shows.
+	m.Filter("c")
+	want = strings.Join([]string{
+		"  ▾ a",
+		"  └─▾ b",
+		"▎   └── c",
+	}, "\n")
+	if got := plain(m, 20, 7); got != want {
+		t.Fatalf("filtered, got:\n%s\nwant:\n%s", got, want)
+	}
+
+	// And go on down past the first line of a row taller than one.
+	m.Filter("").Render(func(r Row) bloom.Child { return bloom.Text(r.Item.Text + "\n" + r.Item.Text) })
+	want = strings.Join([]string{
+		"▎ ▾ a",
+		"▎ │ a",
+		"  ├─▾ b",
+		"  │ │ b",
+		"  │ ├── c",
+		"  │ │   c",
+		"  │ └── d",
+		"  │     d",
+		"  └── e",
+		"      e",
+	}, "\n")
+	if got := plain(m, 20, 10); got != want {
+		t.Fatalf("tall, got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestNoArrows(t *testing.T) {
+	t.Parallel()
+
+	// Without arrows, a tree is its indent alone.
+	st := DefaultStyles(style.Default().Scope)
+	st.Expanded, st.Collapsed, st.Lead = "", "", ""
+	m := New(tree()).Styles(st).HideScrollbar(true).SetExpanded("src", true)
+	want := strings.Join([]string{" src", "   main.go", "   util", " docs", " go.mod"}, "\n")
+	if got := plain(m, 20, 5); got != want {
+		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
+	}
+}
+
+func TestTypingKeys(t *testing.T) {
+	t.Parallel()
+
+	km := DefaultKeyMap().Typing()
+	if slices.Contains(km.Down.Keys, "j") || !slices.Contains(km.Down.Keys, "down") || km.Down.Help != "↓" {
+		t.Fatalf("down: %v, help %q", km.Down.Keys, km.Down.Help)
+	}
+	for _, b := range []key.Binding{km.Activate, km.Toggle, km.Home, km.ClearSelection, km.SelectAll, km.MoveUp, km.Indent} {
+		if b.Enabled() {
+			t.Fatalf("%s is on while typing", b.ID)
+		}
+	}
+}
+
+func TestMoveKeys(t *testing.T) {
+	t.Parallel()
+
+	m := New(tree()).Movable(true).SetExpanded("src", true)
+	drop := func(at string, k string) DropMsg {
+		t.Helper()
+		if !m.SetCursor(at) {
+			t.Fatalf("no %s", at)
+		}
+		msg, ok := find[DropMsg](keys(t, m, k))
+		if !ok {
+			t.Fatalf("%s on %s sent no drop", k, at)
+		}
+		return msg
+	}
+	for _, c := range []struct {
+		at, key string
+		want    DropMsg
+	}{
+		{"src/main.go", "alt+down", DropMsg{Parent: "src", Index: 2}},
+		{"src/util", "alt+up", DropMsg{Parent: "src", Before: "src/main.go", Index: 0}},
+		{"src/main.go", "alt+left", DropMsg{Before: "docs", Index: 1}},
+		{"docs", "alt+right", DropMsg{Parent: "src", Index: 2}},
+		{"go.mod", "alt+right", DropMsg{Parent: "docs", Index: 0}},
+		{"docs", "alt+down", DropMsg{Index: 3}},
+	} {
+		got := drop(c.at, c.key)
+		c.want.ID, c.want.Keys = m.ID(), []string{c.at}
+		if !slices.Equal(got.Keys, c.want.Keys) || got.Parent != c.want.Parent || got.Before != c.want.Before || got.Index != c.want.Index {
+			t.Fatalf("%s on %s: got %+v, want %+v", c.key, c.at, got, c.want)
+		}
+	}
+
+	// Nowhere to go: the first can't go up, the last down, a top-level item
+	// out, and an item after a leaf in.
+	for _, c := range [][2]string{{"src", "alt+up"}, {"go.mod", "alt+down"}, {"src", "alt+left"}, {"src/util", "alt+right"}} {
+		m.SetCursor(c[0])
+		if msg, ok := find[DropMsg](keys(t, m, c[1])); ok {
+			t.Fatalf("%s on %s sent %+v", c[1], c[0], msg)
+		}
+	}
+
+	// Nothing moves while a filter shows.
+	m.Filter("go")
+	if _, used := m.Update(press("alt+up"), nil); used {
+		t.Fatal("alt+up moved while filtering")
+	}
+}
+
+func TestMouseMove(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		from, to string
+		dx       int // from the start of to's text
+		want     string
+	}{
+		// Onto a branch's text: into it, first.
+		{"into", "go.mod", "src", 0, `dropped go.mod in "src" before "src/main.go" at 0`},
+		// Into the branch it starts: before the first of the others.
+		{"into-own", "main.go", "src", 0, `dropped src/main.go in "src" before "src/util" at 1`},
+		// Left of a branch's arrow, or on a leaf: before it.
+		{"before-branch", "go.mod", "docs", -4, `dropped go.mod in "" before "docs" at 1`},
+		{"before-leaf", "src", "go.mod", 0, `dropped src in "" before "go.mod" at 2`},
+		{"up-a-level", "main.go", "docs", -4, `dropped src/main.go in "" before "docs" at 1`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			m := New(tree()).Movable(true).SetExpanded("src", true)
+			h := drive(t, m, 70, 6)
+			h.Wait("main.go")
+			moveDrag(h, h.Locate(reel.Contains(tt.from)), h.Locate(reel.Contains(tt.to)).Offset(tt.dx, 0))
+			h.Wait(tt.want).Wait("on " + strings.Split(tt.want, " ")[1] + " |")
+		})
+	}
+}
+
+func TestMouseMoveEnd(t *testing.T) {
+	t.Parallel()
+
+	// Down past the last row: after it, at the top level.
+	m := New(tree()).Movable(true)
+	h := drive(t, m, 70, 6)
+	moveDrag(h, h.Locate(reel.Contains("src")), h.Locate(reel.Contains("go.mod")).Offset(0, 2))
+	h.Wait(`dropped src in "" before "" at 3`)
+}
+
+func TestMouseMoveNowhere(t *testing.T) {
+	t.Parallel()
+
+	// Into itself, or where it is, isn't a move, and the drag isn't a click.
+	m := New(tree()).Movable(true).SetExpanded("src", true)
+	h := drive(t, m, 70, 6)
+	moveDrag(h, h.Locate(reel.Contains("src")), h.Locate(reel.Contains("main.go")))
+	moveDrag(h, h.Locate(reel.Contains("docs")), h.Locate(reel.Contains("go.mod")))
+	h.WaitSettle()
+	if got := h.View(); !strings.Contains(got, "on docs | -") {
+		t.Fatalf("a drag to where it is moved:\n%s", got)
+	}
+}
+
+func TestMouseMoveMarker(t *testing.T) {
+	t.Parallel()
+
+	// As it's dragged, a line shows where it would go, at that depth, and a
+	// branch it'd go into is filled.
+	m := New(tree()).Movable(true).SetExpanded("src", true)
+	h := drive(t, m, 70, 7)
+	from := h.Locate(reel.Contains("go.mod"))
+	to := h.Locate(reel.Contains("main.go"))
+	h.Mouse(vt.MousePress, vt.MouseLeft, from.X, from.Y)
+	h.Mouse(vt.MouseMotion, vt.MouseLeft, to.X, to.Y)
+	h.Wait("──────")
+	got := strings.Split(h.View(), "\n")
+	if !strings.HasPrefix(got[1], "    ───") || !strings.Contains(got[2], "main.go") {
+		t.Fatalf("no line above main.go:\n%s", h.View())
+	}
+	h.Mouse(vt.MouseRelease, vt.MouseLeft, to.X, to.Y)
+	h.Wait(`dropped go.mod in "src" before "src/main.go" at 0`).WaitNot("──")
+}
+
+// moveDrag drags from from to to in one move of the pointer, as a drag
+// interpolated across the rows between them would, as the rows are drawn
+// meanwhile, drop where it passed instead.
+func moveDrag(h *steep.Harness, from, to steep.Location) {
+	h.Mouse(vt.MousePress, vt.MouseLeft, from.X, from.Y)
+	h.Mouse(vt.MouseMotion, vt.MouseLeft, to.X, to.Y)
+	h.Mouse(vt.MouseRelease, vt.MouseLeft, to.X, to.Y)
+}

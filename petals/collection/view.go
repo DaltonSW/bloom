@@ -34,6 +34,12 @@ type Row struct {
 	// item, Hovered while the pointer is over the row, and Focused while
 	// the collection has focus.
 	Cursor, Selected, Hovered, Focused bool
+	// Inside is how many items inside a branch are marked, in a multiple
+	// selection, and Partial is set for a branch that isn't marked with
+	// some of them marked, as [Model.Cascade] marks a branch with all of
+	// them.
+	Inside  int
+	Partial bool
 	// Matches are where the filter matched the item's text, as byte
 	// offsets into it, in order. See [Highlight]. Ancestor is set for a row
 	// the filter didn't match, shown only for the matches under it.
@@ -43,7 +49,22 @@ type Row struct {
 	// cursor's row, or for any other, in the state it's in. It's set for
 	// [Model.Render], and empty from [Model.Row].
 	Ink RowText
+
+	// lines has bit d set while a tree's line at depth d goes on below the
+	// row (see [Row.Continues]).
+	lines uint64
 }
+
+// Continues reports whether a tree's line at depth goes on below the row,
+// as guides draw it: at a depth less than the row's, whether its ancestor at
+// that depth has a sibling shown after it, and at its own, whether the row
+// has. It's false past a depth of 63.
+func (r Row) Continues(depth int) bool {
+	return depth >= 0 && depth < 64 && r.lines&(1<<depth) != 0
+}
+
+// Last reports whether the row is the last of its siblings shown.
+func (r Row) Last() bool { return !r.Continues(r.Depth) }
 
 // State is the row's state in the style contract: [style.Selected] under
 // the cursor, [style.Focus] while the collection has focus, [style.Hover]
@@ -99,6 +120,7 @@ type row struct {
 	score     int
 	pos, npos int
 	flags     rowFlags
+	lines     uint64 // see [Row.Continues]
 }
 
 func (r row) has(f rowFlags) bool { return r.flags&f != 0 }
@@ -118,6 +140,7 @@ type view struct {
 	headings bool
 	flat     bool // no item is a branch
 	src      Source
+	later    []bool // scratch for lines: whether a row has a child after
 }
 
 // count is how many rows there are.
@@ -178,6 +201,9 @@ func (v *view) build(src Source, match MatchFunc, expanded map[string]bool, rank
 			}
 			slices.SortStableFunc(v.rows[from:], byScore)
 		}
+		if !v.flat {
+			v.lines()
+		}
 		return
 	}
 	for i := range src.Len() {
@@ -192,6 +218,34 @@ func (v *view) build(src Source, match MatchFunc, expanded map[string]bool, rank
 		return
 	}
 	v.walk(src, 0, -1, expanded)
+	v.lines()
+}
+
+// lines works out which of a tree's lines go on below each row: those of
+// its parent, and its own while a sibling is shown after it.
+func (v *view) lines() {
+	n := len(v.rows)
+	if cap(v.later) < n+1 {
+		v.later = make([]bool, n+1)
+	}
+	later := v.later[:n+1]
+	clear(later)
+	// Back to front, a row's sibling after it is seen first, by their
+	// parent: the row's own line goes on past it.
+	for j := n - 1; j >= 0; j-- {
+		r := &v.rows[j]
+		r.lines = 0
+		if later[r.parent+1] && r.depth < 64 {
+			r.lines = 1 << r.depth
+		}
+		later[r.parent+1] = true
+	}
+	// Front to back, the lines of its ancestors go on past it too.
+	for j := range v.rows {
+		if r := &v.rows[j]; r.parent >= 0 {
+			r.lines |= v.rows[r.parent].lines
+		}
+	}
 }
 
 // walk adds the items of src, at depth, and the children of those expanded.

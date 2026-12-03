@@ -14,7 +14,6 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -401,20 +400,6 @@ func TestRebind(t *testing.T) {
 	u.keys("m")
 	if got := cursorKey(m); got != "router" {
 		t.Fatalf("m, rebound later: on %q", got)
-	}
-}
-
-func TestTypingKeys(t *testing.T) {
-	t.Parallel()
-
-	km := typingKeys(collection.DefaultKeyMap())
-	if slices.Contains(km.Down.Keys, "j") || !slices.Contains(km.Down.Keys, "down") || km.Down.Help != "↓" {
-		t.Fatalf("down: %v, help %q", km.Down.Keys, km.Down.Help)
-	}
-	for _, b := range []key.Binding{km.Activate, km.Toggle, km.Home, km.ClearSelection, km.SelectAll} {
-		if b.Enabled() {
-			t.Fatalf("%s is on while typing", b.ID)
-		}
 	}
 }
 

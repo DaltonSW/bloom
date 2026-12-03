@@ -5,11 +5,7 @@
 package list
 
 import (
-	"slices"
-	"strings"
-
 	"bloomfx.dev/bloom/key"
-	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -53,39 +49,4 @@ func (m *Model) handlers() []key.Handler {
 		}),
 	}
 	return append(hs, m.extra...)
-}
-
-// typingKeys are the rows' keys while the filter is open, which take the
-// keys before it: only those that move the cursor, and mark a range, and
-// of them only the keys that don't type, so the filter types letters and
-// spaces, edits with home and end, and takes enter and esc.
-func typingKeys(km collection.KeyMap) collection.KeyMap {
-	for _, b := range []*key.Binding{&km.Up, &km.Down, &km.PageUp, &km.PageDown, &km.ExtendUp, &km.ExtendDown} {
-		*b = untyped(*b)
-	}
-	for _, b := range []*key.Binding{
-		&km.Home, &km.End, &km.Expand, &km.Collapse, &km.Activate, &km.Toggle,
-		&km.ExtendHome, &km.ExtendEnd, &km.SelectAll, &km.ClearSelection,
-	} {
-		*b = b.WithDisabled(true)
-	}
-	return km
-}
-
-// untyped is b without the keys that type, and its help without them too,
-// such as "↑/k" without k.
-func untyped(b key.Binding) key.Binding {
-	var gone []string
-	keys := slices.DeleteFunc(slices.Clone(b.Keys), func(k string) bool {
-		if key.TypesText(k) {
-			gone = append(gone, k)
-			return true
-		}
-		return false
-	})
-	if b.Help != "" && len(gone) > 0 {
-		parts := slices.DeleteFunc(strings.Split(b.Help, "/"), func(p string) bool { return slices.Contains(gone, p) })
-		b.Help = strings.Join(parts, "/")
-	}
-	return b.WithKeys(keys...)
 }

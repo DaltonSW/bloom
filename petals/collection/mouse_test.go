@@ -48,6 +48,8 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.last = "selected " + strings.Join(msg.Keys, ",")
 	case ExpandMsg:
 		a.last = fmt.Sprintf("expanded %s %v", msg.Key, msg.Expanded)
+	case DropMsg:
+		a.last = fmt.Sprintf("dropped %s in %q before %q at %d", strings.Join(msg.Keys, ","), msg.Parent, msg.Before, msg.Index)
 	case string: // a test's own hook saying what it saw
 		a.last = msg
 	}
