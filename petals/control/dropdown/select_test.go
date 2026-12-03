@@ -83,7 +83,7 @@ func TestPickWithKeys(t *testing.T) {
 	if s.IsOpen() {
 		t.Fatal("enter didn't close the menu")
 	}
-	if got := r.take(); len(got) != 1 || got[0] != (ChangeMsg[string]{ID: s.ID(), Index: 2, Value: "eu-west-3"}) {
+	if got := r.take(); len(got) != 1 || got[0] != (ChangeMsg[string]{ID: s.ID(), Index: 2, Value: "eu-west-3", Text: "Paris"}) {
 		t.Fatalf("enter sent %v, want a change to Paris", got)
 	}
 }
@@ -429,7 +429,7 @@ func TestOwnKeys(t *testing.T) {
 	if v, _ := s.Value(); v != "eu-central-1" || s.IsOpen() {
 		t.Fatalf("keys through Update picked %q, open %v", v, s.IsOpen())
 	}
-	if msgs := flatten(cmd); !slices.Contains(msgs, tea.Msg(ChangeMsg[string]{ID: s.ID(), Index: 1, Value: "eu-central-1"})) {
+	if msgs := flatten(cmd); !slices.Contains(msgs, tea.Msg(ChangeMsg[string]{ID: s.ID(), Index: 1, Value: "eu-central-1", Text: "Frankfurt"})) {
 		t.Fatalf("pick sent %v", msgs)
 	}
 	send("enter")
@@ -500,5 +500,25 @@ func TestCallbacks(t *testing.T) {
 	}
 	if got := r.take(); len(got) != 0 {
 		t.Fatalf("with callbacks, the select sent %v", got)
+	}
+}
+
+func TestLabelFromValue(t *testing.T) {
+	t.Parallel()
+
+	// An option without a label is labeled with its value, without
+	// changing the options given.
+	opts := []Option[int]{{Value: 8080}, {Value: 443, Label: "https"}}
+	s := New(opts...)
+	if got := s.opts[0].Label + "," + s.opts[1].Label; got != "8080,https" {
+		t.Errorf("select labels = %q", got)
+	}
+	if opts[0].Label != "" {
+		t.Errorf("options given changed: %+v", opts[0])
+	}
+	c := NewCombo(opts...).Recent(1).SetRecent(Option[int]{Value: 22})
+	c.SetValue(8080)
+	if c.Text() != "8080" || c.RecentOptions()[0].Label != "22" {
+		t.Errorf("combo text %q, recent %+v", c.Text(), c.RecentOptions())
 	}
 }

@@ -142,7 +142,7 @@ func (m *Select[T]) Layout(ctx bloom.Context) bloom.Child {
 
 // value is the label of the option the field shows, or the placeholder,
 // cut with "…" where it doesn't fit.
-func (m *Select[T]) value(st *Styles, ink lipgloss.Style) bloom.Child {
+func (m *Select[T]) value(st *SelectStyles, ink lipgloss.Style) bloom.Child {
 	i := m.showing()
 	if i < 0 {
 		return bloom.Text(m.placeholder).Style(style.Onto(st.Placeholder, ink)).Truncate()
@@ -168,25 +168,12 @@ type menuBody[T comparable] struct{ m *Select[T] }
 func (b menuBody[T]) Measure(avail bloom.Size) bloom.Size {
 	m := b.m
 	st := &m.drawn
-	rs := &st.List.Rows
-	label, detail := m.columns()
-	rowW := label
-	if detail > 0 {
-		rowW += 2 + detail
-	}
-	chosen := 0
-	if w := ansi.StringWidth(rs.Chosen); w > 0 {
-		chosen = w + 1
-	}
-	rowW += ansi.StringWidth(rs.Lead) + 2*rs.Pad + chosen
-	if m.wide.group > 0 {
-		rowW = max(rowW, ansi.StringWidth(rs.Lead)+rs.Pad+m.wide.group)
-	}
+	rowW := m.wide.rowWidth(&st.List)
 	rows := m.list.Len()
 	if st.MenuRows > 0 {
 		rows = min(rows, st.MenuRows)
 	}
-	h := rows + rows*rs.Gap - min(rows, 1)*rs.Gap + m.footLines(st)
+	h := rowsTall(rows, st.List.Rows.Gap) + m.footLines(st)
 	w := rowW + st.Menu.GetHorizontalFrameSize()
 	h += st.Menu.GetVerticalFrameSize()
 	h = min(h, avail.H)
@@ -207,7 +194,7 @@ func (b menuBody[T]) Layout(ctx bloom.Context) bloom.Child {
 	parts := []bloom.Child{bloom.Fill(options)}
 	restore := m.restore()
 	edged := st.Menu.GetBorderBottomSize() > 0
-	if n := m.hintLines(st); n > 0 {
+	if n := m.wide.hintLines(&st.MenuStyles); n > 0 {
 		parts = append(parts, bloom.Fixed(n, m.hint(st)))
 	}
 	if m.restoreLine(st) {
@@ -230,26 +217,15 @@ func (b menuBody[T]) Layout(ctx bloom.Context) bloom.Child {
 		node = node.Edge(bloom.Bottom, bloom.End, bloom.Text(" "+restore+" ").Style(style.Onto(st.Restore, bottom)).NoWrap())
 	}
 	if !m.noScrollbar && st.Menu.GetBorderRightSize() > 0 {
-		bars := st.List.Rows.Scrollbar
-		if _, unset := bars.ThumbStyle.GetForeground().(lipgloss.NoColor); unset {
-			bars.ThumbStyle = bars.ThumbStyle.Foreground(st.Menu.GetBorderRightForeground())
-		}
-		node = node.Edge(bloom.Right, bloom.Stretch, m.list.Scrollbar(ctx).Style(bars))
+		node = menuScrollbar(node, ctx, m.list, &st.MenuStyles)
 	}
 	return node
 }
 
 // barBeside reports whether the scrollbar goes in a column beside the
-// options, in a menu h rows tall: one without a right border, whose
-// options don't all fit.
-func (m *Select[T]) barBeside(st *Styles, h int) bool {
-	if m.noScrollbar || st.Menu.GetBorderRightSize() > 0 {
-		return false
-	}
-	rows := h - st.Menu.GetVerticalFrameSize() - m.footLines(st)
-	rs := &st.List.Rows
-	n := m.list.Len()
-	return n+(n-1)*rs.Gap > rows
+// options, in a menu h rows tall.
+func (m *Select[T]) barBeside(st *SelectStyles, h int) bool {
+	return !m.noScrollbar && barBeside(&st.MenuStyles, m.list.Len(), h, m.footLines(st))
 }
 
 // restore is what says how to put the value back, while the field
@@ -264,113 +240,52 @@ func (m *Select[T]) restore() string {
 	return ""
 }
 
-// columns returns how wide the options' labels and details are, the
-// widest of each, for lining the details up in a column.
-func (m *Select[T]) columns() (label, detail int) {
-	detail = m.wide.detail
-	if m.wide.why > 0 {
-		detail = max(detail, ansi.StringWidth(m.drawn.List.Rows.Locked)+m.wide.why)
-	}
-	return m.wide.label, detail
-}
-
 // footLines is how many lines the menu has under the options: the hint's,
 // and the line that says how to put the value back.
-func (m *Select[T]) footLines(st *Styles) int {
-	n := m.hintLines(st)
+func (m *Select[T]) footLines(st *SelectStyles) int {
+	n := m.wide.hintLines(&st.MenuStyles)
 	if m.restoreLine(st) {
 		n++
 	}
 	return n
 }
 
-// hintLines is how many lines the hint of the option under the cursor
-// has: the styles' HintLines, while any option has a hint.
-func (m *Select[T]) hintLines(st *Styles) int {
-	if st.HintLines > 0 && m.wide.hints {
-		return st.HintLines
-	}
-	return 0
-}
-
 // restoreLine reports whether the menu has a line of its own for saying
 // how to put the value back: one without a bottom border to say it on,
 // that previews.
-func (m *Select[T]) restoreLine(st *Styles) bool {
+func (m *Select[T]) restoreLine(st *SelectStyles) bool {
 	return m.preview && st.Menu.GetBorderBottomSize() == 0 && m.km().Close.Enabled()
 }
 
-// hint is the hint of the option under the cursor, in line with the
-// options' labels, wrapped at words to the lines it has, the last cut with
-// "…" when it doesn't fit, and then shown whole as its tooltip.
-func (m *Select[T]) hint(st *Styles) bloom.Child {
+// hint is the hint of the option under the cursor.
+func (m *Select[T]) hint(st *SelectStyles) bloom.Child {
 	i := m.cursor()
-	if i < 0 || m.opts[i].Hint == "" {
+	if i < 0 {
 		return nil
 	}
-	text := m.opts[i].Hint
-	rs := &st.List.Rows
-	pad := ansi.StringWidth(rs.Lead) + rs.Pad
-	n := st.HintLines
-	return bloom.Row(bloom.Fixed(pad, nil), bloom.Fill(bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		w := max(ctx.Width()-rs.Pad, 1)
-		lines := strings.Split(ansi.Wrap(text, w, ""), "\n")
-		if len(lines) <= n {
-			return bloom.Text(strings.Join(lines, "\n")).Style(st.Hint).NoWrap()
-		}
-		lines[n-1] = ansi.Truncate(strings.Join(lines[n-1:], " "), w, "…")
-		return bloom.Text(strings.Join(lines[:n], "\n")).Style(st.Hint).NoWrap().Tooltip(text)
-	})))
+	return hintLine(m.opts[i].Hint, &st.List, st.Hint, st.HintLines)
 }
 
-// row is an option's row in the menu: its label, and its detail, or why
-// it can't be picked, in a column beside it, lined up across the options.
+// row is an option's row in the menu: its label, with the letters typed
+// to find the option under the cursor on it, and its detail, or why it
+// can't be picked, in a column beside it, lined up across the options.
 func (m *Select[T]) row(r list.Row) bloom.Child {
 	i := index(r.Item.Key)
 	if i < 0 {
 		return nil
 	}
-	o := m.opts[i]
-	base := r.TextStyle()
-	if o.Disabled {
-		base = base.Strikethrough(true)
-	}
-	detail, ds := o.Detail, r.Ink.Muted
-	if o.Disabled {
-		ds = r.Ink.Disabled
-		if o.Why != "" {
-			detail = m.drawn.List.Rows.Locked + o.Why
-		}
-	}
-	// The letters typed to find the option under the cursor show on it:
-	// as many of its first letters as the prefix found it by.
-	label, prefix := o.Label, ""
-	if r.Cursor {
-		prefix = m.typed.Prefix(m.now())
-	}
-	if prefix != "" && match.HasPrefixFold(o.Label, prefix) {
+	o := &m.opts[i]
+	// As many of its first letters as the prefix found it by.
+	var pos []int
+	if prefix := m.typed.Prefix(m.now()); r.Cursor && prefix != "" && match.HasPrefixFold(o.Label, prefix) {
 		n := utf8.RuneCountInString(prefix)
-		pos := make([]int, 0, n)
+		pos = make([]int, 0, n)
 		for at := range o.Label {
 			if len(pos) == n {
 				break
 			}
 			pos = append(pos, at)
 		}
-		label = match.Highlight(o.Label, pos, base, r.Ink.Match)
 	}
-	title := bloom.Text(label).Style(base).Truncate()
-	if detail == "" {
-		return title
-	}
-	labelW, detailW := m.columns()
-	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		// The labels keep their column while there's room for the details
-		// beside it, and give way to them as there isn't.
-		w := min(labelW, max(ctx.Width()-2-detailW, ctx.Width()/2))
-		return bloom.Row(
-			bloom.Fixed(w, title),
-			bloom.Fill(bloom.Text("  "+detail).Style(ds).Truncate()),
-		)
-	})
+	return optionRow(o, r, pos, &m.wide, m.drawn.List.Rows.Locked)
 }

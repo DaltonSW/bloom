@@ -20,7 +20,7 @@ import (
 // fields lays out a select in each state worth drawing, a row each, in st:
 // picked, focused, with nothing picked, clearable, blocked by its status,
 // disabled, and required with its error showing.
-func fields(st Styles) bloom.Child {
+func fields(st SelectStyles) bloom.Child {
 	var f bloom.Focus
 	sel := func(label string) *Select[string] {
 		s := New(regions()...).Styles(st).Label(label).FocusFrom(&f)
@@ -58,7 +58,7 @@ func TestLooks(t *testing.T) {
 		for _, look := range looks {
 			t.Run(name+"-"+look.name, func(t *testing.T) {
 				t.Parallel()
-				snapshot.RequireEqual(t, bloom.New().Render(36, 28, fields(StylesFor(sc, look.look))))
+				snapshot.RequireEqual(t, bloom.New().Render(36, 28, fields(SelectStylesFor(sc, look.look))))
 			})
 		}
 	}
@@ -87,7 +87,7 @@ func TestMenu(t *testing.T) {
 			// Moved off the value picked, the field previews Dublin, whose
 			// hint shows under the options, and the menu says how to put
 			// the value back.
-			s := New(regions()...).Styles(DefaultStyles(sc)).Preview(true)
+			s := New(regions()...).Styles(DefaultSelectStyles(sc)).Preview(true)
 			s.SetValue("eu-central-1")
 			snapshot.RequireEqual(t, opened(t, s, 40, 16, 1, "up"))
 		})
@@ -102,7 +102,7 @@ func TestMenu(t *testing.T) {
 	t.Run("above", func(t *testing.T) {
 		t.Parallel()
 		// With no room below the field, the menu opens above it.
-		s := New(regions()...).Styles(StylesFor(style.Default().Scope, Boxed))
+		s := New(regions()...).Styles(SelectStylesFor(style.Default().Scope, Boxed))
 		s.SetValue("ap-south-1")
 		snapshot.RequireEqual(t, opened(t, s, 40, 16, 12))
 	})
@@ -129,14 +129,14 @@ func TestMenu(t *testing.T) {
 		t.Parallel()
 		// A menu set apart by its shade has no line to put the scrollbar
 		// on, so it goes in a column beside the options.
-		s := New(many(30)...).Styles(DefaultStyles(depths()["truecolor"]))
+		s := New(many(30)...).Styles(DefaultSelectStyles(depths()["truecolor"]))
 		s.SetValue("20")
 		snapshot.RequireEqual(t, opened(t, s, 30, 14, 1))
 	})
 	for name, sc := range depths() {
 		t.Run(name+"-no-scrollbar", func(t *testing.T) {
 			t.Parallel()
-			s := New(many(30)...).Styles(DefaultStyles(sc)).HideScrollbar(true)
+			s := New(many(30)...).Styles(DefaultSelectStyles(sc)).HideScrollbar(true)
 			s.SetValue("20")
 			snapshot.RequireEqual(t, opened(t, s, 30, 14, 1))
 		})
@@ -159,12 +159,12 @@ func TestMenuLine(t *testing.T) {
 	// 16 colors or none, or drawn on the overlay layer it floats on.
 	for name, sc := range depths() {
 		want := name != "truecolor"
-		if got := DefaultStyles(sc).Menu.GetBorderTopSize() > 0; got != want {
+		if got := DefaultSelectStyles(sc).Menu.GetBorderTopSize() > 0; got != want {
 			t.Errorf("%s: menu has a line = %v, want %v", name, got, want)
 		}
 	}
 	over := depths()["truecolor"].Theme().On(style.Overlay)
-	if DefaultStyles(over).Menu.GetBorderTopSize() == 0 {
+	if DefaultSelectStyles(over).Menu.GetBorderTopSize() == 0 {
 		t.Error("menu on the overlay layer has no line")
 	}
 }

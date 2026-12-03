@@ -1,0 +1,16 @@
+                                        
+  \x1b[34m╭─\x1b[39;1m Service \x1b[34;22m────────────────╮\x1b[m          
+  \x1b[34m│\x1b[m                          \x1b[34m│\x1b[m          
+  \x1b[34m╰──────────────────────────╯\x1b[m          
+  \x1b[90m╭──────────────────────────────╮\x1b[m      
+  \x1b[90m│\x1b[39;1;2m  Recent\x1b[m                      \x1b[90m│\x1b[m      
+  \x1b[90m│\x1b[34m▎\x1b[39;7m   search-indexer\x1b[2m  svc\x1b[22m       \x1b[90;27m│\x1b[m      
+  \x1b[90m│\x1b[m    checkout-api  \x1b[2m  svc\x1b[m       \x1b[90m│\x1b[m      
+  \x1b[90m│──────────────────────────────│\x1b[m      
+  \x1b[90m│\x1b[m    billing-worker\x1b[2m  job\x1b[m       \x1b[90m│\x1b[m      
+  \x1b[90m│\x1b[m    kube-bench    \x1b[2m  job\x1b[m       \x1b[90m│\x1b[m      
+  \x1b[90m│\x1b[m    k8s-bundle-ctl\x1b[2m  svc\x1b[m       \x1b[90m│\x1b[m      
+  \x1b[90m│\x1b[m    \x1b[90;9mlegacy-proxy\x1b[m  \x1b[90m  ⊘ retired\x1b[m \x1b[90m│\x1b[m      
+  \x1b[90m│\x1b[m                              \x1b[90m│\x1b[m      
+  \x1b[90m╰──────────────────────────────╯\x1b[m      
+                                        

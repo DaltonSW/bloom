@@ -158,10 +158,10 @@ func newModel() *model {
 	m.backups.SetValue("free")
 
 	m.profile = newSelect(m,
-		dropdown.Option[string]{Value: "default", Label: "default"},
-		dropdown.Option[string]{Value: "work", Label: "work"},
-		dropdown.Option[string]{Value: "presentation", Label: "presentation"},
-		dropdown.Option[string]{Value: "focus", Label: "focus"},
+		dropdown.Option[string]{Value: "default"},
+		dropdown.Option[string]{Value: "work"},
+		dropdown.Option[string]{Value: "presentation"},
+		dropdown.Option[string]{Value: "focus"},
 	).Placeholder("no profile").Clearable(true)
 	m.profile.SetValue("default")
 	m.profile.OnChange(func(msg dropdown.ChangeMsg[string]) tea.Cmd {
@@ -189,7 +189,7 @@ func newModel() *model {
 // change, with the model's focus.
 func newSelect[T comparable](m *model, opts ...dropdown.Option[T]) *dropdown.Select[T] {
 	return dropdown.New(opts...).
-		StylesFunc(func() dropdown.Styles { return m.st.dropdown }).
+		StylesFunc(func() dropdown.SelectStyles { return m.st.dropdown }).
 		FocusFrom(&m.focus)
 }
 

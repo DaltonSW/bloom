@@ -61,7 +61,7 @@ func index(s, w string, fold bool) (at, n int) {
 		return at, len(w)
 	}
 	for i := range s {
-		if size, ok := prefixFold(s[i:], w); ok {
+		if size, ok := PrefixFold(s[i:], w); ok {
 			return i, size
 		}
 	}
@@ -70,13 +70,13 @@ func index(s, w string, fold bool) (at, n int) {
 
 // HasPrefixFold reports whether s starts with prefix, ignoring case.
 func HasPrefixFold(s, prefix string) bool {
-	_, ok := prefixFold(s, prefix)
+	_, ok := PrefixFold(s, prefix)
 	return ok
 }
 
-// prefixFold reports whether s starts with prefix, ignoring case, and how
-// many bytes of s that is.
-func prefixFold(s, prefix string) (int, bool) {
+// PrefixFold reports whether s starts with prefix, ignoring case, and how
+// many bytes of s that is, which can differ from prefix's own.
+func PrefixFold(s, prefix string) (int, bool) {
 	n := 0
 	for _, p := range prefix {
 		r, size := utf8.DecodeRuneInString(s[n:])

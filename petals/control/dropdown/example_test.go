@@ -48,10 +48,10 @@ func ExampleSelect_OnPreview() {
 	sc := style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off)).Scope
 	page := "Frankfurt"
 	region := dropdown.New(
-		dropdown.Option[string]{Value: "Dublin", Label: "Dublin", Detail: "eu-west-1"},
-		dropdown.Option[string]{Value: "Frankfurt", Label: "Frankfurt", Detail: "eu-central-1"},
-		dropdown.Option[string]{Value: "Paris", Label: "Paris", Detail: "eu-west-3"},
-	).Styles(dropdown.DefaultStyles(sc)).OnPreview(func(msg dropdown.PreviewMsg[string]) tea.Cmd {
+		dropdown.Option[string]{Value: "Dublin", Detail: "eu-west-1"},
+		dropdown.Option[string]{Value: "Frankfurt", Detail: "eu-central-1"},
+		dropdown.Option[string]{Value: "Paris", Detail: "eu-west-3"},
+	).Styles(dropdown.DefaultSelectStyles(sc)).OnPreview(func(msg dropdown.PreviewMsg[string]) tea.Cmd {
 		page = msg.Value
 		return nil
 	})
@@ -76,12 +76,12 @@ func ExampleSelect_OnPreview() {
 }
 
 // A select framed in a line, its label on the line.
-func ExampleStylesFor() {
+func ExampleSelectStylesFor() {
 	sc := style.Default().Scope
 	size := dropdown.New(
 		dropdown.Option[int]{Value: 12, Label: "12 pt"},
 		dropdown.Option[int]{Value: 14, Label: "14 pt"},
-	).Label("Font size").Styles(dropdown.StylesFor(sc, dropdown.Boxed))
+	).Label("Font size").Styles(dropdown.SelectStylesFor(sc, dropdown.Boxed))
 	size.SetValue(14)
 
 	fmt.Println(show(bloom.Render(24, 3, size)))
@@ -89,4 +89,90 @@ func ExampleStylesFor() {
 	// ╭─ Font size ──────────╮
 	// │ 14 pt              ▾ │
 	// ╰──────────────────────╯
+}
+
+// still is a theme with motion off, so a menu opens at once in a frame drawn
+// without a program's frames to fade it in.
+func still() style.Scope {
+	return style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off)).Scope
+}
+
+// typeInto types s into c, a key at a time, as a program that routes keys
+// itself passes them on.
+func typeInto(c interface {
+	Update(tea.Msg, *bloom.Frame) (tea.Cmd, bool)
+}, s string,
+) {
+	for _, r := range s {
+		c.Update(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
+	}
+}
+
+// A combo narrows its options to those matching what's typed, best first,
+// with a row offering to create what isn't one of them. Enter picks the
+// option under the cursor.
+func ExampleCombo() {
+	service := dropdown.NewCombo(
+		dropdown.Option[string]{Value: "checkout-api", Detail: "svc"},
+		dropdown.Option[string]{Value: "kube-bench", Detail: "job"},
+		dropdown.Option[string]{Value: "k8s-bundle-ctl", Detail: "svc"},
+	).Styles(dropdown.DefaultComboStyles(still())).Placeholder("Search services").Creatable(true)
+
+	layout := bloom.Column(bloom.Fixed(1, service), bloom.Fill(nil))
+	typeInto(service, "kbn")
+	fmt.Println(show(bloom.Render(30, 6, layout)))
+
+	service.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, nil)
+	v, _ := service.Value()
+	fmt.Println("picked:", v)
+	// Output:
+	//  kbn
+	// ╭────────────────────────────╮
+	// │▎   k8s-bundle-ctl  svc     │
+	// │    kube-bench      job     │
+	// │    + Create "kbn"          │
+	// ╰────────────────────────────╯
+	// picked: k8s-bundle-ctl
+}
+
+// A combo that only completes what's typed with ghost text, which tab
+// takes. Down and up go through the other options that complete it.
+func ExampleCombo_GhostOnly() {
+	branch := dropdown.NewCombo(
+		dropdown.Option[string]{Value: "main"},
+		dropdown.Option[string]{Value: "feat/petals"},
+		dropdown.Option[string]{Value: "feat/combo"},
+	).Styles(dropdown.ComboStylesFor(still(), dropdown.Inline)).GhostOnly(true)
+
+	typeInto(branch, "fe")
+	branch.Update(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
+	fmt.Println(show(bloom.Render(30, 1, branch)))
+
+	branch.Update(tea.KeyPressMsg{Code: tea.KeyTab}, nil)
+	fmt.Println(show(bloom.Render(30, 1, branch)))
+	// Output:
+	// feat/combo               [tab]
+	// feat/combo
+}
+
+// A free text combo takes what's typed when it isn't an option, and the
+// option when it is.
+func ExampleCombo_Strict() {
+	tag := dropdown.NewCombo(
+		dropdown.Option[string]{Value: "bug"},
+		dropdown.Option[string]{Value: "feature"},
+	).Strict(false).OnChange(func(msg dropdown.ChangeMsg[string]) tea.Cmd {
+		fmt.Printf("value %q, text %q\n", msg.Value, msg.Text)
+		return nil
+	})
+
+	typeInto(tag, "regression")
+	tag.Blur()
+	tag.Focus()
+	tag.SetText("")
+	typeInto(tag, "FEATURE")
+	tag.Blur()
+	// Output:
+	// value "", text "regression"
+	// value "feature", text "feature"
 }

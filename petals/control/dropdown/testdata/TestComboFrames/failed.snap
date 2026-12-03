@@ -1,0 +1,8 @@
+                                        
+   \x1b[1;4mkube\x1b[90m-bench\x1b[39m          \x1b[22m \x1b[90;1m[\x1b[39mtab\x1b[90m]\x1b[m           
+  \x1b[90m╭──────────────────────────────╮\x1b[m      
+  \x1b[90m│\x1b[34m▎\x1b[39;7m   \x1b[1;4mkube\x1b[22;24m-bench    \x1b[2m  job\x1b[22m       \x1b[90;27m│\x1b[m      
+  \x1b[90m│\x1b[m    \x1b[90mregistry unreachable\x1b[m      \x1b[90m│\x1b[m      
+  \x1b[90m│\x1b[m                              \x1b[90m│\x1b[m      
+  \x1b[90m╰──────────────────────────────╯\x1b[m      
+                                        

@@ -11,15 +11,24 @@
 //		dropdown.Option[string]{Value: "ap-northeast-2", Label: "Seoul", Group: "Asia Pacific", Disabled: true, Why: "no quota"},
 //	).Label("Region").FocusFrom(&m.focus).OnPreview(m.showRegion)
 //
+// [Combo] is a text input whose menu suggests the options matching what's
+// typed, a combobox, or an autocomplete (see Combos, below):
+//
+//	service := dropdown.NewCombo(services...).Placeholder("Search services").
+//		Recent(5).OnCreate(m.addService).FocusFrom(&m.focus)
+//
+// What follows is said of a Select, until Combos.
+//
 // # The menu
 //
 // The menu floats in a layer of the select's own layout, from
 // [bloomfx.dev/petals/overlay], so it hangs past the edges of a dialog the
 // select is in, and the program does nothing to show it. It opens below
 // the field, at least as wide as it, or above it where there's no room
-// below, and is no taller than [Styles] MenuRows rows of options, or the
-// room it has, past which they scroll, with a scrollbar beside them, or on
-// the menu's line where it has one. [Select.HideScrollbar] leaves it out.
+// below, and is no taller than [MenuStyles] MenuRows rows of options, or
+// the room it has, past which they scroll, with a scrollbar beside them,
+// or on the menu's line where it has one. [Select.HideScrollbar] leaves it
+// out.
 //
 // Options next to each other with the same [Option.Group] go under its
 // heading, and a line goes between one group and the next. An option's
@@ -96,7 +105,7 @@
 //
 // # Keys
 //
-// The select's own bindings, in [DefaultKeyMap], by ID:
+// The select's own bindings, in [DefaultSelectKeyMap], by ID:
 //
 //	select.open   enter, space, down, alt+down  open the menu
 //	select.close  esc                           close the menu, restoring the value
@@ -109,17 +118,86 @@
 //
 // # Styles
 //
-// [Styles] is how the select looks, from a [style.Scope]: [DefaultStyles],
-// or [StylesFor] a [Look] of its field, the looks of a text input, so a
-// select matches one beside it: a filled [Inset] well, [Boxed] in a line
-// with the label on it, an [Underline], or [Inline] with no frame at all.
-// The menu is on the [style.Overlay] layer, set apart by its shade, or in
-// a line where the shade can't show, as with 16 colors or none, and its
-// options are a [bloomfx.dev/petals/collection/list]'s, in its
-// [list.Styles]. It fades in and out with the theme's motion.
+// [SelectStyles] is how the select looks, from a [style.Scope]:
+// [DefaultSelectStyles], or [SelectStylesFor] a [Look] of its field, the
+// looks of a text input, so a select matches one beside it: a filled
+// [Inset] well, [Boxed] in a line with the label on it, an [Underline], or
+// [Inline] with no frame at all. The menu, in [MenuStyles], is on the
+// [style.Overlay] layer, set apart by its shade, or in a line where the
+// shade can't show, as with 16 colors or none, and its options are a
+// [bloomfx.dev/petals/collection/list]'s, in its [list.Styles]. It fades in
+// and out with the theme's motion.
+//
+// # Combos
+//
+// A [Combo]'s field is a [bloomfx.dev/petals/input] text input: typing,
+// editing, the caret and the mouse in it are the input's, and
+// [Combo.Input] sets what the combo doesn't, such as a prefix or
+// validation. Typing opens the menu, with the options matching what's
+// typed, best first, as fzf ranks them, the letters that matched lit up;
+// [Combo.Matcher] matches otherwise, such as by the words typed. Down, or
+// a button going down on the field, opens it with every option, in their
+// groups, the value picked checked, and under a heading first, the options
+// picked last, which [Combo.Recent] keeps. The cursor passes over options
+// that can't be picked. Esc closes it, until what's typed changes.
+//
+//	kbn
+//	╭──────────────────────────────╮
+//	│▎   k8s-bundle-ctl  svc       │
+//	│    kube-bench      job       │
+//	│    ⠹ Searching…              │
+//	│    + Create "kbn"            │
+//	╰──────────────────────────────╯
+//
+// The rest of the label of the option under the cursor, where it starts
+// with what's typed, shows after it as ghost text, with the key that takes
+// it: tab, or right or end at the end of the text, picks it.
+// [Combo.GhostOnly] leaves the menu closed, and suggests with the ghost
+// text alone, going through what completes what's typed with down and up,
+// as a shell does.
+//
+// Enter picks the option under the cursor, closing the menu. A strict
+// combo, the default, has one of the options as its value: as the focus
+// leaves, or enter is pressed with no option to pick, text that is an
+// option's label, in any case, picks it, other text is put back to the
+// label of the value picked, and none picks none. [Combo.Strict] off takes
+// free text: the value is what's typed, and the option whose label it is,
+// if any, and enter takes the text as it is until the cursor moves onto an
+// option. The combo runs [Combo.OnChange], or sends a [ChangeMsg], as the
+// user changes the value, with Text, what the field shows.
+//
+// [Combo.Creatable] adds a row after the options, while none of them is
+// what's typed, which runs [Combo.OnCreate], or sends a [CreateMsg], for
+// the program to add an option of it, and pick it with [Combo.SetValue].
+//
+// [Combo.Load] gives the options from a function of what's typed, such as
+// a server's search, asked once typing pauses, in a command of its own.
+// While they're on their way, a row says so, under the options it had,
+// matched to what's typed; they show as given once they arrive, and an
+// error on that row in their place. Only the answer to the last request
+// counts. Pass the combo every message, with the frame on screen, after
+// Root.Key, as a select is, which it needs for those it loads too:
+//
+//	cmd, _ := m.service.Update(msg, m.ui.Frame())
+//
+// The combo's bindings, in [DefaultComboKeyMap], by ID, before those of
+// its input (see [input.DefaultTextKeyMap]):
+//
+//	combo.down       down, ctrl+n     next option, opening the menu
+//	combo.up         up, ctrl+p       option before
+//	combo.page-down  pgdown           a page of options on
+//	combo.page-up    pgup             a page of options back
+//	combo.pick       enter            pick the option under the cursor, or take what's typed
+//	combo.accept     tab, right, end  pick the option whose ghost text shows
+//	combo.close      esc              close the menu
+//
+// [ComboStyles] is how a combo looks: [DefaultComboStyles], or
+// [ComboStylesFor] a [Look]: its input's styles, the menu's, as a
+// select's, and the rows of the menu that aren't options.
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [style.Overlay]: https://pkg.go.dev/bloomfx.dev/bloom/style#Overlay
 // [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [input.DefaultTextKeyMap]: https://pkg.go.dev/bloomfx.dev/petals/input#DefaultTextKeyMap
 package dropdown

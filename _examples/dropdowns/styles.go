@@ -28,7 +28,7 @@ type styles struct {
 	backdrop   fx.Dim
 	button     control.ButtonStyles
 	buttonMain control.ButtonStyles // the save button
-	dropdown   dropdown.Styles
+	dropdown   dropdown.SelectStyles
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -47,6 +47,6 @@ func newStyles(t *style.Theme) styles {
 		backdrop:   fx.Dim{Amount: 0.5},
 		button:     control.DefaultButtonStyles(t.Scope),
 		buttonMain: control.ButtonStylesFor(t.Scope, style.Primary, style.Solid),
-		dropdown:   dropdown.DefaultStyles(t.Scope),
+		dropdown:   dropdown.DefaultSelectStyles(t.Scope),
 	}
 }

@@ -6,6 +6,8 @@ package dropdown
 
 import (
 	"errors"
+	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -15,7 +17,6 @@ import (
 	"bloomfx.dev/petals/internal/redraw"
 	"bloomfx.dev/petals/internal/typeahead"
 	"bloomfx.dev/petals/overlay"
-	"github.com/charmbracelet/x/ansi"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -28,7 +29,8 @@ type Option[T comparable] struct {
 	// Value is what picking the option picks.
 	Value T
 	// Label names the option, in the field once it's picked, and in the
-	// menu, where typing its first letters finds it.
+	// menu, where typing its first letters finds it. Empty is the value, as
+	// fmt.Sprint prints it, so options of strings need only their values.
 	Label string
 	// Detail says more about the option, beside its label in the menu, in
 	// a column of its own, such as "eu-west-1" beside "Dublin".
@@ -47,19 +49,40 @@ type Option[T comparable] struct {
 	Why      string
 }
 
+// labeled returns opts with each option without a label labeled with its
+// value. It copies opts only to change one.
+func labeled[T comparable](opts []Option[T]) []Option[T] {
+	out, copied := opts, false
+	for i := range opts {
+		if opts[i].Label != "" {
+			continue
+		}
+		if !copied {
+			out, copied = slices.Clone(opts), true
+		}
+		out[i].Label = fmt.Sprint(opts[i].Value)
+	}
+	return out
+}
+
 // ErrRequired is the error of a [Select.Required] select with nothing
 // picked.
 var ErrRequired = errors.New("required")
 
 // ChangeMsg is another option picked by the user, or the value cleared, as
-// sent without [Select.OnChange].
+// a [Select] sends it without [Select.OnChange], and a [Combo] without
+// [Combo.OnChange], which sends it for text typed in free text too.
 type ChangeMsg[T comparable] struct {
-	// ID is the select's.
+	// ID is the select's or the combo's.
 	ID bloom.ID
-	// Index is the option's, or -1 for a value cleared, and Value its
-	// value, or the zero value.
+	// Index is the option's, of the options the field has now, or -1 for
+	// a value cleared, free text, or a recent option that isn't one of
+	// them, and Value its value, or the zero value for none.
 	Index int
 	Value T
+	// Text is what the field shows: the option's label, or the text typed
+	// in a free text combo.
+	Text string
 }
 
 // PreviewMsg is the value a select shows changing while its menu is open,
@@ -98,10 +121,10 @@ type Select[T comparable] struct {
 	status             feedback.Status
 	why                string
 
-	styles   Styles
-	stylesFn func() Styles
-	drawn    Styles // the styles of the layout drawn last
-	keys     key.Keys[KeyMap]
+	styles   SelectStyles
+	stylesFn func() SelectStyles
+	drawn    SelectStyles // the styles of the layout drawn last
+	keys     key.Keys[SelectKeyMap]
 	rowKeys  key.Keys[collection.KeyMap]
 
 	list        *list.Model
@@ -133,8 +156,8 @@ func New[T comparable](opts ...Option[T]) *Select[T] {
 		chosen: -1, sent: -1,
 		placeholder: "Choose…",
 		typeahead:   true, focused: true,
-		styles:  DefaultStyles(style.Default().Scope),
-		keys:    key.NewKeys(DefaultKeyMap()),
+		styles:  DefaultSelectStyles(style.Default().Scope),
+		keys:    key.NewKeys(DefaultSelectKeyMap()),
 		rowKeys: key.NewKeys(DefaultRowKeyMap()),
 		now:     time.Now,
 		after:   redraw.After,
@@ -152,13 +175,6 @@ func New[T comparable](opts ...Option[T]) *Select[T] {
 		KeyMap(overlay.KeyMap{Close: m.keys.Get().Close})
 	m.SetID(bloom.NewID("select"))
 	return m.SetOptions(opts...)
-}
-
-// widths is how wide the options' texts are, the widest of each, for
-// sizing the field and the menu, and lining the details up in a column.
-type widths struct {
-	label, detail, why, group int
-	hints                     bool // whether any option has a hint
 }
 
 // index is the option of a row's key in the menu's list.
@@ -190,6 +206,7 @@ func (m *Select[T]) SetOptions(opts ...Option[T]) *Select[T] {
 	v, ok := m.Value()
 	previewed := m.sent != m.chosen
 	m.menu.Close()
+	opts = labeled(opts)
 	m.opts = opts
 	m.wide = widths{}
 	m.rowOf = make([]int, len(opts))
@@ -207,16 +224,7 @@ func (m *Select[T]) SetOptions(opts ...Option[T]) *Select[T] {
 				items = append(items, h)
 			}
 		}
-		w := &m.wide
-		w.label = max(w.label, ansi.StringWidth(o.Label))
-		w.group = max(w.group, ansi.StringWidth(o.Group))
-		w.hints = w.hints || o.Hint != ""
-		if o.Disabled && o.Why != "" {
-			// Why it can't be picked shows in place of its detail.
-			w.why = max(w.why, ansi.StringWidth(o.Why))
-		} else {
-			w.detail = max(w.detail, ansi.StringWidth(o.Detail))
-		}
+		m.wide.add(o.Label, o.Detail, o.Why, o.Group, o.Disabled, o.Hint != "")
 		m.rowOf[i] = len(items)
 		items = append(items, list.Item{
 			Key: strconv.Itoa(i), Title: o.Label, Detail: o.Detail,
@@ -324,14 +332,14 @@ func (m *Select[T]) Status(s feedback.Status, why string) *Select[T] {
 // opens reports whether the menu can open.
 func (m *Select[T]) opens() bool { return !m.disabled && m.status.Runs() }
 
-// Styles sets how the select looks, such as from [StylesFor].
-func (m *Select[T]) Styles(s Styles) *Select[T] { m.styles, m.drawn = s, s; return m }
+// Styles sets how the select looks, such as from [SelectStylesFor].
+func (m *Select[T]) Styles(s SelectStyles) *Select[T] { m.styles, m.drawn = s, s; return m }
 
 // StylesFunc sets fn to give the styles each time the select is drawn, in
 // place of those set with Styles, such as to follow a theme that changes.
-func (m *Select[T]) StylesFunc(fn func() Styles) *Select[T] { m.stylesFn = fn; return m }
+func (m *Select[T]) StylesFunc(fn func() SelectStyles) *Select[T] { m.stylesFn = fn; return m }
 
-func (m *Select[T]) st() Styles {
+func (m *Select[T]) st() SelectStyles {
 	if m.stylesFn != nil {
 		return m.stylesFn()
 	}
@@ -339,7 +347,7 @@ func (m *Select[T]) st() Styles {
 }
 
 // KeyMap sets the select's own keys.
-func (m *Select[T]) KeyMap(km KeyMap) *Select[T] {
+func (m *Select[T]) KeyMap(km SelectKeyMap) *Select[T] {
 	m.keys.Set(km)
 	m.syncKeys()
 	return m
@@ -373,7 +381,7 @@ func (m *Select[T]) syncKeys() {
 }
 
 // km returns the select's keys, as the user's keymap has them now.
-func (m *Select[T]) km() *KeyMap {
+func (m *Select[T]) km() *SelectKeyMap {
 	if m.keys.Sync() || m.rowKeys.Sync() {
 		m.syncKeys()
 	}
@@ -566,6 +574,9 @@ func (m *Select[T]) clear() tea.Cmd {
 // changed sends the value picked, as the user changed it.
 func (m *Select[T]) changed() tea.Cmd {
 	msg := ChangeMsg[T]{ID: m.id, Index: m.chosen, Value: m.valueAt(m.chosen)}
+	if m.chosen >= 0 {
+		msg.Text = m.opts[m.chosen].Label
+	}
 	if m.onChange != nil {
 		return m.onChange(msg)
 	}

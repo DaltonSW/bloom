@@ -31,7 +31,7 @@ func regions() []Option[string] {
 
 // still is st with its menu opening and closing at once, as a Root
 // rendered without a program's frames draws it.
-func still(st Styles) Styles {
+func still(st SelectStyles) SelectStyles {
 	st.Float.Open, st.Float.Close = style.Transition{}, style.Transition{}
 	return st
 }
