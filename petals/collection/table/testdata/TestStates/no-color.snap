@@ -1,0 +1,12 @@
+╭─\x1b[1m Services \x1b[m──────────────────────────────────\x1b[1m 1 selected \x1b[m─╮
+│    \x1b[1;2mNAME\x1b[m           │ \x1b[1;2mSTATUS\x1b[m    │ \x1b[1;2mOWNER\x1b[m │    \x1b[1;2mCPU\x1b[m           │
+│───────────────────┼───────────┼───────┼──────────────────│
+│\x1b[1m▎\x1b[7m■\x1b[22m  api-gateway    │ \x1b[4mrunning\x1b[24m   │ mara  │    62%           \x1b[m│
+│ \x1b[2;3m□\x1b[m  auth-service   │ running   │ joel  │    34%           │
+│ \x1b[2;3m□\x1b[m  billing-worker │ \x1b[1mdegraded\x1b[m  │ priya │    91%           │
+│ \x1b[2;3m□\x1b[m  search-index   │ deploying │ tomas │    48%           │
+│ \x1b[2;3m□\x1b[m  notifier       │ stopped   │ -     │     0%           │
+│ \x1b[2;3m□\x1b[m  ledger-sync    │ running   │ priya │    12%           │
+│───────────────────┴───────────┴───────┴──────────────────│
+│    \x1b[2m6 rows\x1b[m                               \x1b[2mΣ 247%\x1b[m           │
+╰──────────────────────────────────────────────────────────╯

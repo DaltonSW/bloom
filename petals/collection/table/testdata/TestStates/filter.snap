@@ -1,0 +1,10 @@
+\x1b[34m╭─\x1b[39;1m Services \x1b[34;22m───────────────────────────────────────────────╮\x1b[m
+\x1b[34m│\x1b[1m/ \x1b[mri                                               \x1b[90m 2 of 6\x1b[34m│\x1b[m
+\x1b[34m│\x1b[m  \x1b[1;2mNAME\x1b[m            \x1b[1;2mSTATUS\x1b[m     \x1b[1;2mOWNER\x1b[m  \x1b[1;2mREGION\x1b[m       \x1b[1;2mCPU\x1b[m      \x1b[34m│\x1b[m
+\x1b[34m│\x1b[90m──────────────────────────────────────────────────────────\x1b[34m│\x1b[m
+\x1b[34m│▎\x1b[39;7m billing-worker \x1b[33m degraded  \x1b[39m p\x1b[1;4mri\x1b[22;24mya  eu-west      91%      \x1b[34;27m│\x1b[m
+\x1b[34m│\x1b[m  ledger-sync     \x1b[32mrunning\x1b[m    p\x1b[34;1mri\x1b[mya  eu-west      12%      \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m                                                          \x1b[34m│\x1b[m
+\x1b[34m│\x1b[90m──────────────────────────────────────────────────────────\x1b[34m│\x1b[m
+\x1b[34m│\x1b[m  \x1b[2m2 of 6 rows\x1b[m                                 \x1b[2mΣ 103%\x1b[m      \x1b[34m│\x1b[m
+\x1b[34m╰──────────────────────────────────────────────────────────╯\x1b[m

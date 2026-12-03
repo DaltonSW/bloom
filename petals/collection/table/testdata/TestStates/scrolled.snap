@@ -1,0 +1,8 @@
+  \x1b[1;2mNAME\x1b[m     \x1b[90m│\x1b[34;1m◂\x1b[39;2mOWNER\x1b[m \x1b[90m│\x1b[m \x1b[1;2mCPU\x1b[m  
+\x1b[90m───────────┼───────┼─────\x1b[m 
+\x1b[34m▎\x1b[39;7m api-gat… \x1b[90m│\x1b[39m mara  \x1b[90m│\x1b[34m \x1b[1m62%\x1b[22m \x1b[90;27m┃\x1b[m
+  auth-se… \x1b[90m│\x1b[m joel  \x1b[90m│\x1b[m 34% \x1b[90m┃\x1b[m
+  billing… \x1b[90m│\x1b[m priya \x1b[90m│\x1b[m 91% \x1b[90m┃\x1b[m
+  search-… \x1b[90m│\x1b[m tomas \x1b[90m│\x1b[m 48%  
+\x1b[90m───────────┴───────┴─────\x1b[m 
+  \x1b[2m6 rows\x1b[m             \x1b[2mΣ …\x1b[m  

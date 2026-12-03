@@ -1,0 +1,174 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package table_test
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+
+	"bloomfx.dev/bloom"
+	"bloomfx.dev/petals/collection/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// show draws c, without its styles, trimming the spaces at the ends of its
+// lines.
+func show(c bloom.Child, w, h int) string {
+	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+type fruit struct {
+	Name   string
+	Color  string
+	Weight int
+}
+
+func fruits() []fruit {
+	return []fruit{
+		{"apple", "red", 180},
+		{"banana", "yellow", 120},
+		{"cherry", "red", 8},
+		{"lime", "green", 60},
+	}
+}
+
+func grams(f fruit) string { return strconv.Itoa(f.Weight) + "g" }
+
+// Each column reads its value from a row; the header, cells and footer all
+// come from it.
+func Example() {
+	t := table.New(
+		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
+		table.NewColumn("COLOR", func(f fruit) string { return f.Color }),
+		table.NewColumn("WEIGHT", grams).Align(lipgloss.Right).Footer(func(rows []fruit) string {
+			n := 0
+			for _, f := range rows {
+				n += f.Weight
+			}
+			return strconv.Itoa(n) + "g"
+		}),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits()).Footer(true)
+	fmt.Println(show(t, 36, 9))
+	// Output:
+	//   NAME    COLOR   WEIGHT
+	// ───────────────────────────────────
+	// ▎ apple   red       180g
+	//   banana  yellow    120g
+	//   cherry  red         8g
+	//   lime    green      60g
+	//
+	// ───────────────────────────────────
+	//   4 rows            368g
+}
+
+// A column sorts by its values, or as its comparison says; the header
+// marks the column sorted by.
+func ExampleModel_SortBy() {
+	t := table.New(
+		table.NewColumn("NAME", func(f fruit) string { return f.Name }).Sortable(),
+		table.NewColumn("WEIGHT", grams).Align(lipgloss.Right).Sort(func(a, b fruit) int {
+			return a.Weight - b.Weight
+		}),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits())
+	t.SortBy(1, true)
+	fmt.Println(show(t, 24, 6))
+	// Output:
+	//   NAME    WEIGHT ▼
+	// ───────────────────────
+	// ▎ apple       180g
+	//   banana      120g
+	//   lime         60g
+	//   cherry        8g
+}
+
+// Where the columns don't fit, those that can collapse go first.
+func ExampleColumn_Collapse() {
+	t := table.New(
+		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
+		table.NewColumn("COLOR", func(f fruit) string { return f.Color }).Collapse(1),
+		table.NewColumn("WEIGHT", grams).Align(lipgloss.Right),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits())
+	fmt.Println(show(t, 20, 6))
+	// Output:
+	//   NAME    WEIGHT
+	// ───────────────────
+	// ▎ apple     180g
+	//   banana    120g
+	//   cherry      8g
+	//   lime       60g
+}
+
+// Rows in groups go under a heading for each, in the order the groups
+// first appear.
+func ExampleModel_GroupBy() {
+	t := table.New(
+		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
+		table.NewColumn("WEIGHT", grams).Align(lipgloss.Right),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits()).
+		GroupBy(func(f fruit) string { return f.Color })
+	fmt.Println(show(t, 24, 9))
+	// Output:
+	//   NAME    WEIGHT
+	// ───────────────────────
+	//   ▾ red · 2
+	// ▎ apple     180g
+	//   cherry      8g
+	//   ▾ yellow · 1
+	//   banana    120g
+	//   ▾ green · 1
+	//   lime       60g
+}
+
+// With a cell cursor, e edits the cell, and enter hands its new value to
+// the program, which stores it.
+func ExampleModel_Edit() {
+	rows := fruits()
+	t := table.New(
+		table.NewColumn("NAME", func(f *fruit) string { return f.Name }),
+		table.NewColumn("COLOR", func(f *fruit) string { return f.Color }).Editable(nil),
+	).Key(func(f *fruit) string { return f.Name }).Cursor(table.CursorCell)
+	ptrs := make([]*fruit, len(rows))
+	for i := range rows {
+		ptrs[i] = &rows[i]
+	}
+	t.SetRows(ptrs).SetCursorColumn(1)
+	t.OnEdit(func(e table.EditMsg[*fruit]) tea.Cmd {
+		e.Row.Color = e.Value
+		t.Refresh()
+		return nil
+	})
+	t.Update(tea.KeyPressMsg{Code: 'e', Text: "e"}, nil)
+	for _, r := range "-green" {
+		t.Update(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
+	}
+	t.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, nil)
+	fmt.Println(rows[0].Color)
+	// Output:
+	// red-green
+}
+
+// Without its own scrollbar, the table says where its rows are scrolled to,
+// for the program to show its own way.
+func ExampleModel_Scrolled() {
+	t := table.New(
+		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits()).HideScrollbar(true)
+	ui := bloom.New()
+	ui.Render(20, 4, t)
+	t.ScrollTo(2, ui.Frame())
+	ui.Render(20, 4, t)
+	if v, ok := t.Scrolled(ui.Frame()); ok {
+		fmt.Printf("rows %d-%d of %d\n", v.First+1, v.First+v.Visible, v.Count)
+	}
+	// Output:
+	// rows 3-4 of 4
+}
