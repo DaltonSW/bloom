@@ -8,7 +8,6 @@ import (
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // styles are the example's styles, all made from one bloom/style theme by
@@ -37,21 +36,13 @@ type styles struct {
 	restart     control.ButtonStyles
 	cancel      control.ButtonStyles
 	toast       lipgloss.Style
-
-	// The escape sequences that start the table's dim and green text. The
-	// table colors its rows with these rather than with styles, as there are
-	// many of them, redrawn every frame.
-	tableDim  string
-	tableGood string
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
 // theme for a role, never a color, so the example reads on any theme, dark
-// or light. The only raw colors, for the table's escape sequences, are the
-// theme's own swatches.
+// or light.
 func newStyles(t *style.Theme) styles {
 	raised := t.On(style.Raised) // for drawing on the status bar, dialog, and toast
-	pal := t.Palette()
 	onRaised := raised.Fill()
 
 	return styles{
@@ -73,8 +64,5 @@ func newStyles(t *style.Theme) styles {
 		restart:     control.ButtonStylesFor(raised, style.Warning, style.Solid),
 		cancel:      control.ButtonStylesFor(raised, style.Neutral, style.Solid),
 		toast:       raised.Frame(style.Success, style.Idle).Padding(0, 1),
-
-		tableDim:  ansi.NewStyle().ForegroundColor(pal.Background.Muted.Color).String(),
-		tableGood: ansi.NewStyle().ForegroundColor(pal.Background.Success.Text.Color).String(),
 	}
 }

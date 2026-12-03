@@ -62,10 +62,11 @@ type model struct {
 	frame int
 	drawn time.Duration // time the last frame took to lay out and draw
 
-	sidebar sidebar
-	logs    logs
-	confirm confirm // the restart dialog
-	toast   toast
+	sidebar  sidebar
+	logs     logs
+	confirm  confirm // the restart dialog
+	toast    toast
+	requests *requests
 }
 
 func newModel() *model {
@@ -73,6 +74,7 @@ func newModel() *model {
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
 	m.sidebar = sidebar{st: m.st, keys: defaultSidebarKeys(), open: true}
 	m.logs = logs{st: m.st}
+	m.requests = newRequests(&m.st, &m.sidebar.selected)
 	m.confirm = newConfirm(m.st, &m.focus, m.closeDialog)
 	m.toast = toast{
 		st:   m.st,
@@ -106,6 +108,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 	case tickMsg:
 		m.frame++
+		m.requests.tick(m.frame)
 		if m.frame%6 == 0 {
 			at := time.Time(msg).Format("15:04:05")
 			svc := services[m.frame%len(services)]
@@ -201,7 +204,8 @@ func (m *model) layout() bloom.Child {
 		Collapsible(1).
 		Animate(spring...)
 
-	requests := bloom.Fill(bloom.Box(m.panel(paneTable), bloom.Scroll(table(&m.st, m.frame), m.sidebar.selected))).
+	m.requests.follow(m.sidebar.selected)
+	requests := bloom.Fill(bloom.Box(m.panel(paneTable), m.requests.table)).
 		ID(paneTable).
 		Focusable().
 		Min(30)

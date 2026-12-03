@@ -6,27 +6,80 @@ package main
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
-	"bloomfx.dev/bloom"
-	"github.com/charmbracelet/x/ansi"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/collection/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
-// table is the scrolling table of requests to each service, at a frame,
-// colored with the escape sequences of st.
-func table(st *styles, frame int) bloom.Child {
-	dim, green, reset := st.tableDim, st.tableGood, ansi.ResetStyle
+// request is a row of the table: the latest of the requests to one
+// service.
+type request struct {
+	id, svc      int // svc is an index into services
+	rps, latency int
+	load         int // of 12
+}
 
-	var b strings.Builder
-	b.Grow(120 * 96) // about the length of a row, so it is not grown row by row
-	for i := range 120 {
-		svc := services[i%len(services)]
-		rps := 900 + (i*37+frame)%400
-		latency := 5 + (i*13+frame)%90
-		load := strings.Repeat("▪", 1+(i+frame/8)%12)
+// requests is the table of requests to each service, the numbers moving
+// every frame. Only the rows in sight are drawn, however many there are.
+// The cursor follows the service selected, and a click on a row selects
+// its service.
+type requests struct {
+	rows  []*request
+	table *table.Model[*request]
+	at    int // the service the cursor was last put on
+}
 
-		fmt.Fprintf(&b, "%s%04d%s  %-8s  ", dim, i, reset, svc)
-		fmt.Fprintf(&b, "%s%5d rps%s  %3dms  %s\n", green, rps, reset, latency, load)
+func newRequests(st *styles, selected *int) *requests {
+	r := &requests{rows: make([]*request, 120)}
+	for i := range r.rows {
+		r.rows[i] = &request{id: i, svc: i % len(services)}
 	}
-	return bloom.Text(strings.TrimSuffix(b.String(), "\n"))
+	r.tick(0)
+	right := lipgloss.Right
+	r.table = table.New(
+		table.NewColumn("#", func(q *request) string { return fmt.Sprintf("%04d", q.id) }).
+			Tone(func(*request) style.Tone { return style.Neutral }),
+		table.NewColumn("SERVICE", func(q *request) string { return services[q.svc] }).Sortable(),
+		table.NewColumn("RATE", func(q *request) string { return strconv.Itoa(q.rps) + " rps" }).Align(right).
+			Sort(func(a, b *request) int { return a.rps - b.rps }).
+			Tone(func(*request) style.Tone { return style.Success }),
+		table.NewColumn("LATENCY", func(q *request) string { return strconv.Itoa(q.latency) + "ms" }).Align(right).
+			Sort(func(a, b *request) int { return a.latency - b.latency }),
+		table.NewColumn("LOAD", func(q *request) string { return strings.Repeat("▪", q.load) }).
+			Sort(func(a, b *request) int { return a.load - b.load }).Collapse(1),
+	).Key(func(q *request) string { return strconv.Itoa(q.id) }).SetRows(r.rows).
+		StylesFunc(func() table.Styles { return table.DefaultStyles(st.theme.Scope) }).
+		OnMove(func(e table.Event[*request]) tea.Cmd {
+			*selected, r.at = e.Row.svc, e.Row.svc
+			return nil
+		})
+	// The app's keys select a service, whichever pane has the focus, so the
+	// table takes none of its own; the mouse still moves its cursor.
+	r.table.Blur()
+	return r
+}
+
+// tick moves the numbers on to frame.
+func (r *requests) tick(frame int) {
+	for i, q := range r.rows {
+		q.rps = 900 + (i*37+frame)%400
+		q.latency = 5 + (i*13+frame)%90
+		q.load = 1 + (i+frame/8)%12
+	}
+	if r.table != nil {
+		r.table.Refresh()
+	}
+}
+
+// follow puts the cursor on the first row of service svc, when it's not
+// the one the cursor was last put on.
+func (r *requests) follow(svc int) {
+	if svc != r.at {
+		r.at = svc
+		r.table.SetCursor(strconv.Itoa(svc))
+	}
 }
