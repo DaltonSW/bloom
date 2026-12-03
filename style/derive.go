@@ -67,7 +67,8 @@ type Colors struct {
 //
 // Given the background and text, as the terminal reports them with
 // [tea.BackgroundColorMsg] and [tea.ForegroundColorMsg], surfaces are
-// shaded off the background, in true color or 256:
+// shaded off the background, in true color or 256, each layer at least as
+// far off the one under it on a light page as on a dark one:
 //
 //	p := style.Derive(style.Colors{Bg: bg, Fg: fg}, style.DepthTrue)
 //
@@ -103,6 +104,15 @@ const (
 	minLine   = 1.45 // outlines and dividers
 	minInset  = 1.1  // a well, just visible as its own area
 	minStep   = 0.02 // how far a state moves to show, in OKLab
+)
+
+// The least each layer is shaded off the one under it, in OKLab, so a light
+// theme's layers stand as far apart as a dark theme's do: a light page's
+// shades are a smaller share of the way to its text.
+const (
+	minSurfaceStep = 0.022 // the surface off the background
+	minRaisedStep  = 0.022 // raised off the surface
+	minOverlayStep = 0.04  // the overlay off raised
 )
 
 // slotOf is the slot a tone takes, and false for [Neutral], which has none.
@@ -357,6 +367,16 @@ func (d *deriver) apart(c, from, toward rgb) rgb {
 	return c
 }
 
+// atLeast is t, a share of the way from c to the page's text, or more, to
+// move c at least least in OKLab: a mix in OKLab moves c that share of the
+// distance.
+func (d *deriver) atLeast(c rgb, t, least float64) float64 {
+	if dist := c.distance(d.fg); dist > 0 {
+		return min(1, max(t, least/dist))
+	}
+	return t
+}
+
 // shade is base mixed t of the way toward toward, kept apart from base.
 func (d *deriver) shade(base, toward rgb, t float64) rgb {
 	return d.apart(base.mix(toward, t), base, toward)
@@ -465,11 +485,13 @@ func (d *deriver) palette() Palette {
 	bg, fg := d.bg, d.fg
 	surface, raised, overlay := bg, bg, bg
 	if !d.c.Flat {
-		surface = d.shade(bg, fg, d.byDark(0.05, 0.04))
+		surface = d.shade(bg, fg, d.atLeast(bg, d.byDark(0.05, 0.04), minSurfaceStep))
 		// Raised is kept apart from the surface too, as a dialog can sit on
 		// a panel.
-		raised = d.apart(d.shade(bg, fg, d.byDark(0.095, 0.065)), surface, fg)
-		overlay = d.apart(raised.readable(fg, fg, d.byDark(0.095, 0.065), minColor), raised, fg)
+		up := bg.distance(surface) + minRaisedStep
+		raised = d.apart(d.shade(bg, fg, d.atLeast(bg, d.byDark(0.095, 0.065), up)), surface, fg)
+		over := d.atLeast(raised, d.byDark(0.095, 0.065), minOverlayStep)
+		overlay = d.apart(raised.readable(fg, fg, over, minColor), raised, fg)
 	}
 	p := Palette{
 		Depth:       d.depth,

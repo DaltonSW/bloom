@@ -169,6 +169,43 @@ func TestDeriveShades(t *testing.T) {
 	}
 }
 
+// TestLayerSteps checks that each layer is shaded at least so far off the
+// one under it, on light pages as on dark ones, give or take rounding to 8
+// bits a channel.
+func TestLayerSteps(t *testing.T) {
+	t.Parallel()
+	pages := map[string][2]string{
+		"latte":           {"#eff1f5", "#4c4f69"},
+		"solarized-light": {"#fdf6e3", "#657b83"},
+		"gruvbox-light":   {"#fbf1c7", "#3c3836"},
+		"github-light":    {"#ffffff", "#24292f"},
+		"frappe":          {"#303446", "#c6d0f5"},
+		"tokyonight":      {"#1a1b26", "#c0caf5"},
+		"dracula":         {"#282a36", "#f8f8f2"},
+	}
+	const rounding = 0.003
+	for name, page := range pages {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := Derive(Colors{Bg: hex(page[0]), Fg: hex(page[1]), Paint: true}, DepthTrue)
+			steps := []struct {
+				from, to Layer
+				least    float64
+			}{
+				{Background, Surface, minSurfaceStep},
+				{Surface, Raised, minRaisedStep},
+				{Raised, Overlay, minOverlayStep},
+			}
+			for _, st := range steps {
+				d := rgbOf(p.On(st.from).Fill.Color).distance(rgbOf(p.On(st.to).Fill.Color))
+				if d < st.least-rounding {
+					t.Errorf("%s is %.4f off %s, want at least %.4f", st.to, d, st.from, st.least)
+				}
+			}
+		})
+	}
+}
+
 // TestIndex256Gray checks that a dark gray-blue snaps to a gray, as it looks,
 // rather than to navy, as it can matched by RGB.
 func TestIndex256Gray(t *testing.T) {
