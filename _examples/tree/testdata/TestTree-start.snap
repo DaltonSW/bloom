@@ -1,0 +1,32 @@
+                                                                                                    
+  ╭─ Guides · read later ───────────────────────╮  ╭─ Rounded · marks · drag ─────── 3 selected ─╮  
+  │▎ ▾ bloom/                                   │  │▎ ▾ ▣ bloom/                                 │  
+  │  ├─▾ layer/                                 │  │  ├─▸ ▣ layer/  1 marked                     │  
+  │  │ ├── layer.go                        4.1K │  │  ├─▸ □ focus/                               │  
+  │  │ └── stack.go                        2.0K │  │  ├─▸ □ cmd/                                 │  
+  │  ├─▸ focus/                                 │  │  ├─▸ □ vendor/                              │  
+  │  ├─▸ cmd/                                   │  │  ╰── ■ go.mod                          0.4K │  
+  │  ├─▸ vendor/                                │  │    ■ README.md                         6.0K │  
+  │  └── go.mod                            0.4K │  │                                             │  
+  │    README.md                           6.0K │  │                                             │  
+  │                                             │  │                                             │  
+  │                                             │  │                                             │  
+  │                                             │  │                                             │  
+  ╰─────────────────────────────────────────────╯  ╰─────────────────────────────────────────────╯  
+                                                                                                    
+  ╭─ Arrows only ───────────────────────────────╮  ╭─ Indent · filter ───────────────────────────╮  
+  │› ▾ production  (2)                          │  │/ gen                               3 matches│  
+  │    ▾ eu-west  (3)                           │  │  api/                                       │  
+  │        ? api-1                         12ms │  │▎   gen.go                              1.2K │  
+  │        ▲ api-2                        340ms │  │    handlers/                                │  
+  │        ? worker-1                           │  │      generate.go                       5.5K │  
+  │    ▸ us-east  (3)                           │  │  docs/                                      │  
+  │  ▸ staging  (2)                             │  │    gen-notes.md                        0.9K │  
+  │                                             │  │                                             │  
+  │                                             │  │                                             │  
+  │                                             │  │                                             │  
+  │                                             │  │                                             │  
+  │                                             │  │                                             │  
+  ╰─────────────────────────────────────────────╯  ╰─────────────────────────────────────────────╯  
+                                                                                                    
+ → opens · r reads again · drag or alt+arrows move · ↑↓ move · enter open · →/l expand · …          
