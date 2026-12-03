@@ -9,13 +9,13 @@
 package splash
 
 import (
-	"strings"
 	"time"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/desktop/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/petals/feedback"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -90,14 +90,14 @@ func (s *Splash) Screen(desktop func() bloom.Child) bloom.Child {
 		return bloom.Transition(anim.OutCubic(min((p-1)/(on-1), 1)), desktop(), crt...)
 	}
 	const width = theme.SplashWidth
-	n, word := int(p*width), "starting up…"
+	word := "starting up…"
 	if s.Off() {
 		word = "shutting down…"
 	}
 	return bloom.Centered(bloom.Column(
 		bloom.Transition(min(p*3, 1), bloom.Text("❀ bloom").Style(s.st.SplashLogo), fx.Decode{}),
 		bloom.Text(""),
-		bloom.Text(s.st.SplashDone.Render(strings.Repeat("━", n))+s.st.SplashToDo.Render(strings.Repeat("─", width-n))).Style(s.st.SplashLine),
+		feedback.NewProgress().Styles(s.st.SplashBar).Set(p).Readouts(0).Width(width),
 		bloom.Text(word).Style(s.st.SplashWord),
 	))
 }

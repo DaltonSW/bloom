@@ -6,10 +6,12 @@ package main
 
 import (
 	"image/color"
+	"math"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/feedback"
 	"charm.land/lipgloss/v2"
 )
 
@@ -33,6 +35,10 @@ type styles struct {
 	bad  lipgloss.Style
 	warn lipgloss.Style
 
+	// meter is a service's latency bar: good, then warn once it's slow,
+	// past 200ms of 300.
+	meter feedback.ProgressStyles
+
 	// The colors the figures and the chart are blended in, which take
 	// colors rather than styles: the body text, which the header's shine
 	// turns toward, and the tones the chart's rows go from and to.
@@ -53,6 +59,9 @@ func newStyles(t *style.Theme) styles {
 	g := t.Palette().Background
 
 	title := t.Filled(t.ToneText(style.Primary).Bold(true))
+	meter := feedback.DefaultProgressStyles(t.Scope)
+	meter.Bar.Empty, meter.Track, meter.TrackFill = " ", onBg, false
+	meter.Color = feedback.Thresholds(t.Scope, 2.0/3, math.Inf(1)) // slow, but never down
 	return styles{
 		theme: t,
 		onBg:  onBg,
@@ -64,6 +73,7 @@ func newStyles(t *style.Theme) styles {
 		good:  t.Filled(t.ToneText(style.Success)),
 		bad:   t.Filled(t.ToneText(style.Danger)),
 		warn:  t.Filled(t.ToneText(style.Warning)),
+		meter: meter,
 
 		shineTo: g.Text.Color,
 		calm:    g.Success.Text.Color,

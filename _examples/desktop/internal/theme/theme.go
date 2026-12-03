@@ -14,6 +14,7 @@ import (
 
 	shared "bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/feedback"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -90,12 +91,10 @@ type Styles struct {
 	Status   lipgloss.Style
 	Clock    lipgloss.Style
 
-	// The splash: the logo, the progress bar under it, in its done and to do
-	// parts, and the word under that.
+	// The splash: the logo, the progress bar under it, a thin line, and the
+	// word under that.
 	SplashLogo lipgloss.Style
-	SplashLine lipgloss.Style
-	SplashDone lipgloss.Style
-	SplashToDo lipgloss.Style
+	SplashBar  feedback.ProgressStyles
 	SplashWord lipgloss.Style
 }
 
@@ -173,9 +172,7 @@ func NewStyles(t *tint.Tint) Styles {
 		Clock:    button,
 
 		SplashLogo: line.Inherit(th.ToneText(style.Primary)).Bold(true),
-		SplashLine: line,
-		SplashDone: th.ToneText(style.Primary),
-		SplashToDo: th.Subtle(),
+		SplashBar:  splashBar(th.Scope),
 		SplashWord: line.Inherit(th.Muted()),
 	}
 }
@@ -186,6 +183,15 @@ func (s Styles) Colors() (fg, bg color.Color) { return shared.Colors(s.Theme) }
 
 // MenuWidth is how wide the start menu's items are.
 const MenuWidth = 18
+
+// splashBar is the splash's progress bar, on sc: a thin line, in the
+// primary tone, on a subtle one. It follows the power as it's drawn,
+// rather than springing after it.
+func splashBar(sc style.Scope) feedback.ProgressStyles {
+	st := feedback.ProgressStylesFor(sc, feedback.LineBar, style.Primary)
+	st.Track, st.Frequency = sc.Subtle(), 0
+	return st
+}
 
 // SplashWidth is how wide the splash's logo and progress bar are.
 const SplashWidth = 24

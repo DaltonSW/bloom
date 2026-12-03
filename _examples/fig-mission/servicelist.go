@@ -6,9 +6,9 @@ package main
 
 import (
 	"fmt"
-	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/petals/feedback"
 )
 
 type service struct {
@@ -41,7 +41,7 @@ func servicesUp() int {
 }
 
 // serviceList is a row for each service: its status, name, and latency,
-// with a bar for the latency.
+// with a bar for the latency, out of 300ms.
 type serviceList struct{ st *styles }
 
 func (l serviceList) Layout(bloom.Context) bloom.Child {
@@ -57,22 +57,10 @@ func (l serviceList) Layout(bloom.Context) bloom.Child {
 		rows = append(rows, bloom.Row(
 			bloom.Text("● ").Style(hue),
 			bloom.Fill(bloom.Text(s.name).Style(l.st.text).Truncate()),
-			bloom.Text(" "+meter(s.latency, 300, 6)).Style(hue),
+			bloom.Fixed(1, nil),
+			bloom.Fixed(6, feedback.NewProgress().Styles(l.st.meter).Total(300).Set(float64(s.latency)).Readouts(0)),
 			bloom.Text(lat).Style(l.st.dim),
 		))
 	}
 	return bloom.Column(append(rows, bloom.Space())...)
-}
-
-// meter is a bar w cells wide, filled v of the way to most, in eighths.
-func meter(v, most, w int) string {
-	const eighths = " ▏▎▍▌▋▊▉█"
-	levels := []rune(eighths)
-	fill := min(v, most) * w * 8 / most
-	var b strings.Builder
-	for range w {
-		b.WriteRune(levels[min(max(fill, 0), 8)])
-		fill -= 8
-	}
-	return b.String()
 }
