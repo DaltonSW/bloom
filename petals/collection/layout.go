@@ -78,11 +78,15 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 			body = bloom.Row(bloom.Fill(list), bloom.Fixed(1, m.scrollbar(ctx, &st)))
 		}
 	}
-	node := bloom.Box(lipgloss.NewStyle(), body).ID(m.id).Keys(m.handlers(ctx.Frame)...)
-	// A click on it focuses it, with the model's focus: the Root moves that
-	// as the button goes down.
-	if m.focus != nil {
-		node = node.Focusable()
+	node := bloom.Box(lipgloss.NewStyle(), body).ID(m.id)
+	// With the model's focus, the Root routes keys to it only while it has
+	// the focus, and a click on it focuses it, as the button goes down; with
+	// its own, it takes keys only while it's focused.
+	switch {
+	case m.focus != nil:
+		node = node.Keys(m.handlers(ctx.Frame)...).Focusable()
+	case m.focused:
+		node = node.Keys(m.handlers(ctx.Frame)...)
 	}
 	return node
 }
@@ -143,7 +147,7 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 	if mv := m.held.move; mv != nil && mv.target.ok && mv.target.into && mv.target.row == j {
 		fill = st.DropInto
 	}
-	row.Ink = ink.onto(fill)
+	row.Ink, row.Fill = ink.Onto(fill), fill
 
 	cells := make([]bloom.Child, 0, 7)
 	if cols.lead > 0 {

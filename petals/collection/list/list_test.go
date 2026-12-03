@@ -453,6 +453,10 @@ func TestScrollbarOnBorder(t *testing.T) {
 	if got := lastCol(New(many).Styles(Boxed(DefaultStyles(sc), sc))); !strings.HasPrefix(got, "╮┃") || !strings.HasSuffix(got, "│╯") {
 		t.Fatalf("the border, down: %q", got)
 	}
+	// With the filter open, it's beside the items, below the filter's line.
+	if got := lastCol(New(many).Styles(Boxed(DefaultStyles(sc), sc)).OpenFilter()); !strings.HasPrefix(got, "╮│┃") {
+		t.Fatalf("the border by the filter, down: %q", got)
+	}
 	// Without a box, it's in the last column, and hidden, in neither.
 	if got := lastCol(New(many).Styles(DefaultStyles(sc))); !strings.HasPrefix(got, "┃") {
 		t.Fatalf("the last column, down: %q", got)

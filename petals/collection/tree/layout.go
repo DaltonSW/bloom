@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/collection/internal/shell"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/style"
@@ -22,7 +23,7 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	// The rows draw with the styles of this layout, built once for it.
 	m.drawn = m.st()
 	st, k := m.drawn.shell(), m.keys.Get().shell()
-	return m.sh.Layout(ctx, &st, &k, m.handlers())
+	return m.sh.Layout(ctx, &st, &k, m.handlers(), shell.Around{})
 }
 
 // Scrollbar returns the tree's scrollbar, for placing somewhere other than

@@ -303,7 +303,7 @@ func (m *Model) Row(j int) Row {
 func (m *Model) describe(j int, r *row, it Item) Row {
 	k := it.key()
 	out := Row{
-		Item: it, Key: k, Index: r.i, Source: r.src, Depth: r.depth,
+		Item: it, Key: k, Index: r.i, Source: r.src, At: j, Depth: r.depth,
 		Branch: r.has(rowBranch), Expanded: r.has(rowExpanded),
 		Cursor: j == m.cur, Hovered: j == m.hover, Focused: m.Focused(),
 		Matches:  m.pos[r.pos : r.pos+r.npos : r.pos+r.npos],
@@ -345,6 +345,28 @@ func (m *Model) Expanded(k string) bool { return m.expanded[k] }
 func (m *Model) SetExpanded(k string, expanded bool) *Model {
 	if expanded != m.expanded[k] {
 		m.setExpanded(k, m.find(k), expanded)
+	}
+	return m
+}
+
+// SetExpandedKeys expands or collapses the branches with keys ks at once,
+// working out the rows shown once for them all, rather than once each as
+// [Model.SetExpanded] does. A cursor inside a branch collapsed stays on
+// the row now in its place. It doesn't run OnExpand.
+func (m *Model) SetExpandedKeys(expanded bool, ks ...string) *Model {
+	changed := false
+	for _, k := range ks {
+		switch {
+		case k == "" || expanded == m.expanded[k]:
+		case expanded:
+			m.expanded[k], changed = true, true
+		default:
+			delete(m.expanded, k)
+			changed = true
+		}
+	}
+	if changed {
+		m.rebuild()
 	}
 	return m
 }
@@ -717,6 +739,23 @@ func (m *Model) Page() int {
 // Reveal scrolls back to the cursor, after the wheel or the scrollbar of a
 // free collection scrolled away from it.
 func (m *Model) Reveal() { m.loose = false }
+
+// Scrolled reports where the rows are scrolled to, with f the frame on
+// screen, which says: the first shown, how many are shown, and how many
+// there are, for a scrollbar of the program's own, or a count such as
+// "12-20 of 300". It's false before the rows are first drawn.
+func (m *Model) Scrolled(f *bloom.Frame) (bloom.ListView, bool) {
+	m.sync(f)
+	return m.listView()
+}
+
+// ScrollTo scrolls the rows so row first is at the top, with f the frame on
+// screen, as dragging the scrollbar does: the cursor comes along to stay in
+// sight, unless the collection is [Model.Free].
+func (m *Model) ScrollTo(first int, f *bloom.Frame) tea.Cmd {
+	m.sync(f)
+	return m.scrollTo(first)
+}
 
 // listView is where the frame on screen shows the rows.
 func (m *Model) listView() (bloom.ListView, bool) {

@@ -25,6 +25,9 @@ type Row struct {
 	// child in a tree, its parent's Children.
 	Index  int
 	Source Source
+	// At is the row's place among those shown, from 0, which a filter or
+	// collapsed branches change, such as for shading every other row.
+	At int
 	// Depth is how many ancestors the item has in a tree.
 	Depth int
 	// Branch is set for an item that has children, or may have, and
@@ -49,6 +52,10 @@ type Row struct {
 	// cursor's row, or for any other, in the state it's in. It's set for
 	// [Model.Render], and empty from [Model.Row].
 	Ink RowText
+	// Fill is the row's fill, as the collection draws it under what
+	// [Model.Render] gives it: the cursor's, the pointer's, or none. It's set
+	// for [Model.Render], and empty from [Model.Row].
+	Fill lipgloss.Style
 
 	// lines has bit d set while a tree's line at depth d goes on below the
 	// row (see [Row.Continues]).

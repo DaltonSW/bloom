@@ -115,8 +115,8 @@ type RowText struct {
 	Match lipgloss.Style
 }
 
-// onto is t drawn onto fill.
-func (t RowText) onto(fill lipgloss.Style) RowText {
+// Onto returns t drawn onto fill.
+func (t RowText) Onto(fill lipgloss.Style) RowText {
 	return RowText{
 		Text:     style.Onto(t.Text, fill),
 		Muted:    style.Onto(t.Muted, fill),

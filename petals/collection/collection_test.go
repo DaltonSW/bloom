@@ -830,3 +830,26 @@ func TestFilterKeepsMatchesOpen(t *testing.T) {
 		t.Fatalf("enter on util, open for a match: shown %v", shown(m))
 	}
 }
+
+func TestBlurredTakesNoKeys(t *testing.T) {
+	t.Parallel()
+
+	// With its own focus, a collection takes the keys the Root routes to it
+	// only while it's focused.
+	m := New(Strings("alpha", "bravo"))
+	r := bloom.New()
+	r.Render(20, 2, m)
+	down := tea.KeyPressMsg{Code: tea.KeyDown}
+	r.Key(down)
+	if row, _ := m.Cursor(); row.Key != "bravo" {
+		t.Fatalf("focused, the cursor is on %q, want bravo", row.Key)
+	}
+	m.Blur()
+	r.Render(20, 2, m)
+	m.Home()
+	r.Render(20, 2, m)
+	r.Key(down)
+	if row, _ := m.Cursor(); row.Key != "alpha" {
+		t.Fatalf("blurred, a key moved the cursor to %q", row.Key)
+	}
+}
