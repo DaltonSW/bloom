@@ -4,7 +4,8 @@
 
 // Package feedback holds the petals that say how things stand: a
 // [Spinner], for something working, a [Progress] bar, for how far along it
-// is, and [Status], for whether an action can run.
+// is, a [Checklist], for steps that run in the open, and [Status], for
+// whether an action can run.
 //
 // # Spinners
 //
@@ -113,6 +114,62 @@
 // each value, there's no glint, and the sweep stands still in the middle,
 // breathing while motion is reduced.
 //
+// # Checklists
+//
+// A [Checklist] is steps that run in the open: each shows where it stands,
+// how long it took, and what it printed. Steps can have sub-steps, and a
+// step with them stands as they do. The first step that fails stops it
+// there: the steps yet to run are skipped, and what's done stays done.
+//
+//	╭─ CI ──────────────────── running ─╮
+//	│ ✓ Checkout                   0.6s │
+//	│ ⠹ Run tests                   14s │
+//	│   ✓ bloom/layer              3.1s │
+//	│   ⠹ bloom/focus               11s │
+//	│     │ === RUN TestFocusRing/wraps │
+//	│ ○ Publish                         │
+//	╰───────────────────────────────────╯
+//
+//	m.ci = feedback.NewChecklist(
+//		feedback.Step{Key: "checkout", Label: "Checkout"},
+//		feedback.Step{Key: "test", Label: "Run tests", Steps: tests},
+//		feedback.Step{Key: "publish", Label: "Publish"},
+//	).Title("CI").FocusFrom(&m.focus)
+//
+//	// as each step starts, and goes:
+//	return m, m.ci.Start("checkout")
+//	m.ci.Print("checkout", line)
+//	m.ci.Done("checkout") // or Warn("checkout", warning), Fail("checkout", err), or Skip
+//
+//	// in Update, for every message:
+//	if cmd, ok := m.ci.Update(msg); ok {
+//		return m, cmd
+//	}
+//
+// The program runs the steps, and says how each goes. [Checklist.Next] is
+// the next step yet to run, for running them one after another, until one
+// fails. A step can finish with a warning, !, which doesn't stop it. A
+// step that's running shows the last line it printed, one that warned, what
+// it warned of, and one that failed, its last lines and why it failed. A
+// click on a step shows what it printed, in a viewport scrolled to its end,
+// following it as it prints, or hides it; on a step with sub-steps, it
+// shows or hides them, which a step that's done folds away.
+//
+// What a step prints is kept in a [bloom.Buffer], all of it, which
+// [Checklist.Output] returns. It's an [io.Writer], which takes a line in
+// parts, and starts a line over at a carriage return, as a terminal shows a
+// progress meter, so what a command writes can be written to it as it comes,
+// in Update. The program can show it elsewhere too, such as in a viewport of
+// its own, or have [Checklist.Detail] show something else under a step in
+// place of it, such as a log viewer with a search.
+//
+// [ChecklistStylesFor] lays it out in a [ChecklistLook]: [ChecklistPlain],
+// its sub-steps indented, [ChecklistTree], joined to their step with lines,
+// or [ChecklistBoxed], in a box with the title and where it stands on its
+// border, showing more of what a running step prints. Running steps are
+// spinners, which turn together, and share their beats with the program's
+// other spinners.
+//
 // # Status
 //
 // [Status] is one vocabulary for whether an action can run, marked the
@@ -162,5 +219,17 @@
 //
 // # Keys
 //
-// The petals take no keys of their own, and have no keymap.
+// Only a [Checklist] takes keys, while it has focus ([ChecklistKeyMap]):
+//
+//	checklist.up         ↑/k     the step before
+//	checklist.down       ↓/j     the step after
+//	checklist.first      home    the first step
+//	checklist.last       end     the last step
+//	checklist.toggle     enter   show or hide what's under the step: its output, or its sub-steps (also space)
+//	checklist.open       →/l     show it, or move to its first sub-step
+//	checklist.close      ←/h     hide it, or move to the step it's under
+//	checklist.page-up    pgup    scroll what the step printed, expanded, up a page
+//	checklist.page-down  pgdown  scroll it down a page
+//
+// The other petals take no keys of their own, and have no keymap.
 package feedback

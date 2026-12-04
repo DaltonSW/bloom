@@ -1,0 +1,8 @@
+\x1b[34m╭─\x1b[m \x1b[1mRelease\x1b[m \x1b[34m───────────────\x1b[m \x1b[31;2mfailed\x1b[m \x1b[34m─╮\x1b[m
+\x1b[34m│\x1b[m \x1b[32;1m✓\x1b[m Lint                      \x1b[2m4.0s\x1b[m \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m \x1b[31;1;7m✗\x1b[39;22m Compile                   \x1b[2m2.3s\x1b[m \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m \x1b[90m  \x1b[31m│ go build ./...\x1b[m               \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m \x1b[90m  \x1b[31m│ layer.go:88: undefined: Anc…\x1b[m \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m \x1b[90m⊘\x1b[m \x1b[90mTest\x1b[m                           \x1b[34m│\x1b[m
+\x1b[34m│\x1b[m \x1b[90m⊘\x1b[m \x1b[90mPublish\x1b[m                        \x1b[34m│\x1b[m
+\x1b[34m╰──────────────────────────────────╯\x1b[m

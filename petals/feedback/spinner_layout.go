@@ -201,22 +201,31 @@ func arriving(st *SpinnerStyles, label string, from int, in func(i int) bool) st
 // the width of the widest of them, so the label holds still as it changes.
 // While it comes in, a cell that enter says hasn't stands as a dim "·".
 func (s *Spinner) glyph(st *SpinnerStyles, level anim.MotionLevel, el time.Duration, sw int, enter func(int) bool) string {
+	return spinGlyph(st, s.outcome, s.spinning, level, el, sw, enter)
+}
+
+// spinGlyph draws a spin, sw cells wide, el into it, or what stands in for
+// it: outcome's mark once it's finished, or [SpinnerStyles.Still] while it
+// isn't spinning, or motion doesn't allow it.
+func spinGlyph(st *SpinnerStyles, outcome Outcome, spinning bool, level anim.MotionLevel, el time.Duration, sw int,
+	enter func(int) bool,
+) string {
 	w := max(sw, ansi.StringWidth(st.Still))
 	var sb strings.Builder
 	switch {
-	case s.outcome != Running:
-		m := st.mark(s.outcome)
+	case outcome != Running:
+		m := st.mark(outcome)
 		sb.WriteString(m.Style.Render(m.Glyph))
 		w = max(w, ansi.StringWidth(m.Glyph))
 		padRight(&sb, w-ansi.StringWidth(m.Glyph))
-	case s.spinning && level == anim.Full && st.Spin.Len() > 0:
+	case spinning && level == anim.Full && st.Spin.Len() > 0:
 		i := st.Spin.Index(el)
 		if st.Reverse {
 			i = st.Spin.Len() - 1 - i
 		}
 		cells(&sb, st, st.Spin.Frame(i), el, enter)
 		padRight(&sb, w-sw)
-	case s.spinning && level == anim.Reduced && st.Blend:
+	case spinning && level == anim.Reduced && st.Blend:
 		// A breath: from dim to lit and back, in place.
 		lit := breathAt(el, 0.3)
 		c := mix(st.Dim.GetForeground(), st.color(0, 1, el), lit)

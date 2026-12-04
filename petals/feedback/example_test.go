@@ -5,6 +5,7 @@
 package feedback_test
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -187,4 +188,64 @@ func ExampleBytes() {
 	fmt.Println(feedback.Number(7), feedback.Number(12_345), feedback.Bytes(512), feedback.Bytes(18.2e6))
 	// Output:
 	// 7 12k 512 B 18 MB
+}
+
+// Steps run one after another, as the program says how each went: the
+// first that fails stops the checklist, skipping those yet to run, and
+// shows why under it.
+func ExampleChecklist() {
+	c := feedback.NewChecklist(
+		feedback.Step{Label: "Lint"},
+		feedback.Step{Label: "Compile"},
+		feedback.Step{Label: "Test"},
+		feedback.Step{Label: "Publish"},
+	).Title("Release")
+
+	// As each step finishes, the next starts: in a program, Start's
+	// command is returned, along with the one that runs the step.
+	k, _ := c.Next()
+	c.Start(k)
+	c.Done(k)
+	k, _ = c.Next()
+	c.Start(k)
+	c.Fail(k, errors.New("layer.go:88: undefined: Anchor"))
+	_, more := c.Next()
+
+	fmt.Println(trim(bloom.Render(40, 6, c)))
+	fmt.Println(c.Status(), more)
+	// Output:
+	// Release                           failed
+	// ✓ Lint                              0.0s
+	// ✗ Compile                           0.0s
+	//   │ layer.go:88: undefined: Anchor
+	// ⊘ Test
+	// ⊘ Publish
+	// failed false
+}
+
+// Sub-steps joined to their step as a tree, the step standing as they do,
+// done once they've all finished. A step that's done folds its sub-steps
+// away, until it's expanded, such as by a click on it.
+func ExampleChecklistStylesFor() {
+	c := feedback.NewChecklist(
+		feedback.Step{Label: "Run tests", Steps: []feedback.Step{
+			{Label: "bloom/layer"}, {Label: "bloom/focus"}, {Label: "bloom/fx"},
+		}},
+		feedback.Step{Label: "Publish"},
+	).Styles(feedback.ChecklistStylesFor(style.Default().Scope, feedback.ChecklistTree))
+	c.Start("bloom/layer")
+	c.Done("bloom/layer")
+	c.Skip("bloom/focus")
+	c.Done("bloom/fx")
+	c.Expand("Run tests", true)
+
+	fmt.Println(trim(bloom.Render(30, 5, c)))
+	fmt.Println(c.State("Run tests"), c.Status())
+	// Output:
+	// ✓ Run tests               0.0s
+	// ├ ✓ bloom/layer           0.0s
+	// ├ ⊘ bloom/focus
+	// └ ✓ bloom/fx              0.0s
+	// ○ Publish
+	// done running
 }
