@@ -108,12 +108,18 @@ type Edit struct {
 // drawn as it would be printed. Tabs are drawn as spaces to the next stop,
 // every four columns.
 //
+// A Buffer is an [io.Writer], which appends what's written as a terminal
+// shows a program's output: see [Buffer.Write].
+//
 // The zero value is an empty buffer, ready to use. A Buffer is not safe for
 // use by more than one goroutine at a time: change it in Update, as the rest
 // of the model is.
 type Buffer struct {
 	s   linebuf.Store
 	log linebuf.ChangeLog
+
+	open bool // a Write left the last line open, for the next to carry on
+	cr   bool // a Write ended in a carriage return, which the next may end
 
 	wordChars    string // the characters besides letters and digits that join words
 	wordCharsSet bool   // wordChars was set, rather than left to the default
@@ -132,6 +138,7 @@ func NewBuffer(s string) *Buffer {
 // newlines. A newline at the end of s ends its last line, rather than
 // starting an empty one after it, and "" leaves the buffer empty.
 func (b *Buffer) SetContent(s string) {
+	b.open, b.cr = false, false
 	b.s.Clear()
 	if s != "" {
 		b.s.AppendText(s)
@@ -142,6 +149,7 @@ func (b *Buffer) SetContent(s string) {
 // SetLines replaces the buffer's lines with lines. A line holding newlines
 // is split at them.
 func (b *Buffer) SetLines(lines ...string) {
+	b.open, b.cr = false, false
 	b.s.Clear()
 	b.Append(lines...)
 	b.log.Reset(b.s.Rev())
@@ -150,11 +158,91 @@ func (b *Buffer) SetLines(lines ...string) {
 // Append adds lines to the end of the buffer. A line holding newlines is
 // split at them, and a newline at the end of one ends it, so lines read
 // from a program's output can be given as they come. "" adds an empty
-// line.
-func (b *Buffer) Append(lines ...string) { b.s.AppendLines(lines...) }
+// line. A line a [Buffer.Write] left open is ended first.
+func (b *Buffer) Append(lines ...string) {
+	b.open, b.cr = false, false
+	b.s.AppendLines(lines...)
+}
+
+// Write appends p to the end of the buffer, as a terminal shows what a
+// program writes, so the buffer can be given to what writes as it goes,
+// such as the Stdout of an [os/exec.Cmd], or [fmt.Fprintf]. A newline ends
+// a line, and what comes after the last one is left open, for the next
+// Write to carry on, as a program writes a line in parts. A carriage
+// return not before a newline starts its line over, as a progress meter's
+// does, keeping only what's written after it, and "\r\n" ends a line as
+// "\n" does, whether or not they're written apart. Escape sequences are
+// kept, as with [Buffer.Append], which, as do the methods that replace or
+// clear the lines, ends a line left open. It always writes all of p, and
+// never returns an error.
+//
+// As for its other methods, a program running a command in the background
+// can't write to the buffer from there: it sends what's written to Update,
+// such as a line at a time, and writes it there.
+func (b *Buffer) Write(p []byte) (int, error) {
+	b.write(string(p))
+	return len(p), nil
+}
+
+// WriteString is [Buffer.Write], for a string.
+func (b *Buffer) WriteString(s string) (int, error) {
+	b.write(s)
+	return len(s), nil
+}
+
+func (b *Buffer) write(s string) {
+	if b.cr {
+		b.cr = false
+		if !strings.HasPrefix(s, "\n") {
+			s = "\r" + s
+		}
+	}
+	if strings.HasSuffix(s, "\r") {
+		s, b.cr = s[:len(s)-1], true
+	}
+	if s == "" {
+		return
+	}
+	if b.open && b.Len() > 0 {
+		head, rest, more := strings.Cut(s, "\n")
+		if line, over := startOver(head); over {
+			b.Replace(Pos{Line: b.Len() - 1}, b.End(), line)
+		} else if line != "" {
+			b.Insert(b.End(), line)
+		}
+		if !more {
+			return
+		}
+		s = rest
+	}
+	// The lines after one left open, appended at once.
+	b.open = false
+	lines := make([]string, 0, strings.Count(s, "\n")+1)
+	for s != "" {
+		line, rest, more := strings.Cut(s, "\n")
+		line, _ = startOver(line)
+		lines = append(lines, line)
+		b.open, s = !more, rest
+	}
+	if len(lines) > 0 {
+		b.s.AppendLines(lines...)
+	}
+}
+
+// startOver returns what of a line written is kept: what comes after its
+// last carriage return, and whether it has one, but for those that end it,
+// as "\r\r\n" does from a terminal that turns "\n" into "\r\n".
+func startOver(line string) (string, bool) {
+	line = strings.TrimRight(line, "\r")
+	if k := strings.LastIndexByte(line, '\r'); k >= 0 {
+		return line[k+1:], true
+	}
+	return line, false
+}
 
 // Clear removes every line.
 func (b *Buffer) Clear() {
+	b.open, b.cr = false, false
 	b.s.Clear()
 	b.log.Reset(b.s.Rev())
 }

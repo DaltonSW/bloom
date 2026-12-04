@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"io"
 	"math/rand/v2"
 	"reflect"
 	"regexp"
@@ -72,6 +73,56 @@ func TestBufferLines(t *testing.T) {
 	b.Clear()
 	if b.Len() != 0 {
 		t.Fatalf("Clear left %d lines", b.Len())
+	}
+}
+
+// A Buffer is written to as a terminal is: a line in parts, carried on
+// from one Write to the next, and started over at a carriage return.
+func TestBufferWrite(t *testing.T) {
+	t.Parallel()
+
+	var _ io.Writer = (*Buffer)(nil)
+	for _, tc := range []struct {
+		writes []string
+		want   []string
+	}{
+		{[]string{"a\n", "b\n"}, []string{"a", "b"}},
+		{[]string{"go: down", "loading x", "\n", "ok"}, []string{"go: downloading x", "ok"}},
+		{[]string{"\n\n"}, []string{"", ""}},
+		{[]string{"10%\r50%\r", "100%\n", "done"}, []string{"100%", "done"}},
+		{[]string{"10%", "\r50%"}, []string{"50%"}},
+		{[]string{"a\r", "\nb\r\n"}, []string{"a", "b"}},
+		{[]string{"a\r", "b"}, []string{"b"}},
+		{[]string{"a\r\r\nb\r\r", "\n"}, []string{"a", "b"}},
+		{[]string{"", "\x1b[31mred\x1b[m", "\n"}, []string{"\x1b[31mred\x1b[m"}},
+	} {
+		var b Buffer
+		for _, w := range tc.writes {
+			if n, err := b.Write([]byte(w)); n != len(w) || err != nil {
+				t.Fatalf("Write(%q) = %d, %v", w, n, err)
+			}
+		}
+		var got []string
+		for i := range b.Len() {
+			got = append(got, b.Line(i))
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("writes %q: got %q, want %q", tc.writes, got, tc.want)
+		}
+	}
+
+	// Append ends a line left open, and the buffer works with fmt.
+	b := NewBuffer("first")
+	fmt.Fprintf(b, "x=%d", 1)
+	b.Append("y")
+	_, _ = b.WriteString("z")
+	if got := b.String(); got != "first\nx=1\ny\nz" {
+		t.Errorf("got %q", got)
+	}
+	b.Clear()
+	_, _ = b.WriteString("q")
+	if got := b.String(); got != "q" {
+		t.Errorf("after Clear, got %q", got)
 	}
 }
 
