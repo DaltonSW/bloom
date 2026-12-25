@@ -1,0 +1,24 @@
+  notes    palette inline   read-only on                                                        
+   Notes                  README.md                                                             
+  ▎ README.md              1 # Notes                                                            
+    standup.md             2 A place for the team's notes, kept as plain text.                  
+    release.md             3                                                                    
+    ideas.md               4 ## Layout                                                          
+    meeting.md             5 Each note is a file. Headings split it up,                         
+    todo.md                6 and @ in the palette goes to one.                                  
+                           7                                                                    
+                           8 ## Search                                                          
+                           9 / in the palette searches every note at once,                      
+                          10 streaming in what it finds, a note at a time.                      
+                          11                                                                    
+─ > actions  : go to  @ headings  / search ─────────────────────────────────────────────────────
+  Recent                                                                                       ┃
+▎ Toggle read-only  App                                                                      o ┃
+  Toggle sidebar  View                                                                  ctrl+b ┃
+  Preferences                                                                                  ┃
+  Theme  change the colors                                                                   › ┃
+  Palette shape  where the palette goes                                                      ›  
+  Actions                                                                                       
+  ◇ New note  read-only mode is on: o turns it off                                           n  
+────────────────────────────────────────────────────────────────────────────────────────────────
+ › Search commands                                                                              

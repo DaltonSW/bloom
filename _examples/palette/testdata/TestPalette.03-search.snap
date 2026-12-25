@@ -1,0 +1,24 @@
+  notes    palette dialog   read-only off                                                       
+   Notes                  README.md                                                             
+  ▎ README.m                                                                                    
+    standup.   Commands                                                                         
+    release.                                                                                    
+    ideas.md   All  > Actions  : Go to  @ Headings  / Search                                    
+    meeting.  ────────────────────────────────────────────────────────────────────              
+    todo.md   / the                                                             ×               
+                                                                                                
+                README.md                                                        ┃              
+              › A place for the team's notes, kept as plain text.  line 2        ┃              
+                and @ in the palette goes to one.  line 6                        ┃              
+                / in the palette searches every note at once,  line 9            ┃              
+                Themes  line 12                                                                 
+                The palette's Theme page tries each tint on  line 13                            
+                as the cursor rests on it.  line 14                                             
+                standup.md                                                                      
+                - release notes for the petals  line 11                                         
+                - fix the theme flicker on resize  line 12                                      
+                                                                                                
+              ────────────────────────────────────────────────────────────────────              
+              ↑↓ select   enter run   esc clear                                                 
+                                                                                                
+ ↑↓ select · enter run · esc clear                                                   ran Themes 
