@@ -151,6 +151,13 @@ func (s *Stack) Styles(st Styles) *Stack { s.styles = st; return s }
 
 // StylesFunc sets fn to give the styles each time the stack is drawn, in
 // place of those set with Styles, such as to follow a theme that changes.
+// fn runs on every frame, and [StylesFor] is slow for one, so build the
+// styles as what they're made from changes, and return those:
+//
+//	m.toasts = toast.New().StylesFunc(func() toast.Styles { return m.toastStyles })
+//
+//	// as the theme changes:
+//	m.toastStyles = toast.DefaultStyles(m.theme)
 func (s *Stack) StylesFunc(fn func() Styles) *Stack { s.stylesFn = fn; return s }
 
 func (s *Stack) st() Styles {
