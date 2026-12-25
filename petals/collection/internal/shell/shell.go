@@ -381,16 +381,9 @@ type Joins struct {
 // petal's handlers, hs, and k's Clear, for how to clear the filter, with
 // around around the rows.
 func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler, around Around) bloom.BoxNode {
-	// The rows' keys follow the user's keymap as it changes.
-	if s.rowKeys.Sync() {
-		s.applyKeys()
-	}
-	// The rows and the filter look focused while the focus reaches them,
-	// inside the petal's node, as it does their keys.
-	focused := drawfocus.Shown(ctx, s.Focused(), s.focus)
-
+	s.Sync()
 	frame := st.Frame
-	if focused {
+	if s.ShownFocused(ctx) {
 		frame = st.FrameFocused
 	}
 	edged := frame.GetBorderTop()
@@ -405,9 +398,7 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 		).Gap(1)))
 		lead++
 	}
-	if s.filterable && (s.filtering || s.query() != "") {
-		// A press on the filter's line opens it for typing.
-		line := bloom.Auto(s.Filter).On(on.Down(func() tea.Cmd { s.OpenFilter(); return nil }))
+	if line := s.FilterLine(); line != nil {
 		parts = append(parts, bloom.Fixed(1, line))
 		lead++
 	}
@@ -443,11 +434,7 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 		parts = append(parts, bloom.Fixed(around.FootLines, beside(around.Foot)))
 	}
 
-	node := bloom.Box(frame, bloom.Column(parts...)).ID(s.ID)
-	if s.focus != nil || s.focused {
-		// With its own focus, blurred, the petal takes no keys.
-		node = node.Keys(hs...)
-	}
+	node := s.Node(frame, bloom.Column(parts...), hs)
 	if edged {
 		edge := lipgloss.NewStyle().Background(frame.GetBorderTopBackground())
 		if title != "" {
@@ -470,12 +457,45 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 		}
 		node = s.join(node, frame, &around, lead, ctx.Width(), labels)
 	}
-	// A click on it focuses it, with the model's focus: the Root moves that
-	// as the button goes down.
+	return node
+}
+
+// Sync has the rows' keys follow the user's keymap as it changes. Call it
+// as the petal is laid out, before its rows are.
+func (s *Model) Sync() {
+	if s.rowKeys.Sync() {
+		s.applyKeys()
+	}
+}
+
+// Node is the petal's node, a box in st around child, which has its ID,
+// takes its keys, hs, and with the model's focus, is focused by a click: the
+// Root moves that as the button goes down.
+func (s *Model) Node(st lipgloss.Style, child bloom.Child, hs []key.Handler) bloom.BoxNode {
+	node := bloom.Box(st, child).ID(s.ID)
 	if s.focus != nil {
-		node = node.Focusable()
+		return node.Keys(hs...).Focusable()
+	}
+	if s.focused {
+		// With its own focus, blurred, the petal takes no keys.
+		node = node.Keys(hs...)
 	}
 	return node
+}
+
+// FilterLine is the filter's line, which a press opens for typing, or nil
+// while it doesn't show: while it's closed, with no query.
+func (s *Model) FilterLine() bloom.Child {
+	if !s.filterable || (!s.filtering && s.query() == "") {
+		return nil
+	}
+	return bloom.Auto(s.Filter).On(on.Down(func() tea.Cmd { s.OpenFilter(); return nil }))
+}
+
+// ShownFocused reports whether the petal is drawn focused in ctx: while the
+// focus reaches its rows and its filter, inside its node.
+func (s *Model) ShownFocused(ctx bloom.Context) bool {
+	return drawfocus.Shown(ctx, s.Focused(), s.focus)
 }
 
 // edgeBar puts the rows' scrollbar on the right border of node, drawn in

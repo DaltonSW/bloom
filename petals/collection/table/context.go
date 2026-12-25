@@ -106,11 +106,7 @@ func (m *Model[T]) rightClick(target Target, k string, e entry, c int) on.Handle
 // menu runs OnContext for the row or the cell under the cursor, as
 // [KeyMap] Menu does, with f the frame on screen, which says where it is.
 func (m *Model[T]) menu(f *bloom.Frame) tea.Cmd {
-	r, ok := m.rows.Cursor()
-	if !ok {
-		return nil
-	}
-	e, ok := m.entryOf(r.Source, r.Index)
+	e, k, ok := m.cursorEntry()
 	if !ok {
 		return nil
 	}
@@ -121,18 +117,17 @@ func (m *Model[T]) menu(f *bloom.Frame) tea.Cmd {
 	case m.cursor == CursorCell:
 		target, c = TargetCell, m.col
 	}
-	// Under the start of the cursor's cell, or of its row's first cell.
+	// Under the start of the cursor's cell, or of its row's first cell, or
+	// with the row out of sight, over the rows.
 	var x, y int
 	if f != nil {
-		if rect, laid := f.Rect(m.rows.ListID()); laid {
-			first := 0
-			if v, listed := f.List(m.rows.ListID()); listed {
-				first = v.First
+		if row, shown := f.Rect(m.rowID(k)); shown {
+			x, y = row.Min.X+m.laid.gutter, row.Max.Y
+			if s := m.laid.find(c); s != nil && !m.sizes.Stacked {
+				x = row.Min.X + s.x
 			}
-			x, y = rect.Min.X+m.laid.gutter, rect.Min.Y+(r.At-first)*(1+max(m.drawn.Rows.Gap, 0))+1
-			if s := m.laid.find(c); s != nil {
-				x = rect.Min.X + s.x
-			}
+		} else if rows, laid := f.Rect(m.rows.ListID()); laid {
+			x, y = rows.Min.X, rows.Min.Y
 		}
 	}
 	return m.context(target, e, c, x, y)

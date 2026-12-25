@@ -306,6 +306,16 @@ func (s *Styles) gutterWidth(mode SelectionMode) int {
 	return w
 }
 
+// sizes are the room the table's own look puts around the values, with mode
+// the selection's.
+func (s *Styles) sizes(mode SelectionMode) Sizes {
+	sz := Sizes{Gutter: s.gutterWidth(mode), Gap: s.sepWidth(), Pad: s.Pad}
+	if w := max(ansi.StringWidth(s.SortAsc), ansi.StringWidth(s.SortDesc)); w > 0 {
+		sz.Sort = 1 + w // a space, and the arrow
+	}
+	return sz
+}
+
 // sepWidth is how wide the line between columns is.
 func (s *Styles) sepWidth() int { return ansi.StringWidth(s.Separator) }
 

@@ -43,22 +43,17 @@ func rowKeys(ks []string) []string {
 	return slices.DeleteFunc(ks, func(k string) bool { _, ok := groupOf(k); return ok })
 }
 
-// measure works out each column's natural width: its title's, with room for
-// the sort's arrow when it can be sorted by, its widest value's, or its
-// footer's, of every row.
+// measure works out how wide each column's widest value is, or its footer,
+// of the rows sampled, or 0 for one whose width is fixed.
 func (m *Model[T]) measure() {
 	m.natural = slices.Grow(m.natural[:0], len(m.cols))[:len(m.cols)]
-	sortW := max(ansi.StringWidth(m.drawn.SortAsc), ansi.StringWidth(m.drawn.SortDesc))
 	n := len(m.data)
 	if m.sample > 0 {
 		n = min(n, m.sample)
 	}
 	for c := range m.cols {
 		col := &m.cols[c]
-		w := ansi.StringWidth(col.title)
-		if col.compare != nil && sortW > 0 {
-			w += 1 + sortW
-		}
+		w := 0
 		if col.width == 0 {
 			for i := range n {
 				w = max(w, ansi.StringWidth(col.value(m.data[i])))
@@ -162,6 +157,30 @@ func (m *Model[T]) entryOf(src collection.Source, i int) (entry, bool) {
 		return entry{}, false
 	}
 	return m.view[i], true
+}
+
+// entryAt is the entry of the row with key k, looked for first under the
+// cursor, and whether there is one.
+func (m *Model[T]) entryAt(k string) (entry, bool) {
+	if e, at, ok := m.cursorEntry(); ok && at == k {
+		return e, true
+	}
+	i := slices.IndexFunc(m.view, func(e entry) bool { return e.row >= 0 && m.keyOf(e.row) == k })
+	if i < 0 {
+		return entry{}, false
+	}
+	return m.view[i], true
+}
+
+// cursorEntry is the entry of the row, or the heading, under the cursor, and
+// its key.
+func (m *Model[T]) cursorEntry() (e entry, k string, ok bool) {
+	r, ok := m.rows.Cursor()
+	if !ok {
+		return entry{}, "", false
+	}
+	e, ok = m.entryOf(r.Source, r.Index)
+	return e, r.Key, ok
 }
 
 // text is row i's text for the filter: its values, apart.

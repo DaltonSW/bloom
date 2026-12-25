@@ -71,15 +71,20 @@ type Model[T any] struct {
 	styles   Styles
 	stylesFn func() Styles
 	drawn    Styles // the styles of the layout drawn last
+	sizes    Sizes  // the room around the values the columns were placed with
 	laid     plan   // the columns as the layout drawn last placed them
-	keys     key.Keys[KeyMap]
+	// custom is set when the layout drawn last was the program's own, made of
+	// [Model.Parts], and row is how it draws a row.
+	custom bool
+	row    func(r Row[T]) bloom.Child
+	keys   key.Keys[KeyMap]
 
 	// view is the rows in the order shown, with the headings of groups, and
 	// texts each row's text for the filter, read as they're needed.
 	view    []entry
 	heads   []int // where in view each group's heading is
 	texts   []string
-	natural []int // each column's widest value, or title
+	natural []int // each column's widest value
 	sample  int   // how many rows natural is measured from, or all for 0
 	folded  map[string]bool
 
@@ -117,12 +122,13 @@ func New[T any](cols ...Column[T]) *Model[T] {
 	}
 	m.styles = DefaultStyles(style.Default().Scope)
 	m.drawn = m.styles
+	m.sizes = m.drawn.sizes(m.mode)
 	// The table places the rows' scrollbar itself, on its frame's border,
 	// and draws each row's lead and check in its own gutter, so the header
 	// and the footer line up with them.
 	m.rows = collection.New(nil).HideScrollbar(true).KeepOrder(true).Matcher(collection.Contains).
 		Render(m.content).
-		StylesFunc(func() collection.Styles { return m.drawn.collection() }).
+		StylesFunc(m.rowStyles).
 		OnMove(func(e collection.Event) tea.Cmd { return m.emit(e, m.onMove, moveMsg[T]) }).
 		OnActivate(func(e collection.Event) tea.Cmd { return m.emit(e, m.onActivate, activateMsg[T]) }).
 		OnSelect(m.selected).
@@ -141,7 +147,7 @@ func New[T any](cols ...Column[T]) *Model[T] {
 	m.sh.AdjustKeys(func(km *collection.KeyMap) {
 		km.Expand, km.Collapse = km.Expand.WithDisabled(true), km.Collapse.WithDisabled(true)
 	})
-	m.sh.Selected = m.selectedLen
+	m.sh.Selected = m.SelectedLen
 	return m.SetID(bloom.NewID("table")).Columns(cols...)
 }
 
@@ -172,8 +178,7 @@ func (m *Model[T]) Columns(cols ...Column[T]) *Model[T] {
 
 // SetRows replaces the rows. The cursor and the selection stay with their
 // keys (see [Model.Key]); the cursor on a row that's gone stays where it
-// was, on the row now there. Selected rows that are gone are no longer
-// selected. The slice isn't copied: after changing its rows in place, call
+// was, on the row now there. Rows that are gone are no longer selected. The slice isn't copied: after changing its rows in place, call
 // [Model.Refresh].
 func (m *Model[T]) SetRows(rows []T) *Model[T] {
 	m.data = rows
@@ -503,10 +508,10 @@ func (m *Model[T]) SetCursorColumn(c int) *Model[T] {
 // including those the filter hides.
 func (m *Model[T]) Selected() []string { return rowKeys(m.rows.Selected()) }
 
-// selectedLen is how many rows are selected, without reading them all: the
-// keys selected, but for the headings of groups among them.
-func (m *Model[T]) selectedLen() int {
-	n := m.rows.SelectedLen()
+// SelectedLen returns how many rows are selected, including those the filter
+// hides, without reading them all.
+func (m *Model[T]) SelectedLen() int {
+	n := m.rows.SelectedLen() // the headings of groups marked, too
 	for _, h := range m.heads {
 		if m.rows.IsSelected(groupKey(m.view[h].group)) {
 			n--

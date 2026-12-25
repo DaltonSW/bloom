@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"bloomfx.dev/bloom/flex"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // plan is where a layout places the columns: those shown, left to right,
@@ -58,33 +59,51 @@ func (m *Model[T]) order() (pinned, rest []int) {
 }
 
 // track is column c's sizing.
-func (m *Model[T]) track(st *Styles, c int) flex.Track {
+func (m *Model[T]) track(sz Sizes, c int) flex.Track {
 	col := &m.cols[c]
-	basis, lo, hi := col.trackFor(m.natural[c], m.widths[c], st.Pad)
+	basis, lo, hi := col.trackFor(m.naturalOf(sz, c), m.widths[c], sz.Pad)
 	return flex.Track{Basis: basis, Min: lo, Max: hi, Grow: col.grow, Shrink: 1, Collapse: col.collapse}
 }
 
+// naturalOf is column c's natural width: its widest value's, or its title's,
+// with room for the sort's mark when it can be sorted by.
+func (m *Model[T]) naturalOf(sz Sizes, c int) int {
+	w := ansi.StringWidth(m.cols[c].title)
+	if m.cols[c].compare != nil {
+		w += sz.Sort
+	}
+	return max(w, m.natural[c])
+}
+
 // place works out where the columns go in rows width cells wide, with the
-// styles st, keeping the column of a cell cursor in sight: every column
-// that fits, shrunk to fit, the least important left out first, and once
-// those that can't be left out don't fit at their narrowest, the pinned and
-// as many of the rest as fit from where they're scrolled to.
-func (m *Model[T]) place(st *Styles, width int) plan {
-	p := plan{width: width, gutter: st.gutterWidth(m.mode)}
+// room sz says goes around their values, keeping the column of a cell cursor
+// in sight: every column that fits, shrunk to fit, the least important left
+// out first, and once those that can't be left out don't fit at their
+// narrowest, the pinned and as many of the rest as fit from where they're
+// scrolled to. Stacked, it's every column, however wide.
+func (m *Model[T]) place(sz Sizes, width int) plan {
+	p := plan{width: width, gutter: sz.Gutter}
 	if len(m.cols) == 0 {
 		return p
 	}
 	avail := max(width-p.gutter, 0)
-	gap := st.sepWidth()
+	gap := sz.Gap
 	pinned, rest := m.order()
 	all := append(append(make([]int, 0, len(m.cols)), pinned...), rest...)
 
 	tracks := make([]flex.Track, len(all))
 	for i, c := range all {
-		tracks[i] = m.track(st, c)
+		tracks[i] = m.track(sz, c)
 	}
-	sizes := fit(tracks, avail, gap)
-	if !overflows(sizes, avail, gap) {
+	var sizes []int
+	if sz.Stacked {
+		for _, t := range tracks {
+			sizes = append(sizes, t.Basis)
+		}
+	} else {
+		sizes = fit(tracks, avail, gap)
+	}
+	if sz.Stacked || !overflows(sizes, avail, gap) {
 		p.lay(all, sizes, gap, len(pinned))
 		for _, s := range p.cols {
 			p.order = append(p.order, s.c)
@@ -104,17 +123,17 @@ func (m *Model[T]) place(st *Styles, width int) plan {
 	p.order = append(append(p.order, pinned...), scroll...)
 	used := 0
 	for _, c := range pinned {
-		used += m.track(st, c).Min + gap
+		used += m.track(sz, c).Min + gap
 	}
 	room := max(avail-used, 0)
-	p.hoff = m.reach(st, scroll, room, gap)
+	p.hoff = m.reach(sz, scroll, room, gap)
 
 	// From hoff, as many as fit at their narrowest; the first always shows,
 	// cut to the room there is.
 	shown := append(make([]int, 0, len(all)), pinned...)
 	left := room
 	for i := p.hoff; i < len(scroll); i++ {
-		need := m.track(st, scroll[i]).Min
+		need := m.track(sz, scroll[i]).Min
 		if i > p.hoff {
 			need += gap
 		}
@@ -128,7 +147,7 @@ func (m *Model[T]) place(st *Styles, width int) plan {
 	p.left = p.hoff > 0
 	tracks = tracks[:len(shown)]
 	for i, c := range shown {
-		tracks[i] = m.track(st, c)
+		tracks[i] = m.track(sz, c)
 	}
 	sizes = flex.Split(sizes, avail, gap, tracks, flex.ShrinkByBasis)
 	p.lay(shown, sizes, gap, len(pinned))
@@ -173,7 +192,7 @@ func fit(tracks []flex.Track, avail, gap int) []int {
 // reach is the first of the columns scroll to show, room cells wide, each
 // gap apart: where they're scrolled to, moved as little as it can be to
 // show the column under a cell cursor whole.
-func (m *Model[T]) reach(st *Styles, scroll []int, room, gap int) int {
+func (m *Model[T]) reach(sz Sizes, scroll []int, room, gap int) int {
 	hoff := min(max(m.hoff, 0), max(len(scroll)-1, 0))
 	if m.cursor != CursorCell {
 		return hoff
@@ -194,7 +213,7 @@ func (m *Model[T]) reach(st *Styles, scroll []int, room, gap int) int {
 	for hoff < at {
 		need := 0
 		for i := hoff; i <= at; i++ {
-			need += m.track(st, scroll[i]).Min
+			need += m.track(sz, scroll[i]).Min
 			if i > hoff {
 				need += gap
 			}

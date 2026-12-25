@@ -172,3 +172,44 @@ func ExampleModel_Scrolled() {
 	// Output:
 	// rows 3-4 of 4
 }
+
+// A program can draw the table its own way, from its parts: the table still
+// sorts, selects, scrolls and takes its keys, and each part's handlers make
+// it work under the mouse.
+func ExampleModel_Parts() {
+	t := table.New(
+		table.NewColumn("name", func(f fruit) string { return f.Name }).Sortable(),
+		table.NewColumn("weight", grams).Align(lipgloss.Right).
+			Sort(func(a, b fruit) int { return a.Weight - b.Weight }),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits()).SortBy(1, true)
+
+	plain := lipgloss.NewStyle()
+	view := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
+		p := t.Parts(ctx, table.Sizes{Gutter: 3, Gap: 2, Sort: 1})
+		titles := p.Line(nil, nil, func(h table.Header[fruit]) bloom.Child {
+			title := h.Title
+			if h.Sorted {
+				title += map[bool]string{false: "↑", true: "↓"}[h.Desc]
+			}
+			return bloom.Text(title).Style(plain.Align(h.Align)).On(h.Handlers()...)
+		})
+		rows := p.Rows(func(r table.Row[fruit]) bloom.Child {
+			mark := ""
+			if r.Cursor {
+				mark = "=>"
+			}
+			return p.Line(bloom.Text(mark), bloom.Text("·"), func(h table.Header[fruit]) bloom.Child {
+				c := r.Cell(h.Column)
+				return bloom.Text(c.Value).Style(plain.Align(h.Align)).On(c.Handlers()...)
+			})
+		})
+		return p.Box(plain, bloom.Column(bloom.Fixed(1, titles), bloom.Fill(rows)))
+	})
+	fmt.Println(show(view, 24, 5))
+	// Output:
+	//    name    weight↓
+	// => apple ·    180g
+	//    banana·    120g
+	//    lime  ·     60g
+	//    cherry·      8g
+}

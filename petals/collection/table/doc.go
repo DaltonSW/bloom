@@ -7,10 +7,10 @@
 // header that stays in sight, with sorting, a filter, a selection of one
 // row or many, a cursor on a row or on a cell, columns that fit the width
 // or scroll sideways, a footer of counts and totals, and cells edited in
-// place, with groups that fold and menus the program opens on what's
-// right clicked. It is built on [bloomfx.dev/petals/collection], which moves its
-// cursor, selects, filters, and lays out only the rows in sight, so a
-// million rows cost what ten do.
+// place, with groups that fold and menus
+// the program opens on what's right clicked. It is built on
+// [bloomfx.dev/petals/collection], which moves its cursor, selects, filters,
+// and lays out only the rows in sight, so a million rows cost what ten do.
 //
 //	services := table.New(
 //		table.NewColumn("NAME", func(s *Service) string { return s.Name }).Sortable().Pin(),
@@ -162,6 +162,31 @@
 // between the columns, [Borderless] draws no lines at all, and [Boxed] puts
 // the table in a box, with its title and count on the top border. [Joined]
 // joins the lines inside the box to it, where they meet its border.
+//
+// # Your own look
+//
+// The table's logic comes without its look, too. [Model.Parts] gives a layout
+// of the program's own what [Model.Layout] draws from: the columns as they
+// fit, each a [Header] with where it goes and how it's sorted; the rows in
+// sight, each a [Row] with what's happening to it and a [Cell] for any
+// column; and the handlers that sort, resize, select and edit when put on
+// what's drawn. [Parts.Line] puts something in each column's place, for a
+// grid. A row can as well be a card of several lines, with [Sizes] Stacked,
+// or a line with more under it.
+//
+//	func (v view) Layout(ctx bloom.Context) bloom.Child {
+//		p := v.table.Parts(ctx, table.Sizes{Gutter: 2, Gap: 1, Sort: 2})
+//		titles := p.Line(nil, nil, func(h table.Header[*Service]) bloom.Child {
+//			return bloom.Text(h.Title).On(h.Handlers()...)
+//		})
+//		return p.Box(v.frame, bloom.Column(bloom.Fixed(1, titles), bloom.Fill(p.Rows(v.card))))
+//	}
+//
+// The program draws what it likes around them from the table's state, such as
+// [Model.Matched], [Model.SelectedLen], [Model.IsLoading] and
+// [Model.Scrolled], and what there is instead of rows, when there are none.
+// Everything else, the keys, hooks and messages included, is as it is with
+// the table's own look.
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [overlay.Float]: https://pkg.go.dev/bloomfx.dev/petals/overlay#Float

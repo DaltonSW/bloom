@@ -93,6 +93,10 @@
 // [Density]. A tree draws its lines in the indent with a [Guide], such as
 // [GuideLines] or [GuideRounded].
 //
+// With the zero Styles, a collection draws nothing of its own: each row is
+// only what [Model.Render] returns for it, as many lines tall as it is, and
+// the keys and the mouse work on it all the same.
+//
 // [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 package collection

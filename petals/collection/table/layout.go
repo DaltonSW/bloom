@@ -25,7 +25,7 @@ import (
 func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	// The rows draw with the styles of this layout, and the columns placed
 	// for it, worked out once for it.
-	m.drawn = m.st()
+	m.drawn, m.custom = m.st(), false
 	st := &m.drawn
 	sst, k := st.shell(), m.keys.Get().shell()
 
@@ -35,9 +35,9 @@ func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	if !m.sh.NoScrollbar && m.rows.Len() > 0 && st.Frame.GetBorderRightSize() == 0 {
 		w--
 	}
-	m.settle(st, max(w, 0))
+	m.settle(st.sizes(m.mode), max(w, 0))
 
-	around := shell.Around{Head: m.header(st), HeadLines: 1}
+	around := shell.Around{Head: m.titles(st), HeadLines: 1}
 	if st.Rule != "" {
 		around.Head = bloom.Column(bloom.Fixed(1, around.Head), bloom.Fixed(1, m.rule(st, st.RuleCross)))
 		around.HeadLines = 2
@@ -59,26 +59,14 @@ func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	if st.Join {
 		around.Joins = m.joins(st)
 	}
-	// The wheel sideways scrolls the columns; up and down, the rows take it,
-	// or it goes on to what the table is in. A right click on none of the
-	// table's parts is on the room below the rows.
-	return m.sh.Layout(ctx, &sst, &k, m.handlers(ctx.Frame), around).On(
-		on.Scroll(func(dx, _ int) tea.Cmd {
-			m.sync(ctx.Frame())
-			if dx == 0 || !m.scroll(dx) {
-				return on.Pass
-			}
-			return nil
-		}),
-		m.rightClick(TargetEmpty, "", none, -1),
-	)
+	return m.node(m.sh.Layout(ctx, &sst, &k, m.handlers(ctx.Frame), around), ctx.Frame)
 }
 
 // filler is the lines between columns, carried on down in the room under
 // the rows.
 func (m *Model[T]) filler(st *Styles) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		line := m.line(st, lipgloss.NewStyle(), nil, func(*slot, int) bloom.Child { return nil })
+		line := m.line(nil, m.separator(st, lipgloss.NewStyle()), func(int) bloom.Child { return nil })
 		lines := make([]bloom.Child, ctx.Height())
 		for y := range lines {
 			lines[y] = bloom.Fixed(1, line)
@@ -102,33 +90,20 @@ func (m *Model[T]) joins(st *Styles) *shell.Joins {
 	return j
 }
 
-// line lays out a line of the table as p places its columns: the gutter,
-// then each column's cell, made by cell, with separators between them, in
-// fill.
-func (m *Model[T]) line(st *Styles, fill lipgloss.Style, gutter bloom.Child, cell func(s *slot, i int) bloom.Child) bloom.FlexNode {
-	p := &m.laid
-	kids := make([]bloom.Child, 0, 2*len(p.cols)+2)
-	if p.gutter > 0 {
-		kids = append(kids, bloom.Fixed(p.gutter, gutter))
+// separator is the line between columns, on fill, or nil without one.
+func (m *Model[T]) separator(st *Styles, fill lipgloss.Style) bloom.Child {
+	if m.sizes.Gap == 0 {
+		return nil
 	}
-	sw := st.sepWidth()
-	for i := range p.cols {
-		s := &p.cols[i]
-		if i > 0 && sw > 0 {
-			kids = append(kids, bloom.Fixed(sw, bloom.Text(st.Separator).Style(style.Onto(st.SeparatorStyle, fill))))
-		}
-		kids = append(kids, bloom.Fixed(s.w, cell(s, i)))
-	}
-	kids = append(kids, bloom.Space())
-	return bloom.Row(kids...)
+	return bloom.Text(st.Separator).Style(style.Onto(st.SeparatorStyle, fill))
 }
 
-// header is the line of the columns' titles: a click on one sorts by it,
+// titles is the line of the columns' titles: a click on one sorts by it,
 // dragging its right edge resizes it, and the arrows at either end scroll
 // the columns sideways.
-func (m *Model[T]) header(st *Styles) bloom.Child {
+func (m *Model[T]) titles(st *Styles) bloom.Child {
 	p := &m.laid
-	line := m.titles(st)
+	line := m.line(nil, m.separator(st, lipgloss.NewStyle()), func(i int) bloom.Child { return m.title(st, i) })
 	// With room right of the columns, the mark that more are scrolled off
 	// that side goes at the right edge.
 	if n := len(p.cols); p.right && n > 0 {
@@ -140,54 +115,47 @@ func (m *Model[T]) header(st *Styles) bloom.Child {
 	return line
 }
 
-// titles is the line of the columns' titles, on fill.
-func (m *Model[T]) titles(st *Styles) bloom.Child {
+// title is the title of the column placed at i, with its edge.
+func (m *Model[T]) title(st *Styles, i int) bloom.Child {
 	p := &m.laid
-	return m.line(st, lipgloss.NewStyle(), nil, func(s *slot, i int) bloom.Child {
-		c := s.c
-		col := &m.cols[c]
-		title, hs := col.title, st.Header
-		if c == m.sortCol {
-			hs = st.HeaderSorted
-			if g := pick(m.desc, st.SortDesc, st.SortAsc); g != "" {
-				title += " " + g
-			}
+	s := &p.cols[i]
+	h := m.header(s)
+	title, hs := h.Title, st.Header
+	if h.Sorted {
+		hs = st.HeaderSorted
+		if g := pick(h.Desc, st.SortDesc, st.SortAsc); g != "" {
+			title += " " + g
 		}
-		hs = hs.Align(col.align)
-		text := bloom.Text(title).Style(hs).Truncate()
-		if col.compare != nil {
-			text = text.HoverStyle(st.HeaderHover.Align(col.align)).On(on.Click(func() tea.Cmd {
-				if m.edit != nil {
-					return nil
-				}
-				return m.cycle(c)
-			}))
-		}
-		pad := min(st.Pad, s.w/2)
-		menu := m.rightClick(TargetHeader, "", none, c)
-		if pad == 0 {
-			return bloom.Box(lipgloss.NewStyle(), text).On(menu)
-		}
-		// The first column scrolled to says there are more before it, and
-		// the last there are more after it, and a click on either scrolls.
-		var lead, tail bloom.Child
-		if p.left && !s.pinned && (i == 0 || p.cols[i-1].pinned) {
-			lead = m.more(st, st.MoreLeft, -1)
-		}
-		if p.right && i == len(p.cols)-1 && p.width-(s.x+s.w) < ansi.StringWidth(st.MoreRight) {
-			tail = m.more(st, st.MoreRight, 1)
-		} else {
-			tail = m.handle(st, c)
-		}
-		return bloom.Row(bloom.Fixed(pad, lead), bloom.Fill(text), bloom.Fixed(pad, tail)).On(menu)
-	})
+	}
+	text := bloom.Text(title).Style(hs.Align(h.Align)).Truncate()
+	if h.Sortable {
+		text = text.HoverStyle(st.HeaderHover.Align(h.Align))
+	}
+	text = text.On(h.Handlers()...)
+	pad := min(st.Pad, s.w/2)
+	if pad == 0 {
+		return text
+	}
+	// The first column scrolled to says there are more before it, and the
+	// last there are more after it, and a click on either scrolls.
+	var lead, tail bloom.Child
+	if p.left && !s.pinned && (i == 0 || p.cols[i-1].pinned) {
+		lead = m.more(st, st.MoreLeft, -1)
+	}
+	if p.right && i == len(p.cols)-1 && p.width-(s.x+s.w) < ansi.StringWidth(st.MoreRight) {
+		tail = m.more(st, st.MoreRight, 1)
+	} else {
+		tail = bloom.Text(pick(h.Edge, st.Handle, "")).Style(st.HandleStyle).On(h.EdgeHandlers()...)
+	}
+	return bloom.Row(bloom.Fixed(pad, lead), bloom.Fill(text), bloom.Fixed(pad, tail)).
+		On(m.rightClick(TargetHeader, "", none, s.c))
 }
 
 // more is the mark that columns are scrolled off one side, dir -1 for the
 // left and 1 for the right, which a click scrolls toward.
 func (m *Model[T]) more(st *Styles, glyph string, dir int) bloom.Child {
 	return bloom.Text(glyph).Style(st.MoreStyle).On(on.Click(func() tea.Cmd {
-		m.scroll(dir)
+		m.ScrollColumns(dir)
 		return nil
 	}))
 }
@@ -200,39 +168,9 @@ type resizing struct {
 	active, hovered  bool
 }
 
-// handle is the right edge of column c's title: dragging it resizes the
-// column, and a double click gives it back the width of its values.
-func (m *Model[T]) handle(st *Styles, c int) bloom.Child {
-	shown := (m.resize.hovered && m.resize.hover == c) || (m.resize.active && m.resize.col == c)
-	glyph := ""
-	if shown {
-		glyph = st.Handle
-	}
-	return bloom.Text(glyph).Style(st.HandleStyle).On(
-		on.Hover(func(over bool) tea.Cmd {
-			switch {
-			case over:
-				m.resize.hover, m.resize.hovered = c, true
-			case m.resize.hover == c:
-				m.resize.hovered = false
-			}
-			return nil
-		}),
-		on.Drag(func(e on.Event) tea.Cmd {
-			if !m.resize.active {
-				m.resize.active, m.resize.col, m.resize.from = true, c, m.widthOf(c)
-			}
-			m.SetWidth(c, max(m.resize.from+e.Screen.X-e.Start.X, 1))
-			if e.Done {
-				m.resize.active = false
-			}
-			return nil
-		}),
-		on.DoubleClick(func() tea.Cmd {
-			m.SetWidth(c, 0)
-			return nil
-		}),
-	)
+// on reports whether column c's edge is dragged, or under the pointer.
+func (r *resizing) on(c int) bool {
+	return (r.hovered && r.hover == c) || (r.active && r.col == c)
 }
 
 // rule is the line under the header, and over the footer, meeting the
@@ -257,28 +195,24 @@ func (m *Model[T]) rule(st *Styles, cross string) bloom.Child {
 	})
 }
 
-// content is the content of a row of the collection: the gutter, with the
-// cursor's lead and the selection's check, and the row's cells.
-func (m *Model[T]) content(cr collection.Row) bloom.Child {
-	e, ok := m.entryOf(cr.Source, cr.Index)
-	if !ok {
-		return nil
-	}
+// drawRow is the table's own look of the row shown as cr and e: the gutter
+// and the row's cells.
+func (m *Model[T]) drawRow(cr *collection.Row, e entry) bloom.Child {
 	st := &m.drawn
 	if e.row < 0 {
-		return m.heading(st, &cr, e)
+		return m.heading(st, cr, e)
 	}
-	row := m.data[e.row]
 	fill, ink := cr.Fill, cr.Ink
 	striped := !cr.Cursor && !cr.Hovered && cr.At%2 == 1 && style.HasColor(st.Stripe.GetBackground())
 	if striped {
 		fill = st.Stripe
 		ink = st.Rows.Text.Onto(fill)
 	}
-	node := m.line(st, fill, m.gutter(st, &cr, fill), func(s *slot, _ int) bloom.Child {
-		return m.cell(st, &cr, e, row, s, fill, ink)
+	node := m.line(m.gutter(st, cr, fill), m.separator(st, fill), func(i int) bloom.Child {
+		s := &m.laid.cols[i]
+		c := m.cellOf(cr, e, s.c, s.w)
+		return m.cell(st, &c, s.w, fill, ink)
 	})
-	node = node.On(m.rightClick(TargetRow, cr.Key, e, -1))
 	if striped {
 		return bloom.Box(fill, node)
 	}
@@ -286,8 +220,7 @@ func (m *Model[T]) content(cr collection.Row) bloom.Child {
 }
 
 // heading is the heading of group e, shown as r: the gutter, the arrow that
-// says whether it's folded, its name and how many rows it has. A click
-// folds it, or shows its rows.
+// says whether it's folded, its name and how many rows it has.
 func (m *Model[T]) heading(st *Styles, r *collection.Row, e entry) bloom.Child {
 	fill := r.Fill
 	ts := style.Onto(st.Rows.Heading, fill)
@@ -298,23 +231,9 @@ func (m *Model[T]) heading(st *Styles, r *collection.Row, e entry) bloom.Child {
 	if arrow != "" {
 		arrow += " "
 	}
-	g, k := e.group, r.Key
 	text := bloom.Text(arrow + e.group + " · " + strconv.Itoa(e.size)).Style(ts).Truncate()
 	kids := []bloom.Child{bloom.Fixed(m.laid.gutter, m.gutter(st, r, fill)), bloom.Fixed(min(st.Pad, 1), nil), bloom.Fill(text)}
-	return bloom.Box(fill, bloom.Row(kids...)).On(
-		on.Click(func() tea.Cmd {
-			if m.edit != nil {
-				return nil
-			}
-			m.rows.SetCursor(k)
-			m.Fold(g, !m.folded[g]) // as it is now, not as it was drawn
-			return m.moved()
-		}),
-		// Each click folds it or shows its rows: the second of two isn't
-		// also the rows' double click, which would fold it again.
-		on.DoubleClick(func() tea.Cmd { return nil }),
-		m.rightClick(TargetGroup, k, e, -1),
-	)
+	return bloom.Box(fill, bloom.Row(kids...))
 }
 
 // gutter is the gutter of row r, on fill: the cursor's lead, and the
@@ -356,70 +275,45 @@ func (m *Model[T]) gutter(st *Styles, r *collection.Row, fill lipgloss.Style) bl
 	return bloom.Row(parts...)
 }
 
-// cell is the cell of row, shown as r and e, in the column s places, on
-// fill, its text in ink.
-func (m *Model[T]) cell(st *Styles, r *collection.Row, e entry, row T, s *slot, fill lipgloss.Style, ink collection.RowText) bloom.Child {
-	c, i := s.c, e.row
-	col := &m.cols[c]
-	pad := min(st.Pad, s.w/2)
-	current := m.cursor == CursorCell && r.Cursor && c == m.col
-	if m.edit != nil && m.edit.key == r.Key && m.edit.col == c {
+// cell is cell c, w cells wide with its padding, on fill, its text in ink.
+func (m *Model[T]) cell(st *Styles, c *Cell[T], w int, fill lipgloss.Style, ink collection.RowText) bloom.Child {
+	pad := min(st.Pad, w/2)
+	if in := m.inputOf(c); in != nil {
 		// The input draws the cell edited, on the row's own fill, a line
 		// tall, as rows are: what's wrong with what's typed shows beside it.
-		in := m.edit.in
 		box := lipgloss.NewStyle().Padding(0, pad).Inherit(fill)
 		why := ""
 		if err := in.Err(); err != nil && in.ShowsErr() {
 			why = err.Error()
 		}
-		slot := bloom.Fixed(1, bloom.Box(box, in).On(on.ClickOutside(m.commitEdit))).Tooltip(why).TooltipOpen(why != "")
-		return bloom.Column(slot)
+		return bloom.Column(bloom.Fixed(1, bloom.Box(box, in).On(m.cellHandlers(c)...)).Tooltip(why).TooltipOpen(why != ""))
 	}
-	if current {
-		if r.Focused {
+	if c.Current {
+		if c.Focused {
 			fill, ink = st.Cell, st.CellText.Onto(st.Cell)
 		} else {
 			fill, ink = st.CellBlurred, st.Rows.Text.Onto(st.CellBlurred)
 		}
 	}
 	var node bloom.Child
-	v := col.value(row)
+	col := &m.cols[c.Column]
 	if col.render != nil {
-		box := lipgloss.NewStyle().Padding(0, pad).Inherit(fill)
-		node = bloom.Box(box, col.render(Cell[T]{
-			Row: row, Key: r.Key, Column: c, Value: v, Matches: m.cellMatches(i, c, r.Matches),
-			Width: max(s.w-2*pad, 0), Cursor: r.Cursor, Current: current, Focused: r.Focused,
-			Selected: r.Selected, Hovered: r.Hovered, Ink: ink,
-		}))
+		c.Ink = ink
+		node = bloom.Box(lipgloss.NewStyle().Padding(0, pad).Inherit(fill), col.render(*c))
 	} else {
 		base := ink.Text
-		if col.tone != nil && (!current || !r.Focused) {
-			ts := pick(r.Cursor && r.Focused, st.CursorTone, st.Tone)
-			if ts != nil {
-				base = style.Onto(ts(col.tone(row)), fill)
+		if col.tone != nil && (!c.Current || !c.Focused) {
+			if ts := pick(c.Cursor && c.Focused, st.CursorTone, st.Tone); ts != nil {
+				base = style.Onto(ts(col.tone(c.Row)), fill)
 			}
 		}
-		text := collection.Highlight(v, m.cellMatches(i, c, r.Matches), base, ink.Match)
+		text := collection.Highlight(c.Value, c.Matches, base, ink.Match)
 		node = bloom.Text(text).Style(base.Padding(0, pad).Align(col.align)).Truncate()
 	}
-	if m.cursor != CursorCell {
-		return node
+	if hs := m.cellHandlers(c); hs != nil {
+		return bloom.Box(lipgloss.NewStyle(), node).On(hs...)
 	}
-	k := r.Key
-	return bloom.Box(lipgloss.NewStyle(), node).On(
-		on.ClickAt(func(e on.Event) tea.Cmd { return m.clickCell(k, c, e) }),
-		on.DoubleClick(func() tea.Cmd {
-			if !m.cols[c].editable {
-				return on.Pass
-			}
-			m.col = c
-			if !m.rows.SetCursor(k) {
-				return nil
-			}
-			return m.Edit()
-		}),
-		m.rightClick(TargetCell, k, e, c),
-	)
+	return node
 }
 
 // clickCell moves a cell cursor to column c of the row with key k, as a
@@ -574,7 +468,8 @@ func (m *Model[T]) skeleton(st *Styles) bloom.Child {
 		h := ctx.Height()
 		lines := make([]bloom.Child, 0, h)
 		for y := range h {
-			lines = append(lines, bloom.Fixed(1, m.line(st, lipgloss.NewStyle(), nil, func(s *slot, _ int) bloom.Child {
+			lines = append(lines, bloom.Fixed(1, m.line(nil, m.separator(st, lipgloss.NewStyle()), func(i int) bloom.Child {
+				s := &m.laid.cols[i]
 				pad := min(st.Pad, s.w/2)
 				inner := max(s.w-2*pad, 0)
 				// Bars of a few widths, from half the cell to most of it,

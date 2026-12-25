@@ -18,17 +18,22 @@ func (m *Model[T]) sync(f *bloom.Frame) {
 		return
 	}
 	if r, ok := f.Rect(m.rows.ListID()); ok {
-		m.settle(&m.drawn, r.Dx())
+		w := r.Dx()
+		if m.custom {
+			w = m.laid.width // as wide as the program's view says they are
+		}
+		m.settle(m.sizes, w)
 	}
 }
 
-// settle places the columns in rows width cells wide, with the styles st,
-// as [Model.place] does, and moves a cell cursor on a column left out, for
+// settle places the columns in rows width cells wide, with the room sz says
+// goes around their values, as [Model.place] does, and moves a cell cursor on a column left out, for
 // want of room, to the nearest column that isn't, putting back a cell being
 // edited there. It doesn't run OnMove: the cursor's row hasn't changed, and
 // the column it's on shows in [Model.CursorColumn].
-func (m *Model[T]) settle(st *Styles, width int) {
-	m.laid = m.place(st, width)
+func (m *Model[T]) settle(sz Sizes, width int) {
+	m.sizes = sz
+	m.laid = m.place(sz, width)
 	if m.cursor != CursorCell || len(m.laid.order) == 0 || slices.Contains(m.laid.order, m.col) {
 		return
 	}
@@ -41,7 +46,7 @@ func (m *Model[T]) settle(st *Styles, width int) {
 	}
 	m.col = near
 	m.CancelEdit()
-	m.laid = m.place(st, width) // kept in reach of the cursor's column
+	m.laid = m.place(sz, width) // kept in reach of the cursor's column
 }
 
 // SortBy sorts the rows by column c, an index into the columns given,
@@ -74,9 +79,10 @@ func (m *Model[T]) sorted() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// cycle sorts by column c, as a click on its title does: by it, then
-// reversed, then in the order the rows were given in.
-func (m *Model[T]) cycle(c int) tea.Cmd {
+// ToggleSort sorts by column c, as a click on its title does: by it, then
+// reversed, then in the order the rows were given in. Unlike [Model.SortBy],
+// it runs OnSort.
+func (m *Model[T]) ToggleSort(c int) tea.Cmd {
 	switch {
 	case c < 0 || c >= len(m.cols) || m.cols[c].compare == nil:
 		return nil
@@ -104,7 +110,7 @@ func (m *Model[T]) sortable() bool {
 // one sorted by, then in the order given.
 func (m *Model[T]) sortKey() tea.Cmd {
 	if m.cursor == CursorCell {
-		return m.cycle(m.col)
+		return m.ToggleSort(m.col)
 	}
 	pinned, rest := m.order()
 	order := slices.Concat(pinned, rest)
@@ -149,12 +155,12 @@ func (m *Model[T]) SetWidth(c, w int) *Model[T] {
 // layout drawn last placed it, or as wide as its values.
 func (m *Model[T]) widthOf(c int) int {
 	if s := m.laid.find(c); s != nil {
-		return max(s.w-2*m.drawn.Pad, 1)
+		return max(s.w-2*m.sizes.Pad, 1)
 	}
 	if w := m.widths[c]; w > 0 {
 		return w
 	}
-	return m.natural[c]
+	return m.naturalOf(m.sizes, c)
 }
 
 // nudge makes the column under a cell cursor by cells wider, or narrower.
@@ -189,13 +195,14 @@ func (m *Model[T]) step(dir int) tea.Cmd {
 		m.replace()
 		return m.moved()
 	}
-	m.scroll(dir)
+	m.ScrollColumns(dir)
 	return nil
 }
 
-// scroll scrolls the columns that aren't pinned by n, while they don't all
-// fit.
-func (m *Model[T]) scroll(n int) bool {
+// ScrollColumns scrolls the columns that aren't pinned by n columns, to the
+// right, or with n negative, to the left, while they don't all fit, reporting
+// whether it did.
+func (m *Model[T]) ScrollColumns(n int) bool {
 	if n == 0 || (n < 0 && !m.laid.left) || (n > 0 && !m.laid.right) {
 		return false
 	}
@@ -208,7 +215,7 @@ func (m *Model[T]) scroll(n int) bool {
 // key pressed next acts on what's shown after this one.
 func (m *Model[T]) replace() {
 	if m.laid.width > 0 {
-		m.settle(&m.drawn, m.laid.width)
+		m.settle(m.sizes, m.laid.width)
 		m.hoff = m.laid.hoff
 	}
 }

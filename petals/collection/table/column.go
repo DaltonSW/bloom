@@ -115,7 +115,8 @@ func (c Column[T]) Editable(validate func(value string) error) Column[T] {
 	return c
 }
 
-// Cell is a cell of a table as it's drawn, for [Column.Render].
+// Cell is a cell of a table as it's drawn, for [Column.Render], and for a
+// view of the program's, from [Row.Cell].
 type Cell[T any] struct {
 	// Row is the cell's row, Key its key, and Column the index of its
 	// column, in the order the columns were given.
@@ -126,15 +127,20 @@ type Cell[T any] struct {
 	// matched it, as byte offsets into it, for [collection.Highlight].
 	Value   string
 	Matches []int
-	// Width is how many cells wide it's drawn, its padding not counted.
+	// Width is how many cells wide it's drawn, its padding not counted, or 0 in
+	// a column that isn't shown.
 	Width int
 	// Cursor is set for a cell on the cursor's row, and Current for the cell
 	// under the cursor itself, with a cell cursor. Focused is set while the
 	// table has focus, Selected for a marked row, and Hovered while the
 	// pointer is over the row.
 	Cursor, Current, Focused, Selected, Hovered bool
-	// Ink is the styles of text drawn on the cell, onto its fill.
+	// Ink is the styles of text drawn on the cell, onto its fill. It's empty
+	// in a view of the program's, which sets it for [Cell.Content].
 	Ink collection.RowText
+
+	m   *Model[T]
+	ent entry
 }
 
 // trackFor is the column's sizing, at natural, the width of its widest

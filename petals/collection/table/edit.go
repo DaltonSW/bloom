@@ -5,8 +5,6 @@
 package table
 
 import (
-	"slices"
-
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
 )
@@ -63,9 +61,9 @@ func (m *Model[T]) CancelEdit() *Model[T] {
 	return m
 }
 
-// commitEdit commits what's typed into the cell being edited, as a click
+// CommitEdit commits what's typed into the cell being edited, as a click
 // outside it does, or when it isn't valid, puts the cell back.
-func (m *Model[T]) commitEdit() tea.Cmd {
+func (m *Model[T]) CommitEdit() tea.Cmd {
 	if m.edit == nil {
 		return nil
 	}
@@ -83,11 +81,11 @@ func (m *Model[T]) commit(value string) tea.Cmd {
 		return nil
 	}
 	m.CancelEdit()
-	at := slices.IndexFunc(m.view, func(e entry) bool { return e.row >= 0 && m.keyOf(e.row) == ed.key })
-	if at < 0 {
+	e, ok := m.entryAt(ed.key)
+	if !ok {
 		return nil
 	}
-	ev := m.event(m.view[at])
+	ev := m.event(e)
 	ev.Column = ed.col
 	msg := EditMsg[T]{Event: ev, Value: value}
 	if m.onEdit != nil {
