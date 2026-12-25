@@ -231,18 +231,54 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 	if marked, ok := m.withMarker(st, cols, j, row.Depth, box); ok {
 		node = bloom.Box(lipgloss.NewStyle(), marked).On(handlers...)
 	}
+	if m.underFn != nil {
+		if c := m.underFn(row); c != nil {
+			node = bloom.Column(bloom.Auto(node), bloom.Auto(m.under(ctx, st, cols, &row, j, c)))
+		}
+	}
 	// The gap below a row of a tree with guides carries them on, as the
 	// list's own gap can't.
 	if st.Gap > 0 && !m.flat && guided(st) && j < m.count()-1 {
-		under, arrow := m.below(&row, j)
-		gap := bloom.Row(
-			bloom.Fixed(cols.lead+st.Pad, nil),
-			bloom.Fixed(cols.indent*row.Depth, lines(under, row.Depth, cols.indent, st.Guide, st.GuideStyle)),
-			bloom.Fixed(cols.branch, lines(arrow, 1, cols.branch, st.Guide, st.GuideStyle)),
-		)
-		node = bloom.Column(bloom.Auto(node), bloom.Fixed(st.Gap, gap))
+		node = bloom.Column(bloom.Auto(node), bloom.Fixed(st.Gap, bloom.Row(m.beside(st, cols, &row, j)...)))
 	}
 	return node
+}
+
+// under is c, what [Model.RenderUnder] draws under row j, r: in line with
+// the row's content, with a tree's guides carried on beside it.
+func (m *Model) under(ctx bloom.Context, st *Styles, cols columns, r *Row, j int, c bloom.Child) bloom.Child {
+	k := r.Key
+	c = bloom.Auto(c).On(
+		// A drag from it starts from its row.
+		on.Down(func() tea.Cmd {
+			m.held.key, m.held.at = k, j
+			return nil
+		}),
+		on.Click(func() tea.Cmd {
+			cmd, _ := m.target(ctx, j, k, nil)
+			return cmd
+		}),
+	)
+	return bloom.Row(append(m.beside(st, cols, r, j),
+		bloom.Fixed(cols.check, nil), bloom.Fill(c), bloom.Fixed(st.Pad, nil))...)
+}
+
+// beside is what goes left of what's drawn below row j, r: the room its
+// lead takes, and in a tree, its indent and its arrow, with the guides
+// carried on down them.
+func (m *Model) beside(st *Styles, cols columns, r *Row, j int) []bloom.Child {
+	cells := []bloom.Child{bloom.Fixed(cols.lead+st.Pad, nil)}
+	if m.flat {
+		return cells
+	}
+	var under, arrow uint64
+	if guided(st) {
+		under, arrow = m.below(r, j)
+	}
+	return append(cells,
+		bloom.Fixed(cols.indent*r.Depth, lines(under, r.Depth, cols.indent, st.Guide, st.GuideStyle)),
+		bloom.Fixed(cols.branch, lines(arrow, 1, cols.branch, st.Guide, st.GuideStyle)),
+	)
 }
 
 // treeCells adds to cells those of row j, r, of a tree: its indent, with

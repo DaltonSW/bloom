@@ -54,6 +54,7 @@ type Model struct {
 	mode      SelectionMode
 	render    func(r Row) bloom.Child
 	arrowFn   func(r Row) bloom.Child
+	underFn   func(r Row) bloom.Child
 	styles    Styles
 	stylesFn  func() Styles
 	keys      key.Keys[KeyMap]
@@ -157,6 +158,13 @@ func (m *Model) Selection(mode SelectionMode) *Model {
 // item's text, with the letters a filter matched in [RowText] Match, and
 // for a disabled item, its reason.
 func (m *Model) Render(fn func(r Row) bloom.Child) *Model { m.render = fn; return m }
+
+// RenderUnder sets fn to draw what goes under a row, such as the details of
+// one that's opened, as tall as it asks to be, or nil for nothing. It isn't
+// part of the row: the row's fill isn't under it, and a click on it only
+// moves the cursor to the row, neither activating it nor marking it. It is
+// kept in sight with the row while the cursor's on it, as far as they fit.
+func (m *Model) RenderUnder(fn func(r Row) bloom.Child) *Model { m.underFn = fn; return m }
 
 // RenderArrow sets fn to draw the arrow of a branch of a tree, in place of
 // [Styles] Expanded and Collapsed, whenever it returns something: such as a

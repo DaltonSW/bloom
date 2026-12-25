@@ -516,12 +516,12 @@ func (s *Model) edgeBar(ctx bloom.Context, st *Styles, node bloom.BoxNode, frame
 // filled is the rows, with filler under them in the room they leave.
 func (s *Model) filled(st *Styles, filler bloom.Child) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
+		// Each row is a line tall, or more with something under it.
 		n, gap := s.Rows.Len(), max(st.Rows.Gap, 0)
-		lines := n + gap*max(n-1, 0)
-		if lines >= ctx.Height() {
+		if n+gap*max(n-1, 0) >= ctx.Height() {
 			return s.Rows
 		}
-		return bloom.Column(bloom.Fixed(lines, s.Rows), bloom.Fill(filler))
+		return bloom.Column(bloom.Auto(s.Rows), bloom.Fill(filler))
 	})
 }
 

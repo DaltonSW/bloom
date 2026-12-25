@@ -853,3 +853,41 @@ func TestBlurredTakesNoKeys(t *testing.T) {
 		t.Fatalf("blurred, a key moved the cursor to %q", row.Key)
 	}
 }
+
+// What's under a row is in line with its content, with a tree's guides
+// carried on beside it.
+func TestRenderUnder(t *testing.T) {
+	t.Parallel()
+
+	src := Items{
+		{Text: "src", Children: Items{{Text: "a.go"}, {Text: "b.go"}}},
+		{Text: "docs"},
+	}
+	st := DefaultStyles(style.Default().Scope)
+	st.Guide = GuideLines
+	m := New(src).Styles(st).HideScrollbar(true).RenderUnder(func(r Row) bloom.Child {
+		if r.Item.Text == "docs" {
+			return nil
+		}
+		return bloom.Text("under " + r.Item.Text)
+	})
+	m.SetExpanded("src", true)
+	var got []string
+	for line := range strings.SplitSeq(ansi.Strip(bloom.Render(24, 8, m)), "\n") {
+		if line = strings.TrimRight(line, " "); line != "" {
+			got = append(got, line)
+		}
+	}
+	want := []string{
+		"▎ ▾ src",
+		"  │ under src",
+		"  ├── a.go",
+		"  │   under a.go",
+		"  └── b.go",
+		"      under b.go",
+		"    docs",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
