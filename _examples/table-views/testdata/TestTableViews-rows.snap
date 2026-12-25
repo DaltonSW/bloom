@@ -1,0 +1,24 @@
+                                                                        
+    name                                  status      region       cpu  
+                                                                        
+  ▾ api-gateway                           running     eu-west      62%  
+  │ owner   mara                                                        
+  │ image   gateway:2.4.1                                               
+  │ note    12 of 12 replicas ready                                     
+                                                                        
+  ▸ auth                                  running     us-east      34%  
+  ▾ billing                               degraded    eu-west      91%  
+  │ owner   priya                                                       
+  │ image   billing:1.2.7                                               
+  │ note    restarted 4 times in the last hour                          
+                                                                        
+  ▸ search-index                          deploying   ap-south     48%  
+  ▾ notifier                              stopped     us-east       0%  
+  │ owner   joel                                                        
+  │ image   notifier:2.1.0                                              
+  │ note    stopped by joel, 3 days ago                                 
+                                                                        
+  ▸ ledger-sync                           running     eu-west      12%  
+  ▸ payments                              running     us-west      27%  
+                                                                        
+↑↓ move · enter open · / filter · s sort · o details · v view · …       

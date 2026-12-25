@@ -56,6 +56,11 @@ func TestTable(t *testing.T) {
 	h.Key("esc").WaitNot("selected")
 	beat(400)
 
+	// An arrow, or o, opens a service to show more of it.
+	h.Key("o").Wait("registry.internal/")
+	beat(900)
+	h.Key("o").WaitNot("registry.internal/")
+
 	// The filter matches any column.
 	h.Key("/").Type("eu-w").Wait("4 of 10")
 	beat(900)
@@ -104,7 +109,7 @@ func TestTable(t *testing.T) {
 	// scroll sideways past the pinned name.
 	h.Resize(70, 24).WaitNot("UPDATED")
 	beat(800)
-	h.Resize(48, 24).Wait("▸")
+	h.Resize(48, 24).Wait("▸│") // the mark of more columns, not a row's arrow
 	beat(600)
 	h.Locate(reel.Contains("joel")).Wheel(vt.MouseWheelRight)
 	h.Wait("◂")

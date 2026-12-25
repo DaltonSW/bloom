@@ -8,16 +8,17 @@
 // bar with its average under it, and the memory adds up in the footer. A
 // click on a title sorts by it, again the other way, and a drag of its edge
 // resizes it. Rows are marked with space, a click or a drag, and filtered as
-// / is typed into; with a cell cursor, the owner is edited in place. Grouped
-// by region, the groups fold, and while the services reload, a shine sweeps
-// across the skeleton in their place. A right click, or shift+f10, says what
-// a menu would be for.
+// / is typed into; with a cell cursor, the owner is edited in place. Each
+// service opens to show more of it under its row. Grouped by region, the
+// groups fold, and while the services reload, a shine sweeps across the
+// skeleton in their place. A right click, or shift+f10, says what a menu
+// would be for.
 //
 // Keys: the arrows (or j and k) move, left and right (h and l) move along
 // the cells or scroll the columns, s sorts and S reverses, space marks, /
-// filters, e edits the owner, c switches between a row and a cell cursor, v
-// changes the look, g groups by region, z folds a group and Z them all, r
-// reloads, and q quits.
+// filters, o opens a service, e edits the owner, c switches between a row
+// and a cell cursor, v changes the look, g groups by region, z folds a group
+// and Z them all, r reloads, and q quits.
 package main
 
 import (
@@ -148,7 +149,7 @@ func newModel() *model {
 	}
 	m.table = table.New(cols...).Key(func(s *service) string { return s.name }).SortBy(4, true).SetRows(services()).
 		SetID("services").FocusFrom(&m.focus).Title("Services").Selection(table.SelectMultiple).
-		Footer(true).NoMatch("No services match").
+		Footer(true).NoMatch("No services match").Detail(m.details).
 		StylesFunc(func() table.Styles {
 			sc := t.On(style.Surface)
 			return table.Shimmering(table.Joined(table.Boxed(looks[m.look].make(table.DefaultStyles(sc), sc), sc)))
@@ -178,6 +179,13 @@ func newModel() *model {
 	m.table.Focus()
 	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(t.Scope) })
 	return m
+}
+
+// details is what a service opens to show, under its row.
+func (m *model) details(s *service) bloom.Child {
+	sc := m.theme.On(style.Surface)
+	by := "deployed " + ago(s.updated) + " by " + cmp.Or(s.owner, "nobody")
+	return bloom.Text(sc.Text().Render(by) + "\n" + sc.Muted().Render("registry.internal/"+s.name+" · "+s.region))
 }
 
 // menuFor says what a menu opened for msg would be for.
