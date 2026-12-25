@@ -5,6 +5,7 @@
 package linebuf
 
 import (
+	"io"
 	"iter"
 	"slices"
 	"strings"
@@ -891,6 +892,41 @@ func (s Snapshot) Line(i int) string {
 
 // String returns the lines, joined with newlines.
 func (s Snapshot) String() string { return joinLines(s.root) }
+
+// writeSize is about how many bytes [Snapshot.WriteTo] writes at a time.
+const writeSize = 32 << 10
+
+// WriteTo writes the lines to w, joined with newlines, many to a write.
+func (s Snapshot) WriteTo(w io.Writer) (n int64, err error) {
+	if s.root == nil {
+		return 0, nil
+	}
+	buf := make([]byte, 0, min(s.root.bytes, writeSize))
+	flush := func() error {
+		k, werr := w.Write(buf)
+		n += int64(k)
+		if werr == nil && k < len(buf) {
+			werr = io.ErrShortWrite
+		}
+		buf = buf[:0]
+		return werr
+	}
+	for i, line := range s.Lines(0) {
+		if len(buf) > 0 && len(buf)+1+len(line) > writeSize {
+			if werr := flush(); werr != nil {
+				return n, werr
+			}
+		}
+		if i > 0 {
+			buf = append(buf, '\n')
+		}
+		buf = append(buf, line...)
+	}
+	if len(buf) > 0 {
+		err = flush()
+	}
+	return n, err
+}
 
 // Lines returns an iterator over the lines from line from on, and their
 // numbers.

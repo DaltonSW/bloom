@@ -87,6 +87,7 @@ See [Viewports](/content/viewports).
 | `NewBuffer(s)`, `SetContent(s)`, `SetLines(lines...)`, `Clear()` | replace or remove the lines |
 | `Append(lines...)` | add lines, measuring only them |
 | `Len()`, `Line(i)`, `Text(i)`, `String()` | read lines back, with or without their styles |
+| `WriteTo(w)` | write the lines to an `io.Writer`, such as a file, without joining them in memory |
 | `Find(re, line, at)`, `FindBefore(re, line, at)` | the next or previous match of a regular expression |
 | `Replace(from, to, text)`, `Insert(at, text)`, `Delete(from, to)`, `Edit(edits...)` | change the text, returning a `Change` that maps positions through it |
 | `Snapshot()`, `Restore(s)`, `Rev()` | take and restore the text for [undo](/input/editing#undo-with-snapshots), and count changes |

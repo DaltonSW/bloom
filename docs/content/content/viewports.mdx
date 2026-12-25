@@ -116,7 +116,7 @@ nothing is measured again. Positions can't be followed through a restore with a 
 selection with the snapshot. To build undo and redo from snapshots, see
 [Undo with snapshots](/input/editing#undo-with-snapshots).
 
-A snapshot's `Len`, `Line`, `Text`, `String`, and `Lines` are safe to call from another goroutine, so a `tea.Cmd`
+A snapshot's `Len`, `Line`, `Text`, `String`, `WriteTo`, and `Lines` are safe to call from another goroutine, so a `tea.Cmd`
 can save or search the text while the buffer goes on changing.
 
 ### Text from outside your program

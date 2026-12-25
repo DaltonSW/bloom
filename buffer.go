@@ -5,6 +5,7 @@
 package bloom
 
 import (
+	"io"
 	"iter"
 	"math"
 	"regexp"
@@ -386,6 +387,12 @@ func (b *Buffer) Text(i int) string {
 // String returns the buffer's lines, joined with newlines.
 func (b *Buffer) String() string { return b.s.String() }
 
+// WriteTo writes the buffer's lines to w, joined with newlines as
+// [Buffer.String] joins them, without making one string of them all. It
+// implements [io.WriterTo]. To write from another goroutine, such as to save
+// the text in a command, use [Snapshot.WriteTo].
+func (b *Buffer) WriteTo(w io.Writer) (int64, error) { return b.s.Snapshot().WriteTo(w) }
+
 // Rev counts the changes made to the buffer, each edit, line appended, and
 // time it is set, so that what is worked out from its text, such as the
 // matches of a search, can be kept until it changes.
@@ -622,6 +629,11 @@ func (s Snapshot) Text(i int) string {
 
 // String returns the lines, joined with newlines.
 func (s Snapshot) String() string { return s.s.String() }
+
+// WriteTo writes the lines to w, joined with newlines as [Snapshot.String]
+// joins them, without making one string of them all. It implements
+// [io.WriterTo].
+func (s Snapshot) WriteTo(w io.Writer) (int64, error) { return s.s.WriteTo(w) }
 
 // Lines returns an iterator over the lines, as they were given, with their
 // styles, and their numbers.
