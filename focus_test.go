@@ -159,6 +159,68 @@ func TestFocusVisible(t *testing.T) {
 	}
 }
 
+// TestFocusVisibleClickHandlers checks that focus the handlers of a click
+// move is hidden as focus the click moves is, whether they run at once or
+// are held back for a double click, and that handlers that leave the focus
+// alone leave it showing.
+func TestFocusVisibleClickHandlers(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		held    bool // the click waits, as it may be the first of a double click
+		handler func(f *Focus, r *Root) on.Handler
+		want    ID
+		visible bool
+	}{
+		{name: "a click", want: "b", handler: func(f *Focus, _ *Root) on.Handler {
+			return on.Click(func() tea.Cmd { f.Set("b"); return nil })
+		}},
+		{name: "a click held back", held: true, want: "b", handler: func(f *Focus, _ *Root) on.Handler {
+			return on.Click(func() tea.Cmd { f.Set("b"); return nil })
+		}},
+		{name: "a press", want: "b", handler: func(f *Focus, _ *Root) on.Handler {
+			return on.Drag(func(on.Event) tea.Cmd { f.Set("b"); return nil })
+		}},
+		{name: "a click leaving the focus alone", want: "a", visible: true, handler: func(*Focus, *Root) on.Handler {
+			return on.Click(func() tea.Cmd { return nil })
+		}},
+		{name: "a click stepping as tab does", want: "b", visible: true, handler: func(f *Focus, r *Root) on.Handler {
+			return on.Click(func() tea.Cmd { f.Next(r.Frame()); return nil })
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var f Focus
+			r := New(WithFocus(&f))
+			r.after = immediate
+			target := Text("go").On(tt.handler(&f, r))
+			if tt.held {
+				target = target.Selectable()
+			}
+			r.Render(10, 3, Column(
+				Text("a").ID("a").Focusable(),
+				Text("b").ID("b").Focusable(),
+				target,
+			))
+			f.Set("a")
+
+			cmd := r.ClickAt(0, 2)
+			if tt.held && !f.Is("a") {
+				t.Fatal("the click wasn't held back")
+			}
+			for _, msg := range drain(cmd) {
+				r.Update(msg)
+			}
+			if !f.Is(tt.want) || f.Visible() != tt.visible {
+				t.Fatalf("focused %q, visible %v; want %q, visible %v", f.Current(), f.Visible(), tt.want, tt.visible)
+			}
+		})
+	}
+}
+
 func TestFocusSession(t *testing.T) {
 	t.Parallel()
 

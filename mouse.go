@@ -218,6 +218,7 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 		if r.r.focus != nil {
 			r.r.focus.click(f, chain)
 		}
+		defer r.r.focus.clicking()()
 		cmds = f.clickOutside(cmds, msg, p, chain, floor)
 		cmds = f.down(cmds, msg, p, chain)
 		s.press = press{button: m.Button}
@@ -228,6 +229,7 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 			cmds = r.pressLeft(cmds, f, msg, p, chain)
 		}
 	case tea.MouseReleaseMsg:
+		defer r.r.focus.clicking()()
 		if m.Button == tea.MouseLeft || m.Button == tea.MouseNone {
 			cmds = r.endDrag(cmds, f, msg, p, chain)
 			if r.sel.dragging {
@@ -383,6 +385,7 @@ func (r *Root) runHeld(cmds []tea.Cmd) []tea.Cmd {
 	outer := r.mouse.routing
 	r.mouse.routing = f
 	defer func() { r.mouse.routing = outer }()
+	defer r.r.focus.clicking()()
 	for _, t := range h.targets {
 		if f != nil {
 			if i := f.find(t.key); i >= 0 {
