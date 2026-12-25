@@ -96,16 +96,10 @@ var (
 )
 
 // looks are how the footer can look, which v cycles through.
-var looks = []struct {
-	name string
-	look help.Look
-}{{"dots", help.Dots}, {"plain", help.Plain}, {"chips", help.Chips}, {"powerline", help.Powerline}}
+var looks = []help.Look{help.Dots, help.Plain, help.Chips, help.Powerline}
 
 // shapes are where the which-key can go, which space t w cycles through.
-var shapes = []struct {
-	name  string
-	shape help.Shape
-}{{"sheet", help.Sheet}, {"popup", help.Popup}, {"columns", help.Columns}}
+var shapes = []help.Shape{help.Sheet, help.Popup, help.Columns}
 
 // widths are how wide the footer can be, of the window, in percent, which
 // [ and ] step through.
@@ -179,7 +173,7 @@ func newModel() *model {
 	// The which-key names the toggles' group, which would be named "app"
 	// for its bindings' IDs, and goes by the files as a popup.
 	m.which = help.NewWhichKey(m.ui).
-		StylesFunc(func() help.WhichKeyStyles { return help.WhichKeyStylesFor(m.theme.Scope, shapes[m.shape].shape) }).
+		StylesFunc(func() help.WhichKeyStyles { return help.WhichKeyStylesFor(m.theme.Scope, shapes[m.shape]) }).
 		Annotate(m.annotate).
 		Group("space t", "toggle").
 		Near(func() bloom.ID { return paneFiles })
@@ -198,7 +192,7 @@ func newModel() *model {
 // barStyles are the footer's styles, in the look chosen, on a raised bar.
 func (m *model) barStyles() help.BarStyles {
 	bar := m.theme.On(style.Raised)
-	st := help.BarStylesFor(bar, looks[m.look].look)
+	st := help.BarStylesFor(bar, looks[m.look])
 	st.Bar = bar.Fill().Padding(0, 1)
 	return st
 }
@@ -287,7 +281,7 @@ func (m *model) handlers() []key.Handler {
 		key.Do(m.app.Look, func() tea.Cmd { m.look = (m.look + 1) % len(looks); return nil }),
 		key.Do(m.app.Shape, func() tea.Cmd {
 			m.shape = (m.shape + 1) % len(shapes)
-			m.status = "which-key shape: " + shapes[m.shape].name
+			m.status = "which-key shape: " + shapes[m.shape].String()
 			return nil
 		}),
 		key.Do(m.app.Narrow, func() tea.Cmd { m.width = min(m.width+1, len(widths)-1); return nil }),
@@ -342,7 +336,7 @@ func (m *model) layout() bloom.Child {
 	}
 	head := bloom.Row(
 		bloom.Text(" help ").Style(t.Tone(style.Primary, style.Solid, style.Idle)),
-		setting("look", looks[m.look].name),
+		setting("look", looks[m.look].String()),
 		setting("footer", strconv.Itoa(widths[m.width])+"%"),
 		setting("read-only", onOff(m.readOnly)),
 	).Gap(3)

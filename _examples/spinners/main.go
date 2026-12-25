@@ -286,7 +286,6 @@ func (m *model) layout() bloom.Child {
 		)),
 	).Gap(3)
 
-	motion := [...]string{"full", "reduced", "off"}[m.motion]
 	direction := "forward"
 	if m.reverse {
 		direction = "reversed"
@@ -294,7 +293,7 @@ func (m *model) layout() bloom.Child {
 	return bloom.Column(
 		bloom.Fill(bloom.Box(lipgloss.NewStyle().Padding(1, 2), body)),
 		bloom.Fixed(1, bloom.Row(
-			bloom.Auto(bloom.Text(" motion: "+motion+" · "+direction+" ·").Style(sc.Muted())),
+			bloom.Auto(bloom.Text(" motion: "+m.motion.String()+" · "+direction+" ·").Style(sc.Muted())),
 			bloom.Fill(m.bar),
 		).Gap(1)),
 	).Keys(

@@ -69,10 +69,8 @@ var (
 
 var (
 	looks     = []collection.Look{collection.Bar, collection.Inverted, collection.Arrow}
-	lookNames = []string{"bar", "inverted", "arrow"}
-	densities = []string{"compact", "comfortable"}
+	densities = []collection.Density{collection.Compact, collection.Comfortable}
 	modes     = []collection.SelectionMode{collection.SelectMultiple, collection.SelectSingle, collection.SelectNone}
-	modeNames = []string{"multiple", "single", "none"}
 )
 
 type model struct {
@@ -139,11 +137,7 @@ func newModel() *model {
 
 // styles are the list's, in the look and density chosen, on the panel.
 func (m *model) styles() collection.Styles {
-	density := collection.Compact
-	if m.density == 1 {
-		density = collection.Comfortable
-	}
-	return collection.StylesFor(m.theme.On(style.Surface), looks[m.look], density)
+	return collection.StylesFor(m.theme.On(style.Surface), looks[m.look], densities[m.density])
 }
 
 func (m *model) Init() tea.Cmd { return nil }
@@ -201,9 +195,9 @@ func (m *model) layout() bloom.Child {
 	}
 	head := bloom.Row(
 		bloom.Text(" collection ").Style(t.Tone(style.Primary, style.Solid, style.Idle)),
-		setting("look", lookNames[m.look]),
-		setting("density", densities[m.density]),
-		setting("selection", modeNames[m.mode]),
+		setting("look", looks[m.look].String()),
+		setting("density", densities[m.density].String()),
+		setting("selection", modes[m.mode].String()),
 	).Gap(3)
 
 	// The list's scrollbar is on the panel's right border.

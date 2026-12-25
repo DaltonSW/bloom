@@ -92,10 +92,7 @@ var tints = []*tint.Tint{
 }
 
 // shapes are where the palette can go, which s cycles through.
-var shapes = []struct {
-	name  string
-	shape palette.Shape
-}{{"dialog", palette.Dialog}, {"sheet", palette.Sheet}, {"inline", palette.Inline}}
+var shapes = []palette.Shape{palette.Dialog, palette.Sheet, palette.Inline}
 
 type model struct {
 	ui     *bloom.Root
@@ -134,7 +131,7 @@ func newModel() *model {
 		th := theme.New(t, colorprofile.TrueColor)
 		var styles []palette.Styles
 		for _, s := range shapes {
-			styles = append(styles, palette.StylesFor(th.Scope, s.shape))
+			styles = append(styles, palette.StylesFor(th.Scope, s))
 		}
 		m.themes, m.styles = append(m.themes, th), append(m.styles, styles)
 	}
@@ -241,7 +238,7 @@ func (m *model) handlers() []key.Handler {
 		}),
 		key.Do(m.app.Shape, func() tea.Cmd {
 			m.shape = (m.shape + 1) % len(shapes)
-			m.status = "palette shape: " + shapes[m.shape].name
+			m.status = "palette shape: " + shapes[m.shape].String()
 			return nil
 		}),
 	}
@@ -284,7 +281,7 @@ func (m *model) shapePage() palette.Page {
 	cmds := make([]palette.Command, len(shapes))
 	for i, s := range shapes {
 		cmds[i] = palette.Command{
-			ID: s.name, Title: s.name, Current: i == m.shape,
+			ID: s.String(), Title: s.String(), Current: i == m.shape,
 			Run: func() tea.Cmd { m.shape = i; return nil },
 		}
 	}
@@ -407,7 +404,7 @@ func (m *model) layout() bloom.Child {
 	}
 	head := bloom.Row(
 		bloom.Text(" notes ").Style(t.Tone(style.Primary, style.Solid, style.Idle)),
-		setting("palette", shapes[m.shape].name),
+		setting("palette", shapes[m.shape].String()),
 		setting("read-only", onOff(m.readOnly)),
 	).Gap(3)
 

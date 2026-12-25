@@ -317,8 +317,6 @@ func (m *model) layout() bloom.Child {
 	for _, p := range m.pipes {
 		panes = append(panes, bloom.Grow(1, bloom.Column(bloom.Auto(p.list))).Max(46))
 	}
-	look := [...]string{"plain", "tree", "boxed"}[m.look]
-	motion := [...]string{"full", "reduced", "off"}[m.motion]
 	return bloom.Column(
 		bloom.Fill(bloom.Box(lipgloss.NewStyle().Padding(1, 2), bloom.Column(
 			bloom.Auto(bloom.Row(panes...).Gap(4)),
@@ -327,7 +325,7 @@ func (m *model) layout() bloom.Child {
 				Style(sc.Subtle().Italic(true))),
 		))),
 		bloom.Fixed(1, bloom.Row(
-			bloom.Auto(bloom.Text(" look: "+look+" · motion: "+motion+" ·").Style(sc.Muted())),
+			bloom.Auto(bloom.Text(" look: "+m.look.String()+" · motion: "+m.motion.String()+" ·").Style(sc.Muted())),
 			bloom.Fill(m.bar),
 		).Gap(1)),
 	).Keys(

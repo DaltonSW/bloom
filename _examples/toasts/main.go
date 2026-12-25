@@ -196,7 +196,7 @@ func (m *model) cycleCorner() tea.Cmd {
 func (m *model) cycleMotion() tea.Cmd {
 	m.motion = (m.motion + 1) % (anim.Off + 1)
 	anim.SetMotion(m.motion)
-	return m.toasts.Show(toast.Neutral("Motion: " + [...]string{"full", "reduced", "off"}[m.motion]))
+	return m.toasts.Show(toast.Neutral("Motion: " + m.motion.String()))
 }
 
 func (m *model) View() tea.View {

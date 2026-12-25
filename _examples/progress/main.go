@@ -268,13 +268,12 @@ func (m *model) layout() bloom.Child {
 		bar(disks[i].name, d)
 	}
 
-	motion := [...]string{"full", "reduced", "off"}[m.motion]
 	return bloom.Column(
 		bloom.Fill(bloom.Box(lipgloss.NewStyle().Padding(1, 2), bloom.Row(
 			bloom.Grow(1, bloom.Column(rows...)).Max(72),
 		))),
 		bloom.Fixed(1, bloom.Row(
-			bloom.Auto(bloom.Text(" motion: "+motion+" ·").Style(sc.Muted())),
+			bloom.Auto(bloom.Text(" motion: "+m.motion.String()+" ·").Style(sc.Muted())),
 			bloom.Fill(m.bar),
 		).Gap(1)),
 	).Keys(
