@@ -5,6 +5,8 @@
 package feedback
 
 import (
+	"strconv"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
@@ -27,6 +29,16 @@ const (
 	// running step prints: its last three lines.
 	ChecklistBoxed
 )
+
+var checklistLookNames = [...]string{"plain", "tree", "boxed"}
+
+// String returns the look's name, such as "boxed".
+func (l ChecklistLook) String() string {
+	if int(l) < len(checklistLookNames) {
+		return checklistLookNames[l]
+	}
+	return "look(" + strconv.Itoa(int(l)) + ")"
+}
 
 // ChecklistGuide is the lines that join a sub-step to its step, in a
 // [ChecklistTree], each part as wide as [ChecklistStyles] Indent. Empty

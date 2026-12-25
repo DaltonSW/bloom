@@ -5,6 +5,8 @@
 package collection
 
 import (
+	"strconv"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
@@ -139,6 +141,16 @@ const (
 	Arrow
 )
 
+var lookNames = [...]string{"bar", "inverted", "arrow"}
+
+// String returns the look's name, such as "inverted".
+func (l Look) String() string {
+	if int(l) < len(lookNames) {
+		return lookNames[l]
+	}
+	return "look(" + strconv.Itoa(int(l)) + ")"
+}
+
 // Density is how much room a collection's rows take.
 type Density uint8
 
@@ -149,6 +161,16 @@ const (
 	// of their content.
 	Comfortable
 )
+
+var densityNames = [...]string{"compact", "comfortable"}
+
+// String returns the density's name, such as "compact".
+func (d Density) String() string {
+	if int(d) < len(densityNames) {
+		return densityNames[d]
+	}
+	return "density(" + strconv.Itoa(int(d)) + ")"
+}
 
 // DefaultStyles returns the styles for drawing on sc: the [Bar] look,
 // [Compact].

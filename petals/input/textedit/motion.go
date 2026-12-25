@@ -4,6 +4,8 @@
 
 package textedit
 
+import "strconv"
+
 // Motion is a way the caret moves.
 type Motion uint8
 
@@ -21,6 +23,19 @@ const (
 	DocStart                // to the start of the text
 	DocEnd                  // to the end of the text
 )
+
+var motionNames = [...]string{
+	"left", "right", "word-left", "word-right", "line-start", "line-end", "up", "down",
+	"page-up", "page-down", "doc-start", "doc-end",
+}
+
+// String returns the motion's name, such as "word-left".
+func (mo Motion) String() string {
+	if int(mo) < len(motionNames) {
+		return motionNames[mo]
+	}
+	return "motion(" + strconv.Itoa(int(mo)) + ")"
+}
 
 func (mo Motion) vertical() bool {
 	return mo == Up || mo == Down || mo == PageUp || mo == PageDown

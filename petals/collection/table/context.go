@@ -5,6 +5,8 @@
 package table
 
 import (
+	"strconv"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
@@ -28,6 +30,16 @@ const (
 	// TargetEmpty is the room below the rows, or the table with none.
 	TargetEmpty
 )
+
+var targetNames = [...]string{"row", "cell", "header", "group", "footer", "empty"}
+
+// String returns the target's name, such as "header".
+func (t Target) String() string {
+	if int(t) < len(targetNames) {
+		return targetNames[t]
+	}
+	return "target(" + strconv.Itoa(int(t)) + ")"
+}
 
 // ContextMsg is a right click on the table, or [KeyMap] Menu pressed, for
 // the program to open a menu of what can be done to what it was on, as

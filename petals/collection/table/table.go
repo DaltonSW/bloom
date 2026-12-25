@@ -44,6 +44,16 @@ const (
 	CursorCell
 )
 
+var cursorModeNames = [...]string{"row", "cell"}
+
+// String returns the mode's name, such as "cell".
+func (m CursorMode) String() string {
+	if int(m) < len(cursorModeNames) {
+		return cursorModeNames[m]
+	}
+	return "cursor(" + strconv.Itoa(int(m)) + ")"
+}
+
 // Model is a table of rows of type T: columns declared once, each with its
 // header and its cells, over rows that sort, filter, select and scroll, with
 // only the rows in sight laid out. Make one with [New].

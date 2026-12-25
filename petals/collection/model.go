@@ -6,6 +6,7 @@ package collection
 
 import (
 	"maps"
+	"strconv"
 	"time"
 
 	"bloomfx.dev/petals/internal/typeahead"
@@ -30,6 +31,16 @@ const (
 	// a click, marks every item from where marking started.
 	SelectMultiple
 )
+
+var selectionModeNames = [...]string{"none", "single", "multiple"}
+
+// String returns the mode's name, such as "multiple".
+func (m SelectionMode) String() string {
+	if int(m) < len(selectionModeNames) {
+		return selectionModeNames[m]
+	}
+	return "selection(" + strconv.Itoa(int(m)) + ")"
+}
 
 // Model is a collection: the items of a [Source], with a cursor over them, a
 // selection, a filter, and for a tree, what's expanded. It lays out only the

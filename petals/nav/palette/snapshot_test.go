@@ -14,22 +14,17 @@ import (
 // The frames are steep's snapshots, in testdata: run the tests with
 // UPDATE_SNAPSHOTS=true to write them anew.
 
-var shapes = []struct {
-	name  string
-	shape Shape
-}{{"dialog", Dialog}, {"sheet", Sheet}, {"inline", Inline}}
-
 // The palette open on its first page, with a page of themes and a mode, in
 // each shape, wide and narrow.
 func TestFrames(t *testing.T) {
 	t.Parallel()
 
 	for depth, sc := range depths() {
-		for _, sh := range shapes {
+		for _, sh := range []Shape{Dialog, Sheet, Inline} {
 			for _, size := range [][2]int{{80, 20}, {44, 14}} {
-				t.Run(fmt.Sprintf("%s-%s-%dx%d", depth, sh.name, size[0], size[1]), func(t *testing.T) {
+				t.Run(fmt.Sprintf("%s-%s-%dx%d", depth, sh, size[0], size[1]), func(t *testing.T) {
 					t.Parallel()
-					r := newRigWith(size[0], size[1], StylesFor(sc, sh.shape))
+					r := newRigWith(size[0], size[1], StylesFor(sc, sh))
 					r.readOnly = true
 					r.p.Mode("@", "go to", goTo(r)).Recent(3)
 					withTheme(r)

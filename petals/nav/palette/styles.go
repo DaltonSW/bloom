@@ -5,6 +5,8 @@
 package palette
 
 import (
+	"strconv"
+
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection/list"
@@ -29,6 +31,16 @@ const (
 	// last line and the commands above it, as vim's ":" does.
 	Inline
 )
+
+var shapeNames = [...]string{"dialog", "sheet", "inline"}
+
+// String returns the shape's name, such as "dialog".
+func (s Shape) String() string {
+	if int(s) < len(shapeNames) {
+		return shapeNames[s]
+	}
+	return "shape(" + strconv.Itoa(int(s)) + ")"
+}
 
 // Styles is how a palette looks, and where it goes. Build them from a
 // scope with [DefaultStyles] or [StylesFor].

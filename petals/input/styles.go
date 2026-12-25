@@ -6,6 +6,7 @@ package input
 
 import (
 	"image/color"
+	"strconv"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -133,6 +134,16 @@ const (
 	// prompt.
 	Inline
 )
+
+var lookNames = [...]string{"inset", "boxed", "underline", "inline"}
+
+// String returns the look's name, such as "boxed".
+func (l Look) String() string {
+	if int(l) < len(lookNames) {
+		return lookNames[l]
+	}
+	return "look(" + strconv.Itoa(int(l)) + ")"
+}
 
 // DefaultStyles returns the styles for drawing on sc, in the [Inset] look.
 func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Inset) }

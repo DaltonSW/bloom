@@ -5,6 +5,8 @@
 package help
 
 import (
+	"strconv"
+
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
@@ -101,6 +103,16 @@ const (
 	Powerline
 )
 
+var lookNames = [...]string{"dots", "plain", "chips", "powerline"}
+
+// String returns the look's name, such as "chips".
+func (l Look) String() string {
+	if int(l) < len(lookNames) {
+		return lookNames[l]
+	}
+	return "look(" + strconv.Itoa(int(l)) + ")"
+}
+
 // DefaultBarStyles returns the styles for a bar drawn on sc, in the [Dots]
 // look.
 func DefaultBarStyles(sc style.Scope) BarStyles { return BarStylesFor(sc, Dots) }
@@ -194,6 +206,16 @@ const (
 	// columns, groups first, each marked with an icon: zellij's modes.
 	Columns
 )
+
+var shapeNames = [...]string{"sheet", "popup", "columns"}
+
+// String returns the shape's name, such as "popup".
+func (s Shape) String() string {
+	if int(s) < len(shapeNames) {
+		return shapeNames[s]
+	}
+	return "shape(" + strconv.Itoa(int(s)) + ")"
+}
 
 // WhichKeyStyles is how a [WhichKey] looks, and where it goes. Build them
 // from a scope with [DefaultWhichKeyStyles] or [WhichKeyStylesFor].

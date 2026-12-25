@@ -5,6 +5,8 @@
 package tree
 
 import (
+	"strconv"
+
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/collection/internal/shell"
@@ -52,6 +54,16 @@ const (
 	// branch is told by its text, in bold.
 	IndentOnly
 )
+
+var guidesNames = [...]string{"square", "rounded", "arrows-only", "indent-only"}
+
+// String returns the guides' name, such as "rounded".
+func (g Guides) String() string {
+	if int(g) < len(guidesNames) {
+		return guidesNames[g]
+	}
+	return "guides(" + strconv.Itoa(int(g)) + ")"
+}
 
 // Styles is how a tree looks. Build them from a theme with [DefaultStyles]
 // or [StylesFor].

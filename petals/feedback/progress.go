@@ -7,6 +7,7 @@ package feedback
 import (
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"bloomfx.dev/bloom/anim"
@@ -36,6 +37,27 @@ const (
 	// there's a rate to go by.
 	ETA
 )
+
+var readoutNames = [...]string{"percent", "count", "rate", "elapsed", "eta"}
+
+// String returns the readouts' names joined by "|", such as "percent|eta",
+// or "none".
+func (r Readout) String() string {
+	if r == 0 {
+		return "none"
+	}
+	var names []string
+	for i, n := range readoutNames {
+		if bit := Readout(1) << i; r&bit != 0 {
+			names = append(names, n)
+			r &^= bit
+		}
+	}
+	if r != 0 { // bits that are no readout
+		names = append(names, "readout("+strconv.Itoa(int(r))+")")
+	}
+	return strings.Join(names, "|")
+}
 
 // rateWindow is how far back the rate looks: a rate from longer ago than
 // it counts for less than a third, and one without an update for longer
