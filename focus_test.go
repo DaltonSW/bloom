@@ -220,6 +220,99 @@ func TestFocusSession(t *testing.T) {
 	}
 }
 
+// TestFocusSetScopes checks that a click on a file in another folder can
+// replace the scopes, with Pop then going out through that file's folders.
+func TestFocusSetScopes(t *testing.T) {
+	t.Parallel()
+
+	var f Focus
+	r := New(WithFocus(&f))
+	jump := func() tea.Cmd {
+		f.SetScopes(FocusScope{ID: "in b", Return: "b"}, FocusScope{ID: "in c", Return: "c"})
+		f.Set("c1")
+		return nil
+	}
+	r.Render(20, 6, Column(
+		Text("a").ID("a").Focusable(),
+		Auto(Text("a1").ID("a1").Focusable()).ID("in a").Scope(),
+		Text("b").ID("b").Focusable(),
+		Auto(Column(
+			Text("c").ID("c").Focusable(),
+			Auto(Column(
+				Text("c1").ID("c1").Focusable().On(on.Click(jump)),
+				Text("c2").ID("c2").Focusable(),
+			)).ID("in c").Scope(),
+		)).ID("in b").Scope(),
+	))
+
+	f.Set("a")
+	f.Push("in a")
+	f.Set("a1")
+	r.ClickAt(0, 5)
+	if !f.Is("a1") {
+		t.Fatalf("a click outside the scope focused %q", f.Current())
+	}
+	r.ClickAt(0, 4)
+	if !f.Is("c1") || f.Scope() != "in c" {
+		t.Fatalf("the click focused %q in %q, want c1 in in c", f.Current(), f.Scope())
+	}
+
+	// Jumping to the node already focused isn't a move.
+	s := f.Session()
+	r.ClickAt(0, 4)
+	if !f.Holds(s) {
+		t.Fatal("jumping to the focused node ended its session")
+	}
+
+	for _, want := range []ID{"c2", "c1"} {
+		f.Next(r.Frame())
+		if !f.Is(want) {
+			t.Fatalf("Next focused %q, want %q", f.Current(), want)
+		}
+	}
+	for _, want := range []FocusScope{{ID: "in b", Return: "c"}, {Return: "b"}} {
+		f.Pop()
+		if f.Scope() != want.ID || !f.Is(want.Return) {
+			t.Fatalf("Pop focused %q in %q, want %q in %q", f.Current(), f.Scope(), want.Return, want.ID)
+		}
+	}
+}
+
+// TestFocusScopes checks that the scopes given and returned are copies, that
+// setting them leaves the focus alone, and that Clear leaves them alone.
+func TestFocusScopes(t *testing.T) {
+	t.Parallel()
+
+	var f Focus
+	f.Set("open")
+	f.Push("dialog")
+	f.Set("tree")
+	outer := f.Scopes()
+	if want := []FocusScope{{ID: "dialog", Return: "open"}}; !slices.Equal(outer, want) {
+		t.Fatalf("Scopes = %v, want %v", outer, want)
+	}
+
+	set := append(slices.Clone(outer), FocusScope{ID: "folder", Return: "tree"})
+	want := slices.Clone(set)
+	f.SetScopes(set...)
+	set[1].ID = "changed"
+	f.Scopes()[0].ID = "changed"
+	if got := f.Scopes(); !slices.Equal(got, want) {
+		t.Fatalf("Scopes = %v, want %v", got, want)
+	}
+
+	f.Clear()
+	if !f.Current().IsZero() || f.Scope() != "folder" {
+		t.Fatalf("Clear left %q focused in %q, want none in folder", f.Current(), f.Scope())
+	}
+
+	f.Set("tree")
+	f.SetScopes()
+	if f.Scope() != "" || len(f.Scopes()) != 0 || !f.Is("tree") {
+		t.Fatalf("SetScopes with none left %v, with %q focused", f.Scopes(), f.Current())
+	}
+}
+
 // scrolledForm is fields a to f, one to a row, in a scroll with ID "form"
 // showing from row y, inside the scope "panel", after a field "top" outside
 // it and before "end".

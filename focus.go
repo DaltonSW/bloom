@@ -63,7 +63,7 @@ import (
 //	}
 type Focus struct {
 	current ID
-	scopes  []focusScope
+	scopes  []FocusScope
 	moves   uint64 // how many times current has changed, for FocusSession
 	// clicked is set once a click focused the current node, until a key is
 	// pressed or moves the focus, for Visible.
@@ -83,8 +83,14 @@ type FocusSession struct {
 // or "" when none was.
 func (s FocusSession) ID() ID { return s.id }
 
-type focusScope struct {
-	id, prev ID
+// FocusScope is a scope the focus is confined to, as [Focus.Push] adds and
+// [Focus.SetScopes] sets.
+type FocusScope struct {
+	// ID is the ID of the scope.
+	ID ID
+	// Return is the ID of the node that [Focus.Pop] focuses as it leaves
+	// the scope, or "" for none.
+	Return ID
 }
 
 // Current returns the ID of the focused node, or "" when no node is focused.
@@ -135,7 +141,8 @@ func (f *Focus) Session() FocusSession {
 // [Focus.Push] and [Focus.Pop].
 func (f *Focus) Holds(s FocusSession) bool { return s.ok && s.moves == f.moves && s.id == f.current }
 
-// Clear removes the focus.
+// Clear removes the focus, as Set("") does. The scopes pushed stay, so a
+// dialog still confines the focus; [Focus.SetScopes] with none removes them.
 func (f *Focus) Clear() { f.Set("") }
 
 // Push confines focus to the scope with ID scope, clearing it until a node
@@ -143,7 +150,7 @@ func (f *Focus) Clear() { f.Set("") }
 func (f *Focus) Push(scope ID) {
 	// Clipping makes append copy, so a copy of the model that still holds
 	// the old scopes is not changed by this one.
-	f.scopes = append(slices.Clip(f.scopes), focusScope{id: scope, prev: f.current})
+	f.scopes = append(slices.Clip(f.scopes), FocusScope{ID: scope, Return: f.current})
 	f.Clear()
 }
 
@@ -151,7 +158,7 @@ func (f *Focus) Push(scope ID) {
 // pushed.
 func (f *Focus) Pop() {
 	if n := len(f.scopes); n > 0 {
-		f.Set(f.scopes[n-1].prev)
+		f.Set(f.scopes[n-1].Return)
 		f.scopes = f.scopes[:n-1]
 	}
 }
@@ -159,10 +166,33 @@ func (f *Focus) Pop() {
 // Scope returns the ID of the innermost scope pushed, or "".
 func (f *Focus) Scope() ID {
 	if n := len(f.scopes); n > 0 {
-		return f.scopes[n-1].id
+		return f.scopes[n-1].ID
 	}
 	return ""
 }
+
+// Scopes returns a copy of the scopes pushed, outermost first.
+func (f *Focus) Scopes() []FocusScope { return slices.Clone(f.scopes) }
+
+// SetScopes replaces every scope pushed with scopes, outermost first, or
+// with none removes them all. It's for going straight to a node that
+// [Focus.Push] would take several steps to reach, such as one clicked
+// elsewhere in a tree, with [Focus.Pop] then going back out a scope at a
+// time, as if each had been pushed:
+//
+//	var scopes []bloom.FocusScope
+//	for dir := file.parent; dir != nil; dir = dir.parent {
+//		scopes = append(scopes, bloom.FocusScope{ID: dir.scope, Return: dir.id})
+//	}
+//	slices.Reverse(scopes)
+//	m.focus.SetScopes(scopes...)
+//	m.focus.Set(file.id)
+//
+// Unlike Push and Pop, it doesn't move the focus, so follow it with
+// [Focus.Set] when the focused node is outside the new innermost scope.
+// To keep the scopes around the ones replaced, such as of a dialog the tree
+// is in, pass them too, from [Focus.Scopes].
+func (f *Focus) SetScopes(scopes ...FocusScope) { f.scopes = slices.Clone(scopes) }
 
 // Within reports whether the focused node is inside the scope with ID scope
 // in frame.

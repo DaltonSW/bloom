@@ -77,7 +77,8 @@ model behind a pointer too.
 
 You can also move focus yourself: `Set(id)`, `Next(frame)`, `Prev(frame)`, and `Clear()`. `Set` doesn't check the
 node: it can be one that isn't focusable, or is outside the current scope, and `Is` reports it focused anyway. `Next` and `Prev`
-report whether they found a node to move to.
+report whether they found a node to move to. `Clear` removes the focus but stays in the current
+[scope](#keep-focus-inside-a-dialog).
 
 ## Press buttons with the keyboard
 
@@ -205,6 +206,32 @@ func (m *model) closeDialog() tea.Cmd {
 
 Scopes nest, so a dialog opened from a dialog pushes a second scope, and closing it returns to the first.
 `m.focus.Scope()` returns the innermost scope pushed, which tells you which dialog is on top.
+
+## Jump to another scope
+
+Scopes also suit a tree, such as a file explorer: `Push` a folder's scope to go into it, and `Pop` to go back out to
+the folder. A click can land on a file in some other folder, though, several scopes away. A click doesn't focus a
+node outside the current scope, so handle it with `on.Click`, and replace all the scopes at once with `SetScopes`:
+
+```go
+// each folder has an id, focused in its parent, and a scope around its files
+func (m *model) jump(file *node) {
+	var scopes []bloom.FocusScope
+	for dir := file.parent; dir != nil; dir = dir.parent {
+		scopes = append(scopes, bloom.FocusScope{ID: dir.scope, Return: dir.id})
+	}
+	slices.Reverse(scopes) // outermost first
+	m.focus.SetScopes(scopes...)
+	m.focus.Set(file.id)
+}
+```
+
+`Return` is the node that `Pop` focuses as it leaves the scope, which `Push` takes from the focus. With it set,
+`Pop` goes back out through the folders as if you had gone into each one.
+
+`SetScopes` doesn't move focus, so call `Set` after it. With no arguments, it removes every scope. If the tree is
+itself in a dialog, keep the dialog's scope by passing it first; `m.focus.Scopes()` returns the scopes pushed,
+outermost first.
 
 ## Group a panel into a scope
 
