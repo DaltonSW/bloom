@@ -86,6 +86,7 @@ type model struct {
 	focus bloom.Focus
 
 	toasts  *toast.Stack
+	styles  toast.Styles // the toasts', built as variant changes
 	variant toast.Variant
 	corner  int
 	motion  anim.MotionLevel
@@ -105,9 +106,10 @@ func newModel() *model {
 	}
 	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{}))
-	m.toasts = toast.New().Focus(&m.focus).StylesFunc(func() toast.Styles {
-		return toast.StylesFor(m.theme, m.variant)
-	})
+	// The stack asks for its styles on every frame, so they're built once
+	// for each look, not here.
+	m.styles = toast.StylesFor(t, m.variant)
+	m.toasts = toast.New().Focus(&m.focus).StylesFunc(func() toast.Styles { return m.styles })
 	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(t.Scope))
 	return m
 }
@@ -178,6 +180,7 @@ func (m *model) drop() tea.Cmd {
 
 func (m *model) cycleVariant() tea.Cmd {
 	m.variant = (m.variant + 1) % (toast.Pill + 1)
+	m.styles = toast.StylesFor(m.theme, m.variant)
 	return m.toasts.Show(toast.Of(style.Primary, "Drawn as a "+m.variant.String()))
 }
 
