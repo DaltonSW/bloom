@@ -543,3 +543,64 @@ func TestToggleInModal(t *testing.T) {
 		t.Fatal("? doesn't open the overlay from a modal dialog")
 	}
 }
+
+// HintOf lists a binding unless it's hidden, by the keymap or as it's
+// annotated, or another takes its keys.
+func TestHintOf(t *testing.T) {
+	t.Parallel()
+
+	save := key.New("app.save", "save", "s")
+	hide := func(h *Hint) { h.Hidden = true }
+	for _, tc := range []struct {
+		name     string
+		b        bloom.KeyBinding
+		annotate func(*Hint)
+		listed   bool
+		status   feedback.Status
+	}{
+		{name: "active", b: bloom.KeyBinding{Binding: save, Active: true}, listed: true, status: feedback.Allowed},
+		{name: "inactive", b: bloom.KeyBinding{Binding: save}, listed: true, status: feedback.Unavailable},
+		{name: "hidden", b: bloom.KeyBinding{Binding: save.WithHidden(), Active: true}},
+		{name: "shadowed", b: bloom.KeyBinding{Binding: save, Active: true, Shadowed: true}},
+		{name: "annotated-hidden", b: bloom.KeyBinding{Binding: save, Active: true}, annotate: hide},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h, ok := HintOf(tc.b, "page", tc.annotate)
+			if ok != tc.listed {
+				t.Fatalf("listed: %v, want %v", ok, tc.listed)
+			}
+			if ok && (h.ID != save.ID || h.Scope != "page" || h.Status != tc.status) {
+				t.Fatalf("hint: %+v", h)
+			}
+		})
+	}
+}
+
+// Annotate hides a binding from the bar and the overlay alike.
+func TestAnnotateHides(t *testing.T) {
+	t.Parallel()
+
+	a := newTestApp(style.Default().Scope, Dots)
+	a.annotate(func(h *Hint) { h.Hidden = h.ID == "files.delete" })
+	if bar := lastLine(strip(a.render(120, 3))); strings.Contains(bar, "delete") || !strings.Contains(bar, "open") {
+		t.Errorf("bar: %q", bar)
+	}
+	a.run(a.press("?"))
+	if s := strip(a.render(80, 20)); strings.Contains(s, "delete") || !strings.Contains(s, "open") {
+		t.Errorf("overlay:\n%s", s)
+	}
+}
+
+// Annotate hides a binding from the which-key.
+func TestWhichKeyAnnotateHides(t *testing.T) {
+	t.Parallel()
+
+	a := newWhichApp(style.Default().Scope, Sheet)
+	a.which.Annotate(func(h *Hint) { h.Hidden = h.ID == "files.find" })
+	a.render(60, 12)
+	entries, _ := a.which.Entries(a.ui.Bindings(), "space")
+	if len(entries) == 0 || slices.ContainsFunc(entries, func(e Entry) bool { return e.Key == "f" }) {
+		t.Errorf("entries: %+v", entries)
+	}
+}

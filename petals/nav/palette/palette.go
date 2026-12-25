@@ -257,8 +257,10 @@ func (m *Model) Keymap(show bool) *Model { m.keymap = show; return m }
 // Annotate sets fn to fill in each binding the palette lists as an action,
 // as the bindings don't say themselves, such as whether it can run (see
 // [help.Bar.Annotate]); give the bar and the overlay of the help petal the
-// same, so they agree. Set [key.Binding.Hidden] to leave a binding out,
-// such as the keys that move through a list, which go without saying.
+// same, so they agree. Setting [key.Binding.Hidden] leaves a binding out of
+// each that fn is given to. To leave one out of the palette alone, such as
+// the keys that move through a list, which go without saying, give the
+// palette a function of its own.
 func (m *Model) Annotate(fn func(h *help.Hint)) *Model { m.annotate = fn; return m }
 
 // Mode adds a mode to the first page, which typing prefix at the start of
@@ -451,21 +453,15 @@ func (m *Model) actions() []Command {
 	var out []Command
 	for _, s := range m.root.Bindings() {
 		for _, b := range s.Bindings {
-			if b.Hidden || b.Shadowed || seen[b.ID] {
+			if seen[b.ID] {
 				continue
 			}
-			seen[b.ID] = true
-			h := help.Hint{KeyBinding: b, Scope: s.ID}
-			if !b.Active {
-				h.Status = feedback.Unavailable
-			}
-			if m.annotate != nil {
-				m.annotate(&h)
-			}
-			if h.Hidden {
+			h, ok := help.HintOf(b, s.ID, m.annotate)
+			if !ok {
 				continue
 			}
-			id := h.ID
+			id := b.ID
+			seen[id] = true
 			out = append(out, Command{
 				ID:      id,
 				Title:   capitalize(h.Label),

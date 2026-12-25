@@ -283,16 +283,14 @@ func (m *WhichKey) collect(scopes []bloom.KeyScope, prefix []string) (entries []
 	}
 	for _, s := range scopes {
 		for _, b := range s.Bindings {
-			if !shown(b) {
-				continue
-			}
 			for _, k := range b.Keys {
 				strokes := strings.Fields(k)
 				if len(strokes) < n || !slices.Equal(strokes[:n], prefix) {
 					continue
 				}
-				h := hintOf(b, s.ID, m.annotate)
+				h, ok := HintOf(b, s.ID, m.annotate)
 				switch {
+				case !ok:
 				case len(strokes) > n:
 					add(h, strokes)
 				case self == nil && h.Active:

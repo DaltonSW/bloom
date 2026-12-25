@@ -37,9 +37,9 @@ import (
 //
 // A bar ends with the binding of ID [Bar.More], help's toggle by default,
 // where the bindings have it, such as from an [Overlay], and Annotate
-// doesn't make it [key.Binding.Secondary]: it then reads "more" while hints
-// are left out, and lists them in its tooltip. Without one, the bar ends with
-// [BarStyles.MoreMark] in their place.
+// doesn't make it [key.Binding.Secondary] or [key.Binding.Hidden]: it then
+// reads "more" while hints are left out, and lists them in its tooltip.
+// Without one, the bar ends with [BarStyles.MoreMark] in their place.
 type Bar struct {
 	id       bloom.ID
 	root     *bloom.Root
@@ -94,8 +94,9 @@ func (m *Bar) st() BarStyles {
 //
 // It can change what a hint shows, too: [key.Binding.Help], the key as
 // shown, the label, and the [key.Binding.Group], Secondary, Order and
-// Weight the keymap gave it. It's called as the bar is laid out, so it
-// should be quick. Give an [Overlay] the same, so the two agree.
+// Weight the keymap gave it. Setting [key.Binding.Hidden] leaves it out.
+// It's called as the bar is laid out, so it should be quick. Give an
+// [Overlay] the same, so the two agree.
 func (m *Bar) Annotate(fn func(h *Hint)) *Bar { m.annotate = fn; return m }
 
 // More sets the ID of the binding the bar ends with, help's toggle by
@@ -117,20 +118,20 @@ func (m *Bar) hints() (hints []Hint, more key.Binding, ok bool) {
 	for _, s := range m.root.Bindings() {
 		groups := map[string]int{} // the index in hints of each group's hint
 		for _, b := range s.Bindings {
+			if !b.Active {
+				continue
+			}
+			h, listed := HintOf(b, s.ID, m.annotate)
+			if !listed || h.Secondary {
+				continue
+			}
 			if b.ID == m.more {
-				if !ok && b.Active && shown(b) {
-					if h := hintOf(b, s.ID, m.annotate); !h.Secondary {
-						more, ok = h.Binding, true
-					}
+				if !ok {
+					more, ok = h.Binding, true
 				}
 				continue
 			}
-			if !b.Active || !shown(b) {
-				continue
-			}
-			h := hintOf(b, s.ID, m.annotate)
 			switch i, in := groups[h.Group]; {
-			case h.Secondary:
 			case h.Group == "":
 				hints = append(hints, h)
 			case in:

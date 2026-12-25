@@ -182,12 +182,13 @@ func (m *Overlay) groups(scopes []bloom.KeyScope) []group {
 		var hs, mine []Hint
 		rest := make([]bloom.KeyBinding, 0, len(s.Bindings))
 		for _, b := range s.Bindings {
+			h, ok := HintOf(b, s.ID, m.annotate)
 			switch {
-			case !shown(b):
+			case !ok:
 			case own[b.ID]:
-				mine = append(mine, hintOf(b, s.ID, m.annotate))
+				mine = append(mine, h)
 			default:
-				hs = append(hs, hintOf(b, s.ID, m.annotate))
+				hs = append(hs, h)
 				rest = append(rest, b)
 			}
 		}

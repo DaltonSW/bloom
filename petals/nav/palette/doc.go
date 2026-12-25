@@ -29,7 +29,7 @@
 // without it, with [bloom.Root.RunNext]. What the bindings can't say, as
 // it's the app's, [Model.Annotate] fills in, as the help petal's bar and
 // overlay do: whether the action can run, and whether it's listed at all.
-// Give all three the same.
+// Give all three the same, unless the palette is to leave out more.
 //
 // A command that can't run (see [feedback.Status.Runs]) stays listed,
 // dimmed, its mark before it, and why in place of its detail; the cursor

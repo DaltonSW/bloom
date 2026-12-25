@@ -13,9 +13,9 @@ import (
 	"bloomfx.dev/petals/feedback"
 )
 
-// Hint is a binding as help shows it. The Annotate of [Bar] and of
-// [Overlay] fills in what the bindings don't say themselves: whether it can
-// run, how much it matters, and whether the bar shows it.
+// Hint is a binding as help shows it. An Annotate function (see
+// [Bar.Annotate]) fills in what the bindings don't say themselves: whether
+// it can run, how much it matters, and whether it's listed.
 type Hint struct {
 	bloom.KeyBinding
 
@@ -33,22 +33,26 @@ type Hint struct {
 	Members []Hint
 }
 
-// hintOf returns b, on the node with ID scope, as a hint, annotated by fn,
-// if it isn't nil.
-func hintOf(b bloom.KeyBinding, scope bloom.ID, fn func(*Hint)) Hint {
+// HintOf returns b, a binding on the node with ID scope, as a hint, and
+// reports whether to list it: not if it's [key.Binding.Hidden], or if
+// bindings before it take all its keys. If annotate isn't nil, it fills in
+// the hint (see [Bar.Annotate]), and can hide it.
+//
+// It's for listing bindings another way than this package does, such as in
+// a menu, by the same rule.
+func HintOf(b bloom.KeyBinding, scope bloom.ID, annotate func(*Hint)) (Hint, bool) {
+	if b.Hidden || b.Shadowed {
+		return Hint{}, false
+	}
 	h := Hint{KeyBinding: b, Scope: scope}
 	if !b.Active {
 		h.Status = feedback.Unavailable
 	}
-	if fn != nil {
-		fn(&h)
+	if annotate != nil {
+		annotate(&h)
 	}
-	return h
+	return h, !h.Hidden
 }
-
-// shown reports whether help lists b: it isn't hidden, and no binding
-// before it takes every one of its keys.
-func shown(b bloom.KeyBinding) bool { return !b.Hidden && !b.Shadowed }
 
 // scopeName returns the default name of s: its first binding's ID up to its
 // first dot, such as "Files" for "files.up", or else its own ID.
