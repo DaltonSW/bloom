@@ -1,0 +1,20 @@
+app                                                                             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+─ \x1b[1m@\x1b[22;2;3m go to\x1b[m ──────────────────────────────────────────────────────────────────────
+\x1b[1;2m  Recent\x1b[m                                                                        
+\x1b[1m▎\x1b[22;7m Toggle sidebar\x1b[2m  View\x1b[22m                                                  \x1b[1mctrl+b\x1b[22m \x1b[m 
+\x1b[1;2m  Preferences\x1b[m                                                                   
+  Theme                                                                     \x1b[2;3m ›\x1b[m  
+\x1b[1;2m  Actions\x1b[m                                                                       
+  Save\x1b[2m  File\x1b[m                                                            \x1b[1mctrl+s\x1b[m  
+  Quit\x1b[2m  App\x1b[m                                                                  \x1b[1mq\x1b[m  
+  \x1b[2;3m◇ Delete  read-only mode is on\x1b[m                                             \x1b[2;3md\x1b[m  
+────────────────────────────────────────────────────────────────────────────────
+ \x1b[1m› \x1b[22;2;3mSearch commands\x1b[m                                                              
