@@ -242,6 +242,9 @@ type Row[T any] struct {
 	// one with only some. Hovered is set while the pointer is over the row,
 	// and Focused while the table has focus.
 	Cursor, Selected, Partial, Hovered, Focused bool
+	// Openable is set for a row with details to open, with [Model.Detail],
+	// and Open while it's open.
+	Openable, Open bool
 
 	m   *Model[T]
 	cr  *collection.Row
@@ -259,7 +262,28 @@ func (m *Model[T]) rowOf(cr *collection.Row, e entry) Row[T] {
 		return r
 	}
 	r.Row, r.Key, r.Index = m.data[e.row], cr.Key, e.row
+	r.Openable = m.openable(e)
+	r.Open = r.Openable && m.open[r.Key]
 	return r
+}
+
+// Detail returns what [Model.Detail] draws for the row, for a view to put
+// where it likes, or nil while it isn't open.
+func (r Row[T]) Detail() bloom.Child {
+	if !r.Open {
+		return nil
+	}
+	return r.m.detail(r.Row)
+}
+
+// OpenHandlers returns the handlers of what opens the row, such as an arrow:
+// a click opens it, or closes it. They're none for a row that isn't
+// Openable.
+func (r Row[T]) OpenHandlers() []on.Handler {
+	if !r.Openable {
+		return nil
+	}
+	return r.m.openHandlers(r.Key)
 }
 
 // Cell returns the row's cell in column c, an index into the columns given,
@@ -384,7 +408,7 @@ func (m *Model[T]) content(cr collection.Row) bloom.Child {
 	return node.On(m.rightClick(TargetRow, cr.Key, e, -1))
 }
 
-// rowID is the ID of the row with key k.
+// rowID is the ID of the row with key k, its details not included.
 func (m *Model[T]) rowID(k string) bloom.ID { return m.sh.ID.Sub("row").Sub(k) }
 
 // rowStyles is the styles the collection draws its rows with: in a view of

@@ -33,6 +33,9 @@ type KeyMap struct {
 	// FoldAll folds every group, or once all are, shows them all. On a
 	// group's heading, Left folds it, and Right shows its rows.
 	Fold, FoldAll key.Binding
+	// Open opens the row under the cursor, showing its details under it, or
+	// closes it, in a table whose rows open (see [Model.Detail]).
+	Open key.Binding
 	// Menu asks for a menu of the row or the cell under the cursor, as a
 	// right click does (see [Model.OnContext]).
 	Menu key.Binding
@@ -44,7 +47,7 @@ type KeyMap struct {
 // DefaultKeyMap returns left and right (h and l) to move along the cells
 // or scroll the columns, s to sort and S to reverse, - and + to resize a
 // column and = to fit it, e or f2 to edit a cell, enter to commit and esc to
-// cancel, z and Z to fold groups, shift+f10 or the menu key for a menu, and
+// cancel, z and Z to fold groups, o to open a row's details, shift+f10 or the menu key for a menu, and
 // / to open the filter, enter to apply it, and esc to clear it.
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
@@ -60,6 +63,7 @@ func DefaultKeyMap() KeyMap {
 		Cancel:  key.New("table.cancel", "cancel", "esc"),
 		Fold:    key.New("table.fold", "fold", "z").WithGroup("groups"),
 		FoldAll: key.New("table.fold-all", "fold all", "Z").WithSecondary().WithGroup("groups"),
+		Open:    key.New("table.open", "details", "o"),
 		Menu:    key.New("table.menu", "menu", "shift+f10", "menu").WithSecondary(),
 		Filter:  key.New("table.filter", "filter", "/"),
 		Apply:   key.New("table.apply-filter", "apply filter", "enter"),
@@ -103,6 +107,7 @@ func (m *Model[T]) handlers(frame func() *bloom.Frame) []key.Handler {
 		key.Do(km.Cancel, func() tea.Cmd { m.CancelEdit(); return nil }).When(func() bool { return m.edit != nil }),
 		do(km.Fold, m.foldKey).When(func() bool { return idle() && m.group != nil }),
 		do(km.FoldAll, m.foldAllKey).When(func() bool { return idle() && len(m.heads) > 0 }),
+		do(km.Open, m.openKey).When(func() bool { return idle() && m.canOpenKey() }),
 		key.Do(km.Menu, func() tea.Cmd {
 			f := frame()
 			m.sync(f)

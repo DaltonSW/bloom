@@ -67,6 +67,10 @@ type Model[T any] struct {
 	data  []T
 	keyFn func(row T) string
 	group func(row T) string
+	// detail draws what a row opens to show, and canOpen says which do, or
+	// is nil when they all do.
+	detail  func(row T) bloom.Child
+	canOpen func(row T) bool
 
 	styles   Styles
 	stylesFn func() Styles
@@ -87,6 +91,7 @@ type Model[T any] struct {
 	natural []int // each column's widest value
 	sample  int   // how many rows natural is measured from, or all for 0
 	folded  map[string]bool
+	open    map[string]bool // the keys of the rows opened
 
 	mode    SelectionMode
 	cursor  CursorMode
@@ -111,23 +116,25 @@ type Model[T any] struct {
 	onSort             func(SortMsg) tea.Cmd
 	onEdit             func(EditMsg[T]) tea.Cmd
 	onContext          func(ContextMsg[T]) tea.Cmd
+	onOpen             func(OpenMsg[T]) tea.Cmd
 }
 
 // New returns a table of the columns given, with no rows, focused, with the
 // cursor on rows, nothing selected, and a filter that / opens.
 func New[T any](cols ...Column[T]) *Model[T] {
 	m := &Model[T]{
-		keys: key.NewKeys(DefaultKeyMap()), sortCol: -1, widths: map[int]int{}, folded: map[string]bool{},
+		keys: key.NewKeys(DefaultKeyMap()), sortCol: -1, widths: map[int]int{}, folded: map[string]bool{}, open: map[string]bool{},
 		sample: measured, shimmer: anim.NewTicker(anim.FPS(20)),
 	}
 	m.styles = DefaultStyles(style.Default().Scope)
 	m.drawn = m.styles
-	m.sizes = m.drawn.sizes(m.mode)
+	m.sizes = m.drawn.sizes(m.mode, false)
 	// The table places the rows' scrollbar itself, on its frame's border,
 	// and draws each row's lead and check in its own gutter, so the header
 	// and the footer line up with them.
 	m.rows = collection.New(nil).HideScrollbar(true).KeepOrder(true).Matcher(collection.Contains).
 		Render(m.content).
+		RenderUnder(m.under).
 		StylesFunc(m.rowStyles).
 		OnMove(func(e collection.Event) tea.Cmd { return m.emit(e, m.onMove, moveMsg[T]) }).
 		OnActivate(func(e collection.Event) tea.Cmd { return m.emit(e, m.onActivate, activateMsg[T]) }).
@@ -178,7 +185,8 @@ func (m *Model[T]) Columns(cols ...Column[T]) *Model[T] {
 
 // SetRows replaces the rows. The cursor and the selection stay with their
 // keys (see [Model.Key]); the cursor on a row that's gone stays where it
-// was, on the row now there. Rows that are gone are no longer selected. The slice isn't copied: after changing its rows in place, call
+// was, on the row now there. Rows that are gone are no longer selected or
+// open. The slice isn't copied: after changing its rows in place, call
 // [Model.Refresh].
 func (m *Model[T]) SetRows(rows []T) *Model[T] {
 	m.data = rows
@@ -192,6 +200,7 @@ func (m *Model[T]) Rows() []T { return m.data }
 // the columns' widths, the sort and the groups.
 func (m *Model[T]) Refresh() *Model[T] {
 	m.measure()
+	m.closeGone()
 	m.arrange()
 	return m
 }

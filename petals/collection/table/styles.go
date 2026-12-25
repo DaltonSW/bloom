@@ -89,6 +89,12 @@ type Styles struct {
 	Cell, CellBlurred lipgloss.Style
 	CellText          collection.RowText
 
+	// Detail is the box around what a row opens to show, as [Model.Detail]
+	// draws it, from under the row's arrow, which is Rows' Expanded or
+	// Collapsed, to the table's right edge: a line down its left, by default,
+	// with what's in it in line with the first column.
+	Detail lipgloss.Style
+
 	// Tone is a cell's text in a tone, as [Column.Tone] gives it, and
 	// CursorTone one on the cursor's row while the table has focus. Each is
 	// drawn onto the row's fill.
@@ -203,6 +209,8 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 	if density == Comfortable {
 		s.Pad = 2
 	}
+	s.Detail = lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).
+		BorderForeground(sc.Line().GetForeground()).Padding(0, s.Pad, 0, max(s.arrowWidth()-1, 0)+s.Pad)
 	return s
 }
 
@@ -307,9 +315,15 @@ func (s *Styles) gutterWidth(mode SelectionMode) int {
 }
 
 // sizes are the room the table's own look puts around the values, with mode
-// the selection's.
-func (s *Styles) sizes(mode SelectionMode) Sizes {
+// the selection's, and opens set when rows open.
+func (s *Styles) sizes(mode SelectionMode, opens bool) Sizes {
 	sz := Sizes{Gutter: s.gutterWidth(mode), Gap: s.sepWidth(), Pad: s.Pad}
+	if aw := s.arrowWidth(); opens && aw > 0 {
+		if sz.Gutter == ansi.StringWidth(s.Rows.Lead) {
+			sz.Gutter++ // the arrow is apart from the lead, as it is from a check
+		}
+		sz.Gutter += aw
+	}
 	if w := max(ansi.StringWidth(s.SortAsc), ansi.StringWidth(s.SortDesc)); w > 0 {
 		sz.Sort = 1 + w // a space, and the arrow
 	}

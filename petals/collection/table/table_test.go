@@ -354,24 +354,24 @@ func TestPlace(t *testing.T) {
 	}
 
 	// Wide, every column, in the order given, the pinned first.
-	p := m.place(st.sizes(m.mode), 80)
+	p := m.place(st.sizes(m.mode, false), 80)
 	if got := shown(p); !slices.Equal(got, []int{0, 1, 2, 3, 4}) || p.left || p.right {
 		t.Fatalf("wide: %v, left %v, right %v", got, p.left, p.right)
 	}
 	// Narrower, the region is left out first, and the rest shrink.
-	p = m.place(st.sizes(m.mode), 44)
+	p = m.place(st.sizes(m.mode, false), 44)
 	if got := shown(p); !slices.Equal(got, []int{0, 1, 2, 4}) || p.left || p.right {
 		t.Fatalf("narrow: %v, left %v, right %v", got, p.left, p.right)
 	}
 	// Too narrow for the rest at their narrowest, the name stays pinned,
 	// and the others scroll.
-	p = m.place(st.sizes(m.mode), 24)
+	p = m.place(st.sizes(m.mode, false), 24)
 	if got := shown(p); got[0] != 0 || !p.right || p.left {
 		t.Fatalf("too narrow: %v, left %v, right %v", got, p.left, p.right)
 	}
 	// A cell cursor's column is kept in sight.
 	m.Cursor(CursorCell).SetCursorColumn(4)
-	p = m.place(st.sizes(m.mode), 24)
+	p = m.place(st.sizes(m.mode, false), 24)
 	if got := shown(p); got[0] != 0 || got[len(got)-1] != 4 || !p.left {
 		t.Fatalf("cursor on the CPU: %v, left %v", got, p.left)
 	}

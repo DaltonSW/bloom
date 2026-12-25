@@ -7,7 +7,7 @@
 // header that stays in sight, with sorting, a filter, a selection of one
 // row or many, a cursor on a row or on a cell, columns that fit the width
 // or scroll sideways, a footer of counts and totals, and cells edited in
-// place, with groups that fold and menus
+// place, with groups that fold, details that rows open to show, and menus
 // the program opens on what's right clicked. It is built on
 // [bloomfx.dev/petals/collection], which moves its cursor, selects, filters,
 // and lays out only the rows in sight, so a million rows cost what ten do.
@@ -66,6 +66,18 @@
 // it matches in a folded group, and the footer counts every row. With a
 // selection of many, space on a heading marks its rows, and a heading with
 // some of its rows marked shows it.
+//
+// # Details
+//
+// [Model.Detail] lets rows open, each to show under it what the program
+// draws: more of the row than the columns have room for. An arrow before
+// the row, or o, opens it and closes it, and [Model.Open] does from the
+// program. [Model.Openable] says which rows open, when some have nothing
+// more to show. A program that reads the details once they're asked for
+// does so in [Model.OnOpen], drawing that it's reading them until then. To
+// open a row as it's activated, too:
+//
+//	services.OnActivate(func(e table.Event[*Service]) tea.Cmd { return services.ToggleOpen(e.Key) })
 //
 // # Scrolling
 //
@@ -134,6 +146,7 @@
 //	table.fit           =                fit the cursor's column to its values
 //	table.fold          z                fold the group under the cursor, or show its rows
 //	table.fold-all      Z                fold every group, or show them all
+//	table.open          o                show the details of the row under the cursor, or hide them
 //	table.menu          shift+f10, menu  open the menu of what's under the cursor
 //	table.edit          e, f2            edit the cell under the cursor
 //	table.commit        enter            commit the cell's new value (while editing)
@@ -172,7 +185,7 @@
 // column; and the handlers that sort, resize, select and edit when put on
 // what's drawn. [Parts.Line] puts something in each column's place, for a
 // grid. A row can as well be a card of several lines, with [Sizes] Stacked,
-// or a line with more under it.
+// or a line with its [Row.Detail] under it.
 //
 //	func (v view) Layout(ctx bloom.Context) bloom.Child {
 //		p := v.table.Parts(ctx, table.Sizes{Gutter: 2, Gap: 1, Sort: 2})

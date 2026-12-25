@@ -128,6 +128,28 @@ func ExampleModel_GroupBy() {
 	//   lime       60g
 }
 
+// Rows open to show more than their columns have room for.
+func ExampleModel_Detail() {
+	t := table.New(
+		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
+		table.NewColumn("WEIGHT", grams).Align(lipgloss.Right),
+	).Key(func(f fruit) string { return f.Name }).SetRows(fruits()).
+		Openable(func(f fruit) bool { return f.Weight > 50 }).
+		Detail(func(f fruit) bloom.Child {
+			return bloom.Text("A " + f.Color + " fruit.\nTen weigh " + strconv.Itoa(f.Weight*10) + "g.")
+		}).Open("banana", true)
+	fmt.Println(show(t, 26, 8))
+	// Output:
+	//     NAME    WEIGHT
+	// ─────────────────────────
+	// ▎ ▸ apple     180g
+	//   ▾ banana    120g
+	//   │ A yellow fruit.
+	//   │ Ten weigh 1200g.
+	//     cherry      8g
+	//   ▸ lime       60g
+}
+
 // With a cell cursor, e edits the cell, and enter hands its new value to
 // the program, which stores it.
 func ExampleModel_Edit() {

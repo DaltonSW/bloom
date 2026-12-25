@@ -74,8 +74,12 @@ func (v cards) card(r table.Row[*fruit]) bloom.Child {
 		}
 		return bloom.Text(s).On(x.Handlers()...)
 	}
+	arrow := bloom.Text(map[bool]string{true: "v"}[r.Openable]).On(r.OpenHandlers()...)
+	if d := r.Detail(); d != nil {
+		return bloom.Row(bloom.Fixed(2, arrow), bloom.Fill(d))
+	}
 	return bloom.Row(bloom.Fixed(2, bloom.Text(mark)), bloom.Fill(bloom.Column(
-		bloom.Fixed(1, cell(0)),
+		bloom.Fixed(1, bloom.Row(bloom.Fill(cell(0)), bloom.Fixed(1, arrow))),
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(10, cell(1)), bloom.Fixed(10, cell(2)))),
 	)))
 }
@@ -228,6 +232,16 @@ func TestPartsWork(t *testing.T) {
 		h.Wait("edited banana")
 		h.Locate(reel.Contains("60g")).RightClick()
 		h.Wait("menu 1 lime").Wait("<60g>")
+	})
+	t.Run("details", func(t *testing.T) {
+		t.Parallel()
+		v := newCards()
+		v.Openable(func(f *fruit) bool { return f.Name == "banana" }).
+			Detail(func(f *fruit) bloom.Child { return bloom.Text(f.Name + " in detail") })
+		h := drive(t, v)
+		h.Locate(reel.Contains("v")).LeftClick()
+		h.Wait("banana in detail").Wait("on banana")
+		h.Key("o").WaitNot("in detail")
 	})
 	t.Run("groups", func(t *testing.T) {
 		t.Parallel()

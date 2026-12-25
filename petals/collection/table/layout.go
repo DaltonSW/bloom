@@ -35,7 +35,7 @@ func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	if !m.sh.NoScrollbar && m.rows.Len() > 0 && st.Frame.GetBorderRightSize() == 0 {
 		w--
 	}
-	m.settle(st.sizes(m.mode), max(w, 0))
+	m.settle(st.sizes(m.mode, m.detail != nil), max(w, 0))
 
 	around := shell.Around{Head: m.titles(st), HeadLines: 1}
 	if st.Rule != "" {
@@ -208,7 +208,7 @@ func (m *Model[T]) drawRow(cr *collection.Row, e entry) bloom.Child {
 		fill = st.Stripe
 		ink = st.Rows.Text.Onto(fill)
 	}
-	node := m.line(m.gutter(st, cr, fill), m.separator(st, fill), func(i int) bloom.Child {
+	node := m.line(m.gutter(st, cr, e, fill), m.separator(st, fill), func(i int) bloom.Child {
 		s := &m.laid.cols[i]
 		c := m.cellOf(cr, e, s.c, s.w)
 		return m.cell(st, &c, s.w, fill, ink)
@@ -232,15 +232,15 @@ func (m *Model[T]) heading(st *Styles, r *collection.Row, e entry) bloom.Child {
 		arrow += " "
 	}
 	text := bloom.Text(arrow + e.group + " · " + strconv.Itoa(e.size)).Style(ts).Truncate()
-	kids := []bloom.Child{bloom.Fixed(m.laid.gutter, m.gutter(st, r, fill)), bloom.Fixed(min(st.Pad, 1), nil), bloom.Fill(text)}
+	kids := []bloom.Child{bloom.Fixed(m.laid.gutter, m.gutter(st, r, e, fill)), bloom.Fixed(min(st.Pad, 1), nil), bloom.Fill(text)}
 	return bloom.Box(fill, bloom.Row(kids...))
 }
 
-// gutter is the gutter of row r, on fill: the cursor's lead, and the
-// selection's check.
-func (m *Model[T]) gutter(st *Styles, r *collection.Row, fill lipgloss.Style) bloom.Child {
+// gutter is the gutter of the row shown as r and e, on fill: the cursor's
+// lead, the selection's check, and the arrow of a row that opens.
+func (m *Model[T]) gutter(st *Styles, r *collection.Row, e entry, fill lipgloss.Style) bloom.Child {
 	rs := &st.Rows
-	parts := make([]bloom.Child, 0, 2)
+	parts := make([]bloom.Child, 0, 3)
 	if w := ansi.StringWidth(rs.Lead); w > 0 {
 		var lead bloom.Child
 		if r.Cursor {
@@ -271,6 +271,16 @@ func (m *Model[T]) gutter(st *Styles, r *collection.Row, fill lipgloss.Style) bl
 			cs = rs.CursorCheckStyle
 		}
 		parts = append(parts, bloom.Fixed(cw, bloom.Text(glyph).Style(style.Onto(cs, fill))))
+	}
+	if aw := m.laid.gutter - st.gutterWidth(m.mode); aw > 0 {
+		var arrow bloom.Child
+		if m.openable(e) {
+			as := pick(r.Cursor && r.Focused, rs.CursorBranchStyle, rs.BranchStyle)
+			arrow = bloom.Text(pick(m.open[r.Key], rs.Expanded, rs.Collapsed)).
+				Style(style.Onto(as, fill).Align(lipgloss.Right)).
+				On(m.openHandlers(r.Key)...)
+		}
+		parts = append(parts, bloom.Fixed(aw, arrow))
 	}
 	return bloom.Row(parts...)
 }
