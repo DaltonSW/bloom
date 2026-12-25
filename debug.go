@@ -151,10 +151,10 @@ func debugNode(c Child) (kind string, attrs []string) {
 			attrs = append(attrs, fmt.Sprintf("gap=%d", n.gap))
 		}
 		if n.justify != 0 {
-			attrs = append(attrs, "justify="+debugName(justifyNames, n.justify))
+			attrs = append(attrs, "justify="+n.justify.String())
 		}
 		if n.align != Stretch {
-			attrs = append(attrs, "align="+debugName(alignNames, n.align))
+			attrs = append(attrs, "align="+n.align.String())
 		}
 		return kind, attrs
 	case GridNode:
@@ -191,20 +191,17 @@ func debugNode(c Child) (kind string, attrs []string) {
 			lines = n.buf.Len()
 		}
 		attrs = []string{fmt.Sprintf("lines=%d", lines)}
-		switch {
-		case n.pos.AtEnd():
-			attrs = append(attrs, "at=end")
-		case n.pos != ViewportPos{}:
-			attrs = append(attrs, fmt.Sprintf("at=%d:%d:%d", n.pos.Line, n.pos.Row, n.pos.X))
+		if (n.pos != ViewportPos{}) {
+			attrs = append(attrs, "at="+n.pos.String())
 		}
 		if n.wrap != WrapNone {
-			attrs = append(attrs, debugName(wrapNames, n.wrap))
+			attrs = append(attrs, "wrap="+n.wrap.String())
 		}
 		if n.follow {
 			attrs = append(attrs, "follow")
 		}
 		if n.caret != nil {
-			attrs = append(attrs, fmt.Sprintf("caret=%d:%d", n.caret.Head.Line, n.caret.Head.Col))
+			attrs = append(attrs, "caret="+n.caret.Head.String())
 			if n.caret.EndOfRow {
 				attrs = append(attrs, "end-of-row")
 			}
@@ -238,7 +235,7 @@ func debugSlot(n SlotNode) (kind string, attrs []string) {
 		attrs = append(attrs, fmt.Sprintf("collapsible=%d", n.collapse))
 	}
 	if n.aligned {
-		attrs = append(attrs, "align="+debugName(alignNames, n.align))
+		attrs = append(attrs, "align="+n.align.String())
 	}
 	return kind, debugMotion(attrs, n.animation, n.moves)
 }
@@ -246,9 +243,9 @@ func debugSlot(n SlotNode) (kind string, attrs []string) {
 func debugLayer(n LayerNode) (attrs []string) {
 	switch {
 	case n.side != 0:
-		attrs = append(attrs, "anchorTo="+debugID(n.anchor)+"/"+debugName(directionNames, n.side))
+		attrs = append(attrs, "anchorTo="+debugID(n.anchor)+"/"+n.side.String())
 	case n.x != Center || n.y != Center:
-		attrs = append(attrs, "anchor="+debugName(alignNames, n.x)+","+debugName(alignNames, n.y))
+		attrs = append(attrs, "anchor="+n.x.String()+","+n.y.String())
 	}
 	if n.offsetX != 0 || n.offsetY != 0 {
 		attrs = append(attrs, fmt.Sprintf("offset=%d,%d", n.offsetX, n.offsetY))
@@ -274,22 +271,6 @@ func debugMotion(attrs []string, animation *layoutAnimation, moves []fx.Effect) 
 		attrs = append(attrs, "moveWith="+strings.TrimPrefix(debugEffects(moves), "effects="))
 	}
 	return attrs
-}
-
-var (
-	alignNames   = []string{"stretch", "start", "center", "end"}
-	justifyNames = []string{"start", "center", "end", "space-between", "space-around", "space-evenly"}
-	wrapNames    = []string{"nowrap", "wrap=words", "wrap=chars"}
-	// The zero value of a layer's side is the default, Bottom.
-	directionNames = []string{"bottom", "bottom", "top", "left", "right", "top-left", "top-right", "bottom-left", "bottom-right"}
-)
-
-// debugName returns the name of v in names, or its number if it has none.
-func debugName[T ~uint8](names []string, v T) string {
-	if int(v) < len(names) {
-		return names[v]
-	}
-	return strconv.Itoa(int(v))
 }
 
 func debugGap(x, y int) []string {

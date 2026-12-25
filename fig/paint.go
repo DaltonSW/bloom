@@ -7,6 +7,7 @@ package fig
 import (
 	"image/color"
 	"reflect"
+	"strconv"
 
 	"bloomfx.dev/bloom/internal/same"
 	uv "github.com/charmbracelet/ultraviolet"
@@ -58,6 +59,16 @@ const (
 	// is wide.
 	ByDiagonal
 )
+
+var axisNames = [...]string{"column", "glyph", "row", "diagonal"}
+
+// String returns the axis's name, such as "diagonal".
+func (a Axis) String() string {
+	if int(a) < len(axisNames) {
+		return axisNames[a]
+	}
+	return "axis(" + strconv.Itoa(int(a)) + ")"
+}
 
 // maxStops is how many colors a [GradientPaint] or [Palette] holds.
 const maxStops = 16

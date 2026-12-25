@@ -67,6 +67,10 @@ type TextNode struct {
 // others with [TextNode.Font].
 func Text(s string) TextNode { return TextNode{text: s, t: 1, spread: 0.5} }
 
+// String returns the text as it was given to [Text], not the figure drawn of
+// it, which [Figure.String] returns.
+func (n TextNode) String() string { return n.text }
+
 // Font sets the fonts the text may be shown in. The first whose figure fits
 // the space the node is given is used, and [TextNode.Fallback] when none
 // fits, so a header can step down to smaller fonts as space runs short.

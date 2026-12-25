@@ -23,6 +23,7 @@ package fx
 import (
 	"image/color"
 	"math"
+	"strconv"
 
 	"bloomfx.dev/bloom/canvas"
 )
@@ -121,6 +122,19 @@ const (
 	// BottomRight is the bottom right corner.
 	BottomRight
 )
+
+var directionNames = [...]string{
+	"default", "bottom", "top", "left", "right", "top-left", "top-right", "bottom-left",
+	"bottom-right",
+}
+
+// String returns the side or corner's name, such as "top-left".
+func (d Direction) String() string {
+	if int(d) < len(directionNames) {
+		return directionNames[d]
+	}
+	return "direction(" + strconv.Itoa(int(d)) + ")"
+}
 
 // Vector returns the way from d's side or corner toward the opposite one,
 // as -1, 0, or 1 on each axis, y growing down: (1, 0) from Left, and (-1, -1)

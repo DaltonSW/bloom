@@ -7,6 +7,7 @@ package fig
 import (
 	"cmp"
 	"slices"
+	"strconv"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -30,6 +31,20 @@ const (
 
 // Random starts glyphs in an order that is the same for the same seed.
 func Random(seed uint32) Order { return Order(uint64(seed)<<8 | 0xff) }
+
+var orderNames = [...]string{"forward", "backward", "outward", "inward"}
+
+// String returns the order's name, such as "outward", or for one made by
+// [Random], "random" with its seed, such as "random(7)".
+func (o Order) String() string {
+	if o < Order(len(orderNames)) {
+		return orderNames[o]
+	}
+	if seed := uint32(o >> 8); o == Random(seed) { //nolint:gosec // compared with the whole of it.
+		return "random(" + strconv.FormatUint(uint64(seed), 10) + ")"
+	}
+	return "order(" + strconv.FormatUint(uint64(o), 10) + ")"
+}
 
 // ranks returns where each of n parts starts, in the order.
 func (o Order) ranks(n int) []int {
@@ -98,6 +113,16 @@ const (
 	// "1" and the ":", and replaces the rest. It suits numbers and clocks.
 	ByPosition
 )
+
+var keyingNames = [...]string{"occurrence", "position"}
+
+// String returns the keying's name, such as "position".
+func (k Keying) String() string {
+	if int(k) < len(keyingNames) {
+		return keyingNames[k]
+	}
+	return "keying(" + strconv.Itoa(int(k)) + ")"
+}
 
 // glyphKey is which glyph a glyph is, across changes to the text.
 type glyphKey struct {

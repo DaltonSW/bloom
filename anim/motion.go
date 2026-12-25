@@ -4,7 +4,10 @@
 
 package anim
 
-import "sync/atomic"
+import (
+	"strconv"
+	"sync/atomic"
+)
 
 // MotionLevel is how much a program animates. See [SetMotion].
 type MotionLevel uint8
@@ -23,6 +26,16 @@ const (
 	// Off is no motion: animations jump to where they are going.
 	Off
 )
+
+var motionLevelNames = [...]string{"full", "reduced", "off"}
+
+// String returns the level's name, such as "reduced".
+func (l MotionLevel) String() string {
+	if int(l) < len(motionLevelNames) {
+		return motionLevelNames[l]
+	}
+	return "motion(" + strconv.Itoa(int(l)) + ")"
+}
 
 var level atomic.Uint32 // a MotionLevel
 

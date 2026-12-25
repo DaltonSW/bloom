@@ -6,6 +6,7 @@ package key
 
 import (
 	"reflect"
+	"strconv"
 
 	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
@@ -98,6 +99,16 @@ const (
 	// still goes on, in turn.
 	CaptureAll
 )
+
+var captureNames = [...]string{"none", "text", "all"}
+
+// String returns the capture's name, such as "text".
+func (c Capture) String() string {
+	if int(c) < len(captureNames) {
+		return captureNames[c]
+	}
+	return "capture(" + strconv.Itoa(int(c)) + ")"
+}
 
 // Captures makes the node capture keys as c says. Of the nodes on the path
 // keys take, the first that captures decides.

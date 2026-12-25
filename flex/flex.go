@@ -16,7 +16,10 @@
 // [llms.txt]: https://bloomfx.dev/llms.txt
 package flex
 
-import "slices"
+import (
+	"slices"
+	"strconv"
+)
 
 // Collapsed is the size [Split] reports for a track it dropped because the
 // minimum sizes of all tracks did not fit the budget.
@@ -127,6 +130,16 @@ const (
 	// do not fit, rather than only once their minimum sizes do not.
 	ShrinkFromEnd
 )
+
+var shrinkingNames = [...]string{"by-basis", "from-end"}
+
+// String returns the name of the way of shrinking, such as "by-basis".
+func (s Shrinking) String() string {
+	if int(s) < len(shrinkingNames) {
+		return shrinkingNames[s]
+	}
+	return "shrinking(" + strconv.Itoa(int(s)) + ")"
+}
 
 // Split writes the size of each track into dst, reusing its storage, and
 // returns it. Sizes add up to budget, minus the gaps between tracks that are
@@ -430,6 +443,16 @@ const (
 	// SpaceEvenly puts equal space between tracks and at both edges.
 	SpaceEvenly
 )
+
+var justifyNames = [...]string{"start", "center", "end", "space-between", "space-around", "space-evenly"}
+
+// String returns the justification's name, such as "space-between".
+func (j Justify) String() string {
+	if int(j) < len(justifyNames) {
+		return justifyNames[j]
+	}
+	return "justify(" + strconv.Itoa(int(j)) + ")"
+}
 
 // Place writes the offset of each track into dst, reusing its storage, and
 // returns it. sizes are the result of [Split]; tracks that are collapsed or

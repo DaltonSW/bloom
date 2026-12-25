@@ -7,6 +7,7 @@ package key
 import (
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode"
@@ -186,6 +187,16 @@ const (
 	// Full is a run of keys that is one of a binding's keys or sequences.
 	Full
 )
+
+var matchNames = [...]string{"none", "partial", "full"}
+
+// String returns the match's name, such as "partial".
+func (m Match) String() string {
+	if int(m) < len(matchNames) {
+		return matchNames[m]
+	}
+	return "match(" + strconv.Itoa(int(m)) + ")"
+}
 
 // Match reports how far the key presses, in the order they came, go toward
 // b: [Full] when they are one of its keys, [Partial] when they start one of

@@ -8,6 +8,7 @@ import (
 	"iter"
 	"math"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"bloomfx.dev/bloom/internal/linebuf"
@@ -22,6 +23,10 @@ import (
 // at the start or end of a line, so that Col is the length of the line's
 // text at its end.
 type Pos struct{ Line, Col int }
+
+// String returns the position as its Line and Col, both counted from 0, such
+// as "3:14".
+func (p Pos) String() string { return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Col) }
 
 // Before reports whether p comes before q.
 func (p Pos) Before(q Pos) bool { return p.Line < q.Line || p.Line == q.Line && p.Col < q.Col }
@@ -52,6 +57,20 @@ type Range struct {
 	// in a viewport whose lines do not wrap, and by everything that reads
 	// the text, such as the selection drawn and copied.
 	EndOfRow bool
+}
+
+// String returns the range as the positions of its Anchor and Head, such as
+// "3:14-5:0", or the one position of an empty range, followed by
+// " end-of-row" when EndOfRow is set.
+func (r Range) String() string {
+	s := r.Anchor.String()
+	if !r.Empty() {
+		s += "-" + r.Head.String()
+	}
+	if r.EndOfRow {
+		s += " end-of-row"
+	}
+	return s
 }
 
 // Empty reports whether the range holds no text, as a caret does.

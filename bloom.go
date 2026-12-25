@@ -115,6 +115,9 @@ type Size struct {
 	W, H int
 }
 
+// String returns the size as width by height, such as "80x24".
+func (s Size) String() string { return strconv.Itoa(s.W) + "x" + strconv.Itoa(s.H) }
+
 // Context is what a component is given to build its layout for: the space
 // it has, and where it is.
 //
@@ -232,6 +235,16 @@ const (
 	// End puts a child at the bottom or right.
 	End
 )
+
+var alignNames = [...]string{"stretch", "start", "center", "end"}
+
+// String returns the alignment's name, such as "center".
+func (a Align) String() string {
+	if int(a) < len(alignNames) {
+		return alignNames[a]
+	}
+	return "align(" + strconv.Itoa(int(a)) + ")"
+}
 
 // offset returns where a child of size n goes in space of size avail.
 func (a Align) offset(n, avail int) int {

@@ -4,6 +4,11 @@
 
 package fig
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Options is how a [Font] lays text out. The zero value lays it out as C
 // figlet does with no options. Options is comparable, and a font remembers
 // the [Figure] for each text and Options it has laid out.
@@ -69,6 +74,16 @@ const (
 	Universal
 )
 
+var modeNames = [...]string{"default", "full", "fitted", "smushed", "universal"}
+
+// String returns the mode's name, such as "fitted".
+func (m Mode) String() string {
+	if int(m) < len(modeNames) {
+		return modeNames[m]
+	}
+	return "mode(" + strconv.Itoa(int(m)) + ")"
+}
+
 // Direction is which way text is printed.
 type Direction uint8
 
@@ -80,6 +95,16 @@ const (
 	// RightToLeft prints text right to left.
 	RightToLeft
 )
+
+var directionNames = [...]string{"font", "left-to-right", "right-to-left"}
+
+// String returns the direction's name, such as "left-to-right".
+func (d Direction) String() string {
+	if int(d) < len(directionNames) {
+		return directionNames[d]
+	}
+	return "direction(" + strconv.Itoa(int(d)) + ")"
+}
 
 // Justify is where lines go within [Options.Width].
 type Justify uint8
@@ -96,6 +121,16 @@ const (
 	Right
 )
 
+var justifyNames = [...]string{"auto", "left", "center", "right"}
+
+// String returns the justification's name, such as "center".
+func (j Justify) String() string {
+	if int(j) < len(justifyNames) {
+		return justifyNames[j]
+	}
+	return "justify(" + strconv.Itoa(int(j)) + ")"
+}
+
 // Stacking is which glyph is drawn on top where glyphs overlap.
 type Stacking uint8
 
@@ -105,6 +140,16 @@ const (
 	// EarlierOnTop draws the glyph earlier in the text on top.
 	EarlierOnTop
 )
+
+var stackingNames = [...]string{"later-on-top", "earlier-on-top"}
+
+// String returns the stacking's name, such as "later-on-top".
+func (s Stacking) String() string {
+	if int(s) < len(stackingNames) {
+		return stackingNames[s]
+	}
+	return "stacking(" + strconv.Itoa(int(s)) + ")"
+}
 
 // Rules are the smushing rules of the FIGfont standard, as the bits of a
 // font's Full_Layout.
@@ -144,6 +189,34 @@ const (
 	RuleVSuper
 )
 
+// nameHardblank names a hardblank, as a rule, a merge and a cell.
+const nameHardblank = "hardblank"
+
+// ruleNames are the names of the rules, by their bits.
+var ruleNames = [...]string{
+	0: "equal", 1: "underscore", 2: "hierarchy", 3: "pair", 4: "big-x", 5: nameHardblank,
+	8: "v-equal", 9: "v-underscore", 10: "v-hierarchy", 11: "v-line", 12: "v-super",
+}
+
+// String returns the rules' names joined by "|", such as "equal|big-x", the
+// vertical ones starting with "v-", or "none".
+func (r Rules) String() string {
+	if r == 0 {
+		return "none"
+	}
+	var names []string
+	for i, n := range ruleNames {
+		if bit := Rules(1) << i; n != "" && r&bit != 0 {
+			names = append(names, n)
+			r &^= bit
+		}
+	}
+	if r != 0 { // bits that are no rule
+		names = append(names, "rules("+strconv.Itoa(int(r))+")")
+	}
+	return strings.Join(names, "|")
+}
+
 // The bits of a FIGfont Full_Layout.
 const (
 	smKern  = 64
@@ -181,6 +254,19 @@ const (
 	MergeOverlap
 )
 
+var mergeNames = [...]string{
+	"", "equal", "underscore", "hierarchy", "pair", "big-x", nameHardblank, "line", "super",
+	"universal", "overlap",
+}
+
+// String returns the merge's name, such as "big-x".
+func (m Merge) String() string {
+	if m > 0 && int(m) < len(mergeNames) {
+		return mergeNames[m]
+	}
+	return "merge(" + strconv.Itoa(int(m)) + ")"
+}
+
 // Side is whose character a [Seam] shows.
 type Side uint8
 
@@ -194,3 +280,13 @@ const (
 	// Neither is a new character the two made, such as "|" from "[]".
 	Neither
 )
+
+var sideNames = [...]string{"", "earlier", "later", "both", "neither"}
+
+// String returns the side's name, such as "earlier".
+func (s Side) String() string {
+	if s > 0 && int(s) < len(sideNames) {
+		return sideNames[s]
+	}
+	return "side(" + strconv.Itoa(int(s)) + ")"
+}

@@ -39,6 +39,12 @@ type TextNode struct {
 // the text is [TextNode.Trusted].
 func Text(s string) TextNode { return TextNode{s: s} }
 
+// String returns the text as it was given to [Text], with any ANSI styles in
+// it, on one line if it is [TextNode.Truncate]d. The node's own style is not
+// applied, and nothing is wrapped or cut, as that takes the size it is drawn
+// at.
+func (n TextNode) String() string { return n.s }
+
 // Trusted keeps the escape sequences in the text that are written to the
 // terminal as they are rather than drawn: APC, DCS, SOS and PM commands,
 // such as images drawn with the Kitty graphics protocol or sixel. They are
@@ -105,6 +111,10 @@ func Marquee(s string, phase float64) MarqueeNode {
 	}
 	return MarqueeNode{s: s, gap: "   ", phase: phase}
 }
+
+// String returns the text as it was given to [Marquee], with any ANSI styles
+// in it and its newlines as spaces, wherever it is scrolled to.
+func (n MarqueeNode) String() string { return n.s }
 
 // Style renders the text with style, at the size the node is given as
 // [TextNode.Style] does, so a background fills it. The style's padding and

@@ -7,6 +7,7 @@ package fig
 import (
 	"image"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -87,6 +88,16 @@ const (
 	// "O", which cannot be reached from the figure's edge through blanks.
 	KindInside
 )
+
+var cellKindNames = [...]string{"blank", "stroke", nameHardblank, "seam", "inside"}
+
+// String returns the kind's name, such as "stroke".
+func (k CellKind) String() string {
+	if int(k) < len(cellKindNames) {
+		return cellKindNames[k]
+	}
+	return "kind(" + strconv.Itoa(int(k)) + ")"
+}
 
 // Cell is a cell of a [Figure].
 type Cell struct {

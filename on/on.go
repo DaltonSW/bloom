@@ -31,6 +31,7 @@ package on
 import (
 	"image"
 	"reflect"
+	"strconv"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -76,6 +77,19 @@ const (
 	KindDown
 	KindMouse
 )
+
+var kindNames = [...]string{
+	"", "click", "press", "right-click", "middle-click", "double-click", "scroll", "hover",
+	"drag", "click-outside", "down", "mouse",
+}
+
+// String returns the kind's name, such as "right-click".
+func (k Kind) String() string {
+	if k > 0 && int(k) < len(kindNames) {
+		return kindNames[k]
+	}
+	return "kind(" + strconv.Itoa(int(k)) + ")"
+}
 
 // Handler is a mouse handler for a node, made by one of the functions of
 // this package.

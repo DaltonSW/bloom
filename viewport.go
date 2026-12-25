@@ -83,6 +83,15 @@ type ViewportPos struct {
 // appended. See [ViewportNode.Follow].
 var ViewportEnd = ViewportPos{Line: math.MaxInt}
 
+// String returns "end" for [ViewportEnd], and otherwise the position's Line,
+// Row and X, all counted from 0, such as "120:0:0".
+func (p ViewportPos) String() string {
+	if p.AtEnd() {
+		return "end"
+	}
+	return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Row) + ":" + strconv.Itoa(p.X)
+}
+
 // AtEnd reports whether p is the end of a viewport, as [ViewportEnd] is,
 // rather than a line of it.
 func (p ViewportPos) AtEnd() bool { return p.Line == math.MaxInt }
@@ -106,6 +115,16 @@ const (
 	// WrapChars wraps lines at the viewport's width, wherever it falls.
 	WrapChars = WrapMode(linebuf.Chars)
 )
+
+var wrapModeNames = [...]string{"none", "words", "chars"}
+
+// String returns the mode's name, such as "words".
+func (m WrapMode) String() string {
+	if int(m) < len(wrapModeNames) {
+		return wrapModeNames[m]
+	}
+	return "wrap(" + strconv.Itoa(int(m)) + ")"
+}
 
 // styleSGR returns the escape sequence that sets the colors and attributes
 // of style, kept in c when it is not nil, or "" for a style that sets none.

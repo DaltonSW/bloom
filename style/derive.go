@@ -6,6 +6,7 @@ package style
 
 import (
 	"image/color"
+	"strconv"
 
 	"github.com/charmbracelet/x/ansi"
 )
@@ -32,6 +33,20 @@ const (
 	BrightCyan
 	BrightWhite
 )
+
+var slotNames = [...]string{
+	"black", "red", "green", "yellow", "blue", "magenta", "cyan", "white", "bright-black",
+	"bright-red", "bright-green", "bright-yellow", "bright-blue", "bright-magenta",
+	"bright-cyan", "bright-white",
+}
+
+// String returns the slot's name, such as "bright-black".
+func (s Slot) String() string {
+	if int(s) < len(slotNames) {
+		return slotNames[s]
+	}
+	return "slot(" + strconv.Itoa(int(s)) + ")"
+}
 
 func (s Slot) normal() Slot { return s & 7 }
 func (s Slot) bright() Slot { return s | 8 }

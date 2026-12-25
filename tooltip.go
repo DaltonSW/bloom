@@ -9,6 +9,7 @@ import (
 	"image"
 	"reflect"
 	"slices"
+	"strconv"
 	"time"
 
 	"bloomfx.dev/bloom/canvas"
@@ -119,6 +120,16 @@ const (
 	// no tooltips at all: none opens.
 	TipOff
 )
+
+var tipModeNames = [...]string{"default", "unfold", "bubble", "sink", "hidden", "off"}
+
+// String returns the mode's name, such as "bubble".
+func (m TipMode) String() string {
+	if int(m) < len(tipModeNames) {
+		return tipModeNames[m]
+	}
+	return "tip(" + strconv.Itoa(int(m)) + ")"
+}
 
 // WithTooltips turns tooltips on, configured with t. Without it, they are
 // off: a node's Tooltip does nothing, and drawing a frame costs nothing

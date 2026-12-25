@@ -519,6 +519,9 @@ func TestStrings(t *testing.T) {
 		Depth256.String():           "256",
 		(Bold | Reverse).String():   "bold|reverse",
 		MotionToast.String():        "toast",
+		Black.String():              "black",
+		BrightWhite.String():        "bright-white",
+		(BrightWhite + 1).String():  "slot(16)",
 	} {
 		if got != want {
 			t.Errorf("got %q, want %q", got, want)
