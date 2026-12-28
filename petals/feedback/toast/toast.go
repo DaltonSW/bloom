@@ -77,13 +77,13 @@ func Error(title string) Toast { return Of(style.Danger, title) }
 // with the same [Toast.ID] is shown.
 func Loading(title string) Toast { return Toast{tone: style.Neutral, title: title, loading: true} }
 
-// ID sets the toast's ID. If a toast with the same ID still shows,
+// ID sets the toast's ID. If a toast with the same ID still shows or waits,
 // showing this one changes it in place, rather than adding another. Use
 // it, for example, to turn a [Loading] toast into a [Success] one, or to
 // update a count.
 //
 // By default the ID is "", and each toast shown is a new one. The exception
-// is a toast that says the same as one that shows, which is counted up
+// is a toast that says the same as one that shows or waits, which is counted up
 // instead (see [Stack.Show]).
 func (t Toast) ID(id string) Toast { t.id = id; return t }
 
@@ -111,7 +111,7 @@ func (t Toast) Action(label string, kb key.Binding, run func() tea.Cmd) Toast {
 func (t Toast) Duration(d time.Duration) Toast { t.duration = d; return t }
 
 // same reports whether t and o say the same thing. If they do, showing o
-// while t shows counts t up rather than adding o.
+// while t shows or waits counts t up rather than adding o.
 func (t Toast) same(o *Toast) bool {
 	return t.tone == o.tone && t.title == o.title && t.detail == o.detail && t.loading == o.loading &&
 		t.glyph == o.glyph

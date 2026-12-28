@@ -39,8 +39,8 @@ const (
 	Dismissed
 	// Acted means that one of the toast's actions ran.
 	Acted
-	// Replaced means that newer toasts pushed the toast out, past
-	// [Stack.Max].
+	// Replaced means that a newer toast pushed the toast out, past
+	// [Stack.Max]. With [Stack.Queue], none is.
 	Replaced
 )
 
@@ -99,11 +99,13 @@ type Stack struct {
 	x, y      bloom.Align
 	margin    int
 	max       int
+	queue     bool
 	durations Durations
 	now       func() time.Time
 
-	items []*item
-	seq   int
+	items   []*item // on screen, in the order they came in
+	waiting []*item // for room on screen, oldest first
+	seq     int
 
 	drawn *Styles // the styles last drawn or shown with, which ticks read
 
@@ -113,7 +115,8 @@ type Stack struct {
 	gen     int  // the number of the last tick asked for
 }
 
-// item is a toast on screen, including one on its way in or out.
+// item is a toast on screen, including one on its way in or out, or one that
+// waits. A toast that waits has only its seq, t and count.
 type item struct {
 	seq      int
 	t        Toast
@@ -202,9 +205,24 @@ func (s *Stack) Position(x, y bloom.Align) *Stack { s.x, s.y = x, y; return s }
 // default is 1.
 func (s *Stack) Margin(cells int) *Stack { s.margin = max(cells, 0); return s }
 
-// Max sets the most toasts shown at once. When a new one goes past it, the
-// oldest goes. The default is 3. Zero or less sets no limit.
+// Max sets the most toasts shown at once. The default is 3. Zero or less
+// sets no limit.
+//
+// When a new toast goes past it, the oldest one without actions goes, or the
+// oldest if they all have some. The toast under the pointer or with the
+// focus stays, unless there's no other to push out. To push out none, and
+// have new toasts wait, use [Stack.Queue].
 func (s *Stack) Max(n int) *Stack { s.max = n; return s }
+
+// Queue sets whether new toasts wait while [Stack.Max] are shown, rather than
+// push one out. They come in as others go, oldest first, and their time
+// starts then. A count such as "+4 more" shows how many wait. It's off by
+// default.
+//
+// A toast that shows until it's dismissed, or a [Loading] one, keeps its
+// place until it goes, however many wait. If the queue is turned off, those
+// that wait come in on the next message.
+func (s *Stack) Queue(on bool) *Stack { s.queue = on; return s }
 
 // Durations sets how long toasts show, by their tone and whether
 // they have actions. It applies to toasts that don't set their own
@@ -212,7 +230,7 @@ func (s *Stack) Max(n int) *Stack { s.max = n; return s }
 func (s *Stack) Durations(d Durations) *Stack { s.durations = d; return s }
 
 // Len returns how many toasts are shown. It doesn't count those on their
-// way out.
+// way out, or those that wait: see [Stack.Waiting].
 func (s *Stack) Len() int {
 	n := 0
 	for _, it := range s.items {
@@ -223,82 +241,121 @@ func (s *Stack) Len() int {
 	return n
 }
 
+// Waiting returns how many toasts wait to be shown, with [Stack.Queue].
+func (s *Stack) Waiting() int { return len(s.waiting) }
+
 // Show shows t, in one of these ways:
 //
-//   - If a toast with the same [Toast.ID] is on screen, t takes its place,
-//     and is counted up if it says the same.
-//   - If t has no ID, and a toast without one that says the same is shown,
-//     that toast is counted up, as in "Connection lost ×3".
-//   - Otherwise t is added as the newest toast.
+//   - If a toast with the same [Toast.ID] is shown or waiting, t takes its
+//     place, and is counted up if it says the same.
+//   - If t has no ID, and a toast without one that says the same is shown or
+//     waiting, that toast is counted up, as in "Connection lost ×3".
+//   - Otherwise t is added as the newest toast. If [Stack.Max] are shown
+//     already, one of them goes, or t waits if the stack has a [Stack.Queue].
 //
-// In each case the toast's time starts over. Return the command, which
-// brings the toast in.
+// The time of a toast that's shown starts over. That of one that waits
+// starts once it's shown. Return the command, which brings the toast in.
 func (s *Stack) Show(t Toast) tea.Cmd {
 	st := s.st()
 	s.drawn = &st // the current styles, for ticks that come before the toast is drawn
-	it := s.find(&t)
-	switch {
-	case it == nil:
+	if it := find(s.shown(), &t); it != nil {
+		it.say(t)
+		return tea.Batch(s.set(it, &st), s.schedule())
+	}
+	if it := find(s.waiting, &t); it != nil {
+		it.say(t)
+		return nil
+	}
+	var it *item
+	if t.id != "" && len(s.waiting) == 0 && s.room() {
+		if it = find(s.items, &t); it != nil {
+			// It's on its way out, so bring it back as the newest.
+			s.items = slices.DeleteFunc(s.items, func(o *item) bool { return o == it })
+		}
+	}
+	if it == nil {
 		s.seq++
 		it = &item{seq: s.seq}
-		s.items = append(s.items, it)
-	case !it.presence.Shown():
-		// It's on its way out, so bring it back as the newest.
-		s.items = slices.DeleteFunc(s.items, func(o *item) bool { return o == it })
-		s.items = append(s.items, it)
 	}
-	if it.presence.Shown() && it.t.same(&t) {
+	it.t, it.count = t, 1
+	s.waiting = append(s.waiting, it)
+	return s.admit(&st)
+}
+
+// say makes the toast it say what t does. If it said the same already, it's
+// counted up.
+func (it *item) say(t Toast) {
+	if it.t.same(&t) {
 		it.count++
 	} else {
 		it.count = 1
 	}
-	cmds := []tea.Cmd{s.set(it, t, &st)}
-	if !it.presence.Shown() {
-		cmds = append(cmds, it.enter(st.Enter), s.trim())
-	}
-	return tea.Batch(append(cmds, s.schedule())...)
+	it.t = t
 }
 
-// trim hides the oldest toasts past the most that can be shown.
-func (s *Stack) trim() tea.Cmd {
-	if s.max <= 0 {
+// room reports whether another toast can come in. Without a queue, it always
+// can, because one is pushed out to make room.
+func (s *Stack) room() bool { return !s.queue || s.max <= 0 || s.Len() < s.max }
+
+// admit brings in the toasts that wait, oldest first, while there's room for
+// them, and pushes out those past the most that can be shown. The time of a
+// toast starts here, not when it was sent.
+func (s *Stack) admit(st *Styles) tea.Cmd {
+	var cmds []tea.Cmd
+	for len(s.waiting) > 0 && s.room() {
+		it := s.waiting[0]
+		s.waiting = slices.Delete(s.waiting, 0, 1)
+		s.items = append(s.items, it)
+		cmds = append(cmds, s.set(it, st), it.enter(st.Enter))
+	}
+	if len(cmds) == 0 {
 		return nil
 	}
-	var cmds []tea.Cmd
-	shown := 0
-	for _, o := range slices.Backward(s.items) {
-		if !o.presence.Shown() {
-			continue
+	return tea.Batch(append(cmds, s.trim(), s.schedule())...)
+}
+
+// trim pushes out toasts past the most that can be shown. The oldest without
+// actions go first, and then the oldest with some. The toast under the pointer
+// or with the focus goes only if there's no other, and the newest never does.
+func (s *Stack) trim() tea.Cmd {
+	items := s.shown()
+	over := len(items) - s.max
+	if s.max <= 0 || over <= 0 {
+		return nil
+	}
+	need := func(it *item) int {
+		switch {
+		case it.hovered || s.hasFocus(it):
+			return 2
+		case len(it.t.actions) > 0:
+			return 1
 		}
-		shown++
-		if shown > s.max {
-			cmds = append(cmds, s.hide(o, Replaced))
-		}
+		return 0
+	}
+	slices.SortStableFunc(items[:len(items)-1], func(a, b *item) int { return need(a) - need(b) })
+	cmds := make([]tea.Cmd, 0, over)
+	for _, it := range items[:over] {
+		cmds = append(cmds, s.hide(it, Replaced))
 	}
 	return tea.Batch(cmds...)
 }
 
-// find returns the toast on screen that t replaces or counts up, or nil. If
-// t has an ID, that's the toast with the same ID, even if it's on its way
-// out. Otherwise it's a shown toast without an ID that says the same.
-func (s *Stack) find(t *Toast) *item {
-	for _, it := range slices.Backward(s.items) {
-		switch {
-		case t.id != "":
-			if it.t.id == t.id {
-				return it
-			}
-		case it.t.id == "" && it.presence.Shown() && it.t.same(t):
+// find returns the newest toast in items that t replaces or counts up, or
+// nil. If t has an ID, that's one with the same ID. Otherwise it's one
+// without an ID that says the same.
+func find(items []*item, t *Toast) *item {
+	for _, it := range slices.Backward(items) {
+		if it.t.id == t.id && (t.id != "" || it.t.same(t)) {
 			return it
 		}
 	}
 	return nil
 }
 
-// set makes the toast it show t, with its time starting over. It makes the
-// spinner, countdown bar and buttons that t needs.
-func (s *Stack) set(it *item, t Toast, st *Styles) tea.Cmd {
-	it.t = t
+// set starts the time of the toast it over, and makes the spinner, countdown
+// bar and buttons that it needs for what it says now.
+func (s *Stack) set(it *item, st *Styles) tea.Cmd {
+	t := &it.t
 	var cmd tea.Cmd
 	switch {
 	case t.loading && it.spin == nil:
@@ -309,7 +366,7 @@ func (s *Stack) set(it *item, t Toast, st *Styles) tea.Cmd {
 		it.spin = nil
 	}
 	it.total, it.left, it.since = 0, 0, time.Time{}
-	if d := s.durations.of(&t); !t.loading && d > 0 {
+	if d := s.durations.of(t); !t.loading && d > 0 {
 		it.total, it.left = d, d
 		if !s.paused() {
 			it.since = s.now()
@@ -352,21 +409,32 @@ func (s *Stack) Promise(loading Toast, work func() Toast) tea.Cmd {
 	})
 }
 
-// Dismiss dismisses the toast with the given ID, if it's shown. Return the
-// command, which takes the toast away.
+// Dismiss dismisses the toast with the given ID, if it's shown or waiting.
+// Return the command, which takes the toast away.
 func (s *Stack) Dismiss(id string) tea.Cmd {
 	for _, it := range s.items {
 		if it.t.id == id && it.presence.Shown() {
 			return s.hide(it, Dismissed)
 		}
 	}
+	for i, it := range s.waiting {
+		if it.t.id == id {
+			s.waiting = slices.Delete(s.waiting, i, i+1)
+			return dismissed(it, Dismissed)
+		}
+	}
 	return nil
 }
 
-// Clear dismisses every toast. Return the command, which takes the
-// toasts away.
+// Clear dismisses every toast, those that wait too. Return the command,
+// which takes the toasts away.
 func (s *Stack) Clear() tea.Cmd {
-	cmds := make([]tea.Cmd, 0, len(s.items))
+	cmds := make([]tea.Cmd, 0, len(s.items)+len(s.waiting))
+	// Those that wait go first, so they don't come in as the others go.
+	for _, it := range s.waiting {
+		cmds = append(cmds, dismissed(it, Dismissed))
+	}
+	s.waiting = nil
 	for _, it := range s.items {
 		if it.presence.Shown() {
 			cmds = append(cmds, s.hide(it, Dismissed))
@@ -375,23 +443,30 @@ func (s *Stack) Clear() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// dismissed returns a command that sends the [DismissedMsg] of the toast it.
+func dismissed(it *item, r Reason) tea.Cmd {
+	msg := DismissedMsg{ID: it.t.id, Reason: r}
+	return func() tea.Msg { return msg }
+}
+
 // hide starts the toast it on its way out, and sends a [DismissedMsg] with
-// reason r. If the toast has the focus, the focus moves off it.
+// reason r. The next toast that waits comes in. If the toast has the focus,
+// the focus moves off it.
 func (s *Stack) hide(it *item, r Reason) tea.Cmd {
 	if !it.presence.Shown() {
 		return nil
-	}
-	var cmds []tea.Cmd
-	if s.entered && s.focus != nil && s.focus.Is(s.cardID(it)) {
-		cmds = append(cmds, s.refocus(it))
 	}
 	if it.spin != nil {
 		it.spin.Finish(feedback.Running)
 	}
 	it.left, it.since = it.remaining(s.now()), time.Time{}
-	cmds = append(cmds, it.leave(s.st().Leave))
-	id := it.t.id
-	cmds = append(cmds, func() tea.Msg { return DismissedMsg{ID: id, Reason: r} })
+	st := s.st()
+	// The next toast comes in before the focus moves, so the focus stays in
+	// the stack if that's the only one left.
+	cmds := []tea.Cmd{it.leave(st.Leave), dismissed(it, r), s.admit(&st)}
+	if s.hasFocus(it) {
+		cmds = append(cmds, s.refocus(it))
+	}
 	return tea.Batch(cmds...)
 }
 
@@ -586,12 +661,18 @@ func (s *Stack) Update(msg tea.Msg) (tea.Cmd, bool) {
 		}
 		return true
 	})
-	cmds = append(cmds, s.checkFocus())
+	// There may be room for more since [Stack.Max] or [Stack.Queue] was set.
+	cmds = append(cmds, s.admit(s.drawn), s.checkFocus())
 	return tea.Batch(cmds...), used
 }
 
 // cardID returns the ID of the node of the toast it.
 func (s *Stack) cardID(it *item) bloom.ID { return s.id.Sub(it.seq) }
+
+// hasFocus reports whether the toast it has the focus.
+func (s *Stack) hasFocus(it *item) bool {
+	return s.entered && s.focus != nil && s.focus.Is(s.cardID(it))
+}
 
 // scope returns the ID of the stack's focus scope.
 func (s *Stack) scope() bloom.ID { return s.id.Sub("scope") }
@@ -659,11 +740,11 @@ func (s *Stack) focused() (it *item, at int) {
 	return nil, -1
 }
 
-// refocus moves the focus off the toast it, which is going. The focus goes
+// refocus moves the focus off the toast it, which is on its way out. The focus goes
 // to the next older toast, or to the oldest one left if none is older. If no
 // toast is left, the focus leaves the stack.
 func (s *Stack) refocus(it *item) tea.Cmd {
-	items := slices.DeleteFunc(s.shown(), func(o *item) bool { return o == it })
+	items := s.shown()
 	if len(items) == 0 {
 		return s.Leave()
 	}

@@ -45,6 +45,24 @@ func ExampleStack_Show() {
 	//                ╰──────────────────────────╯
 }
 
+// With a queue, toasts past the most shown wait until others go, and a count
+// says how many.
+func ExampleStack_Queue() {
+	ui := bloom.New(bloom.WithTheme(theme))
+	s := toast.New(ui).Max(1).Queue(true)
+	s.Show(toast.Error("Couldn't publish"))
+	s.Show(toast.Success("Deployed web-api"))
+	s.Show(toast.Info("Build cache warmed"))
+	fmt.Println(trim(ui.Render(40, 7, s.Attach(bloom.Text("page")))))
+	// Output:
+	// page
+	//                                +2 more
+	//            ╭──────────────────────────╮
+	//            │ ✗ Couldn't publish       │
+	//            │   ━━━━━━━━━━━━━━━━━━━━━━ │
+	//            ╰──────────────────────────╯
+}
+
 // A toast with an Undo button, whose key works wherever the focus is while
 // the toast shows. It's drawn as a pill: one line, filled with its tone.
 func ExampleToast_Action() {

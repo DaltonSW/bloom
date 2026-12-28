@@ -80,7 +80,8 @@ func (s *Stack) Layer() bloom.LayerNode {
 		ID(s.id).
 		Anchor(s.x, s.y).
 		Margin(s.margin).
-		// Let the page show between the toasts, and beside a short pill.
+		// Let the page show between the toasts, and beside a short pill. The
+		// toasts themselves are opaque.
 		Transparent().
 		On(on.ClickOutside(s.Leave))
 	if w := s.width(&st); w > 0 {
@@ -219,6 +220,20 @@ func (s *Stack) layout(st *Styles) bloom.Child {
 		}
 		rows = append(rows, slot)
 	}
+	if n := len(s.waiting); n > 0 {
+		// Put the count on the side away from the edge, where it doesn't move
+		// the toasts as it comes and goes.
+		text := bloom.Box(lipgloss.NewStyle(), bloom.Text("+"+strconv.Itoa(n)+" more").Style(st.More).NoWrap()).Opaque()
+		more := bloom.Auto(bloom.Column(bloom.Auto(text)).Align(s.x)).ID(s.id.Sub("more"))
+		if st.Enter.Enabled() {
+			more = more.Animate(st.Enter.Options()...)
+		}
+		if s.y == bloom.Start {
+			rows = append(rows, more)
+		} else {
+			rows = slices.Insert(rows, 0, bloom.Child(more))
+		}
+	}
 	col := bloom.Column(rows...)
 	if st.Variant == Pill {
 		col = col.Align(s.x)
@@ -240,7 +255,7 @@ func (s *Stack) layout(st *Styles) bloom.Child {
 // card lays out one toast in the variant of st.
 func (s *Stack) card(it *item, st *Styles, now time.Time) bloom.Child {
 	lk := st.look(it.t.tone)
-	focused := s.entered && s.focus != nil && s.focus.Is(s.cardID(it))
+	focused := s.hasFocus(it)
 	box := lk.Box
 	if focused {
 		box = lk.Focused
@@ -258,7 +273,7 @@ func (s *Stack) card(it *item, st *Styles, now time.Time) bloom.Child {
 	} else {
 		node = bloom.Box(box, s.lines(it, st, lk, focused, left))
 	}
-	node = node.ID(s.cardID(it)).On(on.Hover(func(over bool) tea.Cmd {
+	node = node.Opaque().ID(s.cardID(it)).On(on.Hover(func(over bool) tea.Cmd {
 		it.hovered = over
 		return nil
 	}))

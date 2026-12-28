@@ -6,6 +6,7 @@ package toast
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,6 +60,30 @@ func TestVariants(t *testing.T) {
 						snapshot.RequireEqual(t, r.Render(w, 30, s.Attach(bloom.Text("page"))))
 					})
 				}
+			}
+		}
+	}
+}
+
+// The page is full of text, none of which shows through the toasts or the
+// count, even where they have no background.
+func TestQueueCount(t *testing.T) {
+	t.Parallel()
+
+	page := strings.TrimSuffix(strings.Repeat(strings.Repeat("page ", 8)+"\n", 12), "\n")
+	for _, depth := range []style.Depth{style.Depth16, style.DepthNone} {
+		for _, v := range []Variant{Card, Bar, Pill} {
+			for _, y := range []bloom.Align{bloom.Start, bloom.End} {
+				t.Run(fmt.Sprintf("%s-%s-%s", depth, v, y), func(t *testing.T) {
+					t.Parallel()
+					c := &clock{t: time.Unix(1_700_000_000, 0)}
+					s := New(bloom.New()).Styles(StylesFor(still(depth), v)).Position(bloom.End, y).Max(2).Queue(true)
+					s.now = c.now
+					for i := range 6 {
+						s.Show(Info(fmt.Sprintf("Build %d finished", i+1)))
+					}
+					snapshot.RequireEqual(t, bloom.New().Render(40, 12, s.Attach(bloom.Text(page))))
+				})
 			}
 		}
 	}

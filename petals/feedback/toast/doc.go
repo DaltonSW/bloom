@@ -34,8 +34,29 @@
 //
 // If a toast says the same as one that already shows, that one is counted up
 // instead, as in "Connection lost ×3", and its time restarts. If a toast has
-// the [Toast.ID] of one that shows, that one is changed in place. Once there
-// are more than [Stack.Max] toasts, the oldest go.
+// the [Toast.ID] of one that shows, that one is changed in place.
+//
+// Once there are more than [Stack.Max] toasts, the oldest go. Those with
+// actions go only after those without, and the one under the pointer or with
+// the focus goes last.
+//
+// # Waiting
+//
+// With [Stack.Queue], no toast is pushed out. Past the most shown, new ones
+// wait, and come in as others go:
+//
+//	m.toasts = toast.New(m.ui).Queue(true)
+//
+//	                     +4 more
+//	╭──────────────────────────╮
+//	│ ✗ Couldn't publish       │
+//	│   Retry r                │
+//	│   ━━━━━━━━━━━━━━━╾────── │
+//	╰──────────────────────────╯
+//
+// The time of a toast starts once it's shown, not when it was sent. While it
+// waits, a toast that says the same still counts it up, and one with its ID
+// still changes it. Its actions' keys work only once it's shown.
 //
 // # Time
 //

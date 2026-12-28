@@ -5,6 +5,7 @@
 package toast
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -143,6 +144,239 @@ func TestMaxDropsTheOldest(t *testing.T) {
 	s.Update(batch[len(batch)-1]())
 	if got := strings.Join(titles(s), ","); got != "five,Published" {
 		t.Fatalf("shown %q, want five,Published", got)
+	}
+}
+
+// The toast pushed out is the oldest one that isn't in use and has no actions.
+func TestMaxSparesToastsInUse(t *testing.T) {
+	t.Parallel()
+
+	retry := func(title string) Toast { return Error(title).Action("Retry", key.Binding{}, nil) }
+	hover := func(at int) func(*Stack) { return func(s *Stack) { s.items[at].hovered = true } }
+	for _, tc := range []struct {
+		name  string
+		max   int
+		shown []Toast
+		use   func(*Stack)
+		want  string
+	}{
+		{"with an action", 2, []Toast{retry("one"), Info("two")}, nil, "one,new"},
+		{"all with actions", 2, []Toast{retry("one"), retry("two")}, nil, "two,new"},
+		{"hovered", 2, []Toast{Info("one"), Info("two")}, hover(0), "one,new"},
+		{"hovered before an action", 2, []Toast{Info("one"), retry("two")}, hover(0), "one,new"},
+		{"focused", 2, []Toast{Info("one"), Info("two")}, func(s *Stack) { s.Enter(); s.move(-1) }, "one,new"},
+		{"no other", 1, []Toast{retry("one")}, hover(0), "new"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s, _ := newStack(Card)
+			s.Max(tc.max).Focus(&bloom.Focus{})
+			for _, o := range tc.shown {
+				s.Show(o)
+			}
+			if tc.use != nil {
+				tc.use(s)
+			}
+			s.Show(Info("new"))
+			if got := strings.Join(titles(s), ","); got != tc.want {
+				t.Fatalf("shown %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// queued returns a stack that shows two toasts at once, and was sent n,
+// titled "1" and up.
+func queued(n int) (*Stack, *clock) {
+	s, c := newStack(Card)
+	s.Max(2).Queue(true)
+	for i := range n {
+		s.Show(Info(strconv.Itoa(i + 1)))
+	}
+	return s, c
+}
+
+// wantQueue fails the test unless the titles of the toasts shown and of those
+// that wait, oldest first, are as given.
+func wantQueue(t *testing.T, s *Stack, shown, waiting string) {
+	t.Helper()
+	var wait []string
+	for _, it := range s.waiting {
+		wait = append(wait, it.t.title)
+	}
+	if a, b := strings.Join(titles(s), ","), strings.Join(wait, ","); a != shown || b != waiting {
+		t.Fatalf("shown %q and waiting %q, want %q and %q", a, b, shown, waiting)
+	}
+	if s.Len() != len(titles(s)) || s.Waiting() != len(wait) {
+		t.Fatalf("Len %d and Waiting %d, want %d and %d", s.Len(), s.Waiting(), len(titles(s)), len(wait))
+	}
+}
+
+func TestQueue(t *testing.T) {
+	t.Parallel()
+
+	s, c := queued(5)
+	wantQueue(t, s, "1,2", "3,4,5")
+	if out := screen(bloom.New(), s, 50, 14); !strings.Contains(out, "+3 more") {
+		t.Fatalf("no count of those waiting:\n%s", out)
+	}
+
+	// The time of a toast that waits starts when it's shown.
+	c.add(3 * time.Second)
+	s.Dismiss("")
+	wantQueue(t, s, "2,3", "4,5")
+	if left := s.items[len(s.items)-1].remaining(c.now()); left != s.durations.Default {
+		t.Fatalf("%v left as it's shown, want %v", left, s.durations.Default)
+	}
+	c.add(time.Second)
+	tick(s)
+	wantQueue(t, s, "3,4", "5")
+	c.add(3 * time.Second)
+	tick(s)
+	wantQueue(t, s, "4,5", "")
+	if out := screen(bloom.New(), s, 50, 14); strings.Contains(out, "more") {
+		t.Fatalf("a count with none waiting:\n%s", out)
+	}
+	c.add(time.Second)
+	tick(s)
+	wantQueue(t, s, "5", "")
+	c.add(3 * time.Second)
+	tick(s)
+	wantQueue(t, s, "", "")
+}
+
+// Toasts that wait come in on their own after ones without a countdown, which
+// leave no tick behind.
+func TestQueueStartsTheTime(t *testing.T) {
+	t.Parallel()
+
+	s, c := newStack(Card)
+	s.Max(1).Queue(true)
+	s.Show(Info("sticky").ID("sticky").Duration(-1))
+	s.Show(Info("next"))
+	gen := s.gen
+	s.Dismiss("sticky")
+	wantQueue(t, s, "next", "")
+	if s.gen == gen || s.items[len(s.items)-1].since.IsZero() {
+		t.Fatal("the time of the toast that came in isn't running")
+	}
+	c.add(s.durations.Default)
+	tick(s)
+	wantQueue(t, s, "", "")
+}
+
+func TestQueueChangesWhileWaiting(t *testing.T) {
+	t.Parallel()
+
+	s, _ := queued(2)
+	s.Show(Error("Connection lost"))
+	s.Show(Loading("Publishing").ID("pub"))
+	s.Show(Info("last"))
+
+	// Repeats of a toast that waits, or that's shown, count it up.
+	s.Show(Error("Connection lost"))
+	s.Show(Info("1"))
+	wantQueue(t, s, "1,2", "Connection lost,Publishing,last")
+	if a, b := s.items[0].count, s.waiting[0].count; a != 2 || b != 2 {
+		t.Fatalf("counts %d and %d, want 2 and 2", a, b)
+	}
+	// One with the ID of a toast that waits changes it in place.
+	s.Show(Success("Published").ID("pub"))
+	wantQueue(t, s, "1,2", "Connection lost,Published,last")
+
+	s.Dismiss("")
+	s.Dismiss("")
+	wantQueue(t, s, "Connection lost,Published", "last")
+	if out := screen(bloom.New(), s, 50, 14); !strings.Contains(out, "Connection lost ×2") || !strings.Contains(out, "✓ Published") {
+		t.Fatalf("not shown as changed:\n%s", out)
+	}
+	if it := s.items[len(s.items)-1]; it.spin != nil || it.total != s.durations.Default {
+		t.Fatalf("a settled toast has no spinner, and a countdown: %+v", it)
+	}
+}
+
+// A toast on its way out isn't brought back past the most shown. One with its
+// ID waits as any other does.
+func TestQueueAfterLeaving(t *testing.T) {
+	t.Parallel()
+
+	s := New(bloom.New()).Max(1).Queue(true)
+	s.Show(Info("one").ID("a"))
+	s.Show(Info("two"))
+	s.Dismiss("a")
+	wantQueue(t, s, "two", "")
+	if len(s.items) != 2 {
+		t.Fatalf("%d toasts on screen, want one on its way out", len(s.items))
+	}
+	s.Show(Info("again").ID("a"))
+	s.Show(Info("again").ID("a"))
+	wantQueue(t, s, "two", "again")
+	s.Dismiss("")
+	wantQueue(t, s, "again", "")
+	if got := s.items[len(s.items)-1].count; got != 2 {
+		t.Fatalf("count %d, want 2", got)
+	}
+}
+
+func TestQueueDismissAndClear(t *testing.T) {
+	t.Parallel()
+
+	s, _ := queued(3)
+	s.Show(Info("4").ID("four"))
+	msgs := run(s.Dismiss("four"))
+	if len(msgs) != 1 || msgs[0] != (DismissedMsg{ID: "four", Reason: Dismissed}) {
+		t.Fatalf("got %+v, want the toast dismissed", msgs)
+	}
+	wantQueue(t, s, "1,2", "3")
+	msgs = run(s.Clear())
+	if len(msgs) != 3 {
+		t.Fatalf("got %+v, want three toasts dismissed", msgs)
+	}
+	wantQueue(t, s, "", "")
+}
+
+// Toasts that wait come in once there's room for more.
+func TestQueueMaxChanges(t *testing.T) {
+	t.Parallel()
+
+	s, _ := queued(5)
+	s.Max(3)
+	s.Update(nil)
+	wantQueue(t, s, "1,2,3", "4,5")
+	// None is pushed out if fewer are allowed.
+	s.Max(1)
+	s.Update(nil)
+	wantQueue(t, s, "1,2,3", "4,5")
+	s.Max(0)
+	s.Update(nil)
+	wantQueue(t, s, "1,2,3,4,5", "")
+}
+
+// The focus stays in the stack as long as toasts wait, so the user can go
+// through all of them with one key.
+func TestQueueFocus(t *testing.T) {
+	t.Parallel()
+
+	s, _ := queued(0)
+	s.Max(1)
+	r, f, draw := keyed(s)
+	ran := ""
+	for _, n := range []string{"a", "b", "c"} {
+		s.Show(Info(n).Action("Open", key.New("t.open", "open", "o"), func() tea.Cmd { ran += n; return nil }))
+	}
+	draw()
+	press(r, "alt+t")
+	for _, n := range []string{"a", "b", "c"} {
+		draw()
+		if it, _ := s.focused(); it == nil || it.t.title != n {
+			t.Fatalf("%q doesn't have the focus: %q", n, f.Current())
+		}
+		press(r, "enter")
+		s.Update(nil)
+	}
+	draw()
+	if ran != "abc" || s.Focused() || !f.Is("field") {
+		t.Fatalf("ran %q, focus %q: want abc, and the focus given back", ran, f.Current())
 	}
 }
 

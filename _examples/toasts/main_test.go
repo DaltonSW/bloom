@@ -75,6 +75,29 @@ func TestToasts(t *testing.T) {
 	h.Wait("Moved README.md")
 	h.Locate(reel.Contains("files")).Hover()
 
+	// A burst pushes out the oldest toasts, but keeps the one with an action.
+	h.Key("backspace").WaitNot("Moved README.md")
+	h.Key("b").Wait("Deployed worker").WaitNot("Deployed web-api").Wait("Couldn't deploy billing")
+	beat(1500)
+	h.Key("backspace").WaitNot("Deployed worker")
+
+	// With the queue on, the rest wait, and come in as others go.
+	h.Key("w").Wait("Queue on")
+	beat(800)
+	h.Key("b").Wait("+4 more").Wait("Couldn't deploy billing")
+	beat(1200)
+	h.Key("r").Wait("Deployed auth").WaitNot("Couldn't deploy billing")
+	beat(600)
+	h.Key("alt+t").Wait("x dismiss")
+	h.Key("x").Wait("Deployed search").Wait("+3 more")
+	beat(600)
+	h.Key("x").Wait("Deployed mailer").Wait("+2 more")
+	beat(600)
+	h.Key("esc").WaitNot("x dismiss")
+	h.Key("backspace").WaitNot("more")
+	h.Key("w").Wait("Queue off")
+	beat(500)
+
 	// Show the other looks, then another corner.
 	h.Key("v").Wait("Drawn as a bar")
 	h.Key("2").Wait("Deployed web-api")

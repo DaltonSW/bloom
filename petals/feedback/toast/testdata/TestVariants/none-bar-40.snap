@@ -12,19 +12,19 @@ page
                                         
                                         
                                         
- ▎ \x1b[1m✓\x1b[m \x1b[1mDeployed\x1b[m \x1b[1mweb-api\x1b[m \x1b[1mto\x1b[m \x1b[1mstaging\x1b[m        
- ▎   \x1b[2mv2.14.0\x1b[m \x1b[2m·\x1b[m \x1b[2m3\x1b[m \x1b[2mreplicas\x1b[m \x1b[2mhealthy,\x1b[m \x1b[2m0\x1b[m    
+ ▎ \x1b[1m✓\x1b[m \x1b[1mDeployed web-api to staging\x1b[m        
+ ▎   \x1b[2mv2.14.0 · 3 replicas healthy, 0\x1b[m    
  ▎   \x1b[2mrestarts\x1b[m                           
  ▎   ━━━━━━━━━━━━─────────────────────  
                                         
- ▎ \x1b[1;3m✗\x1b[m \x1b[1mConnection\x1b[m \x1b[1mlost\x1b[m \x1b[2;3m×2\x1b[m                 
- ▎   \x1b[2mretrying\x1b[m \x1b[2min\x1b[m \x1b[2m5s\x1b[m                     
+ ▎ \x1b[1;3m✗\x1b[m \x1b[1mConnection lost\x1b[22;2;3m ×2\x1b[m                 
+ ▎   \x1b[2mretrying in 5s\x1b[m                     
  ▎   \x1b[1;3m━━━━━━━━━━━━━━━━━━━━━━╾\x1b[m──────────  
                                         
- ▎ \x1b[1m…\x1b[m \x1b[1mPublishing\x1b[m \x1b[1mrelease\x1b[m                 
- ▎   \x1b[2muploading\x1b[m \x1b[2m4\x1b[m \x1b[2mof\x1b[m \x1b[2m7\x1b[m \x1b[2martifacts\x1b[m         
+ ▎ \x1b[1m…\x1b[m \x1b[1mPublishing release\x1b[m                 
+ ▎   \x1b[2muploading 4 of 7 artifacts\x1b[m         
                                         
- ▎ \x1b[1;2m•\x1b[m \x1b[1m3\x1b[m \x1b[1mfiles\x1b[m \x1b[1mmoved\x1b[m \x1b[1mto\x1b[m \x1b[1mtrash\x1b[m             
- ▎    \x1b[1mUndo\x1b[m u                            
+ ▎ \x1b[1;2m•\x1b[m \x1b[1m3 files moved to trash\x1b[m             
+ ▎   \x1b[1m Undo \x1b[mu\x1b[1m \x1b[m                           
  ▎   \x1b[1m━━━━━━━━━━━━━━━━━━━━━━━━╾\x1b[m────────  
                                         

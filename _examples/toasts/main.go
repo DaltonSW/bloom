@@ -10,7 +10,9 @@
 // shows a toast with an Undo action, whose key works wherever the focus is.
 // Publishing a release shows a spinner, which is replaced by the result. A
 // connection that keeps dropping counts up on one toast, rather than
-// stacking more.
+// stacking more. Deploying every service shows a burst of toasts. The oldest
+// ones without an action make room for the rest, or with the queue on, the
+// rest wait.
 //
 // alt+t moves the focus to the toasts, to act on them with the keyboard. The
 // arrows move between them, enter runs a toast's action, x dismisses, and
@@ -18,8 +20,9 @@
 // as pills. c moves them to another corner.
 //
 // Keys: 1-4 show a toast in each tone, d deletes a file, u undoes it, p
-// publishes, l drops the connection, v and c change the look and the corner,
-// m changes the motion, and q or ctrl+c quits.
+// publishes, l drops the connection, b deploys every service, w turns the
+// queue on or off, v and c change the look and the corner, m changes the
+// motion, and q or ctrl+c quits.
 package main
 
 import (
@@ -44,6 +47,7 @@ import (
 type keys struct {
 	Info, Success, Warning, Error  key.Binding
 	Delete, Undo, Publish, Drop    key.Binding
+	Burst, Retry, Queue            key.Binding
 	Variant, Corner, Motion, Clear key.Binding
 	Quit, Exit                     key.Binding
 }
@@ -58,6 +62,9 @@ func defaultKeys() keys {
 		Undo:    key.New("app.undo", "undo", "u"),
 		Publish: key.New("app.publish", "publish", "p"),
 		Drop:    key.New("app.drop", "drop connection", "l"),
+		Burst:   key.New("app.burst", "deploy all", "b"),
+		Retry:   key.New("app.retry", "retry", "r"),
+		Queue:   key.New("app.queue", "queue", "w"),
 		Variant: key.New("app.variant", "look", "v"),
 		Corner:  key.New("app.corner", "corner", "c"),
 		Motion:  key.New("app.motion", "motion", "m").WithSecondary(),
@@ -89,6 +96,7 @@ type model struct {
 	toasts  *toast.Stack
 	variant toast.Variant
 	corner  int
+	queue   bool
 	motion  anim.MotionLevel
 	bar     *help.Bar
 
@@ -156,7 +164,7 @@ func (m *model) publish() tea.Cmd {
 		if n%2 == 0 {
 			return toast.Error(fmt.Sprintf("Couldn't publish v2.%d.0", n)).
 				Detail("the registry timed out").
-				Action("Retry", key.New("app.retry", "retry", "r"), m.publish)
+				Action("Retry", m.keys.Retry, m.publish)
 		}
 		return toast.Success(fmt.Sprintf("Published v2.%d.0", n)).Detail("7 artifacts uploaded")
 	})
@@ -166,6 +174,28 @@ func (m *model) publish() tea.Cmd {
 // up instead of a new one being added.
 func (m *model) drop() tea.Cmd {
 	return m.toasts.Show(toast.Error("Connection lost").Detail("retrying in 5s"))
+}
+
+// burst deploys every service at once, which shows more toasts than fit. The
+// first one fails.
+func (m *model) burst() tea.Cmd {
+	cmds := []tea.Cmd{m.toasts.Show(toast.Error("Couldn't deploy billing").Action("Retry", m.keys.Retry, func() tea.Cmd {
+		return m.toasts.Show(toast.Success("Deployed billing"))
+	}))}
+	for _, name := range []string{"web-api", "auth", "search", "mailer", "worker"} {
+		cmds = append(cmds, m.toasts.Show(toast.Success("Deployed "+name)))
+	}
+	return tea.Batch(cmds...)
+}
+
+// toggleQueue sets whether new toasts wait for room, or make it.
+func (m *model) toggleQueue() tea.Cmd {
+	m.queue = !m.queue
+	m.toasts.Queue(m.queue)
+	if m.queue {
+		return m.toasts.Show(toast.Of(style.Secondary, "Queue on").Detail("new toasts wait for room"))
+	}
+	return m.toasts.Show(toast.Of(style.Secondary, "Queue off").Detail("new toasts push out the oldest"))
 }
 
 func (m *model) cycleVariant() tea.Cmd {
@@ -232,6 +262,8 @@ func (m *model) layout() bloom.Child {
 		key.Do(m.keys.Delete, m.del),
 		key.Do(m.keys.Publish, m.publish),
 		key.Do(m.keys.Drop, m.drop),
+		key.Do(m.keys.Burst, m.burst),
+		key.Do(m.keys.Queue, m.toggleQueue),
 		key.Do(m.keys.Variant, m.cycleVariant),
 		key.Do(m.keys.Corner, m.cycleCorner),
 		key.Do(m.keys.Motion, m.cycleMotion),

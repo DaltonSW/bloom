@@ -85,6 +85,9 @@ type Styles struct {
 	// Close is the glyph that dismisses a toast on a click, such as "×". If
 	// it's empty, no glyph shows, but [KeyMap] Dismiss still works.
 	Close string
+	// More draws the count of the toasts that wait, such as "+4 more": see
+	// [Stack.Queue].
+	More lipgloss.Style
 	// Spinner is how a [Loading] toast's glyph moves.
 	Spinner feedback.SpinnerStyles
 	// Countdown sets whether toasts show their time running out: with a bar
@@ -124,6 +127,7 @@ func StylesFor(t *style.Theme, v Variant) Styles {
 		Variant:   v,
 		Tones:     make(map[style.Tone]Look, len(style.Tones())),
 		Close:     "×",
+		More:      sc.Filled(sc.Muted()).Padding(0, 1),
 		Spinner:   feedback.SpinnerStylesFor(sc, feedback.Dots, style.Primary),
 		Countdown: true,
 		Gap:       1,
