@@ -3,19 +3,18 @@
 // the LICENSE file.
 
 // Command contextmenu shows right click menus over a mock file list: one for
-// a file, and one for the empty space below the files.
+// a file, and one for the empty space below the files, with a submenu.
 //
-// A menu is an overlay.Float that opens where the right button was released.
-// It flips to the left of the pointer, or above it, when it would run off
-// the screen. It closes on a click outside it, on escape, or once one of its
-// items is clicked. The click that closes a menu still reaches the node
-// under it, so a right click on another file moves the menu there.
+// Both are the same menu petal, given its items as it opens where the right
+// button was released. It flips to the left of the pointer, or above it, when
+// it would run off the screen. The click that closes a menu still reaches the
+// node under it, so a right click on another file moves the menu there.
 //
-// Keys: esc closes the menu, q quits. Everything else is the mouse.
+// Keys: the arrows move through the open menu, enter picks an item, the first
+// letters of an item find it, esc closes the menu, and q quits.
 //
 // The styles are made from a bloom/style theme in styles.go, and the app's
-// key bindings are in keys.go. The menu, in menu.go, uses the key bindings
-// of its float.
+// key bindings are in keys.go.
 package main
 
 import (
@@ -28,16 +27,16 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
+	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/nav/menu"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
 )
-
-// screenID names the node that covers the whole screen. The menu is placed
-// inside it.
-const screenID bloom.ID = "screen"
 
 type file struct {
 	name string
@@ -49,7 +48,7 @@ type model struct {
 	st   styles
 	keys keys
 
-	menu menu
+	menu *menu.Model
 
 	files    []*file // pointers, so that the selected file can be found again after sorting
 	selected int
@@ -72,64 +71,85 @@ func newModel() *model {
 		status: "right click a file, or the empty space below the files",
 	}
 	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
-	m.menu = newMenu(m.ui, m.st, screenID)
+	m.menu = menu.New().Decorate(func(l bloom.LayerNode) bloom.LayerNode {
+		return l.Shadow(1, 1, fx.Dim{Amount: 0.6})
+	})
 	return m
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	return m, m.ui.Update(msg)
+	cmd := m.ui.Update(msg)
+	mcmd, _ := m.menu.Update(msg, m.ui.Frame())
+	return m, tea.Batch(cmd, mcmd)
 }
 
 func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
+// say returns a function for a menu item that only sets the status line.
+func (m *model) say(status string) func() tea.Cmd {
+	return func() tea.Cmd { m.status = status; return nil }
+}
+
 // fileMenu returns the items of the menu for the file at index i.
-func (m *model) fileMenu(i int) []action {
+func (m *model) fileMenu(i int) []menu.Item {
 	f := m.files[i]
-	return []action{
-		{label: "Open", run: func() { m.status = "opened " + f.name }},
-		{label: "Duplicate", run: func() {
+	return []menu.Item{
+		{Label: "Open", Run: m.say("opened " + f.name)},
+		{Label: "Duplicate", Run: func() tea.Cmd {
 			ext := path.Ext(f.name)
 			name := strings.TrimSuffix(f.name, ext) + " copy" + ext
 			m.files = slices.Insert(m.files, i+1, &file{name, f.size})
 			m.selected, m.status = i+1, "duplicated "+f.name
+			return nil
 		}},
-		{label: "Copy path", run: func() { m.status = "copied ~/project/" + f.name }},
-		rule,
-		{label: "Delete", danger: true, run: func() {
+		{Label: "Copy path", Run: m.say("copied ~/project/" + f.name)},
+		menu.Separator(),
+		{Label: "Rename", Status: feedback.ReadOnly, Why: "read-only"},
+		{Label: "Delete", Binding: m.keys.Delete, Danger: true, Run: func() tea.Cmd {
 			m.files = slices.Delete(m.files, i, i+1)
 			m.selected = min(m.selected, len(m.files)-1)
 			m.status = "deleted " + f.name
+			return nil
 		}},
 	}
 }
 
 // listMenu returns the items of the menu for the empty space below
 // the files.
-func (m *model) listMenu() []action {
-	return []action{
-		{label: "New file", run: func() {
+func (m *model) listMenu() []menu.Item {
+	return []menu.Item{
+		{Label: "New file", Run: func() tea.Cmd {
 			m.created++
 			m.files = append(m.files, &file{fmt.Sprintf("untitled-%d.txt", m.created), "0 B"})
 			m.selected, m.status = len(m.files)-1, "created "+m.files[len(m.files)-1].name
+			return nil
 		}},
-		{label: "Sort by name", run: func() {
-			var sel *file
-			if m.selected >= 0 {
-				sel = m.files[m.selected]
-			}
-			slices.SortStableFunc(m.files, func(a, b *file) int { return cmp.Compare(a.name, b.name) })
-			m.selected, m.status = slices.Index(m.files, sel), "sorted by name"
+		{Label: "Sort by", Items: []menu.Item{
+			{Label: "Name", Run: m.sort("name", func(a, b *file) int { return cmp.Compare(a.name, b.name) })},
+			{Label: "Type", Run: m.sort("type", func(a, b *file) int { return cmp.Compare(path.Ext(a.name), path.Ext(b.name)) })},
 		}},
 	}
 }
 
-// layout places the files above the status line, and the menu over both
-// while it is open. The app's bindings go on the outermost node, and the
-// menu's go on its layer.
+// sort returns a function that sorts the files with by, and keeps the same
+// file selected.
+func (m *model) sort(name string, by func(a, b *file) int) func() tea.Cmd {
+	return func() tea.Cmd {
+		var sel *file
+		if m.selected >= 0 {
+			sel = m.files[m.selected]
+		}
+		slices.SortStableFunc(m.files, by)
+		m.selected, m.status = slices.Index(m.files, sel), "sorted by "+name
+		return nil
+	}
+}
+
+// layout places the files above the status line, with the menu over both.
 func (m *model) layout() bloom.Child {
 	rows := make([]bloom.Child, 0, len(m.files)+1)
 	for i, f := range m.files {
@@ -146,26 +166,19 @@ func (m *model) layout() bloom.Child {
 			// A right click selects the file too, as file managers do.
 			on.RightClickAt(func(e on.Event) tea.Cmd {
 				m.selected, m.status = i, "selected "+f.name
-				return m.menu.open(e.Screen, m.fileMenu(i)...)
+				return m.menu.SetItems(m.fileMenu(i)...).OpenAt(e.Screen)
 			}),
 		))
 	}
 	rows = append(rows, bloom.Space())
 
-	base := bloom.Column(
-		bloom.Fill(bloom.Box(m.st.panel, bloom.Column(rows...)).
-			On(on.RightClickAt(func(e on.Event) tea.Cmd { return m.menu.open(e.Screen, m.listMenu()...) }))),
+	list := bloom.Box(m.st.panel, bloom.Column(rows...)).On(on.RightClickAt(func(e on.Event) tea.Cmd {
+		return m.menu.SetItems(m.listMenu()...).OpenAt(e.Screen)
+	}))
+	return bloom.Box(lipgloss.NewStyle(), m.menu.Attach(bloom.Column(
+		bloom.Fill(list),
 		bloom.Text(" "+m.status).Style(m.st.status).Truncate(),
-	)
-	// The overlay is there even while the menu is closed. The files have no
-	// IDs, so between frames they are matched by their position in the tree.
-	// Removing the overlay would change that position, and a click that
-	// closes the menu on press would no longer find its file on release.
-	var layers []bloom.LayerNode
-	if m.menu.isOpen() {
-		layers = append(layers, m.menu.Layer())
-	}
-	return bloom.Overlay(base.ID(screenID), layers...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
+	))).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
 func main() {

@@ -10,11 +10,15 @@ import "bloomfx.dev/bloom/key"
 // work wherever the pointer is.
 type keys struct {
 	Quit key.Binding
+	// Delete deletes a file. It is bound only as the shortcut of the item in
+	// a file's menu.
+	Delete key.Binding
 }
 
 func defaultKeys() keys {
 	return keys{
-		Quit: key.New("app.quit", "quit", "q", "ctrl+c"),
+		Quit:   key.New("app.quit", "quit", "q", "ctrl+c"),
+		Delete: key.New("file.delete", "delete", "delete"),
 	}
 }
 
