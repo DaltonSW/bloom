@@ -18,7 +18,7 @@ import (
 func TestToggles(t *testing.T) {
 	t.Parallel()
 
-	h := steep.NewHarness(t, newModel(), demo.Options("toggles", 72, 16, effects.Mouse())...)
+	h := steep.NewHarness(t, newModel(), demo.Options("toggles", 72, 20, effects.Mouse())...)
 	beat := func(ms int) { h.Sleep(demo.Hold(time.Duration(ms) * time.Millisecond)) }
 	h.Wait("Notify me about").Wait("Minimap")
 	beat(700)
@@ -71,6 +71,8 @@ func TestToggles(t *testing.T) {
 	h.Locate(reel.Contains("Auto-deploy")).LeftClick().Wait("auto-deploy: unchecked")
 	beat(600)
 	h.Locate(reel.Contains("Minimap")).LeftClick().Wait("minimap: checked")
+	beat(600)
+	h.Locate(reel.Contains("Git conflicts")).LeftClick().Wait("conflicts: checked")
 	beat(1000)
 	// Let the last knob come to rest.
 	h.Sleep(300 * time.Millisecond)

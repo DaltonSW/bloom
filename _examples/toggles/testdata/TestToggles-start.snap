@@ -10,7 +10,11 @@
   glyphs                          ○─── Maintenance                      
   ☑ Numbers  ☐ Minimap                                                  
                                                                         
-                                                                        
+  settings, with their switch at the right edge                         
+  Git blame                                                        ?  
+  Show who last changed the cursor's line                               
+  Git conflicts                                                  ?    
+  Color the sides of merge conflicts                                    
                                                                         
                                                                         
  - · space toggle · tab next · ctrl+c quit                              

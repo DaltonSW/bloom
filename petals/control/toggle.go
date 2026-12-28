@@ -67,6 +67,7 @@ type Toggle struct {
 	tone   style.Tone
 	keys   key.Keys[ToggleKeyMap]
 
+	trailing bool
 	disabled bool
 	status   feedback.Status
 	why      string
@@ -125,7 +126,8 @@ func (t *Toggle) ID() bloom.ID { return t.id }
 // with [bloom.Focus].
 func (t *Toggle) SetID(id bloom.ID) *Toggle { t.id = id; return t }
 
-// Label sets the toggle's label, which goes after its mark or its switch.
+// Label sets the toggle's label, which goes after its mark or its switch, or
+// before it with [Toggle.Trailing].
 // Empty shows no label, for example for a switch in a table. The focus then
 // shows on the mark or the switch itself.
 func (t *Toggle) Label(s string) *Toggle { t.label = s; return t }
@@ -134,6 +136,11 @@ func (t *Toggle) Label(s string) *Toggle { t.label = s; return t }
 // "when a deploy fails". It's aligned with the label, and wrapped to the
 // room there is. Empty shows none.
 func (t *Toggle) Detail(s string) *Toggle { t.detail = s; return t }
+
+// Trailing puts the mark or the switch after the label, at the right edge,
+// as in a list of settings. The toggle then fills the width it's given, and
+// a click anywhere across it flips it. The detail starts under the label.
+func (t *Toggle) Trailing(trailing bool) *Toggle { t.trailing = trailing; return t }
 
 // Look sets how the toggle shows its value. The default is [Brackets] for a
 // checkbox and [Rail] for a switch.

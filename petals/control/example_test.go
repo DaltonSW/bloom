@@ -240,6 +240,7 @@ func ExampleToggleStylesFor() {
 	// [  ■] On  [■  ] Off
 	// (  ●) On  (●  ) Off
 	// [  ON ] On  [ OFF ] Off
+	// (  ●) On  (●  ) Off
 }
 
 // A group under a select-all, which is mixed while only some of its items

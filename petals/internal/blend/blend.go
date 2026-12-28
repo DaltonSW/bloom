@@ -95,6 +95,15 @@ func Apart(a, b color.Color) bool {
 	return style.HasColor(a) && style.HasColor(b) && !Same(a, b)
 }
 
+// FillOf returns the color that fills the cells of st. In reverse video, that
+// is its text color.
+func FillOf(st lipgloss.Style) color.Color {
+	if st.GetReverse() {
+		return st.GetForeground()
+	}
+	return st.GetBackground()
+}
+
 // Mix returns the color that's t of the way from a to b. If either has no
 // color, for example where colors aren't drawn, it returns b.
 //

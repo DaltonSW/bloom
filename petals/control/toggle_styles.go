@@ -47,6 +47,13 @@ const (
 	// While it's on, "ON" is at the right, on the tone's fill. While it's
 	// off, "OFF" is at the left.
 	OnOff
+	// Pill is a switch drawn as a dot that slides across a fill with round
+	// ends. The fill is the tone's while it's on, and a soft one while it's
+	// off. The ends are the powerline glyphs U+E0B6 and U+E0B4. Terminals
+	// such as kitty, WezTerm, foot and Ghostty draw them themselves. Others
+	// need a font that has them, or other ends in [ToggleStyles], such as
+	// "▐" and "▌".
+	Pill
 )
 
 // String returns the look's name, such as "rail".
@@ -68,16 +75,18 @@ func (l ToggleLook) String() string {
 		return "round"
 	case OnOff:
 		return "onoff"
+	case Pill:
+		return "pill"
 	}
 	return "look(" + strconv.Itoa(int(l)) + ")"
 }
 
 // Switch reports whether the look is a switch, rather than a checkbox.
-func (l ToggleLook) Switch() bool { return l >= Rail && l <= OnOff }
+func (l ToggleLook) Switch() bool { return l >= Rail && l <= Pill }
 
-// ToggleLooks returns every look, from [Brackets] to [OnOff].
+// ToggleLooks returns every look, from [Brackets] to [Pill].
 func ToggleLooks() []ToggleLook {
-	return []ToggleLook{Brackets, Glyphs, Rail, HeavyRail, Dots, Square, Round, OnOff}
+	return []ToggleLook{Brackets, Glyphs, Rail, HeavyRail, Dots, Square, Round, OnOff, Pill}
 }
 
 // ToggleStyles holds how a [Toggle] looks, as a checkbox or a switch. Make
@@ -99,6 +108,10 @@ type ToggleStyles struct {
 	// drawn in Bracket. Empty draws none.
 	Open, Close string
 	Bracket     lipgloss.Style
+	// Caps draws Open and Close in the color of the rail's fill, in place of
+	// Bracket, so that they shape the ends of the fill. It's for ends such as
+	// the half circles of [Pill].
+	Caps bool
 	// RailOn and RailOff are the character that fills a switch's rail, for
 	// example "━" and "─". Each is one cell wide. RailOn is drawn behind the
 	// knob while the switch is on. RailOff is drawn everywhere else.
@@ -173,6 +186,9 @@ func DefaultSwitchStyles(sc style.Scope) ToggleStyles {
 //     the tone's solid fill. While it's off, "OFF" is muted on the well.
 //     Where the well doesn't show apart from sc, as with 16 colors, the
 //     switch is between brackets instead.
+//   - [Pill] is on the tone's solid fill while it's on, and otherwise on the
+//     neutral soft fill, with a muted knob. Where the soft fill doesn't show
+//     apart from sc, the switch is between parentheses instead of round ends.
 //
 // A switch's knob slides using the [style.MotionChange] transition. With
 // motion reduced or off, it moves at once. Where colors can't show, the mark
@@ -210,9 +226,14 @@ func ToggleStylesFor(sc style.Scope, look ToggleLook, t style.Tone) ToggleStyles
 		return s
 	}
 
-	if look == OnOff {
+	switch look {
+	case OnOff:
 		s.onOff(sc, t)
 		return s
+	case Pill:
+		s.pill(sc, t)
+		return s
+	case Brackets, Glyphs, Rail, HeavyRail, Dots, Square, Round:
 	}
 
 	// A knob on a rail is in the tone while the switch is on, and
@@ -236,28 +257,40 @@ func ToggleStylesFor(sc style.Scope, look ToggleLook, t style.Tone) ToggleStyles
 	case Round:
 		s.Open, s.Close, s.Width = "(", ")", 3
 		s.RailOn, s.RailOff = " ", " "
-	case Brackets, Glyphs, OnOff:
+	case Brackets, Glyphs, OnOff, Pill:
 	}
 	return s
 }
 
 // onOff sets the styles of an [OnOff] switch, on sc, in tone t.
 func (s *ToggleStyles) onOff(sc style.Scope, t style.Tone) {
-	muted := sc.Muted()
 	s.On, s.Off, s.Mixed = "ON", "OFF", "–"
 	s.Width = 1
-	// The well looks the same for every value. Only the word changes.
+	s.well(sc, t, "[", "]")
+}
+
+// pill sets the styles of a [Pill] switch, on sc, in tone t.
+func (s *ToggleStyles) pill(sc style.Scope, t style.Tone) {
+	s.On, s.Off, s.Mixed = "●", "●", "●"
+	s.RailOn, s.RailOff = " ", " "
+	s.Width = 3
+	s.Open, s.Close, s.Caps = "\ue0b6", "\ue0b4", true
+	s.well(sc, t, "(", ")")
+	s.MarkOn = s.KnobOn
+}
+
+// well puts a switch in a well of the neutral soft fill on sc, with its knob
+// or word on tone t's solid fill while it's on. Where the well wouldn't show,
+// the switch goes between open and closing instead.
+func (s *ToggleStyles) well(sc style.Scope, t style.Tone, open, closing string) {
 	well := sc.Tone(style.Neutral, style.Soft, style.Idle)
 	if !sc.SoftShaded(style.Neutral, style.Idle) {
-		// The well wouldn't show, so draw brackets instead of it.
 		well = lipgloss.NewStyle()
-		s.Open, s.Close = "[", "]"
+		s.Open, s.Close, s.Caps = open, closing, false
 	}
 	s.MarkOn, s.MarkOff, s.MarkMixed, s.MarkHover, s.MarkDisabled = well, well, well, well, well
 	s.KnobOn = sc.Tone(t, style.Solid, style.Idle).Bold(true)
-	s.KnobOff = muted
-	s.KnobHover = sc.ToneText(t)
-	s.KnobDisabled = sc.Subtle()
+	s.KnobOff, s.KnobHover, s.KnobDisabled = sc.Muted(), sc.ToneText(t), sc.Subtle()
 }
 
 // wordWidth returns the width of [OnOff]'s word: that of its widest word,

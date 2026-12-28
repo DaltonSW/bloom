@@ -189,6 +189,28 @@ func TestToggleLooks(t *testing.T) {
 	}
 }
 
+// Trailing toggles have their switch at the right edge.
+func TestToggleTrailingLooks(t *testing.T) {
+	t.Parallel()
+
+	for depth, sc := range depths() {
+		t.Run(depth, func(t *testing.T) {
+			t.Parallel()
+			tg := func(label string) *Toggle {
+				return NewSwitch(label).Styles(ToggleStylesFor(sc, Pill, style.Primary)).Trailing(true)
+			}
+			focused := tg("Focused").SetState(Checked)
+			focused.Focus()
+			snapshot.RequireEqual(t, bloom.New().Render(40, 0, bloom.Column(
+				tg("Git blame").Detail("Show who last changed the cursor's line"),
+				focused,
+				tg("Denied").Status(feedback.Denied, "admins only"),
+				NewGroup(tg("All"), tg("One").SetState(Checked), tg("Two")),
+			)))
+		})
+	}
+}
+
 // A switch's knob is drawn halfway from off to on.
 func TestToggleMidSlide(t *testing.T) {
 	t.Parallel()

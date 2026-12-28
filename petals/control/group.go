@@ -129,10 +129,14 @@ func (g *Group) Update(msg tea.Msg) (tea.Cmd, bool) {
 }
 
 // Layout implements [bloom.Child]. It draws the select-all with its items
-// under it, indented to line up with its label.
+// under it, indented to line up with its label. If the select-all's mark is
+// [Toggle.Trailing], they're indented by two cells.
 func (g *Group) Layout(ctx bloom.Context) bloom.Child {
 	st := g.all.styles.In(ctx)
 	indent := st.markWidth() + st.Gap
+	if g.all.trailing {
+		indent = 2
+	}
 	rows := make([]bloom.Child, 0, len(g.items)+1)
 	rows = append(rows, g.all)
 	for _, t := range g.items {

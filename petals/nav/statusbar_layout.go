@@ -328,7 +328,7 @@ func (s *StatusBarStyles) join(p, next *placed) joint {
 	case end && (!filled && !nextFilled || p == nil && in == left || next == nil && in == right):
 		// The ends of the bar have no arrows, and neither has bare text.
 		return joint{}
-	case filled == nextFilled && (!filled || blend.Same(fillOf(p.st), fillOf(next.st))):
+	case filled == nextFilled && (!filled || blend.Same(blend.FillOf(p.st), blend.FillOf(next.st))):
 		thin := s.ThinRight
 		if in == right {
 			thin = s.ThinLeft
@@ -357,10 +357,10 @@ func (s *StatusBarStyles) join(p, next *placed) joint {
 // fills onto.
 func arrow(from, onto lipgloss.Style) lipgloss.Style {
 	st := lipgloss.NewStyle()
-	if c := fillOf(from); style.HasColor(c) {
+	if c := blend.FillOf(from); style.HasColor(c) {
 		st = st.Foreground(c)
 	}
-	if c := fillOf(onto); style.HasColor(c) {
+	if c := blend.FillOf(onto); style.HasColor(c) {
 		st = st.Background(c)
 	}
 	return st

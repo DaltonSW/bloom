@@ -5,7 +5,6 @@
 package nav
 
 import (
-	"image/color"
 	"strconv"
 
 	"bloomfx.dev/bloom/style"
@@ -170,13 +169,4 @@ func (s *StatusBarStyles) segment(seg *Segment, in section) (st SegmentStyle, fi
 		return s.Quiet, false
 	}
 	return of(s.Plain), false
-}
-
-// fillOf returns the color that fills the cells of st. In reverse video, that
-// is its text color.
-func fillOf(st lipgloss.Style) color.Color {
-	if st.GetReverse() {
-		return st.GetForeground()
-	}
-	return st.GetBackground()
 }

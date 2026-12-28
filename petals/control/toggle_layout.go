@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/blend"
 	"bloomfx.dev/petals/internal/drawfocus"
 
 	"bloomfx.dev/bloom"
@@ -22,8 +23,9 @@ import (
 
 // Layout implements [bloom.Child]. It draws the mark or the switch, then the
 // label, with the detail under the label. The detail wraps to the room it's
-// given, and otherwise the toggle keeps its own size. A click anywhere on
-// it, including the label, flips it.
+// given, and otherwise the toggle keeps its own size. With
+// [Toggle.Trailing], the label is first, and the toggle fills the width it's
+// given. A click anywhere on it, including the label, flips it.
 //
 // Layout doesn't change the toggle. The handlers it makes do, when they run.
 func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
@@ -39,14 +41,28 @@ func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
 	} else {
 		t.box(&mark, &st, dim, focused && !labeled)
 	}
-	indent := st.markWidth()
-	if labeled || t.detail != "" {
-		mark.WriteString(strings.Repeat(" ", st.Gap))
-		indent += st.Gap
-	}
-	head := []bloom.Child{bloom.Auto(bloom.Text(mark.String()).NoWrap())}
+	var label bloom.Child
 	if labeled {
-		head = append(head, bloom.Fill(bloom.Text(t.labelText(&st, mk, dim, focused)).Truncate()))
+		label = bloom.Text(t.labelText(&st, mk, dim, focused)).Truncate()
+	}
+	var head []bloom.Child
+	var indent int // of the detail, to line it up with the label
+	if t.trailing {
+		head = []bloom.Child{bloom.Fill(label)}
+		if labeled {
+			head = append(head, bloom.Fixed(st.Gap, nil))
+		}
+		head = append(head, bloom.Auto(bloom.Text(mark.String()).NoWrap()))
+	} else {
+		indent = st.markWidth()
+		if labeled || t.detail != "" {
+			mark.WriteString(strings.Repeat(" ", st.Gap))
+			indent += st.Gap
+		}
+		head = []bloom.Child{bloom.Auto(bloom.Text(mark.String()).NoWrap())}
+		if labeled {
+			head = append(head, bloom.Fill(label))
+		}
 	}
 	rows := []bloom.Child{bloom.Row(head...)}
 	if t.detail != "" {
@@ -58,12 +74,17 @@ func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
 	}
 
 	tip := feedback.Tip(t.status, t.why)
-	node := bloom.Auto(bloom.Column(rows...)).ID(t.id).Tooltip(tip)
+	size := bloom.Auto
+	if t.trailing {
+		size = bloom.Fill
+	}
+	node := size(bloom.Column(rows...)).ID(t.id).Tooltip(tip)
 	if !t.disabled {
 		node = t.interactive(node.TooltipOpen(t.pinned() && tip != ""))
 	}
 	// Rows and columns stretch their children across, so a row inside a
-	// column keeps the toggle at its own size both ways.
+	// column keeps the toggle at its own size both ways, unless it's trailing,
+	// which fills the row.
 	return bloom.Column(bloom.Auto(bloom.Row(node)))
 }
 
@@ -159,15 +180,25 @@ func (t *Toggle) track(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 	knob = style.Onto(knob, rail)
 	// While the switch is on, the rail ahead of the knob keeps the quiet
 	// style of a switch that's off, because the knob is sliding from there.
-	ahead, ends := rail, st.Bracket
-	if t.state == Checked && !dim {
+	// Once the knob is in the last cell, nothing is ahead of it.
+	ahead := rail
+	if t.state == Checked && !dim && t.knobCell(st) < st.Width-1 {
 		ahead = st.MarkOff
 	}
+	left, right := st.Bracket, st.Bracket
+	if st.Caps {
+		left = lipgloss.NewStyle().Foreground(blend.FillOf(rail))
+		right = lipgloss.NewStyle().Foreground(blend.FillOf(ahead))
+	}
 	if focus {
-		rail, ahead, knob, ends = style.Focused(rail), style.Focused(ahead), style.Focused(knob), style.Focused(ends)
+		rail, ahead, knob = style.Focused(rail), style.Focused(ahead), style.Focused(knob)
+		// A line under a cap would spoil the shape of the end.
+		if !st.Caps {
+			left, right = style.Focused(left), style.Focused(right)
+		}
 	}
 	if st.Open != "" {
-		sb.WriteString(ends.Render(st.Open))
+		sb.WriteString(left.Render(st.Open))
 	}
 	if st.Look == OnOff {
 		t.word(sb, st, rail, knob)
@@ -175,8 +206,13 @@ func (t *Toggle) track(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 		t.rail(sb, st, rail, ahead, knob)
 	}
 	if st.Close != "" {
-		sb.WriteString(ends.Render(st.Close))
+		sb.WriteString(right.Render(st.Close))
 	}
+}
+
+// knobCell returns the cell of the rail that a switch's knob is in now.
+func (t *Toggle) knobCell(st *ToggleStyles) int {
+	return int(math.Round(t.knobAt() * float64(max(st.Width, 1)-1)))
 }
 
 // markText returns what is drawn for the toggle's value: a checkbox's mark,
@@ -197,8 +233,7 @@ func (t *Toggle) markText(st *ToggleStyles) string {
 // the rail fills in as the knob slides. Ahead of the knob it's RailOff, in
 // the style ahead.
 func (t *Toggle) rail(sb *strings.Builder, st *ToggleStyles, rail, ahead, knob lipgloss.Style) {
-	w := max(st.Width, 1)
-	k := int(math.Round(t.knobAt() * float64(w-1)))
+	k := t.knobCell(st)
 	if k > 0 {
 		glyph := st.RailOff
 		if t.state == Checked {
@@ -207,7 +242,7 @@ func (t *Toggle) rail(sb *strings.Builder, st *ToggleStyles, rail, ahead, knob l
 		sb.WriteString(rail.Render(strings.Repeat(glyph, k)))
 	}
 	sb.WriteString(knob.Render(t.markText(st)))
-	if n := w - 1 - k; n > 0 {
+	if n := st.Width - 1 - k; n > 0 {
 		sb.WriteString(ahead.Render(strings.Repeat(st.RailOff, n)))
 	}
 }

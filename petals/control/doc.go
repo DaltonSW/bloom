@@ -219,8 +219,8 @@
 //
 // # Toggle looks
 //
-// [Toggle.Look] draws a toggle as one of eight [ToggleLook]s: two
-// checkboxes, and six switches for settings that take effect at once.
+// [Toggle.Look] draws a toggle as one of nine [ToggleLook]s: two
+// checkboxes, and seven switches for settings that take effect at once.
 // [Toggle.Tone] sets its [style.Tone]. Make a toggle with [NewCheckbox] or
 // [NewSwitch], which differ only in the look they start with: [Brackets] or
 // [Rail]. For any other look, give [Toggle.Styles] or [Toggle.StylesFunc] a
@@ -235,20 +235,29 @@
 //	square       [  ■]     [■  ]       [ ■ ]
 //	round        (  ●)     (●  )       ( ● )
 //	onoff         ON       OFF           –
+//	pill           ●       ●             ●     (on a fill with round ends)
 //
 // A switch's knob slides to its value using the [style.MotionChange]
 // transition, and the rail fills in behind it. With motion reduced or off,
 // it moves at once. The rail and knob are drawn in the tone while the switch
 // is on, and are quiet otherwise.
 //
-// No switch except [OnOff] needs a fill, so the others look the same at any
-// color depth. The words of OnOff are drawn on a soft fill, or between
-// brackets where that fill doesn't show. Where colors can't show, the mark
-// or the position of the knob still tells the values apart.
+// No switch except [OnOff] and [Pill] needs a fill, so the others look the
+// same at any color depth. The words of OnOff are drawn on a soft fill, or
+// between brackets where that fill doesn't show. A Pill is then between
+// parentheses. Its round ends need powerline glyphs, which some terminals
+// draw themselves and others take from the font. Where colors can't show, the
+// mark or the position of the knob still tells the values apart.
 //
 // [Toggle.Detail] is shown under the label and aligned with it, wrapped to
 // the room it's given. A toggle with no label, for example a switch in a
 // table, shows the focus on its mark or its switch.
+//
+// [Toggle.Trailing] puts the mark or the switch at the right edge of the
+// width the toggle is given, for a list of settings:
+//
+//	Git blame                                      (  ●)
+//	Show who last changed the cursor's line
 //
 // # Toggling
 //

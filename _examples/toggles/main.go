@@ -10,6 +10,7 @@
 //     changed, and says why.
 //   - checkboxes drawn as glyphs
 //   - a switch in each look, with knobs that slide, and one that is disabled
+//   - a list of settings, with a pill of a switch at the right edge of each
 //
 // Every toggle shares the model's focus, so tab and a click move between
 // them, and Root.Update routes keys to the focused one. The line at the
@@ -23,6 +24,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"slices"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
@@ -59,6 +61,7 @@ type model struct {
 	notify   *control.Group
 	switches []*control.Toggle // one of each look
 	glyphs   []*control.Toggle
+	settings []*control.Toggle
 	bar      *help.Bar // the keys that work now
 	last     string
 }
@@ -94,6 +97,14 @@ func newModel() *model {
 		m.toggle("minimap", "Minimap").Look(control.Glyphs),
 	}
 
+	m.settings = []*control.Toggle{
+		m.toggle("blame", "Git blame").Detail("Show who last changed the cursor's line").SetChecked(true),
+		m.toggle("conflicts", "Git conflicts").Detail("Color the sides of merge conflicts"),
+	}
+	for _, t := range m.settings {
+		t.Look(control.Pill).Trailing(true)
+	}
+
 	m.bar = help.NewBar(m.ui)
 	m.focus.Set(m.notify.All().ID())
 	return m
@@ -118,7 +129,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if gcmd, used := m.notify.Update(msg); used {
 		cmd = tea.Batch(cmd, gcmd)
 	}
-	for _, t := range append(m.switches, m.glyphs...) {
+	for _, t := range slices.Concat(m.switches, m.glyphs, m.settings) {
 		if tcmd, used := t.Update(msg); used {
 			cmd = tea.Batch(cmd, tcmd)
 		}
@@ -138,7 +149,11 @@ func (m *model) layout() bloom.Child {
 	for _, t := range m.switches {
 		switches = append(switches, t)
 	}
-	body := bloom.Row(
+	settings := []bloom.Child{caption("settings, with their switch at the right edge")}
+	for _, t := range m.settings {
+		settings = append(settings, t)
+	}
+	top := bloom.Row(
 		bloom.Column(
 			caption("a group, with a select-all"), m.notify,
 			bloom.Fixed(1, nil),
@@ -147,6 +162,7 @@ func (m *model) layout() bloom.Child {
 		),
 		bloom.Column(switches...),
 	).Gap(6)
+	body := bloom.Column(top, bloom.Column(settings...)).Gap(1)
 	return bloom.Column(
 		bloom.Fill(bloom.Box(lipgloss.NewStyle().Padding(1, 2), body)),
 		bloom.Fixed(1, bloom.Row(bloom.Text(" "+m.last+" ·").Style(m.theme.Muted()), bloom.Fill(m.bar)).Gap(1)),

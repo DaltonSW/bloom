@@ -268,9 +268,9 @@ func TestToggleSwitch(t *testing.T) {
 		state CheckState
 		want  string
 	}{
-		{Unchecked, "○─── rail\n●━━━ heavyrail\n●··· dots\n[■  ] square\n(●  ) round\n[ OFF ] onoff"},
-		{Checked, "━━━● rail\n━━━● heavyrail\n···● dots\n[  ■] square\n(  ●) round\n[  ON ] onoff"},
-		{Mixed, "──◐─ rail\n━━●━ heavyrail\n··●· dots\n[ ■ ] square\n( ● ) round\n[   – ] onoff"},
+		{Unchecked, "○─── rail\n●━━━ heavyrail\n●··· dots\n[■  ] square\n(●  ) round\n[ OFF ] onoff\n(●  ) pill"},
+		{Checked, "━━━● rail\n━━━● heavyrail\n···● dots\n[  ■] square\n(  ●) round\n[  ON ] onoff\n(  ●) pill"},
+		{Mixed, "──◐─ rail\n━━●━ heavyrail\n··●· dots\n[ ■ ] square\n( ● ) round\n[   – ] onoff\n( ● ) pill"},
 	} {
 		if got := drawn(tc.state); got != tc.want {
 			t.Fatalf("%v:\n%s", tc.state, got)
@@ -281,6 +281,56 @@ func TestToggleSwitch(t *testing.T) {
 	drawn(Unchecked)
 	h.send(down(1, 0), up(1, 0))
 	h.want("rail:checked")
+}
+
+func TestToggleTrailing(t *testing.T) {
+	t.Parallel()
+
+	h := newToggleHarness(t)
+	h.w = 24
+	tg := h.add("blame", Pill).Detail("who changed the line").Trailing(true)
+	h.view = tg
+	h.draw()
+	if h.out != "blame              (●  )\nwho changed the line" {
+		t.Fatalf("drew\n%s", h.out)
+	}
+
+	// A click on the label, the switch or the room between them flips it.
+	h.send(down(1, 0), up(1, 0))
+	h.want("blame:checked")
+	h.send(down(12, 0), up(12, 0))
+	h.want("blame:unchecked")
+	h.send(down(21, 0), up(21, 0))
+	h.want("blame:checked")
+
+	// The label is cut before the switch is.
+	h.w = 9
+	h.now = h.now.Add(time.Minute) // let the knob come to rest
+	h.draw()
+	if line, _, _ := strings.Cut(h.out, "\n"); line != "bl… (  ●)" {
+		t.Fatalf("narrow, drew %q", line)
+	}
+
+	// Without a label, the switch is still at the right edge.
+	tg.Label("").Detail("")
+	h.draw()
+	if h.out != "    (  ●)" {
+		t.Fatalf("without a label, drew %q", h.out)
+	}
+	// It needs only its own width, as in a column of a table.
+	h.w = 5
+	h.draw()
+	if h.out != "(  ●)" {
+		t.Fatalf("at its own width, drew %q", h.out)
+	}
+
+	// The items of a group stay indented under a trailing select-all.
+	h.w = 12
+	h.view = NewGroup(h.add("all", Brackets).Trailing(true), h.add("a", Brackets).Trailing(true))
+	h.draw()
+	if h.out != "all      [ ]\n  a      [ ]" {
+		t.Fatalf("group drew\n%s", h.out)
+	}
 }
 
 func TestToggleSlide(t *testing.T) {
