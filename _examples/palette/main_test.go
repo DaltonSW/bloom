@@ -28,19 +28,19 @@ func TestPalette(t *testing.T) {
 	// README.md can't be deleted, and the palette says why.
 	h.Key(":").Wait("Search commands").Wait("README.md is protected")
 	beat(1400)
-	h.AssertSnapshot(snapshot.WithSuffix("open"))
+	h.WaitSettle().AssertSnapshot(snapshot.WithSuffix("open"))
 
 	// Typing narrows the list, best match first, and enter runs a command.
 	typing("sidebar")
 	h.Wait("Toggle sidebar")
 	beat(800)
-	h.Key("enter").WaitNot("Search commands").WaitNot(" Notes ")
+	h.Key("enter").WaitNot("Search commands").WaitNot("todo.md")
 	beat(900)
 
 	// A command that was run recently comes first the next time.
 	h.Key(":").Wait("Recent")
 	beat(1000)
-	h.Key("enter").Wait(" Notes ")
+	h.Key("enter").WaitNot("Search commands").Wait("todo.md")
 	beat(700)
 
 	// Theme is a page of tints, each previewed as the cursor rests on
@@ -57,7 +57,7 @@ func TestPalette(t *testing.T) {
 		beat(700)
 	}
 	h.Wait("›   Kanagawa Wave")
-	h.AssertSnapshot(snapshot.WithSuffix("theme"))
+	h.WaitSettle().AssertSnapshot(snapshot.WithSuffix("theme"))
 	// Esc goes back to what was typed and puts the old tint back. A click on
 	// a tint picks it.
 	h.Key("esc").WaitNot("Pick a theme").Wait("change the colors")
@@ -87,7 +87,7 @@ func TestPalette(t *testing.T) {
 	beat(600)
 	h.Wait("todo.md").WaitNot("Searching")
 	beat(1200)
-	h.AssertSnapshot(snapshot.WithSuffix("search"))
+	h.WaitSettle().AssertSnapshot(snapshot.WithSuffix("search"))
 	h.Key("esc").Key("esc").WaitNot("Search every note")
 	beat(400)
 	h.Key("esc").WaitNot("Search commands")
@@ -108,7 +108,7 @@ func TestPalette(t *testing.T) {
 	// Read-only mode blocks writes, and the palette says so.
 	h.Key(":").Wait("read-only mode is on")
 	beat(1500)
-	h.AssertSnapshot(snapshot.WithSuffix("inline"))
+	h.WaitSettle().AssertSnapshot(snapshot.WithSuffix("inline"))
 	h.Key("esc")
 
 	h.Key("ctrl+c")
