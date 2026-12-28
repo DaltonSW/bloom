@@ -40,8 +40,8 @@ func servicesUp() int {
 	return up
 }
 
-// serviceList is a row for each service: its status, name, and latency,
-// with a bar for the latency, out of 300ms.
+// serviceList has a row for each service, with its status, name, and
+// latency. A bar shows the latency out of 300ms.
 type serviceList struct{ st *styles }
 
 func (l serviceList) Layout(bloom.Context) bloom.Child {

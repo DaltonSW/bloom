@@ -9,56 +9,60 @@ import (
 	"bloomfx.dev/petals/collection"
 )
 
-// Source is what a tree shows at one level: a count of items, and each of
-// them, read only as they're needed, such as those in sight, or each of them
-// while a filter runs, so a source can hold far more than is ever built at
-// once. An item's children are a source of their own.
+// Source gives a tree the items of one level: how many there are, and each
+// of them. The children of an item are a source of their own. Items are read
+// only when they're needed, for example those in sight, or every item while
+// a filter runs. A source can therefore hold far more than is ever built at
+// once.
 //
-// [Items] is a source of items as they are, [Strings] one of plain text,
-// and [Of] one of any values.
+// [Items] is a source of items as they are, [Strings] makes one from plain
+// text, and [Of] makes one from any values.
 type Source interface {
-	// Len is how many items there are.
+	// Len returns how many items there are.
 	Len() int
-	// Item is item i, for i from 0 to Len()-1.
+	// Item returns item i, for i from 0 to Len()-1.
 	Item(i int) Item
 }
 
-// Item is an item of a tree: a leaf, or a branch, with children or children
-// still to read.
+// Item is an item of a tree. It's a branch if it has children, or has
+// children still to be read, and otherwise a leaf.
 type Item struct {
-	// Key identifies the item, unique in the whole tree, and the same each
-	// time the source is read, so the cursor, the selection and what's
-	// expanded stay with it as the items are replaced. Empty is its Text.
+	// Key identifies the item. It must be unique in the whole tree, and the
+	// same each time the source is read, so that the cursor, the selection
+	// and what's expanded stay with the item when the items are replaced. If
+	// it's empty, Text is the key.
 	Key string
-	// Text names the item: it's shown after its icon, and it's what a filter
-	// matches. It is plain text, without styles.
+	// Text names the item, in plain text without styles. It shows after the
+	// icon, and it's what a filter matches.
 	Text string
-	// Icon goes before the text, such as a mark of what the item is, in
-	// Tone.
+	// Icon goes before the text, for example to mark what kind of item it
+	// is. It is drawn in Tone.
 	Icon string
 	Tone style.Tone
-	// Detail goes after the text, quieter, such as how many children a
-	// branch has; Hint goes at the right edge of the row, such as a size.
+	// Detail goes after the text in a quieter style, for example how many
+	// children a branch has. Hint goes at the right edge of the row, for
+	// example a size.
 	Detail, Hint string
 
 	// Disabled items show, and the cursor can rest on them, but they can't
-	// be activated, selected or moved. Reason says why, in place of the
-	// detail.
+	// be activated, selected or moved. Reason says why, and shows in place
+	// of the detail.
 	Disabled bool
 	Reason   string
-	// Danger marks an item that destroys something: its text is tinted.
+	// Danger marks an item that does something destructive. Its text is
+	// tinted.
 	Danger bool
 
 	// Children are the item's children, which make it a branch.
 	Children Source
-	// Lazy marks a branch whose children aren't known yet, such as a
-	// directory not yet read: expanding it asks the program for them (see
-	// [Model.OnLoad]), and it shows they're loading until [Model.Loaded].
-	// Once they're known, give them as Children.
+	// Lazy marks a branch whose children aren't known yet, for example a
+	// directory that hasn't been read. Expanding it asks the program for
+	// them (see [Model.OnLoad]), and it shows that they're loading until
+	// [Model.Loaded]. Once they're known, give them as Children.
 	Lazy bool
 }
 
-// key is the item's key: its Key, or its Text.
+// key returns the item's key, which is its Key, or its Text if Key is empty.
 func (it *Item) key() string {
 	if it.Key != "" {
 		return it.Key
@@ -66,7 +70,7 @@ func (it *Item) key() string {
 	return it.Text
 }
 
-// unread reports whether the item's children are still to be read.
+// unread reports whether the item's children still have to be read.
 func (it *Item) unread() bool { return it.Lazy && (it.Children == nil || it.Children.Len() == 0) }
 
 // Items is a source of items as they are.
@@ -78,7 +82,8 @@ func (s Items) Len() int { return len(s) }
 // Item implements [Source].
 func (s Items) Item(i int) Item { return s[i] }
 
-// Strings returns a source of items of text, each its own key.
+// Strings returns a source with an item for each of texts. Each text is also
+// its item's key.
 func Strings(texts ...string) Items {
 	out := make(Items, len(texts))
 	for i, t := range texts {
@@ -87,9 +92,9 @@ func Strings(texts ...string) Items {
 	return out
 }
 
-// Of returns a source of values, whose items item makes, as each is asked
-// for. The values aren't copied, so a change to them shows the next time
-// the tree reads them.
+// Of returns a source with an item for each of values. It calls item to make
+// each one when it's asked for. The values aren't copied, so a change to
+// them shows the next time the tree reads them.
 func Of[T any](values []T, item func(v T) Item) Source {
 	return valueSource[T]{values: values, item: item}
 }
@@ -102,7 +107,7 @@ type valueSource[T any] struct {
 func (s valueSource[T]) Len() int        { return len(s.values) }
 func (s valueSource[T]) Item(i int) Item { return s.item(s.values[i]) }
 
-// nodes is a level of a tree's source as the collection under it reads it.
+// nodes adapts one level of a tree's source for the collection under it.
 type nodes struct{ src Source }
 
 func (n nodes) Len() int {
@@ -125,7 +130,7 @@ func (n nodes) Item(i int) collection.Item {
 	return out
 }
 
-// item is the tree's item of a row of the collection.
+// item returns the tree's item for row i of src, a source of the collection.
 func item(src collection.Source, i int) Item {
 	if n, ok := src.(nodes); ok {
 		return n.src.Item(i)
@@ -133,8 +138,8 @@ func item(src collection.Source, i int) Item {
 	return Item{}
 }
 
-// walk calls fn with every item of src and their children, depth first,
-// until it reports false.
+// walk calls fn with every item of src and their children, depth first. It
+// stops when fn returns false, and returns false if it stopped.
 func walk(src Source, fn func(it *Item) bool) bool {
 	if src == nil {
 		return true
@@ -152,7 +157,8 @@ func walk(src Source, fn func(it *Item) bool) bool {
 }
 
 // path returns the keys of the ancestors of the item with key k in src,
-// outermost first, and whether it's there.
+// outermost first, after those in above. It reports whether the item is in
+// src.
 func path(src Source, k string, above []string) ([]string, bool) {
 	if src == nil {
 		return nil, false

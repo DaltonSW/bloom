@@ -29,8 +29,8 @@ func BenchmarkParse(b *testing.B) {
 	}
 }
 
-// BenchmarkLayout lays out a new line of text each time, as a font only
-// remembers so many.
+// BenchmarkLayout lays out text that the font does not remember. It cycles
+// through more texts than a font keeps figures for.
 func BenchmarkLayout(b *testing.B) {
 	f := fonts.Standard()
 	texts := make([]string, 1000)
@@ -52,8 +52,8 @@ func BenchmarkRenderCached(b *testing.B) {
 	}
 }
 
-// BenchmarkRenderPaintFunc draws a figure with a paint that is called for
-// every cell, every time.
+// BenchmarkRenderPaintFunc renders a figure with a paint that cannot be
+// cached, so the paint is called for every cell each time.
 func BenchmarkRenderPaintFunc(b *testing.B) {
 	f := fonts.Standard().Figure("Hello, World!", fig.Options{})
 	p := fig.PaintFunc(func(_ *fig.Figure, c fig.Cell) uv.Style {
@@ -64,8 +64,8 @@ func BenchmarkRenderPaintFunc(b *testing.B) {
 	}
 }
 
-// BenchmarkEachFrame draws a frame of text revealed letter by letter: a
-// layer per glyph, each with its own effects.
+// BenchmarkEachFrame draws one frame of text that is revealed letter by
+// letter. Each glyph is a layer with its own effects.
 func BenchmarkEachFrame(b *testing.B) {
 	r := bloom.New()
 	p := fig.Gradient(color.White, color.Black)

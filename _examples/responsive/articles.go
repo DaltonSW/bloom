@@ -38,8 +38,9 @@ var articles = []article{
 	},
 }
 
-// essay returns numbered paragraphs about topic, long enough to wrap at most
-// widths, so that the reader reflows them as the terminal narrows and widens.
+// essay returns numbered paragraphs about topic. They are long enough to
+// wrap at most widths, so the reader reflows them as the terminal's
+// width changes.
 func essay(topic string, paragraphs int) string {
 	const text = "§%d. A paragraph about %s, long enough to wrap at most widths so that " +
 		"the reader has to reflow it as the terminal narrows and widens.\n\n"

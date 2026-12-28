@@ -16,14 +16,14 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	// The rig runs the commands handlers return; with motion off, the Root
-	// asks for no frames of its own.
+	// The rig runs the commands that handlers return. With motion off, the
+	// Root asks for no frames of its own.
 	anim.SetMotion(anim.Off)
 	os.Exit(m.Run())
 }
 
-// requireScreen fails t unless the screen of r has each of want, and none
-// of the not.
+// requireScreen fails t unless the screen of r has every string in want and
+// none in not.
 func requireScreen(t *testing.T, r *rig, want []string, not ...string) {
 	t.Helper()
 	s := r.draw()
@@ -39,14 +39,15 @@ func requireScreen(t *testing.T, r *rig, want []string, not ...string) {
 	}
 }
 
-// theme is the rig's theme, which a page of themes previews and picks.
+// theme is the state of the rig's theme, which a page of themes previews
+// and sets.
 type theme struct {
 	current, shown string
 	reverted       int
 }
 
-// page is the page of themes, the current one checked, each tried on as
-// the cursor rests on it.
+// page returns the page of themes. The current theme is checked, and each is
+// tried on while the cursor rests on it.
 func (th *theme) page() Page {
 	var cmds []Command
 	for _, name := range []string{"Light", "Dark", "Dusk"} {
@@ -62,7 +63,7 @@ func (th *theme) page() Page {
 	}
 }
 
-// withTheme gives r a command that opens a page of themes, Dark in use.
+// withTheme gives r a command that opens a page of themes, with Dark in use.
 func withTheme(r *rig) *theme {
 	th := &theme{current: "Dark", shown: "Dark"}
 	r.p.Commands(Command{ID: "app.theme", Title: "Theme", Group: "Preferences", Page: th.page})
@@ -70,9 +71,9 @@ func withTheme(r *rig) *theme {
 	return th
 }
 
-// The first page lists the actions of the bindings in effect, each with
-// its key and where it's from, but for those help leaves out, and the
-// palette's own.
+// TestListsActions checks that the first page lists the actions of the
+// bindings in effect, each with its key and where it's from. Bindings that
+// help leaves out, and the palette's own, aren't listed.
 func TestListsActions(t *testing.T) {
 	t.Parallel()
 
@@ -100,7 +101,8 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(a, b)
 }
 
-// An action the palette runs, it runs in the frame drawn without it.
+// TestRunsAction checks that the palette runs an action in the frame drawn
+// without it.
 func TestRunsAction(t *testing.T) {
 	t.Parallel()
 
@@ -119,7 +121,8 @@ func TestRunsAction(t *testing.T) {
 	requireScreen(t, r, []string{"app"}, "Search commands")
 }
 
-// A command that can't run stays listed with why, and enter leaves it be.
+// TestDisabledStaysListed checks that a command that can't run stays listed
+// with the reason, and that enter does nothing to it.
 func TestDisabledStaysListed(t *testing.T) {
 	t.Parallel()
 
@@ -133,8 +136,8 @@ func TestDisabledStaysListed(t *testing.T) {
 	}
 }
 
-// Annotate leaves a binding out by hiding it, and Keymap(false) all of
-// them.
+// TestAnnotateHides checks that Annotate can leave out a binding by hiding
+// it, and that Keymap(false) leaves out all of them.
 func TestAnnotateHides(t *testing.T) {
 	t.Parallel()
 
@@ -149,8 +152,8 @@ func TestAnnotateHides(t *testing.T) {
 	requireScreen(t, r, []string{"Only mine"}, "Save")
 }
 
-// Typing matches titles best first, and keywords and the detail for less;
-// enter runs the best of all.
+// TestMatches checks that typing matches titles best first, that keywords
+// match with a lower score, and that enter runs the best match.
 func TestMatches(t *testing.T) {
 	t.Parallel()
 
@@ -177,8 +180,8 @@ func TestMatches(t *testing.T) {
 	requireScreen(t, r, []string{"No matches"})
 }
 
-// The commands run lately go first while nothing's typed, latest first,
-// up to as many as Recent keeps.
+// TestRecent checks that recent commands are listed first while nothing is
+// typed, latest first, up to the number that Recent keeps.
 func TestRecent(t *testing.T) {
 	t.Parallel()
 
@@ -199,7 +202,7 @@ func TestRecent(t *testing.T) {
 	if r.p.f != nil {
 		t.Fatal("the last query's match is still lit")
 	}
-	// Enter on the first page runs the latest.
+	// Enter on the first page runs the latest command.
 	r.key("enter")
 	if r.ran[len(r.ran)-1] != "save" {
 		t.Fatalf("ran %v", r.ran)
@@ -212,9 +215,9 @@ func TestRecent(t *testing.T) {
 	}
 }
 
-// A page opens in place of the first, the cursor on the current choice;
-// each previews as the cursor rests on it, and going back puts it back,
-// and what was typed.
+// TestPagePreviewRevert checks that a page opens in place of the first, with
+// the cursor on the current choice. Each choice previews when the cursor
+// rests on it. Going back reverts the preview, and restores what was typed.
 func TestPagePreviewRevert(t *testing.T) {
 	t.Parallel()
 
@@ -237,7 +240,7 @@ func TestPagePreviewRevert(t *testing.T) {
 		t.Fatalf("page %q, query %q, shown %q, reverted %d", r.p.Page(), r.p.Query(), th.shown, th.reverted)
 	}
 
-	// Picked, it runs, and stays.
+	// A theme that is picked runs, and isn't reverted.
 	r.key("enter").key("up").key("up")
 	if th.shown != "Light" {
 		t.Fatalf("shown %q", th.shown)
@@ -247,7 +250,7 @@ func TestPagePreviewRevert(t *testing.T) {
 		t.Fatalf("open %v, current %q, reverted %d", r.p.IsOpen(), th.current, th.reverted)
 	}
 
-	// Closed from the page, it's put back.
+	// Closing the palette from the page reverts the preview.
 	r.key(":").typing("theme").key("enter").key("down")
 	if th.shown != "Dark" {
 		t.Fatalf("shown %q", th.shown)
@@ -258,7 +261,8 @@ func TestPagePreviewRevert(t *testing.T) {
 	}
 }
 
-// Backspace goes back a page with nothing typed, and deletes otherwise.
+// TestBackspace checks that backspace goes back a page if nothing is typed,
+// and deletes a letter otherwise.
 func TestBackspace(t *testing.T) {
 	t.Parallel()
 
@@ -273,15 +277,15 @@ func TestBackspace(t *testing.T) {
 	if r.p.Page() != "" || r.p.Query() != "theme" {
 		t.Fatalf("page %q, query %q", r.p.Page(), r.p.Query())
 	}
-	// On the first page, it's the query's.
+	// On the first page, backspace edits the query.
 	r.key("backspace")
 	if !r.p.IsOpen() || r.p.Query() != "them" {
 		t.Fatalf("open %v, query %q", r.p.IsOpen(), r.p.Query())
 	}
 }
 
-// The command a preview returns runs, also as typing moves the cursor back
-// to the first match.
+// TestPreviewRuns checks that the command a preview returns is run, also
+// when typing moves the cursor back to the first match.
 func TestPreviewRuns(t *testing.T) {
 	t.Parallel()
 
@@ -305,7 +309,8 @@ func TestPreviewRuns(t *testing.T) {
 	}
 }
 
-// A command run on a page over another puts back what that one previewed.
+// TestNestedRunReverts checks that running a command on a page reverts what
+// the page under it previewed.
 func TestNestedRunReverts(t *testing.T) {
 	t.Parallel()
 
@@ -323,7 +328,8 @@ func TestNestedRunReverts(t *testing.T) {
 	}
 }
 
-// Commands of no group are set apart from the group before them.
+// TestUngrouped checks that a line separates commands with no group from the
+// group before them.
 func TestUngrouped(t *testing.T) {
 	t.Parallel()
 
@@ -337,7 +343,8 @@ func TestUngrouped(t *testing.T) {
 	}
 }
 
-// A page opened alone closes the palette going back.
+// TestOpenPage checks that going back from a page opened alone closes
+// the palette.
 func TestOpenPage(t *testing.T) {
 	t.Parallel()
 
@@ -352,7 +359,7 @@ func TestOpenPage(t *testing.T) {
 	}
 }
 
-// goTo is a mode's page of places to go.
+// goTo returns a mode's page of files to go to.
 func goTo(r *rig) func() Page {
 	return func() Page {
 		return Page{Title: "Go to", Placeholder: "Go to a file", Commands: []Command{
@@ -363,8 +370,9 @@ func goTo(r *rig) func() Page {
 	}
 }
 
-// A mode's prefix, typed first, opens its page, matching what's typed
-// after it; backspace with nothing after it goes back.
+// TestModes checks that typing a mode's prefix first opens its page, and
+// that what's typed after the prefix is matched to its commands. Backspace
+// with nothing after the prefix goes back.
 func TestModes(t *testing.T) {
 	t.Parallel()
 
@@ -394,8 +402,9 @@ func TestModes(t *testing.T) {
 	}
 }
 
-// Tab types the title of the command under the cursor, shown after the
-// query where it starts with it, and then opens its page, if it has one.
+// TestComplete checks that tab types the title of the command under the
+// cursor, and then opens the command's page, if it has one. The rest of the
+// title is shown after the query if the query is the start of it.
 func TestComplete(t *testing.T) {
 	t.Parallel()
 
@@ -407,8 +416,8 @@ func TestComplete(t *testing.T) {
 	if r.p.Query() != "Toggle sidebar" {
 		t.Fatalf("query %q", r.p.Query())
 	}
-	// All typed, with no page to open, tab does nothing, not even move the
-	// focus out of the query.
+	// With the whole title typed and no page to open, tab does nothing. It
+	// must not move the focus out of the query.
 	requireScreen(t, r, nil, "tab complete")
 	r.key("tab").key("backspace")
 	if r.p.Query() != "Toggle sideba" {
@@ -416,7 +425,7 @@ func TestComplete(t *testing.T) {
 	}
 	r.key("esc")
 
-	// Matched some other way, there's nothing to show after the query.
+	// If the query matches in another way, nothing is shown after it.
 	r.typing("thm")
 	if g := r.p.ghost(); g != "" {
 		t.Fatalf("ghost %q", g)
@@ -431,8 +440,9 @@ func TestComplete(t *testing.T) {
 	}
 }
 
-// Of commands of one title, the one completed stays under the cursor, and
-// one that starts with a mode's prefix doesn't open the mode.
+// TestCompleteStays checks that the completed command stays under the cursor
+// when others have the same title, and that completing a title that starts
+// with a mode's prefix doesn't open the mode.
 func TestCompleteStays(t *testing.T) {
 	t.Parallel()
 
@@ -451,8 +461,8 @@ func TestCompleteStays(t *testing.T) {
 	}
 }
 
-// On a screen too short for all of a dialog, some of the commands and the
-// query stay in sight.
+// TestShort checks that on a screen too short for the whole dialog, the
+// query and some of the commands stay in sight.
 func TestShort(t *testing.T) {
 	t.Parallel()
 
@@ -464,7 +474,7 @@ func TestShort(t *testing.T) {
 	}
 }
 
-// Pasted text goes into the query.
+// TestPaste checks that pasted text goes into the query.
 func TestPaste(t *testing.T) {
 	t.Parallel()
 
@@ -477,7 +487,7 @@ func TestPaste(t *testing.T) {
 	requireScreen(t, r, []string{"Toggle sidebar"}, "Save")
 }
 
-// Rebound, the palette's keys follow the keymap given.
+// TestRebind checks that the palette's keys follow the keymap it's given.
 func TestRebind(t *testing.T) {
 	t.Parallel()
 

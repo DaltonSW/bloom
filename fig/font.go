@@ -22,7 +22,8 @@ import (
 )
 
 // Font is a FIGlet (.flf) or TOIlet (.tlf) font. It is safe for concurrent
-// use, and lays out each text and [Options] once, remembering the result.
+// use. It remembers the figures it lays out, so laying out the same text
+// with the same [Options] again is cheap.
 type Font struct {
 	name  string
 	parse func() (*face, error) // the font's glyphs, parsed once
@@ -35,21 +36,21 @@ type Font struct {
 type face struct {
 	height   int
 	baseline int
-	layout   int // the header's Full_Layout, or one made from Old_Layout
+	layout   int // the header's Full_Layout, or one derived from Old_Layout
 	rtl      bool
 	comments []string
-	subs     []string // sub-character strings, by sub
+	subs     []string // sub-character strings, indexed by sub
 	runes    []rune   // each sub-character's rune, or -1 when it is not a single rune
 	glyphs   map[rune]*glyph
 	missing  *glyph
 
-	// The characters smushing rules make, which a font may not have.
+	// The characters that smushing rules produce, which a font may not have.
 	bar, y, x, eq sub
 }
 
-// glyph is a FIGcharacter: its rows of sub-characters, with endmarks and
-// trailing blanks removed as C figlet removes them, so rows may differ in
-// length. Its width is the length of its first row, as in figlet.
+// glyph is a FIGcharacter, stored as rows of sub-characters. Endmarks and
+// trailing blanks are removed as C figlet removes them, so rows may differ
+// in length. The glyph's width is the length of its first row, as in figlet.
 type glyph struct {
 	rows  [][]sub
 	width int
@@ -68,7 +69,8 @@ const (
 // maxSubs is how many distinct sub-characters a font may hold.
 const maxSubs = 1 << 16
 
-// memoLimit is how many figures a font remembers before it starts over.
+// memoLimit is how many figures a font remembers. When it is reached, the
+// font forgets all of them and starts again.
 const memoLimit = 256
 
 type memoKey struct {
@@ -76,22 +78,23 @@ type memoKey struct {
 	opts Options
 }
 
-// deutsch are the characters that follow the ASCII ones in every font.
+// deutsch lists the characters that follow the ASCII ones in every font.
 var deutsch = [7]rune{196, 214, 220, 228, 246, 252, 223}
 
 // Errors returned by [Parse].
 var (
 	// ErrNotFont is returned for data that is not a FIGlet or TOIlet font.
 	ErrNotFont = errors.New("fig: not a FIGlet 2 or TOIlet font")
-	// ErrTooLarge is returned for a font far larger than any real one: taller
-	// or with wider glyphs than fig lays out, with longer characters in a
-	// cell, or with more distinct sub-characters than it can hold.
+	// ErrTooLarge is returned for a font far larger than any real one. Its
+	// glyphs may be too tall or too wide, a single cell may hold too many
+	// bytes, it may have too many distinct sub-characters, or it may unpack
+	// to too much data.
 	ErrTooLarge = errors.New("fig: font is too large")
 )
 
-// Parse reads a font: a FIGlet .flf or TOIlet .tlf file, either of which may
-// be zip compressed, as figlet allows, or gzip compressed. Line endings may be
-// CRLF.
+// Parse reads a FIGlet .flf or TOIlet .tlf font. The data may be zip
+// compressed, as figlet allows, or gzip compressed. Line endings may
+// be CRLF.
 func Parse(data []byte) (*Font, error) {
 	data, err := decompress(data)
 	if err != nil {
@@ -104,8 +107,8 @@ func Parse(data []byte) (*Font, error) {
 	return &Font{parse: func() (*face, error) { return fc, nil }}, nil
 }
 
-// ParseFS reads the font at name in fsys, as [Parse] does. The font is named
-// after the file, without its extension.
+// ParseFS reads the font file at name in fsys, in the formats [Parse]
+// accepts. The font is named after the file, without its extension.
 func ParseFS(fsys fs.FS, name string) (*Font, error) {
 	data, err := fs.ReadFile(fsys, name)
 	if err != nil {
@@ -120,9 +123,10 @@ func ParseFS(fsys fs.FS, name string) (*Font, error) {
 	return f, nil
 }
 
-// Lazy returns a font named name that is parsed from data, as [Parse] does,
-// the first time it is used. It is how package fonts holds its fonts. If data
-// is not a font, the font has no glyphs and [Font.Err] reports why.
+// Lazy returns a font called name that is parsed from data the first time it
+// is used. Package fonts uses it for the bundled fonts. The data may be in
+// any format [Parse] accepts. If it is not a font, the returned font has no
+// glyphs and [Font.Err] reports why.
 func Lazy(name, data string) *Font {
 	return &Font{name: name, parse: sync.OnceValues(func() (*face, error) {
 		b, err := decompress([]byte(data))
@@ -149,26 +153,27 @@ func (f *Font) Err() error {
 	return err
 }
 
-// Name returns the font's name: the one given to [Lazy], the file name for
-// [ParseFS], and empty for [Parse].
+// Name returns the font's name. That is the name given to [Lazy], the file
+// name without its extension for [ParseFS], and empty for [Parse].
 func (f *Font) Name() string { return f.name }
 
 // Info describes a font, from its header.
 type Info struct {
 	// Height is the height of every glyph, in rows.
 	Height int
-	// Baseline is how many rows from the top capital letters rest on.
+	// Baseline is the number of rows from the top of a glyph down to the
+	// line that capital letters rest on.
 	Baseline int
 	// Horizontal and Vertical are the layouts the font asks for: [Full],
-	// [Fitted], [Smushed] by its Rules, or [Universal] when it smushes with
-	// none.
+	// [Fitted], [Smushed] if it smushes by its Rules, or [Universal] if it
+	// smushes without rules.
 	Horizontal, Vertical Mode
 	// Rules are the smushing rules the font asks for.
 	Rules Rules
 	// RightToLeft reports whether the font prints right to left.
 	RightToLeft bool
-	// Comments are the header's comment lines, which hold the font's
-	// author, history, and license, if it has one.
+	// Comments are the header's comment lines. They hold the font's author,
+	// history, and license, where the font states them.
 	Comments []string
 	// Glyphs is how many characters the font has.
 	Glyphs int
@@ -186,8 +191,8 @@ func (f *Font) Info() Info {
 	}
 }
 
-// layoutMode returns the mode of the bits fit, smush, and rules of a
-// Full_Layout.
+// layoutMode returns the mode described by a Full_Layout value. fit, smush,
+// and rules are the masks of the bits for one direction.
 func layoutMode(layout, fit, smush, rules int) Mode {
 	switch {
 	case layout&smush != 0 && layout&rules != 0:
@@ -200,14 +205,16 @@ func layoutMode(layout, fit, smush, rules int) Mode {
 	return Full
 }
 
-// Has reports whether the font has a glyph for r. Characters it lacks are
-// shown as its glyph for code 0, if it has one, and otherwise not at all.
+// Has reports whether the font has a glyph for r. A character the font lacks
+// is shown as the font's glyph for code 0. If there is no such glyph, the
+// character is not shown at all.
 func (f *Font) Has(r rune) bool {
 	_, ok := f.load().glyphs[r]
 	return ok
 }
 
-// decompress returns data unzipped or gunzipped, if it is compressed.
+// decompress returns data unzipped or gunzipped. Data that is not compressed
+// is returned as is.
 func decompress(data []byte) ([]byte, error) {
 	switch {
 	case bytes.HasPrefix(data, []byte("PK\x03\x04")):
@@ -249,7 +256,7 @@ func readAll(r io.Reader) ([]byte, error) {
 	return b, nil
 }
 
-// lines splits s into lines without their line endings.
+// lines reads a string line by line, without the line endings.
 type lines struct {
 	s string
 }
@@ -263,16 +270,16 @@ func (l *lines) next() (string, bool) {
 	return strings.TrimSuffix(line, "\r"), true
 }
 
-// newFace returns a face h rows tall with no glyphs, for a font that could
-// not be parsed.
+// newFace returns a face h rows tall with no glyphs. It stands in for a font
+// that could not be parsed.
 func newFace(h int) *face {
 	fc := &face{height: h}
 	fc.init()
 	return fc
 }
 
-// init sets up the tables of a face whose height is known, before its
-// glyphs are read.
+// init sets up the tables of a face. It is called once the face's height is
+// known, before its glyphs are read.
 func (fc *face) init() {
 	fc.subs = []string{"", " ", "", " "}
 	fc.runes = []rune{-1, ' ', -1, -1}
@@ -295,8 +302,9 @@ func parseFace(s string) (*face, error) {
 		}
 		fc.comments = append(fc.comments, c)
 	}
-	// The hardblank is interned first, so that it is never mistaken for
-	// another sub-character, and shows as a space.
+	// The hardblank has a fixed place in the table that init sets up. It is
+	// therefore never mistaken for another sub-character, and shows as
+	// a space.
 	p := parser{face: fc, hard: hard, index: map[string]sub{}}
 	fc.init()
 	for r := rune(' '); r <= '~'; r++ {
@@ -338,15 +346,17 @@ func parseFace(s string) (*face, error) {
 	return fc, nil
 }
 
-// maxHeight and maxWidth bound the size of a glyph, in rows and columns, and
-// maxCluster the bytes in one of its cells, enough for an emoji sequence.
-// The largest known fonts' glyphs are about 25 rows and 100 columns; a font
-// claiming far more is damaged, and would make every figure that large.
+// maxHeight and maxWidth limit the size of a glyph, in rows and columns.
+// maxCluster limits the bytes in one cell of a glyph, and leaves enough for
+// an emoji sequence. The glyphs of the largest known fonts are about 25 rows
+// by 100 columns. A font that claims far more is damaged, and would make
+// every figure that large.
 const maxHeight, maxWidth, maxCluster = 256, 256, 32
 
-// parseHeader parses a font's first line, as C figlet's scanf of
-// "%*c%c %d %*d %d %d %d %d %d" after the four-byte signature does, and
-// returns its hardblank and how many comment lines follow it.
+// parseHeader parses a font's first line. It returns the font's hardblank
+// and the number of comment lines that follow. It reads the line as C figlet
+// does, which calls scanf with "%*c%c %d %*d %d %d %d %d %d" after the
+// four-byte signature.
 func parseHeader(h string) (fc *face, hard string, cmt int, err error) {
 	if !strings.HasPrefix(h, "flf2") && !strings.HasPrefix(h, "tlf2") {
 		return nil, "", 0, ErrNotFont
@@ -370,8 +380,9 @@ func parseHeader(h string) (fc *face, hard string, cmt int, err error) {
 		}
 		nums = append(nums, v)
 	}
-	// height, baseline, max length, old layout, comment lines, then the
-	// optional print direction and full layout.
+	// The numbers are the height, baseline, max length, old layout, and
+	// count of comment lines, then the optional print direction and
+	// full layout.
 	if len(nums) < 5 {
 		return nil, "", 0, ErrNotFont
 	}
@@ -397,7 +408,8 @@ func parseHeader(h string) (fc *face, hard string, cmt int, err error) {
 	return fc, hard, cmt, nil
 }
 
-// parser interns a font's sub-characters as it reads its glyphs.
+// parser reads a font's glyphs, giving each distinct sub-character an index
+// in the font's table.
 type parser struct {
 	*face
 
@@ -405,8 +417,9 @@ type parser struct {
 	index map[string]sub
 }
 
-// glyph reads the next glyph, with code r, as C figlet's readfontchar does.
-// A later glyph with the same code replaces an earlier one, as in figlet.
+// glyph reads the next glyph and stores it under code r, as C figlet's
+// readfontchar does. A later glyph with the same code replaces an earlier
+// one, as in figlet.
 func (p *parser) glyph(in *lines, r rune) error {
 	g := &glyph{rows: make([][]sub, p.height)}
 	for i := range p.height {
@@ -430,8 +443,8 @@ func (p *parser) glyph(in *lines, r rune) error {
 	return nil
 }
 
-// row splits a glyph row into sub-characters: grapheme clusters, a double-
-// width one followed by a continuation cell.
+// row splits a glyph row into sub-characters. Each is a grapheme cluster,
+// and a double-width one is followed by a continuation cell.
 func (p *parser) row(line string) ([]sub, error) {
 	if !utf8.ValidString(line) {
 		line = latin1(line)
@@ -490,7 +503,8 @@ func latin1(s string) string {
 }
 
 // parseCode parses the character code at the start of a code-tagged glyph's
-// line as C's "%li" does: decimal, 0x hexadecimal, or 0 octal, with a sign.
+// line, as C's "%li" does. The code is decimal, hexadecimal after "0x", or
+// octal after "0", and may have a sign.
 func parseCode(line string) (rune, bool) {
 	s := strings.TrimLeft(line, " \t\v\f\r")
 	neg := false
@@ -524,8 +538,8 @@ func parseCode(line string) (rune, bool) {
 
 func isDigit(c byte, digits string) bool { return strings.IndexByte(digits, c) >= 0 }
 
-// Figure lays text out with opts. A font remembers the figures it lays out,
-// so the same text and options are laid out once.
+// Figure lays text out with opts. The font remembers recent figures, so
+// asking again for the same text and options is cheap.
 func (f *Font) Figure(text string, opts Options) *Figure {
 	k := memoKey{text: text, opts: opts}
 	f.mu.Lock()

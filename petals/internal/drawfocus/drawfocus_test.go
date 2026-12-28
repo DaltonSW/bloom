@@ -35,7 +35,8 @@ func TestShown(t *testing.T) {
 	if want := [4]bool{true, false, true, false}; got != want {
 		t.Fatalf("pane focused: %v, want %v", got, want)
 	}
-	// With nothing around it that takes the focus, as it says.
+	// With no node around it that can take the focus, the petal is drawn as
+	// it says it is.
 	bloom.Render(4, 1, part)
 	if want := [4]bool{true, false, true, false}; got != want {
 		t.Fatalf("free: %v, want %v", got, want)

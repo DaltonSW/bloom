@@ -17,8 +17,8 @@ type sidebar struct {
 	f  *fn // the selected function
 }
 
-// Layout lays the sidebar out as a column, its doc comment taking the
-// space left.
+// Layout lays the sidebar out as a column. The doc comment takes the space
+// the other rows leave.
 func (s sidebar) Layout(bloom.Context) bloom.Child {
 	f := s.f
 	where := f.pkgPath

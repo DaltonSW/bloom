@@ -15,10 +15,10 @@ import (
 	"getsteep.dev/steep/reel"
 )
 
-// comboTerm is a program around a combo, for steep to drive through a
-// terminal: a field "other" in the top-left corner, and the combo below
-// it, at y. The line at the bottom says what the combo has picked, what's
-// typed, and what has the focus.
+// comboTerm is a program with a combo, which steep drives through a
+// terminal. It has a field "other" in the top-left corner and the combo
+// below it, at y. The line at the bottom says what the combo has picked,
+// what's typed, and what has the focus.
 type comboTerm struct {
 	ui    *bloom.Root
 	focus *bloom.Focus
@@ -50,8 +50,8 @@ func (a *comboTerm) View() tea.View {
 	))
 }
 
-// driveCombo runs c in a 64×16 terminal, its field on row y+1, with the
-// program quit when the test ends.
+// driveCombo runs c in a 64×16 terminal, with its field on row y+1. The
+// program quits when the test ends.
 func driveCombo(t *testing.T, c *Combo[string], y int) *steep.Harness {
 	t.Helper()
 	fc := &bloom.Focus{}
@@ -65,7 +65,7 @@ func driveCombo(t *testing.T, c *Combo[string], y int) *steep.Harness {
 func TestComboMousePicks(t *testing.T) {
 	t.Parallel()
 
-	// A click on the field focuses it and opens the menu, and one on an
+	// A click on the field focuses it and opens the menu. A click on an
 	// option picks it.
 	h := driveCombo(t, NewCombo(services()...), 1)
 	h.Wait("value  | text  | focus")
@@ -78,8 +78,8 @@ func TestComboMousePicks(t *testing.T) {
 func TestComboMouseClickOutside(t *testing.T) {
 	t.Parallel()
 
-	// A click outside closes the menu, and a strict combo puts back the
-	// value picked in place of text that isn't an option.
+	// A click outside closes the menu. The combo is strict, so it replaces
+	// text that isn't an option with the value picked.
 	c := NewCombo(services()...)
 	c.SetValue("checkout-api")
 	h := driveCombo(t, c, 1)
@@ -93,8 +93,8 @@ func TestComboMouseClickOutside(t *testing.T) {
 func TestComboTypes(t *testing.T) {
 	t.Parallel()
 
-	// Typing narrows the menu, enter picks the best match, and tab takes
-	// the ghost text of the one under the cursor.
+	// Typing narrows the menu and enter picks the best match. Tab accepts
+	// the ghost text of the option under the cursor.
 	c := NewCombo(services()...)
 	h := driveCombo(t, c, 1)
 	h.Locate(reel.Contains("Search services")).LeftClick()

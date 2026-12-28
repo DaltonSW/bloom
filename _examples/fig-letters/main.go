@@ -2,22 +2,25 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command fig-letters animates FIGlet text glyph by glyph, with package fig:
+// Command fig-letters animates FIGlet text glyph by glyph, with package fig.
+// It has three parts:
 //
-//   - a title revealed a letter at a time, from the middle out, with
-//     [fig.TextNode.Each];
-//   - a clock whose digits roll over as the seconds change, with a
-//     [fig.Morph]: new digits slide in from the top as old ones leave from
-//     the bottom, and those that stay put do not move;
-//   - an anagram whose letters fly to their places in the next word, with
-//     [fig.TextNode.Animate] and [fx.Fly], and light up under the pointer,
-//     with [fig.TextNode.OnGlyph] and a [fig.PaintFunc].
+//   - A title is revealed a letter at a time, from the middle out,
+//     with [fig.TextNode.Each].
+//   - A clock's digits roll over as the seconds change, with a [fig.Morph].
+//     New digits slide in from the top as old ones leave from the bottom,
+//     and digits that stay the same do not move.
+//   - An anagram's letters fly to their places in the next word, with
+//     [fig.TextNode.Animate] and [fx.Fly]. They also light up under the
+//     pointer, with [fig.TextNode.OnGlyph] and a [fig.PaintFunc].
 //
 // Keys: space shows the next anagram, i replays the title, p pauses the
-// clock, q quits. Letters of the anagram, and the words under it, can be
-// clicked, too. Each key is a binding with an ID, in keys.go, and the
-// footer, a help bar, lists them; the styles and paints are made from a bloom/style
-// theme in styles.go.
+// clock, q quits. The letters of the anagram, and the words under it, can
+// also be clicked.
+//
+// Each key is a binding with an ID, in keys.go, and the footer, a help
+// bar, lists them. The styles and paints are made from a bloom/style theme
+// in styles.go.
 package main
 
 import (
@@ -42,9 +45,9 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar // the keys, at the bottom
+	bar  *help.Bar // lists the keys, at the bottom
 
-	intro   anim.Value // 0 to 1, the title's reveal
+	intro   anim.Value // how much of the title is revealed, from 0 to 1
 	clock   clock
 	anagram anagram
 }
@@ -81,8 +84,8 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// handlers show the next anagram, replay the title, pause the clock, and
-// quit.
+// handlers returns the handlers that show the next anagram, replay the
+// title, pause the clock, and quit.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Next, func() tea.Cmd {
@@ -98,9 +101,9 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// layout places the title over the clock and the anagram, with the
-// anagrams under them and the keys at the bottom. The app's bindings go on
-// the outermost node.
+// layout places the title over the clock and the anagram card, then the list
+// of anagrams, then the keys at the bottom. The app's bindings go on the
+// outermost node.
 func (m *model) layout() bloom.Child {
 	title := fig.Text("letters").
 		Font(fonts.Slant(), fonts.Small()).

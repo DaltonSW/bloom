@@ -17,7 +17,7 @@ func TestDirection(t *testing.T) {
 	if dx, dy := Direction(0).Vector(); dx != 0 || dy != 0 {
 		t.Errorf("zero vector = %d, %d", dx, dy)
 	}
-	// Opposites have opposite vectors, and corners combine their sides.
+	// Opposite directions have opposite vectors.
 	for _, pair := range [][2]Direction{{Bottom, Top}, {Left, Right}, {TopLeft, BottomRight}, {TopRight, BottomLeft}} {
 		a, b := pair[0], pair[1]
 		ax, ay := a.Vector()
@@ -26,7 +26,8 @@ func TestDirection(t *testing.T) {
 			t.Errorf("%v is (%d, %d), %v is (%d, %d)", a, ax, ay, b, bx, by)
 		}
 	}
-	// Each is a corner, then its vertical and horizontal sides.
+	// A corner's vector combines those of its sides. Each entry is a corner,
+	// then its vertical and horizontal sides.
 	for _, c := range [][3]Direction{
 		{TopLeft, Top, Left}, {TopRight, Top, Right}, {BottomLeft, Bottom, Left}, {BottomRight, Bottom, Right},
 	} {
@@ -40,8 +41,9 @@ func TestDirection(t *testing.T) {
 	}
 }
 
-// nearFar counts the cells of s shown in the half, or for a corner the
-// quarter, of it nearest d, and in the one farthest from it.
+// nearFar counts the shown cells of s that are near d, and those that are far
+// from it. For a side, those are the nearest and farthest halves of s. For a
+// corner, they are the nearest and farthest quarters.
 func nearFar(s interface {
 	Width() int
 	Height() int
@@ -82,10 +84,10 @@ func TestDirections(t *testing.T) {
 
 	effects := map[string]struct {
 		make func(Direction) Effect
-		mid  float64 // when the near part is well ahead of the far one.
+		mid  float64 // a t at which the near part is well ahead of the far one.
 	}{
 		"wipe": {func(d Direction) Effect { return Wipe{From: d} }, 0.5},
-		// One slat, larger than the surface, six steps open.
+		// A single slat that is larger than the surface, open by six steps.
 		"blinds": {func(d Direction) Effect { return Blinds{From: d, Size: 100} }, 0.06},
 		"wave":   {func(d Direction) Effect { return Wave{From: d} }, 0.5},
 		"decode": {func(d Direction) Effect { return Decode{From: d, Seed: 9} }, 0.7},
@@ -181,9 +183,9 @@ func TestShimmerDirections(t *testing.T) {
 		return false
 	}
 
-	// From a side, the band is parallel to it: from the left every row is
-	// changed in the same columns, and from the top every column in the same
-	// rows.
+	// From a side, the band is parallel to that side. From the left or right,
+	// every row changes in the same columns. From the top or bottom, every
+	// column changes in the same rows.
 	for _, d := range []Direction{Left, Right} {
 		c := changed(d, 0.5)
 		if !changedAny(c) {
@@ -208,7 +210,7 @@ func TestShimmerDirections(t *testing.T) {
 			}
 		}
 	}
-	// It starts near where it comes from.
+	// The band starts near the side it comes from.
 	if c := changed(Left, 0.1); !c[0][0] || c[0][w-1] {
 		t.Fatal("from the left, the band does not start at the left")
 	}

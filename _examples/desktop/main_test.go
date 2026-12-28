@@ -21,19 +21,19 @@ func TestDesktop(t *testing.T) {
 	t.Parallel()
 
 	m := newModel()
-	// The clock shows Go's reference time, for the snapshot to match.
+	// Stop the clock at Go's reference time, so that the snapshot matches.
 	m.bar.Now = func() time.Time { return time.Date(2006, 1, 2, 15, 4, 5, 0, time.UTC) }
 	h := steep.NewHarness(t, m, demo.Options("desktop", 100, 30, effects.Mouse())...)
 	h.Wait("drag a title").Sleep(demo.Hold(800 * time.Millisecond))
 
 	drag := reel.Delay(25 * time.Millisecond)
 
-	// Files is behind the notes: grabbing its title brings it to the front, and
-	// it stays where it is dropped.
+	// Files is behind the notes. Grabbing its title brings it to the front,
+	// and it stays where it is dropped.
 	h.LeftDrag(24, 2, 30, 15, drag).Wait("dropped Files at 20,15").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// The notes, held against the left edge, show where they will snap to,
-	// and snap to that half when let go.
+	// While held against the left edge, the notes show an outline of where
+	// they will snap to. When let go, they snap to that half.
 	h.Mouse(vt.MousePress, vt.MouseLeft, 55, 7)
 	for x := 50; x >= 0; x -= 5 {
 		h.Mouse(vt.MouseMotion, vt.MouseLeft, x, 7+(55-x)/10).Sleep(25 * time.Millisecond)
@@ -48,7 +48,7 @@ func TestDesktop(t *testing.T) {
 	}
 	h.Wait("42 ").Sleep(demo.Hold(500 * time.Millisecond))
 
-	// Its corner resizes it, and its keys grow with it.
+	// Dragging the calculator's corner resizes it, and its keys grow with it.
 	h.LeftDrag(96, 13, 98, 22, drag).Wait("resized Calculator to 33×22").Sleep(demo.Hold(600 * time.Millisecond))
 
 	// A double click on a title maximizes the window, and another puts it back.
@@ -59,7 +59,7 @@ func TestDesktop(t *testing.T) {
 	h.LeftClick(40, 29).Wait("minimized Calculator").Sleep(demo.Hold(600 * time.Millisecond))
 	h.LeftClick(40, 29).Wait("restored Calculator").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// Dragging a snapped window tears it off at its own size.
+	// Dragging a snapped window tears it off the edge, back at its own size.
 	h.LeftDrag(8, 0, 40, 6, drag).Wait("dropped README.md").Sleep(demo.Hold(600 * time.Millisecond))
 
 	// Tab brings the window at the back to the front, and the arrows move it.
@@ -83,10 +83,10 @@ func TestDesktop(t *testing.T) {
 	h.WaitFinished()
 }
 
-// TestClickBehind clicks the close button of a window behind the others,
-// with a frame drawn between the press and the release, as there is for a
-// person: the press brings the window to the front, which moves it in the
-// tree, and the release still closes it.
+// TestClickBehind checks that one click closes a window that is behind the
+// others. The press brings the window to the front, which moves it in the
+// tree. The test draws a frame between the press and the release, as happens
+// for a person, and the release must still close the window.
 func TestClickBehind(t *testing.T) {
 	t.Parallel()
 
@@ -100,8 +100,8 @@ func TestClickBehind(t *testing.T) {
 	if !ok {
 		t.Fatal("the files window was not drawn")
 	}
-	// Its close button, " × ", is the last on its title bar, before the
-	// corner of its border.
+	// The close button, " × ", is the last thing on the title bar before the
+	// corner of the border.
 	at := image.Pt(r.Max.X-3, r.Min.Y)
 	m.Update(tea.MouseClickMsg{X: at.X, Y: at.Y, Button: tea.MouseLeft})
 	m.View()

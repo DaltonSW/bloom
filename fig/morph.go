@@ -15,7 +15,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Order is the order glyphs start in, for [TextNode.Spread].
+// Order is the order that glyphs start animating in. Set it
+// with [TextNode.Spread].
 type Order uint64
 
 const (
@@ -29,13 +30,14 @@ const (
 	Inward
 )
 
-// Random starts glyphs in an order that is the same for the same seed.
+// Random starts glyphs in a random order. The order is always the same for
+// the same seed.
 func Random(seed uint32) Order { return Order(uint64(seed)<<8 | 0xff) }
 
 var orderNames = [...]string{"forward", "backward", "outward", "inward"}
 
-// String returns the order's name, such as "outward", or for one made by
-// [Random], "random" with its seed, such as "random(7)".
+// String returns the order's name, such as "outward". For an order made by
+// [Random], it is "random" with the seed, such as "random(7)".
 func (o Order) String() string {
 	if o < Order(len(orderNames)) {
 		return orderNames[o]
@@ -46,7 +48,8 @@ func (o Order) String() string {
 	return "order(" + strconv.FormatUint(uint64(o), 10) + ")"
 }
 
-// ranks returns where each of n parts starts, in the order.
+// ranks returns when each of n parts starts, as its place in the order.
+// Parts that start together have the same rank.
 func (o Order) ranks(n int) []int {
 	out := make([]int, n)
 	mid := float64(n-1) / 2
@@ -57,7 +60,8 @@ func (o Order) ranks(n int) []int {
 		case Backward:
 			out[i] = n - 1 - i
 		case Outward, Inward:
-			// Distance from the middle, so both halves move together.
+			// Rank by distance from the middle, so that both halves
+			// move together.
 			d := int(abs(float64(i)-mid) * 2)
 			if o == Inward {
 				d = n - 1 - d
@@ -68,8 +72,8 @@ func (o Order) ranks(n int) []int {
 	if o <= Inward {
 		return out
 	}
-	// A shuffle of 0..n-1 by a hash of the seed: each part's place among
-	// the parts' hashes.
+	// Shuffle 0..n-1 by sorting the parts by a hash of their index and the
+	// seed. Each part's rank is its place in the sorted order.
 	seed := uint64(o >> 8)
 	order := make([]int, n)
 	for i := range order {
@@ -99,18 +103,20 @@ func hash(x, seed uint64) uint64 {
 	return h
 }
 
-// Keying is how the glyphs of a text before and after a change are matched,
-// so that a glyph in both is the same glyph, moving if its place changed.
+// Keying is how glyphs are matched between the text before and after a
+// change. Matched glyphs are treated as the same glyph, which moves if its
+// place changed.
 type Keying uint8
 
 const (
 	// ByOccurrence matches the nth of each character to the nth of the same
-	// character: changing "listen" to "silent" moves every letter. It suits
-	// words.
+	// character. Changing "listen" to "silent" moves every letter. It
+	// suits words.
 	ByOccurrence Keying = iota
-	// ByPosition matches the characters at the same place in the text, if
-	// they are the same character: changing "12:59" to "13:00" keeps the
-	// "1" and the ":", and replaces the rest. It suits numbers and clocks.
+	// ByPosition matches characters at the same index in the text, if they
+	// are the same character. Changing "12:59" to "13:00" keeps the "1" and
+	// the ":", and replaces the other characters. It suits numbers
+	// and clocks.
 	ByPosition
 )
 
@@ -124,13 +130,15 @@ func (k Keying) String() string {
 	return "keying(" + strconv.Itoa(int(k)) + ")"
 }
 
-// glyphKey is which glyph a glyph is, across changes to the text.
+// glyphKey identifies a glyph across changes to the text. n is the glyph's
+// index, or how many of the same character came before it, depending on
+// the [Keying].
 type glyphKey struct {
 	r rune
 	n int
 }
 
-// keys returns each glyph's key in f, as the node's Keying says.
+// keys returns the key of each glyph in f, using the node's [Keying].
 func (n TextNode) keys(f *Figure) []glyphKey {
 	keys := make([]glyphKey, len(f.glyphs))
 	seen := map[rune]int{}
@@ -145,31 +153,37 @@ func (n TextNode) keys(f *Figure) []glyphKey {
 	return keys
 }
 
-// Morph is text that animates its glyphs as it changes: glyphs that leave
-// the text are drawn where they were, going out with [TextNode.Leave]'s
-// effects, glyphs that join it come in with [TextNode.Enter]'s, and glyphs
-// in both move to their new places, gliding with [TextNode.Animate]. Keep a
-// Morph in the model, pass it messages, and draw [Morph.Text]:
+// Morph is text that animates its glyphs when it changes:
+//
+//   - Glyphs that leave the text are drawn where they were, and go out with
+//     the effects of [TextNode.Leave].
+//   - Glyphs that join the text come in with the effects
+//     of [TextNode.Enter].
+//   - Glyphs in both texts move to their new places. They glide there if
+//     [TextNode.Animate] is set.
+//
+// Keep a Morph in the model, pass it messages, and draw [Morph.Text]:
 //
 //	m.clock = fig.NewMorph("12:59", anim.Duration(400*time.Millisecond))
 //	cmd := m.clock.Set("13:00")
 //	// in View:
 //	m.clock.Text().Font(fonts.Big()).Key(fig.ByPosition).ID("clock").Animate()
 //
-// Setting new text while a change is still animating starts over from the
-// text shown last.
+// Setting new text while a change is still animating starts a new change,
+// from the text that was set last.
 type Morph struct {
 	text, prev string
 	v          anim.Value
 }
 
-// NewMorph returns a Morph showing text, animating changes with opts, which
-// default to those of [anim.NewValue].
+// NewMorph returns a Morph showing text. Changes are animated with opts,
+// which have the same defaults as in [anim.NewValue].
 func NewMorph(text string, opts ...anim.Option) Morph {
 	return Morph{text: text, v: anim.NewValue(1, opts...)}
 }
 
-// Set changes the text, starting the animation from the text before.
+// Set changes the text and starts animating from the current text to the new
+// one. Setting the same text again does nothing.
 func (m *Morph) Set(text string) tea.Cmd {
 	if text == m.text {
 		return nil
@@ -184,11 +198,12 @@ func (m *Morph) Update(msg tea.Msg) tea.Cmd { return m.v.Update(msg) }
 // Animating reports whether a change is still animating.
 func (m *Morph) Animating() bool { return m.v.Animating() }
 
-// Current returns the text.
+// Current returns the text that was set last, even while the change to it is
+// still animating.
 func (m *Morph) Current() string { return m.text }
 
-// Text returns a node showing the text, with the glyphs of a change still
-// animating.
+// Text returns a node showing the text, in the middle of a change if one
+// is animating.
 func (m *Morph) Text() TextNode {
 	n := Text(m.text)
 	n.morph = &morphState{prev: m.prev, t: min(max(m.v.Float(), 0), 1)}
@@ -202,9 +217,9 @@ type morphState struct {
 
 func (s *morphState) moving() bool { return s.t < 1 }
 
-// morphed draws a change of text, from old to f, laid out the same way,
-// matched glyph by glyph. While it runs, merged characters are shown only
-// between glyphs that stay where they were.
+// morphed draws the change of text from old to f, which are laid out with
+// the same options. Glyphs are matched by their keys. While the change runs,
+// merged characters are shown only between glyphs that are at rest.
 func (n TextNode) morphed(f, old *Figure) bloom.Child {
 	nowKeys, oldKeys := n.keys(f), n.keys(old)
 	oldAt := make(map[glyphKey]int, len(oldKeys))
@@ -214,14 +229,14 @@ func (n TextNode) morphed(f, old *Figure) bloom.Child {
 	enter, leave := orFade(n.enter), orFade(n.leave)
 	t := n.morph.t
 
-	// Each glyph of the text is either one that was there before, at -1, or
-	// one entering, at its own progress.
+	// A glyph that was in the text before has a progress of -1. A glyph that
+	// is entering has its own progress.
 	progress := n.stagger(f, t, func(i int) bool {
 		_, was := oldAt[nowKeys[i]]
 		return !was
 	})
-	// A glyph is still once it has entered, or if it is the same glyph, in
-	// the same place, as before.
+	// A glyph is at rest once it has entered. A glyph that was there before
+	// is at rest if it is in the same place as before.
 	rest := n.restFor(f, func(i int) bool {
 		if progress[i] >= 0 {
 			return progress[i] >= 1

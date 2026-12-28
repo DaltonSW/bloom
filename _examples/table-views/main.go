@@ -2,16 +2,18 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command table-views draws a table the program's own way, from the parts
-// the table petal gives it. One table of services, with its sort, its filter
-// and its cursor, is shown as either of two views: rows that open, each a
-// line with its details under it once it's opened, or cards, under a line
-// of what to sort them by.
+// Command table-views shows how a program can draw a table its own way, from
+// the parts the table petal gives it.
 //
-// For the table's own look, see the table example.
+// One table of services, with one sort, filter, and cursor, is shown in
+// either of two views. The first has a line for each service, which opens to
+// show details under it. The second has a card for each service, below a
+// line of the fields to sort by.
 //
-// Keys: the arrows (or j and k) move, enter or a click opens a service and
-// closes it, s sorts, / filters, v changes the view, and q quits.
+// For the table petal's own look, see the table example.
+//
+// Keys: the arrows (or j and k) move, enter or a click opens and closes a
+// service, s sorts, / filters, v changes the view, and q quits.
 package main
 
 import (
@@ -111,8 +113,8 @@ func newModel() *model {
 	return m
 }
 
-// view lays the table out: a head of the view's own over the rows, each
-// drawn by row, with the filter's line above them while it's open.
+// view lays out the table: the current view's head, then the filter's line
+// while the filter is open, then the rows, each drawn by the current view.
 func (m *model) view(ctx bloom.Context) bloom.Child {
 	sz := table.Sizes{Gutter: 2, Gap: 3, Sort: 2}
 	head, row := m.titles, m.line
@@ -133,16 +135,16 @@ func (m *model) view(ctx bloom.Context) bloom.Child {
 	return p.Box(lipgloss.NewStyle(), bloom.Column(append(lines, bloom.Fill(rows))...))
 }
 
-// titles is the head of the rows that open: each column's title, over it,
-// which a click sorts by.
+// titles returns the head of the view with lines. It has each column's title
+// above the column, and a click on a title sorts by that column.
 func (m *model) titles(p *table.Parts[*service]) bloom.Child {
 	return p.Line(nil, nil, func(h table.Header[*service]) bloom.Child {
 		return m.title(h, h.Align)
 	})
 }
 
-// sorts is the head of the cards, which have no columns to put titles
-// over: what they can be sorted by, side by side.
+// sorts returns the head of the view with cards. Cards have no columns to
+// put titles above, so the fields to sort by are side by side.
 func (m *model) sorts(p *table.Parts[*service]) bloom.Child {
 	kids := []bloom.Child{bloom.Text("Sort by").Style(m.scope().Muted()).Truncate()}
 	for _, h := range p.Headers {
@@ -151,7 +153,8 @@ func (m *model) sorts(p *table.Parts[*service]) bloom.Child {
 	return bloom.Row(append(kids, bloom.Space())...).Gap(2)
 }
 
-// title is what a click sorts by column h with, and the way it's sorted.
+// title returns the title of column h, with an arrow for the sort direction
+// if the table is sorted by it. A click on it sorts by the column.
 func (m *model) title(h table.Header[*service], align lipgloss.Position) bloom.Child {
 	text, ts := strings.ToLower(h.Title), m.scope().Subtle()
 	if h.Sorted {
@@ -161,8 +164,8 @@ func (m *model) title(h table.Header[*service], align lipgloss.Position) bloom.C
 	return bloom.Text(text).Style(ts.Align(align)).HoverStyle(m.scope().Text().Align(align)).Truncate().On(h.Handlers()...)
 }
 
-// line is a row that opens: its values, each under its title, and once it's
-// opened, its details under them.
+// line draws a row in the view with lines. Each value is under its column's
+// title, and the details are below while the row is open.
 func (m *model) line(p *table.Parts[*service], r table.Row[*service]) bloom.Child {
 	arrow := "▸"
 	if r.Open {
@@ -179,7 +182,7 @@ func (m *model) line(p *table.Parts[*service], r table.Row[*service]) bloom.Chil
 	return bloom.Column(bloom.Fixed(1, line), bloom.Auto(bloom.Box(box, r.Detail())))
 }
 
-// details is what a service shows once it's opened, in either view.
+// details returns what service s shows when it is open, in either view.
 func (m *model) details(s *service) bloom.Child {
 	sc := m.scope()
 	var lines []string
@@ -189,8 +192,9 @@ func (m *model) details(s *service) bloom.Child {
 	return bloom.Text(strings.Join(lines, "\n")).NoWrap()
 }
 
-// card is a service as a card: its name and status, and under them, the
-// rest of it, with its details once it's opened.
+// card draws a service as a card. The first line has its name and status,
+// and the second has the other fields. The details are below while the card
+// is open.
 func (m *model) card(_ *table.Parts[*service], r table.Row[*service]) bloom.Child {
 	const name, status, region, cpu = 0, 1, 2, 3
 	value := func(c int) bloom.Child {
@@ -211,7 +215,8 @@ func (m *model) card(_ *table.Parts[*service], r table.Row[*service]) bloom.Chil
 	return bloom.Box(box, bloom.Column(lines...))
 }
 
-// edge is the lines around row r, brighter under the cursor.
+// edge returns the style of the lines around row r, which are brighter under
+// the cursor.
 func (m *model) edge(r table.Row[*service]) lipgloss.Style {
 	if r.Cursor {
 		return m.scope().ToneText(style.Primary)
@@ -219,8 +224,8 @@ func (m *model) edge(r table.Row[*service]) lipgloss.Style {
 	return m.scope().Line()
 }
 
-// ink is the text of row r's value in column c: in its tone, if it has one,
-// and its name bold under the cursor and the pointer.
+// ink returns the text style of row r's value in column c. A value with a
+// tone is drawn in it. The name is bold under the cursor or the pointer.
 func (m *model) ink(r table.Row[*service], c int) lipgloss.Style {
 	if tone, ok := r.Cell(c).Tone(); ok {
 		return m.scope().ToneText(tone)
@@ -237,7 +242,7 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	tcmd, _ := m.table.Update(msg, m.ui.Frame()) // text pasted into the filter
+	tcmd, _ := m.table.Update(msg, m.ui.Frame()) // for text pasted into the filter
 	return m, tea.Batch(cmd, tcmd)
 }
 

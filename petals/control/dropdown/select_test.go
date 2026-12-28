@@ -31,13 +31,13 @@ func TestValue(t *testing.T) {
 	if s.SetValue("nowhere") || s.Index() != 2 {
 		t.Fatalf("SetValue of no option changed the value to %d", s.Index())
 	}
-	// A disabled option can be set by the program, not the user.
+	// The program can pick a disabled option, although the user can't.
 	if !s.SetValue("ap-northeast-2") {
 		t.Fatal("SetValue of a disabled option failed")
 	}
 	s.SetValue("eu-west-1")
 
-	// New options keep the value where one of them has it.
+	// SetOptions keeps the value if one of the new options has it.
 	s.SetOptions(regions()[:2]...)
 	if v, _ := s.Value(); v != "eu-west-1" {
 		t.Fatalf("value after SetOptions is %q, want eu-west-1", v)
@@ -66,7 +66,7 @@ func TestPickWithKeys(t *testing.T) {
 	if got := r.take(); len(got) != 0 {
 		t.Fatalf("opening sent %v", got)
 	}
-	// Down previews Paris, in the field and to the page.
+	// Down previews Paris in the field and sends a PreviewMsg for the page.
 	r.key("down")
 	if got := r.take(); len(got) != 1 || got[0] != (PreviewMsg[string]{ID: s.ID(), Index: 2, Value: "eu-west-3"}) {
 		t.Fatalf("down sent %v, want a preview of Paris", got)
@@ -78,7 +78,7 @@ func TestPickWithKeys(t *testing.T) {
 		t.Fatalf("previewing changed the value to %q", v)
 	}
 
-	// Enter picks it, and closes the menu.
+	// Enter picks Paris and closes the menu.
 	r.key("enter")
 	if s.IsOpen() {
 		t.Fatal("enter didn't close the menu")
@@ -119,8 +119,9 @@ func TestEscRestores(t *testing.T) {
 func TestPreviewOff(t *testing.T) {
 	t.Parallel()
 
-	// Off by default, the field keeps the value picked, nothing is sent,
-	// and the menu has no line saying how to put it back.
+	// Previewing is off by default. The field then keeps the value
+	// picked, no PreviewMsg is sent, and the menu doesn't say how to put
+	// the value back.
 	s := New(regions()...)
 	s.SetValue("eu-central-1")
 	r := newRig(s, 40, 16, 1)
@@ -144,8 +145,8 @@ func TestPreviewOff(t *testing.T) {
 func TestNothingPicked(t *testing.T) {
 	t.Parallel()
 
-	// Opened with nothing picked, the cursor rests on the first option, and
-	// the field keeps the placeholder until it moves.
+	// When the menu opens with nothing picked, the cursor is on the first
+	// option. The field keeps the placeholder until the cursor moves.
 	s := New(regions()...).Placeholder("Pick a region")
 	r := newRig(s, 40, 16, 1)
 	r.key("enter")
@@ -161,8 +162,9 @@ func TestNothingPicked(t *testing.T) {
 func TestTypeaheadNothingPicked(t *testing.T) {
 	t.Parallel()
 
-	// With nothing picked, the first letter finds the first option it
-	// starts, the one the menu opens on included.
+	// With nothing picked, the first letter finds the first option that
+	// starts with it. That can be the option the cursor is on when the
+	// menu opens.
 	s := New(
 		Option[string]{Value: "apple", Label: "Apple"},
 		Option[string]{Value: "avocado", Label: "Avocado"},
@@ -178,8 +180,8 @@ func TestTypeaheadNothingPicked(t *testing.T) {
 func TestClosedElsewhereRestores(t *testing.T) {
 	t.Parallel()
 
-	// Closed other than by the select's keys or Close, the menu puts back
-	// the value it previewed with the next message the select takes.
+	// If something other than the select's keys or Close closes the menu,
+	// the next message the select handles puts back the value it previewed.
 	for name, closeMenu := range map[string]func(*Select[string]){
 		"blur":    func(s *Select[string]) { s.Blur() },
 		"options": func(s *Select[string]) { s.SetOptions(regions()...) },
@@ -209,7 +211,7 @@ func TestTypeahead(t *testing.T) {
 	s.SetValue("eu-west-1")
 	r := newRig(s, 40, 16, 1)
 
-	// A letter opens the menu, onto the option it starts.
+	// A letter opens the menu and moves the cursor to the option it starts.
 	r.key("p")
 	if !s.IsOpen() {
 		t.Fatal("a letter didn't open the menu")
@@ -220,12 +222,14 @@ func TestTypeahead(t *testing.T) {
 	if out := r.draw(); !strings.Contains(out, "─ p ─") {
 		t.Fatalf("what's typed isn't on the menu's edge:\n%s", out)
 	}
-	// Another letter narrows from there; one that finds nothing stays.
+	// Another letter narrows the search from there. If nothing matches, the
+	// cursor stays.
 	r.key("a").key("z")
 	if i := s.cursor(); i != 2 {
 		t.Fatalf("paz moved the cursor to %d", i)
 	}
-	// Starting over after the wait, the disabled option is passed over.
+	// After the wait, typing starts over. It passes over the
+	// disabled option.
 	s.typed = typeahead.Buffer{}
 	r.key("s")
 	if i := s.cursor(); i != 2 {
@@ -248,7 +252,7 @@ func TestTypeaheadSpace(t *testing.T) {
 	if i := s.cursor(); i != 1 {
 		t.Fatalf(`"new y" moved the cursor to %d, want New York`, i)
 	}
-	// Once the typing has stopped, space picks.
+	// Once typing has stopped, space picks.
 	s.typed = typeahead.Buffer{}
 	r.key("space")
 	if v, _ := s.Value(); v != "ny" || s.IsOpen() {
@@ -259,8 +263,9 @@ func TestTypeaheadSpace(t *testing.T) {
 func TestTypeaheadPasses(t *testing.T) {
 	t.Parallel()
 
-	// Closed, a letter no option starts with is left to the program, such
-	// as its own keys; open, the menu keeps it.
+	// While the menu is closed, a letter that no option starts with is left
+	// to the program, for example for its own keys. While it's open, the
+	// menu takes the letter.
 	s := New(regions()...)
 	r := newRig(s, 40, 16, 1)
 	if _, used := r.ui.Key(press("x")); used || s.IsOpen() {
@@ -303,7 +308,7 @@ func TestClear(t *testing.T) {
 		t.Fatalf("empty field shows the clear button: %q", line)
 	}
 
-	// Not clearable, backspace does nothing.
+	// Backspace does nothing in a select that isn't clearable.
 	s.Clearable(false).SetValue("eu-west-1")
 	r.key("backspace")
 	if _, ok := s.Value(); !ok {
@@ -384,8 +389,8 @@ func TestDisabled(t *testing.T) {
 func TestFocusLeaves(t *testing.T) {
 	t.Parallel()
 
-	// Tab moves the focus out, which closes the menu, putting the value
-	// previewed back.
+	// Tab moves the focus out of the select. That closes the menu and puts
+	// back the value it previewed.
 	s := New(regions()...).Preview(true)
 	s.SetValue("eu-west-1")
 	r := newRig(s, 40, 16, 1)
@@ -408,7 +413,7 @@ func TestFocusLeaves(t *testing.T) {
 func TestOwnKeys(t *testing.T) {
 	t.Parallel()
 
-	// A program that routes keys itself hands them to Update.
+	// A program that routes keys itself passes them to HandleKey.
 	s := New(regions()...)
 	s.SetValue("eu-west-1")
 	s.Styles(still(s.st()))
@@ -442,7 +447,8 @@ func TestOwnKeys(t *testing.T) {
 	}
 }
 
-// flatten runs cmd and the batches it holds, returning their messages.
+// flatten runs cmd and the commands of any batch in it, and returns
+// their messages.
 func flatten(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
@@ -506,8 +512,8 @@ func TestCallbacks(t *testing.T) {
 func TestLabelFromValue(t *testing.T) {
 	t.Parallel()
 
-	// An option without a label is labeled with its value, without
-	// changing the options given.
+	// An option without a label gets its value as its label. The slice the
+	// caller passed isn't changed.
 	opts := []Option[int]{{Value: 8080}, {Value: 443, Label: "https"}}
 	s := New(opts...)
 	if got := s.opts[0].Label + "," + s.opts[1].Label; got != "8080,https" {

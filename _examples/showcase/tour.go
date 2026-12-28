@@ -12,7 +12,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// tourSteps are what the tour says, about the pane it spotlights.
+// tourSteps holds what the tour says at each step, and the pane it
+// spotlights.
 var tourSteps = []struct {
 	pane  bloom.ID
 	title string
@@ -41,12 +42,12 @@ var _ = key.Register(defaultTourKeys())
 type tour struct {
 	st    styles
 	keys  tourKeys
-	step  int // the tour step, from 1, kept while the tour fades out.
+	step  int // the tour step, from 1, kept while the tour fades out
 	shown anim.Presence
 	text  anim.Value
 }
 
-// Update moves the tour's animations along, and takes the new styles of a
+// Update advances the tour's animations, and takes the new styles from a
 // themeMsg.
 func (t *tour) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(themeMsg); ok {
@@ -55,8 +56,8 @@ func (t *tour) Update(msg tea.Msg) tea.Cmd {
 	return anim.Update(msg, &t.shown, &t.text)
 }
 
-// next steps the tour on, starting it if it is not on, and ending it after
-// the last step.
+// next moves the tour to its next step. It starts the tour if it is off, and
+// ends it after the last step.
 func (t *tour) next() tea.Cmd {
 	if !t.shown.Shown() {
 		t.step = 0
@@ -68,9 +69,10 @@ func (t *tour) next() tea.Cmd {
 	return tea.Batch(t.shown.Show(), t.text.Play(0, 1))
 }
 
-// handlers step the tour on, and end it while it's shown. The tour's layer
-// isn't drawn while it's hidden, and takes no keys then, so "?" couldn't
-// start it from there: the model puts them on its outermost node.
+// handlers returns bindings that step the tour, and that end it while it is
+// shown. The model puts them on its outermost node. On the tour's own layer,
+// "?" couldn't start the tour, because the layer isn't drawn while the tour
+// is hidden, and takes no keys then.
 func (t *tour) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(t.keys.Next, t.next),
@@ -78,10 +80,11 @@ func (t *tour) handlers() []key.Handler {
 	}
 }
 
-// Layer is the tour's: a note at the bottom, over a backdrop that leaves
-// only the pane it explains lit, where it is in frame.
+// Layer returns the tour's layer: a note at the bottom, over a backdrop that
+// dims everything but the pane the note explains. It finds that pane in
+// frame.
 func (t *tour) Layer(frame *bloom.Frame) bloom.LayerNode {
-	// Past the last step, the last note stays while it fades out.
+	// Past the last step, keep the last note while it fades out.
 	step := tourSteps[min(max(t.step, 1), len(tourSteps))-1]
 	note := bloom.Column(
 		bloom.Text(step.title).Style(t.st.highlight),

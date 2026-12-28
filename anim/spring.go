@@ -6,14 +6,15 @@ package anim
 
 import "math"
 
-// criticalBand is how close to 1 a damping ratio is treated as critically
-// damped, where the over- and under-damped solutions divide by nearly zero.
+// criticalBand is how close to 1 a damping ratio has to be to count as
+// critically damped. That close to 1, the over- and under-damped solutions
+// divide by nearly zero.
 const criticalBand = 1e-9
 
-// springStep advances a damped spring pulling pos toward target by dt
-// seconds, with angular frequency omega and damping ratio zeta, returning
-// the new position and velocity. It solves the spring exactly rather than
-// integrating it, so it is stable for any dt.
+// springStep advances a damped spring that pulls pos toward target by dt
+// seconds, and returns the new position and velocity. omega is the angular
+// frequency and zeta is the damping ratio. It solves the spring exactly
+// rather than integrating it, so it is stable for any dt.
 func springStep(pos, vel, target, dt, omega, zeta float64) (newPos, newVel float64) {
 	if omega <= 0 {
 		return pos, vel

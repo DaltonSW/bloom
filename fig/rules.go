@@ -6,26 +6,29 @@ package fig
 
 import "strings"
 
-// smusher merges characters horizontally, as C figlet's smushem does, for
-// the glyph being added and the one before it.
+// smusher merges characters horizontally, as C figlet's smushem does. It
+// keeps the widths of the glyph being added and of the one before it,
+// because they decide whether the two may smush.
 type smusher struct {
 	fc     *face
 	mode   int // the smushmode: Full_Layout bits
 	rtl    bool
 	strict bool
-	prev   int // the width of the glyph added before, as figlet's previouscharwidth
-	cur    int // the width of the glyph being added, as figlet's currcharwidth
+	prev   int // the width of the glyph added before, figlet's previouscharwidth
+	cur    int // the width of the glyph being added, figlet's currcharwidth
 }
 
-// hierarchy are the classes of [RuleHierarchy], each replaced by later ones.
+// hierarchy lists the classes of [RuleHierarchy]. A character of one class
+// is replaced by a character of any later class.
 var hierarchy = [...]string{"|", `/\`, "[]", "{}", "()", "<>"}
 
-// cset reports whether c is in set the way C's strchr finds it, which also
-// finds the NUL that ends every string: a row's end is in every set.
+// cset reports whether c is in set, in the way that C's strchr finds it.
+// strchr also finds the NUL that ends every string, so the end of a row,
+// which is 0, is in every set.
 func cset(set string, c rune) bool { return c == 0 || strings.ContainsRune(set, c) }
 
-// rn returns the rune of s, 0 for a row's end, or -1 for a sub-character
-// that is not a single rune.
+// rn returns the rune of s. It is 0 for the end of a row, and -1 for a
+// sub-character that is not a single rune.
 func (fc *face) rn(s sub) rune {
 	if s == subNone {
 		return 0
@@ -33,8 +36,9 @@ func (fc *face) rn(s sub) rune {
 	return fc.runes[s]
 }
 
-// smushem merges l, the character on the left, and r, on the right,
-// returning how, or subNone when they cannot be merged.
+// smushem merges l, the character on the left, with r, the character on the
+// right. It returns the resulting character and how they were merged, or
+// subNone if they cannot be merged.
 //
 //nolint:gocognit // it follows figlet's smushem rule by rule.
 func (s *smusher) smushem(l, r sub) (sub, Merge) {
@@ -85,8 +89,9 @@ func (s *smusher) smushem(l, r sub) (sub, Merge) {
 	if rules&RuleHierarchy != 0 {
 		for i, class := range hierarchy[:len(hierarchy)-1] {
 			later := strings.Join(hierarchy[i+1:], "")
-			// figlet compares "|" itself, and finds the other classes with
-			// strchr, so a row's end is in them but is not "|".
+			// figlet compares "|" directly, but finds the other classes with
+			// strchr. The end of a row is therefore in the other classes,
+			// but does not count as "|".
 			in := func(c rune) bool { return cset(class, c) && (i > 0 || c == '|') }
 			if in(lc) && cset(later, rc) {
 				return r, MergeHierarchy
@@ -115,8 +120,9 @@ func (s *smusher) smushem(l, r sub) (sub, Merge) {
 	return subNone, 0
 }
 
-// vsmush merges u, over l, as the vertical rules of mode say, returning how,
-// or subNone when they cannot be merged.
+// vsmush merges u with l, the character below it, by the vertical rules in
+// mode. It returns the resulting character and how they were merged, or
+// subNone if they cannot be merged.
 func (fc *face) vsmush(u, l sub, mode int) (sub, Merge) {
 	if blank(u) {
 		return l, 0
@@ -166,9 +172,10 @@ func (fc *face) vsmush(u, l sub, mode int) (sub, Merge) {
 	return subNone, 0
 }
 
-// has reports whether c is in set.
+// has reports whether c is in set. Unlike in [cset], the end of a row is in
+// no set.
 func has(set string, c rune) bool { return c > 0 && strings.ContainsRune(set, c) }
 
-// blank reports whether s shows nothing and takes no part in smushing: a
-// space, or the end of a row.
+// blank reports whether s shows nothing and takes no part in smushing. That
+// is true of a space and of the end of a row.
 func blank(s sub) bool { return s == subSpace || s == subNone }

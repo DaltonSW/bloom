@@ -10,10 +10,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// paintBar is the row of paints under the stage.
+// paintBar is the row under the stage that lists the paints.
 type paintBar struct {
 	st    *styles
-	paint int // index into st.paints, the paint in use
+	paint int // the paint in use, as an index into st.paints
 
 	pick func(i int) tea.Cmd // uses paint i
 }
@@ -22,7 +22,8 @@ func (b paintBar) Layout(bloom.Context) bloom.Child {
 	return bloom.Row(bloom.Text("paint").Style(b.st.paintLabel), bloom.Fill(b.chips()))
 }
 
-// chips are the paints, the one in use highlighted, each picked by a click.
+// chips returns the names of the paints, with the one in use highlighted. A
+// click on a name picks that paint.
 func (b paintBar) chips() bloom.Child {
 	chips := make([]bloom.Child, len(b.st.paints))
 	for i, p := range b.st.paints {

@@ -12,39 +12,44 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// sep goes between a row's values in its text for the filter, so a query
-// without one matches within a value.
+// sep separates a row's values in its text for the filter. A query that
+// doesn't contain a tab can therefore match only within one value.
 const sep = "\t"
 
-// measured is how many rows a column's natural width is measured from, by
-// default (see [Model.Measure]).
+// measured is the default number of rows that a column's natural width is
+// measured from (see [Model.Measure]).
 const measured = 2000
 
-// entry is a row of the table as shown: an index into the rows given, and
-// its group, or for the heading of a group, -1, and the group's name and
-// size.
+// entry is a line of the table as shown, either a row or a group's heading.
+// For a row, row is its index in the rows given, and group its group. For a
+// heading, row is -1, group is the group's name, and size is how many rows
+// it has.
 type entry struct {
 	row   int
 	group string
 	size  int
 }
 
-// groupPrefix starts the key of a group's heading, which no row's key can.
+// groupPrefix starts the key of a group's heading. Its NUL bytes keep it from
+// matching a row's key.
 const groupPrefix = "\x00group\x00"
 
-// groupKey is the key of the heading of group g.
+// groupKey returns the key of the heading of group g.
 func groupKey(g string) string { return groupPrefix + g }
 
-// groupOf is the group whose heading has key k, and whether k is one.
+// groupOf returns the group whose heading has key k, and whether k is a
+// heading's key.
 func groupOf(k string) (string, bool) { return strings.CutPrefix(k, groupPrefix) }
 
-// rowKeys is ks without the keys of groups' headings.
+// rowKeys returns ks without the keys of group headings. It changes ks in
+// place.
 func rowKeys(ks []string) []string {
 	return slices.DeleteFunc(ks, func(k string) bool { _, ok := groupOf(k); return ok })
 }
 
-// measure works out how wide each column's widest value is, or its footer,
-// of the rows sampled, or 0 for one whose width is fixed.
+// measure works out each column's natural width: the width of its widest
+// value in the rows sampled, or of its footer if that's wider. It's 0 for a
+// column with a fixed width.
 func (m *Model[T]) measure() {
 	m.natural = slices.Grow(m.natural[:0], len(m.cols))[:len(m.cols)]
 	n := len(m.data)
@@ -66,8 +71,8 @@ func (m *Model[T]) measure() {
 	}
 }
 
-// arrange puts the rows in the order shown, sorted, and in groups, and
-// gives them to the collection.
+// arrange puts the rows in the order shown, sorted and grouped, and gives
+// them to the collection.
 func (m *Model[T]) arrange() {
 	order := make([]int, len(m.data))
 	for i := range order {
@@ -89,8 +94,9 @@ func (m *Model[T]) arrange() {
 			m.view = append(m.view, entry{row: i})
 		}
 	} else {
-		// The groups in the order each first appears in the rows given,
-		// so they stay put as the rows are sorted, each sorted within.
+		// The groups go in the order each first appears in the rows given, so they
+		// stay in place when the rows are sorted. Rows are sorted only within
+		// their group.
 		var names []string
 		members := map[string][]int{}
 		groups := make([]string, len(m.data))
@@ -112,7 +118,7 @@ func (m *Model[T]) arrange() {
 			}
 		}
 	}
-	// A cell being edited whose row is gone stops being edited.
+	// Stop editing a cell whose row is gone.
 	if m.edit != nil && !slices.ContainsFunc(m.view, func(e entry) bool {
 		return e.row >= 0 && m.keyOf(e.row) == m.edit.key
 	}) {
@@ -124,8 +130,9 @@ func (m *Model[T]) arrange() {
 	if m.group == nil {
 		m.rows.SetSource(source[T]{m})
 	} else {
-		// The groups not folded are open before the rows are read again, so
-		// the cursor stays on its row, in a group new to them.
+		// Expand the groups that aren't folded before the collection reads the
+		// rows again. The cursor then stays on its row, even if the row's group is
+		// new to the collection.
 		open := make([]string, 0, len(m.heads))
 		for _, h := range m.heads {
 			if g := m.view[h].group; !m.folded[g] {
@@ -138,8 +145,8 @@ func (m *Model[T]) arrange() {
 	m.sh.Counted()
 }
 
-// entryOf is the entry of item i of src, a source the table gave the
-// collection.
+// entryOf returns the entry for item i of src, which is one of the sources
+// the table gives the collection. It returns false if there is none.
 func (m *Model[T]) entryOf(src collection.Source, i int) (entry, bool) {
 	switch s := src.(type) {
 	case members[T]:
@@ -159,8 +166,8 @@ func (m *Model[T]) entryOf(src collection.Source, i int) (entry, bool) {
 	return m.view[i], true
 }
 
-// entryAt is the entry of the row with key k, looked for first under the
-// cursor, and whether there is one.
+// entryAt returns the entry of the row with key k, and whether there is one.
+// It checks the row under the cursor first, to avoid a search.
 func (m *Model[T]) entryAt(k string) (entry, bool) {
 	if e, at, ok := m.cursorEntry(); ok && at == k {
 		return e, true
@@ -172,8 +179,8 @@ func (m *Model[T]) entryAt(k string) (entry, bool) {
 	return m.view[i], true
 }
 
-// cursorEntry is the entry of the row, or the heading, under the cursor, and
-// its key.
+// cursorEntry returns the entry and the key of the row or heading under the
+// cursor. ok is false when there is none.
 func (m *Model[T]) cursorEntry() (e entry, k string, ok bool) {
 	r, ok := m.rows.Cursor()
 	if !ok {
@@ -183,7 +190,7 @@ func (m *Model[T]) cursorEntry() (e entry, k string, ok bool) {
 	return e, r.Key, ok
 }
 
-// text is row i's text for the filter: its values, apart.
+// text returns row i's text for the filter: its values, separated by sep.
 func (m *Model[T]) text(i int) string {
 	if t := m.texts[i]; t != "" || len(m.cols) == 0 {
 		return t
@@ -195,16 +202,17 @@ func (m *Model[T]) text(i int) string {
 		}
 		b.WriteString(m.cols[c].value(m.data[i]))
 	}
-	// A row of empty values is told from one not read yet by its separators,
-	// and a row of one empty value is read each time.
+	// An empty string marks a row that hasn't been read yet. A row with several
+	// empty values still has its separators, so it isn't empty. A row with a
+	// single empty value is read again each time.
 	m.texts[i] = b.String()
 	return m.texts[i]
 }
 
-// itemText is row i's text for the collection under the table, which reads
-// it only to match a query, or to type ahead: without either, it's none, so
-// reading the rows, as the collection does each time they change, costs no
-// more than their keys.
+// itemText returns row i's text for the collection under the table. The
+// collection needs the text only to match a query or to type ahead. Without
+// either, itemText returns an empty string. The collection reads every row
+// each time the rows change, and this way it reads only their keys.
 func (m *Model[T]) itemText(i int) string {
 	if m.rows.Query() == "" && !m.typeahead {
 		return ""
@@ -212,9 +220,9 @@ func (m *Model[T]) itemText(i int) string {
 	return m.text(i)
 }
 
-// cellMatches is where the filter's matches, pos, as byte offsets into the
-// text of a row, fall in its value of column c, as offsets into that
-// value.
+// cellMatches returns the filter's matches that fall in the row's value for
+// column c. pos holds the matches as byte offsets into the row's text. The
+// result holds byte offsets into the value.
 func (m *Model[T]) cellMatches(row, c int, pos []int) []int {
 	if len(pos) == 0 {
 		return nil
@@ -233,9 +241,9 @@ func (m *Model[T]) cellMatches(row, c int, pos []int) []int {
 	return out
 }
 
-// groups is the table's groups as the collection under it reads them, in
-// the order shown: each heading a branch, its rows its children, so the
-// cursor can rest on it, and it can be folded.
+// groups is the source for a table with groups, in the order shown. Each
+// heading is a branch and its rows are the branch's children, so the cursor
+// can rest on the heading and the group can be folded.
 type groups[T any] struct{ m *Model[T] }
 
 func (s groups[T]) Len() int { return len(s.m.heads) }
@@ -243,12 +251,13 @@ func (s groups[T]) Len() int { return len(s.m.heads) }
 func (s groups[T]) Item(i int) collection.Item {
 	h := s.m.heads[i]
 	e := s.m.view[h]
-	// No text, so the filter shows a heading only above the rows it
-	// matches, which the table draws itself.
+	// The heading has no text, so the filter never matches it. It shows only
+	// above rows that match, and the table draws its name itself.
 	return collection.Item{Key: groupKey(e.group), Children: members[T]{s.m, h + 1, e.size}}
 }
 
-// members is a group's rows, n of them from start in the table's view.
+// members is the source for one group's rows. They are the n entries from
+// start in the table's view.
 type members[T any] struct {
 	m        *Model[T]
 	start, n int
@@ -261,8 +270,7 @@ func (s members[T]) Item(i int) collection.Item {
 	return collection.Item{Key: s.m.keyOf(r), Text: s.m.itemText(r)}
 }
 
-// source is the table's rows as the collection under it reads them, in
-// the order shown, without groups.
+// source is the source for a table without groups, in the order shown.
 type source[T any] struct{ m *Model[T] }
 
 func (s source[T]) Len() int { return len(s.m.view) }
@@ -270,8 +278,9 @@ func (s source[T]) Len() int { return len(s.m.view) }
 func (s source[T]) Item(i int) collection.Item {
 	e := s.m.view[i]
 	if e.row < 0 {
-		// Read only in passing, as the rows are put in groups: arrange opens
-		// them before it gives the collection the groups' own source.
+		// The collection reads a heading here only briefly, while the rows are
+		// being put in groups. arrange expands the groups before it gives the
+		// collection the groups source.
 		return collection.Item{Key: groupKey(e.group), Inert: true}
 	}
 	return collection.Item{Key: s.m.keyOf(e.row), Text: s.m.itemText(e.row)}

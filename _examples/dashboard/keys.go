@@ -6,8 +6,9 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, which go on the outermost node, so
-// they work wherever the focus is, but in the dialog, which is modal.
+// keys are the example's own bindings, which go on the outermost node. They
+// work wherever the focus is, except while the dialog is open, because it is
+// modal.
 type keys struct {
 	Restart, Sidebar, Quit key.Binding
 }
@@ -20,5 +21,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

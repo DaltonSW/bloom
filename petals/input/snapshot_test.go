@@ -14,11 +14,11 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// These tests compare frames with steep's snapshots in testdata. Run them
+// with UPDATE_SNAPSHOTS=true to write new snapshots.
 
-// states are an input in each state worth drawing, built for a look's
-// styles.
+// states builds an input in each state worth drawing, with the styles of a
+// look.
 var states = []struct {
 	name  string
 	build func(st Styles) *Text
@@ -94,8 +94,8 @@ const commitMessage = `fix(router): keep the trailing slash
 
 The matcher trimmed "/" before comparing, so /api/ and /api hit different handlers.`
 
-// areaStates are an area in each state worth drawing, built for a look's
-// styles.
+// areaStates builds an area in each state worth drawing, with the styles of
+// a look.
 var areaStates = []struct {
 	name  string
 	build func(st Styles) *Area

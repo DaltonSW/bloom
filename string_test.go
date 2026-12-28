@@ -15,8 +15,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// TestStrings checks what each type is written as: for an enum, its first and
-// last value, and one past the last.
+// TestStrings checks the string form of each type. For an enum, it checks
+// the first and last values, and one past the last.
 func TestStrings(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

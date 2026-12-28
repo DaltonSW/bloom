@@ -13,7 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// KeyMap is a widget's keymap, a struct of bindings with stable IDs.
+// KeyMap is a widget's keymap: a struct of bindings with stable IDs.
 type KeyMap struct {
 	Up, Down, Top key.Binding
 }
@@ -27,7 +27,7 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registering the keymap lets a Map rebind it by ID.
+// Register the keymap so that a Map can rebind it by ID.
 var _ = key.Register(DefaultKeyMap())
 
 func ExampleNewMap() {
@@ -73,8 +73,8 @@ func ExampleParse() {
 
 func ExampleKbd() {
 	// A widget keeps a Kbd among its styles, built from the scope it draws
-	// on. Keys are drawn in the glyphs the program writes them in, which
-	// key.SetGlyphs sets for every widget at once.
+	// on. Keys are written in the program's glyphs, which key.SetGlyphs sets
+	// for every widget at once.
 	sc := style.Default().On(style.Raised)
 	kbds := []key.Kbd{key.Brackets(sc, style.Idle), key.Bare(sc, style.Idle), key.Bare(sc, style.Idle).WithGlyphs(key.Symbols)}
 	for i := range kbds {
@@ -101,8 +101,8 @@ func ExampleConflicts() {
 func ExampleKeys() {
 	km, _ := key.NewMap(map[string][]string{"example.up": {"w"}})
 
-	// A widget that matches keys in its Update keeps its keymap as Keys,
-	// following the app's keymap.
+	// A widget that matches keys in its Update holds its keymap in a Keys,
+	// which follows the app's keymap.
 	keys := key.NewKeys(DefaultKeyMap())
 	keys.Use(km)
 	fmt.Println(keys.Get().Up.Keys, keys.Get().Down.Keys)

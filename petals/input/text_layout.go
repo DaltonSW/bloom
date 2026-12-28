@@ -16,11 +16,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the field, with its label before it or
-// on its top edge, and the error under it once it shows. It doesn't change
-// the input; the handlers it makes do, when they run. The text is a
-// viewport of one line with a caret, which bloom draws the selection of,
-// sets from the mouse, and copies.
+// Layout implements [bloom.Child]. It lays out the field, the label before
+// it or on its top edge, and the error under it once it shows.
+//
+// Layout doesn't change the input. Only the handlers it makes do, when they
+// run. The text is a viewport of one line with a caret. Bloom draws the
+// viewport's selection, copies from it, and sets the caret and the selection
+// from the mouse.
 func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	st := m.styles.In(ctx)
 	focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
@@ -28,10 +30,10 @@ func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	edged := box.GetBorderTopSize() > 0
 	km := m.km()
 
-	// What sits either side of the text keeps a space toward it, drawn in
-	// the field's ink, so a field whose well is an underline is underlined
-	// across. In a field too narrow for them all, those of least use are
-	// dropped first, rather than squeezing the text out.
+	// Each part beside the text has a space between it and the text. The space
+	// is drawn in the field's ink, so a field marked by an underline is
+	// underlined all the way across. If the field is too narrow for every part,
+	// the least useful parts are dropped first, so the text keeps its room.
 	parts := make([]bloom.Child, 0, 7)
 	side := func(t bloom.TextNode, s string, sty lipgloss.Style, priority int) bloom.SlotNode {
 		t = t.Style(style.Onto(sty, ink)).NoWrap()
@@ -79,8 +81,8 @@ func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 		}
 	}
 
-	// At its own height, however much room it's given, with the error
-	// under it.
+	// The field keeps its own height, however much room it's given, and the
+	// error goes under it.
 	var out bloom.Child = bloom.Column(bloom.Auto(field))
 	if m.ShowsErr() {
 		out = bloom.Column(bloom.Auto(field), bloom.Auto(bloom.Text(m.err.Error()).Style(st.Error)))
@@ -91,12 +93,13 @@ func (m *Text) Layout(ctx bloom.Context) bloom.Child {
 	return out
 }
 
-// minText is the fewest cells the text is given, before what's beside it
-// is dropped to make room.
+// minText is the fewest cells the text gets before the parts beside it are
+// dropped to make room.
 const minText = 6
 
-// text is the value, in a viewport scrolled sideways to keep the caret in
-// sight, with the placeholder while it's empty, or the ghost text after it.
+// text returns the value in a viewport, scrolled sideways to keep the caret
+// in sight. The placeholder is drawn over it while the value is empty, and
+// the ghost text after the value otherwise.
 func (m *Text) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		pos := m.scrolled(ctx.Width())
@@ -105,8 +108,8 @@ func (m *Text) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 		cur := st.Cursor
 		if !m.disabled {
 			vp = vp.Caret(m.ed.Caret()).OnCaret(func(bloom.Range) tea.Cmd {
-				// Without the model's focus, which the Root moves on a
-				// click, a click on the text focuses the input itself.
+				// With the model's focus, the Root moves the focus on a click. Without
+				// it, focus the input here.
 				if m.focus == nil {
 					m.focused = true
 				}
@@ -126,10 +129,10 @@ func (m *Text) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 		if s == "" || x < 0 || x >= w {
 			return vp
 		}
-		// A layer covers what's under it, rather than taking the field's
-		// background as a node in it does, so it takes the field's own. The
-		// caret, at the end of the value, is on its first cell, which it
-		// covers, so it draws the cursor.
+		// A layer covers what's under it and doesn't take on the field's
+		// background, so give the text the field's background. When the caret is
+		// at the end of the value, the layer's first cell covers it, so draw the
+		// cursor on the layer's text.
 		node := bloom.Text(ansi.Truncate(s, w-x, "…")).Style(style.Onto(sty, ink)).NoWrap()
 		if focused && m.ed.AtEnd() {
 			c := cur
@@ -144,14 +147,14 @@ func (m *Text) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 	})
 }
 
-// scrolled is where the text is scrolled to, w cells wide: where it was
-// left, moved as little as it takes for the caret to be in sight, and no
-// further than the end of the text, as after the value is set or the field
-// resized.
+// scrolled returns where the text is scrolled to in w cells. That's where it
+// was left, moved as little as possible to bring the caret into sight. It's
+// never past the end of the text, which matters after the value is set or
+// the field is resized.
 func (m *Text) scrolled(w int) bloom.ViewportPos {
 	pos := m.pos
 	line := m.ed.Line(0)
-	end := ansi.StringWidth(line) + 1 // and the caret's cell past it
+	end := ansi.StringWidth(line) + 1 // one more, for the caret's cell past the text
 	caret := ansi.StringWidth(line[:min(m.ed.Cursor().Col, len(line))])
 	w = max(w, 1)
 	switch {

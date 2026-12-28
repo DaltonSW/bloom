@@ -17,8 +17,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// dialogKeys are the dialog's bindings, on its buttons, which keys go to
-// while it is open.
+// dialogKeys are the dialog's bindings. They go on the dialog's buttons,
+// which keys go to while the dialog is open.
 type dialogKeys struct {
 	Next, Close key.Binding
 }
@@ -32,15 +32,16 @@ func defaultDialogKeys() dialogKeys {
 
 var _ = key.Register(defaultDialogKeys())
 
-// dialog is a modal dialog about one of the dialogs' backdrops, which
-// changes the screen beneath it as it fades in and out.
+// dialog is a modal dialog that describes one of the backdrops in dialogs.
+// That backdrop changes the screen beneath the dialog, and fades in and out
+// with it.
 type dialog struct {
 	st          styles
 	presence    anim.Presence
-	next, close *control.Button // each with its key, and a click
+	next, close *control.Button // each pressed by its key or a click
 }
 
-// newDialog returns the dialog, whose next button runs next, switching to
+// newDialog returns the dialog. Its next button runs next, which switches to
 // the next backdrop.
 func newDialog(st styles, next func() tea.Cmd) *dialog {
 	d := &dialog{st: st, presence: anim.NewPresence(anim.Duration(350 * time.Millisecond))}
@@ -50,10 +51,11 @@ func newDialog(st styles, next func() tea.Cmd) *dialog {
 	return d
 }
 
-// Layer is the dialog's layer, about backdrop b, with b's effects as its
-// backdrop.
+// Layer returns the dialog's layer. The dialog describes backdrop b, and
+// effects, which are b's effects, are drawn as the layer's backdrop.
 func (d *dialog) Layer(b backdrop, effects ...fx.Effect) bloom.LayerNode {
-	// The dialog sits below the panel, so its backdrop shows on the panel.
+	// The dialog sits below the panel rather than over it, so the panel
+	// shows what the backdrop does.
 	return bloom.Layer(bloom.Box(d.st.dialog, bloom.Column(
 		bloom.Text("Backdrop: "+b.name).Style(d.st.dialogTitle),
 		bloom.Text(" ").Style(d.st.dialogText),

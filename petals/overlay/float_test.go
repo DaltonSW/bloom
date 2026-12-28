@@ -19,16 +19,16 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// still is the default styles without motion, so a frame shows the float
-// at once.
+// still returns the default styles without motion, so a frame shows the
+// float at once.
 func still() Styles {
 	st := DefaultStyles(style.Default())
 	st.Open, st.Close = style.Transition{}, style.Transition{}
 	return st
 }
 
-// scene is a w×h screen with a button "btn" at x, y, which toggles f, and
-// a focusable field "other" in the top-left corner.
+// scene is a w×h screen with a button "btn" at x, y, which toggles f, and a
+// focusable field "other" in the top-left corner.
 type scene struct {
 	ui      *bloom.Root
 	focus   bloom.Focus
@@ -55,8 +55,8 @@ func (s *scene) layout() bloom.Child {
 
 func (s *scene) render(w, h int) string { return s.ui.Render(w, h, s.layout()) }
 
-// click presses and releases the left button at x, y, returning the
-// commands of the handlers it ran.
+// click presses and releases the left button at x, y. It returns the
+// commands of the handlers that ran.
 func (s *scene) click(x, y int) tea.Cmd {
 	return tea.Batch(
 		s.ui.Update(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}),
@@ -64,7 +64,7 @@ func (s *scene) click(x, y int) tea.Cmd {
 	)
 }
 
-// closed returns the ClosedMsg cmd sends, if it sends one.
+// closed runs cmd, and returns the ClosedMsg it sends, if there is one.
 func closed(cmd tea.Cmd) (ClosedMsg, bool) {
 	if cmd == nil {
 		return ClosedMsg{}, false
@@ -93,7 +93,7 @@ func menu(items ...string) bloom.Child {
 func TestAttachFlipsAndToggles(t *testing.T) {
 	t.Parallel()
 
-	// Below the button, at row 2, there is room; at row 8, there isn't.
+	// There is room below the button at row 2, but not at row 8.
 	for _, tt := range []struct {
 		y    int
 		want image.Rectangle
@@ -112,8 +112,9 @@ func TestAttachFlipsAndToggles(t *testing.T) {
 			t.Errorf("button at row %d: float at %v (%v), want %v", tt.y, got, ok, tt.want)
 		}
 
-		// A click on the button closes it again, rather than closing it as
-		// outside and opening it once more.
+		// A click on the button closes the float again. The click must not
+		// count as a click outside, which would close the float and then
+		// open it once more.
 		s.click(5, tt.y)
 		if s.f.IsOpen() {
 			t.Errorf("button at row %d: a second click on the button left the float open", tt.y)
@@ -130,8 +131,8 @@ func TestEscapeGivesFocusBack(t *testing.T) {
 	s.f.Open()
 	s.render(30, 10)
 
-	// The focus goes into the float, onto an item, and esc closes the float
-	// from there, giving the focus back to the button.
+	// The focus moves into the float, onto an item. Esc there closes the
+	// float, and gives the focus back to the button.
 	s.focus.Set("item-two")
 	s.render(30, 10)
 	cmd, used := s.ui.Key(tea.KeyPressMsg{Code: tea.KeyEscape})
@@ -145,7 +146,7 @@ func TestEscapeGivesFocusBack(t *testing.T) {
 		t.Errorf("focus on %q after esc, want the button", got)
 	}
 
-	// Without routing keys through the root, Update takes esc.
+	// If keys aren't routed through the root, HandleKey takes esc.
 	s.f.Open()
 	if ucmd, uused := s.f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || s.f.IsOpen() {
 		t.Fatalf("Update with esc: used %v, float open %v", uused, s.f.IsOpen())
@@ -153,7 +154,7 @@ func TestEscapeGivesFocusBack(t *testing.T) {
 		t.Errorf("Update with esc sent %+v", msg)
 	}
 
-	// Closed by its owner, the focus goes back too.
+	// When the owner closes the float, the focus goes back too.
 	s.f.Open()
 	s.focus.Set("item-one")
 	if msg, _ := closed(s.f.Close()); msg.Reason != Closed || s.focus.Current() != "btn" {
@@ -173,16 +174,17 @@ func TestFocusLeft(t *testing.T) {
 	s.focus.Set("btn")
 	s.f.Open()
 
-	// Before the float is drawn, the focus moving onto its first item,
-	// which the frame doesn't have, is left for the next frame to tell.
+	// Before the float is drawn, the focus moves onto its first item,
+	// which the frame doesn't have. The next frame decides whether that
+	// is outside.
 	s.focus.Set("item-one")
 	if update() != nil || !s.f.IsOpen() {
 		t.Fatal("the focus moving onto an item before the float was drawn closed it")
 	}
 	s.render(30, 10)
 
-	// Tab goes through its items, and out of it, which closes it, leaving
-	// the focus where tab took it.
+	// Tab goes through the float's items, and then out of the float. That
+	// closes the float, and leaves the focus where tab took it.
 	s.ui.Key(tea.KeyPressMsg{Code: tea.KeyTab})
 	if update() != nil || !s.focus.Is("item-two") {
 		t.Fatalf("tab inside the float: open %v, focus on %q", s.f.IsOpen(), s.focus.Current())
@@ -194,7 +196,7 @@ func TestFocusLeft(t *testing.T) {
 		t.Fatalf("tab out of the float: sent %+v (%v), open %v, focus on %q", msg, ok, s.f.IsOpen(), s.focus.Current())
 	}
 
-	// The focus going back to what opened it is still on it.
+	// The focus can go back to what opened the float without closing it.
 	s.focus.Set("btn")
 	s.f.Open()
 	s.render(30, 10)
@@ -205,14 +207,14 @@ func TestFocusLeft(t *testing.T) {
 		t.Error("the focus back on the button closed the float")
 	}
 
-	// Moved by the program, the focus leaves it all the same.
+	// The float also closes when the program moves the focus.
 	s.focus.Set("other")
 	if msg, ok = closed(update()); !ok || msg.Reason != FocusLeft || s.f.IsOpen() {
 		t.Errorf("the focus set elsewhere: sent %+v (%v), open %v", msg, ok, s.f.IsOpen())
 	}
 
-	// Laid out apart from the screen, as for a size, the float isn't drawn
-	// yet: the focus on its first item is still left for a frame to tell.
+	// A layout that is only solved, for example to get a size, doesn't draw
+	// the float. The focus on its first item still waits for a frame.
 	s.focus.Set("btn")
 	s.f.Open()
 	bloom.Solve(30, 10, s.layout())
@@ -224,8 +226,8 @@ func TestFocusLeft(t *testing.T) {
 	update()
 	s.f.Close()
 
-	// Once the float is drawn, the focus moving onto a node no frame has
-	// yet, such as in a dialog just opened, is outside it.
+	// Once the float is drawn, a node that no frame has shown yet, such as
+	// one in a dialog that just opened, is outside it.
 	s.focus.Set("btn")
 	s.f.Open()
 	s.render(30, 10)
@@ -234,8 +236,8 @@ func TestFocusLeft(t *testing.T) {
 		t.Errorf("the focus moving onto a node not drawn yet sent %+v (%v)", msg, ok)
 	}
 
-	// Before the float is drawn, the focus moving onto a node the frame has
-	// outside it closes it.
+	// Before the float is drawn, moving the focus onto a node that the frame
+	// has outside the float closes it.
 	s.focus.Set("btn")
 	s.f.Open()
 	s.focus.Set("other")
@@ -255,7 +257,7 @@ func TestOnDismissFocusLeft(t *testing.T) {
 	s.f.Open()
 	s.render(30, 10)
 	s.focus.Set("other")
-	// Asked once, it isn't asked again until the focus moves again.
+	// fn is asked once, and not again until the focus moves again.
 	for range 2 {
 		if cmd, _ := s.f.Update(nil, s.ui.Frame()); cmd != nil || !s.f.IsOpen() {
 			t.Fatal("OnDismiss didn't keep the float open as the focus left")
@@ -284,8 +286,8 @@ func TestAnchorGone(t *testing.T) {
 	}
 
 	f.Open()
-	// Before its layer is drawn, the float doesn't take the frame without
-	// it as its anchor gone.
+	// A frame drawn before the float's layer is in one must not count as its
+	// anchor being gone.
 	ui.Render(30, 10, layout(0))
 	if cmd, _ := f.Update(nil, ui.Frame()); cmd != nil || !f.IsOpen() {
 		t.Fatal("closed on the first frame")
@@ -316,7 +318,8 @@ func TestOnDismiss(t *testing.T) {
 	s.focus.Set("item-two")
 	s.render(30, 10)
 
-	// Kept open, esc is still used, sends nothing, and leaves the focus.
+	// When fn keeps the float open, esc is still used, sends nothing, and
+	// leaves the focus where it is.
 	cmd, used := s.ui.Key(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if _, sent := closed(cmd); !used || sent || !s.f.IsOpen() {
 		t.Fatalf("esc kept open: used %v, sent a close %v, open %v", used, sent, s.f.IsOpen())
@@ -334,13 +337,13 @@ func TestOnDismiss(t *testing.T) {
 		t.Errorf("OnDismiss asked about %v, want %v", asked, want)
 	}
 
-	// The owner closing it isn't asked about.
+	// fn isn't asked when the owner closes the float.
 	asked = nil
 	if msg, ok := closed(s.f.Close()); !ok || msg.Reason != Closed || s.f.IsOpen() || asked != nil {
 		t.Errorf("Close: sent %+v (%v), open %v, asked about %v", msg, ok, s.f.IsOpen(), asked)
 	}
 
-	// Let go, the next esc closes it.
+	// Once fn returns true, the next esc closes the float.
 	keep = false
 	s.f.Open()
 	s.render(30, 10)
@@ -380,12 +383,13 @@ func TestMax(t *testing.T) {
 	s := newScene(4, 2, help)
 	s.f.Max(16, 0).Open()
 	got := ansi.Strip(s.render(30, 10))
-	// 14 cells of text in the box's 2 borders, wrapped to 4 lines.
+	// The box's 2 borders leave 14 cells for the text, which wraps to
+	// 4 lines.
 	if r, _ := s.ui.Frame().Rect(s.f.ID()); r != image.Rect(4, 3, 20, 9) {
 		t.Errorf("float at %v, want 16 wide, as tall as its text wraps to:\n%s", r, got)
 	}
 
-	// Short content stays its own size.
+	// Short content keeps its own size.
 	s = newScene(4, 2, bloom.Text("ok"))
 	s.f.Max(16, 6).Open()
 	s.render(30, 10)
@@ -394,8 +398,9 @@ func TestMax(t *testing.T) {
 	}
 }
 
-// TestAnchorGoneGivesFocusBack checks that the focus on an item of a float
-// hidden with its anchor goes back to what had it when the float opened.
+// TestAnchorGoneGivesFocusBack checks what happens to the focus on an item
+// of a float that is hidden with its anchor. It goes back to what had it
+// when the float opened.
 func TestAnchorGoneGivesFocusBack(t *testing.T) {
 	t.Parallel()
 
@@ -424,9 +429,9 @@ func TestAnchorGoneGivesFocusBack(t *testing.T) {
 	}
 }
 
-// TestLongListScrolls checks that a float with more rows than there is room
-// for on either side of its anchor is as tall as the room on the side with
-// more, and that a list in a scroll in it shows what fits.
+// TestLongListScrolls checks a float with more rows than fit on either side
+// of its anchor. It must be as tall as the room on the side with more, and a
+// scrolled list in it must show the rows that fit.
 func TestLongListScrolls(t *testing.T) {
 	t.Parallel()
 
@@ -437,8 +442,8 @@ func TestLongListScrolls(t *testing.T) {
 	s := newScene(4, 3, bloom.Scroll(bloom.Column(rows...), 0))
 	s.f.Open()
 	got := ansi.Strip(s.render(30, 10))
-	// Below the button, at row 3, are 6 rows: the box's 2 lines and 4 of
-	// the list.
+	// There are 6 rows below the button at row 3: the box's 2 lines and 4
+	// rows of the list.
 	if r, _ := s.ui.Frame().Rect(s.f.ID()); r != image.Rect(4, 4, 12, 10) {
 		t.Errorf("float at %v, want below the button, 6 rows tall", r)
 	}
@@ -448,8 +453,8 @@ func TestLongListScrolls(t *testing.T) {
 }
 
 // TestLooks checks the float's variants against steep snapshots in a few
-// sizes, in the default theme's 16 colors. Run with UPDATE_SNAPSHOTS=true to
-// write them anew.
+// sizes, in the default theme's 16 colors. To rewrite the snapshots, run it
+// with UPDATE_SNAPSHOTS=true.
 func TestLooks(t *testing.T) {
 	t.Parallel()
 

@@ -16,29 +16,32 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the filter's line while it shows, the
-// rows in sight, or what to do when there are none, the title and the count
-// of what's selected, and the scrollbar, in the list's frame.
+// Layout implements [bloom.Child]. In the list's frame, it lays out the
+// title and the count of selected items, the filter's line while it shows,
+// the rows in sight, and the scrollbar. When there are no rows, text that
+// says so goes in their place, with what to do about it.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
-	// The rows draw with the styles of this layout, built once for it.
+	// The rows are drawn with the styles of this layout, which are built
+	// once for it.
 	m.drawn = m.styles.In(ctx)
 	st, k := m.drawn.shell(), m.keys.Get().shell()
 	return m.sh.Layout(ctx, &st, &k, m.handlers(), shell.Around{})
 }
 
-// Row is a row of a list as it's drawn, for [Model.Render]: its item, and
-// the collection's row, with where it is, what's happening to it, where the
-// filter matched its title (Matches, for [collection.Highlight]), and the
-// styles its text is drawn in (Ink).
+// Row is a row of a list as it's drawn, for [Model.Render]. It adds the
+// list's item to the collection's row. The collection's row has the row's
+// position and state. It also has where the filter matched the title
+// (Matches, for [collection.Highlight]), and the styles for the row's text
+// (Ink).
 type Row struct {
 	collection.Row
 
-	// Item is the row's item, as the list's source has it.
+	// Item is the row's item, from the list's source.
 	Item Item
 }
 
-// content is the content of a row of the collection: the program's, or
-// the list's own.
+// content returns the content of the collection's row cr, drawn by the
+// program's Render function if it's set, and otherwise by the list.
 func (m *Model) content(cr collection.Row) bloom.Child {
 	r := Row{Row: cr, Item: m.src.Item(cr.Index)}
 	if m.render != nil {
@@ -47,12 +50,14 @@ func (m *Model) content(cr collection.Row) bloom.Child {
 	return m.Content(r)
 }
 
-// Content is the content the list draws in row r without [Model.Render]:
-// the item's title, the letters the filter matched highlighted, its badge,
-// its detail, or why it's disabled, beside the title or under it (see
-// [Model.DetailLines]), and its hint at the right edge. A row of the
-// program's own can draw it with more around it, such as an icon before
-// it.
+// Content returns the content that the list draws in row r without
+// [Model.Render]. That is the item's title with the matched letters
+// highlighted, its badge, its detail or the reason it's disabled, and its
+// hint at the right edge. The detail goes beside the title or under it (see
+// [Model.DetailLines]).
+//
+// Use it in [Model.Render] to draw the list's content with more around it,
+// for example an icon before it.
 func (m *Model) Content(r Row) bloom.Child {
 	it := r.Item
 	st := &m.drawn
@@ -67,7 +72,8 @@ func (m *Model) Content(r Row) bloom.Child {
 		}
 	}
 
-	// The title keeps some of its room as the rest gives way.
+	// The title keeps at least 12 cells, or its full width if that's less,
+	// while the other parts give way.
 	line := make([]bloom.Child, 0, 5)
 	line = append(line, bloom.Auto(title).Min(min(ansi.StringWidth(it.Title), 12)))
 	if it.Badge != "" {
@@ -79,7 +85,8 @@ func (m *Model) Content(r Row) bloom.Child {
 		if bs != nil {
 			badge = bs(it.Tone)
 		}
-		// On the row's fill, which its text carries.
+		// Draw the badge on the row's fill, which the row's text styles
+		// carry.
 		fill := lipgloss.NewStyle().Background(r.Ink.Text.GetBackground()).Reverse(r.Ink.Text.GetReverse())
 		b := " " + it.Badge
 		line = append(line, bloom.Fixed(ansi.StringWidth(b), bloom.Text(b).Style(style.Onto(badge, fill))))
@@ -99,9 +106,9 @@ func (m *Model) Content(r Row) bloom.Child {
 	return bloom.Column(bloom.Fixed(1, row), bloom.Auto(m.under(detail, ds)))
 }
 
-// under is text under a row's title, in ts, wrapped at words to as many
-// lines as [Model.DetailLines] lets it have, the last cut with "…" when it
-// doesn't fit, and then shown whole as its tooltip.
+// under returns text for the lines under a row's title, in ts. It is wrapped
+// at words to at most [Model.DetailLines] lines. If it doesn't fit, the last
+// line is cut with "…", and the whole text shows as its tooltip.
 func (m *Model) under(text string, ts lipgloss.Style) bloom.Child {
 	n := m.detailLines
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {

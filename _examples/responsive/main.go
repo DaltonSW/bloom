@@ -2,21 +2,27 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command responsive is a reader that adapts to the terminal's size. The
-// details panel collapses first and the article list second as the terminal
-// narrows; the toolbar is a component that rebuilds itself for the space it
-// gets; the tags wrap onto as many lines as they need; the reader is a
-// Viewport, which pages by its height on screen; the status bar is a
-// Measurer, which says what bloom.Solve finds in the frame about to be
-// drawn; and below the size the reader needs, bloom.MinSize shows a note
-// saying the window is too small in place of the layout.
+// Command responsive is a reader that shows ways to adapt a layout to the
+// terminal's size.
+//
+//   - As the terminal narrows, the details panel collapses first, and the
+//     article list second.
+//   - The toolbar is a component that rebuilds itself for the space it gets.
+//   - The tags wrap onto as many lines as they need.
+//   - The reader is a Viewport, which pages by its height on screen.
+//   - The status bar is a Measurer. It shows what bloom.Solve finds in the
+//     frame about to be drawn.
+//   - Below the size the reader needs, bloom.MinSize replaces the layout
+//     with a note that says the window is too small.
 //
 // Keys: up/down pick an article, pgup/pgdown or j/k scroll, q quits. The
-// mouse wheel scrolls the reader and a click picks an article. Each key is
-// a binding with an ID, in keys.go: the app's on the outermost node, and the
-// reader's on the reader, which takes no focus, so its keys reach it as
-// they come. Below the size the reader needs, it isn't drawn, so they wait.
-// The styles are made from a bloom/style theme in styles.go.
+// mouse wheel scrolls the reader and a click picks an article.
+//
+// Each key is a binding with an ID, in keys.go. The app's go on the
+// outermost node, and the reader's go on the reader. Nothing takes the
+// focus, so keys reach the reader's bindings without it. While the window is
+// too small, the reader isn't drawn, so its keys do nothing. The styles are
+// made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -32,7 +38,7 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// The IDs of the panes, for finding them in a frame.
+// The IDs of the panes, used to find them in a frame.
 const (
 	paneNav     bloom.ID = "nav"
 	paneReader  bloom.ID = "reader"
@@ -40,9 +46,9 @@ const (
 	paneText    bloom.ID = "text" // the reader's viewport, to scroll it
 )
 
-// minWidth and minHeight are the smallest window the reader can be used in:
-// the reader's minimum width with its border, and the toolbar, status bar,
-// and a few rows of text.
+// minWidth and minHeight are the smallest window the reader can be used in.
+// The width is the reader's minimum, with its border. The height fits the
+// toolbar, the status bar, and a few rows of text.
 const minWidth, minHeight = 40, 10
 
 type model struct {
@@ -73,8 +79,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, m.ui.Update(msg)
 }
 
-// readerHandlers are the reader's bindings. It scrolls from where it was on
-// screen, by its height there for a page.
+// readerHandlers returns the handlers of the reader's bindings. They scroll
+// from the reader's position on screen, and a page is the reader's height
+// on screen.
 func (m *model) readerHandlers() []key.Handler {
 	scroll := func(to func(v bloom.ViewportView) bloom.ViewportPos) func() tea.Cmd {
 		return func() tea.Cmd {
@@ -98,14 +105,15 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// layout places the screen, or below the size the reader needs, a note
-// saying the window is too small in its place. The app's bindings go on
-// the outermost node.
+// layout places the screen. In a window smaller than the reader needs, it
+// places a note that says so instead. The app's bindings go on the
+// outermost node.
 func (m *model) layout() bloom.Child {
-	// The status bar says which panes fit and where the reader is. They are
-	// found with bloom.Solve, which lays out the frame about to be drawn
-	// without drawing it. The status bar is solved empty: as a Measurer, it
-	// is the same size whatever it says.
+	// The status bar says which panes fit and where the reader is.
+	// bloom.Solve finds that out by laying out the frame about to be drawn,
+	// without drawing it. The status bar has no text while it is solved.
+	// That doesn't affect the result, because the status bar is a Measurer,
+	// and is the same size whatever it says.
 	size := m.ui.Size()
 	status := statusbar{st: &m.st, size: size}
 	status.frame = bloom.Solve(size.W, size.H, m.screen(status))
@@ -113,15 +121,15 @@ func (m *model) layout() bloom.Child {
 		Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// screen places the toolbar over the panes, and the status bar under them.
+// screen places the toolbar above the panes, and the status bar below them.
 func (m *model) screen(status statusbar) bloom.Child {
-	// The details collapse first as the terminal narrows, then the list.
+	// As the terminal narrows, the details collapse first, then the list.
 	nav := bloom.Fixed(24, bloom.Box(m.st.panel, m.articleList())).
 		ID(paneNav).
 		Collapsible(2)
 
 	// The text wraps to the reader's width. The wheel scrolls it from
-	// anywhere over the reader, its border included, three rows a notch.
+	// anywhere over the reader, including its border, three rows per notch.
 	text := bloom.Viewport(m.text).ID(paneText).At(m.at).Wrap(bloom.WrapWords).Style(m.st.prose)
 	reader := bloom.Fill(bloom.Box(m.st.pane, text)).
 		ID(paneReader).
@@ -146,7 +154,7 @@ func (m *model) screen(status statusbar) bloom.Child {
 	)
 }
 
-// articleList is the list of articles, which can be clicked.
+// articleList returns the list of articles. A click on an article opens it.
 func (m *model) articleList() bloom.Child {
 	items := make([]bloom.Child, 0, len(articles)+1)
 	for i, a := range articles {
@@ -160,7 +168,8 @@ func (m *model) articleList() bloom.Child {
 	return bloom.Column(items...)
 }
 
-// pick opens article i, from its top.
+// pick opens article i, scrolled to the top. An index out of range picks the
+// first or last article.
 func (m *model) pick(i int) {
 	m.selected = min(max(i, 0), len(articles)-1)
 	m.text.SetContent(articles[m.selected].body)

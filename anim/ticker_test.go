@@ -38,7 +38,7 @@ func TestTicker(t *testing.T) {
 		t.Fatalf("elapsed %v, want 32ms", k.Elapsed())
 	}
 
-	// Frames not its own, or from before a stop, are ignored.
+	// Frames of another animation, or from before a stop, are ignored.
 	stale := k.frameMsg()
 	k.Stop()
 	c.advance(time.Second)
@@ -46,7 +46,8 @@ func TestTicker(t *testing.T) {
 		t.Fatalf("a stopped ticker moved to %v", k.Elapsed())
 	}
 
-	// It picks up where it stopped, not counting the time it was stopped.
+	// The ticker picks up where it stopped, not counting the time it
+	// was stopped.
 	k.Start()
 	c.advance(10 * time.Millisecond)
 	k.Update(k.frameMsg())
@@ -54,7 +55,8 @@ func TestTicker(t *testing.T) {
 		t.Fatalf("elapsed %v after restarting, want 42ms", k.Elapsed())
 	}
 
-	// A frame that arrives very late moves it on by a bounded step.
+	// A frame that arrives very late moves the ticker on by at
+	// most maxTickerStep.
 	c.advance(time.Hour)
 	k.Update(k.frameMsg())
 	if got := k.Elapsed() - 42*time.Millisecond; got != maxTickerStep {
@@ -81,14 +83,16 @@ func TestTickerUnfocused(t *testing.T) {
 	k := NewTicker(Clock(c.Now), FPS(60), UnfocusedFPS(4))
 	k.Start()
 	k.Update(tea.BlurMsg{})
-	// While blurred, frames come far apart, and each moves it on in full.
+	// While blurred, frames come far apart, and each moves the ticker on
+	// in full.
 	c.advance(250 * time.Millisecond)
 	k.Update(k.frameMsg())
 	if k.Elapsed() != 250*time.Millisecond {
 		t.Fatalf("elapsed %v, want 250ms", k.Elapsed())
 	}
 
-	// Frames further apart than the bound on a step still move it on in full.
+	// A ticker whose frame interval is longer than maxTickerStep still moves
+	// on in full.
 	k = NewTicker(Clock(c.Now), FPS(1))
 	k.Start()
 	c.advance(time.Second)
@@ -97,7 +101,8 @@ func TestTickerUnfocused(t *testing.T) {
 		t.Fatalf("elapsed %v at 1 FPS, want 1s", k.Elapsed())
 	}
 
-	// A frame asked for while blurred, arriving once focused again.
+	// A frame asked for while blurred still moves the ticker on in full if it
+	// arrives once focused again.
 	k = NewTicker(Clock(c.Now), UnfocusedFPS(1))
 	k.Update(tea.BlurMsg{})
 	k.Start()

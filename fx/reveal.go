@@ -14,10 +14,10 @@ import (
 )
 
 // Unfold opens a node from its middle row outward, like a CRT turning on. A
-// band of rows grows from the middle to the full height; its top row shows
-// the node's first row and its bottom row the node's last, so a box's
-// borders are drawn from the start, and the rows between show the node's
-// middle.
+// band of rows grows from the middle to the full height. The band's top row
+// shows the node's first row, and its bottom row shows the node's last, so a
+// box's borders are drawn from the start. The rows between show the
+// node's middle.
 type Unfold struct{}
 
 // Apply implements [Effect].
@@ -36,8 +36,9 @@ func (Unfold) Apply(s *canvas.Surface, t float64) {
 	top := (h - band) / 2
 	bottom := top + band - 1
 	if band > 1 {
-		// The first and last rows move to the band's edges; the rows moved
-		// past them are dropped, and those left behind are outside the band.
+		// The first and last rows move to the band's edges. The rows moved
+		// past those edges are dropped, and those left behind are outside
+		// the band.
 		s.Move(image.Rect(0, 0, w, top+1), image.Pt(0, top))
 		s.Move(image.Rect(0, bottom, w, h), image.Pt(0, bottom-(h-1)))
 	}
@@ -51,11 +52,12 @@ func (Unfold) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Iris reveals a node with a circle that grows from From until it covers
-// the node, such as a dialog opening from the button that was pressed.
+// Iris reveals a node with a circle that grows from From until it covers the
+// node, for example a dialog opening from the button that was pressed.
 type Iris struct {
-	// From is the circle's center, such as [At] the button pressed, which
-	// may be off the node. The zero value is the node's [Middle].
+	// From is the circle's center, which may be off the node. To open from a
+	// button that was pressed, use [At] with a point on the button. The zero
+	// value is the node's [Middle].
 	From Origin
 }
 
@@ -79,12 +81,14 @@ func (e Iris) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Shade reveals a node's cells through shades of the frame beneath: each
-// cell steps from blank to ░, ▒, ▓ and then its own glyph, the cells starting
-// at random times, the same for the same Seed. Shades are drawn in the cell's
-// background color, or its foreground color if it has none, over the
-// background beneath, so a node dithers in. Wide glyphs, and blanks without a
-// background, appear in one step, at the end of their cell's turn.
+// Shade dithers a node in through shades of the frame beneath. Each cell
+// steps from blank to ░, ▒, ▓, and then its own glyph. The cells start at
+// random times, which are the same for the same Seed.
+//
+// Shades are drawn over the background beneath, in the cell's background
+// color, or in its foreground color if it has no background. Wide glyphs, and
+// blanks without a background, appear in one step at the end of their
+// cell's turn.
 type Shade struct {
 	Seed uint32
 }
@@ -121,19 +125,19 @@ func (e Shade) Apply(s *canvas.Surface, t float64) {
 		}
 		c.Content, c.Link = shades[step-1], uv.Link{}
 		c.Style.Attrs, c.Style.Underline = 0, 0
-		// On the background beneath, which a cell without one keeps.
+		// A cell with no background of its own keeps the one beneath.
 		c.Style.Fg, c.Style.Bg = ink, nil
 	}
 }
 
-// Blinds reveals a node through slats, like opening window blinds: it is cut
-// into slats of Size rows or columns, and every slat is revealed from its
-// leading edge at the same time.
+// Blinds reveals a node through slats, like opening window blinds. The node
+// is cut into slats of Size rows or columns, and every slat is revealed from
+// its leading edge at the same time.
 type Blinds struct {
-	// From is the side or corner slats open from: Top and Bottom cut the node
-	// into rows, Left and Right into columns, and a corner into diagonal
-	// slats, Size columns across. The slats are counted from there. The zero
-	// value is Bottom.
+	// From is the side or corner that slats open from and are counted from.
+	// Top and Bottom cut the node into rows, and Left and Right cut it into
+	// columns. A corner cuts it into diagonal slats that are Size columns
+	// across. The zero value is Bottom.
 	From Direction
 	// Size is the number of rows or columns in a slat. Zero means 3.
 	Size int
@@ -151,8 +155,9 @@ func (e Blinds) Apply(s *canvas.Surface, t float64) {
 	sw := newSweep(cmp.Or(e.From, Bottom), s.Width(), s.Height())
 	shown := int(float64(size) * max(t, 0))
 	for y := range s.Height() {
-		// How far into its slat each cell is, kept by adding, as a step
-		// along is -1, 0, or 1.
+		// slat is how far into its slat each cell is. It can be updated by
+		// adding, because it changes by -1, 0, or 1 from one cell of the row
+		// to the next.
 		along, dAlong, _, _ := sw.row(y)
 		slat := along % size
 		for x := range s.Width() {
@@ -170,8 +175,9 @@ func (e Blinds) Apply(s *canvas.Surface, t float64) {
 }
 
 // Wave reveals a node behind a front that sweeps in from a side or corner,
-// wobbling like a wave. The cells just behind the front form a crest, mixed
-// toward the terminal's foreground, which settles into their own colors.
+// wobbling like a wave. The cells just behind the front form a crest. They
+// are mixed toward the terminal's foreground, and then settle into their
+// own colors.
 type Wave struct {
 	// From is where the front starts. The zero value is Bottom.
 	From Direction
@@ -191,25 +197,24 @@ func (e Wave) Apply(s *canvas.Surface, t float64) {
 	w, h := s.Width(), s.Height()
 	sw := newSweep(cmp.Or(e.From, Bottom), w, h)
 
-	// Measures are in columns, so rows count double, from the middle of a
-	// cell, counted from the side or corner the front starts at. From a
-	// corner, the front and the way it travels are turned 45 degrees.
-	// Measures are in columns, from the middle of a cell. From a corner they
-	// are taken square to the front, which runs at 45 degrees, so they are
-	// shorter than along a row by √2.
+	// Distances are in columns, with a row counting as two, and run from the
+	// side or corner the front starts at to the middle of a cell. From a
+	// corner, they are taken at right angles to the front, which runs at 45
+	// degrees. They are therefore shorter than along a row, by a factor
+	// of √2.
 	norm := 1.0
 	if sw.diagonal() {
 		norm = 1 / math.Sqrt2
 	}
 	length := sw.extent() * norm
-	// How far a cell's middle is is linear in its sweep step.
+	// The distance to a cell's middle is linear in the cell's sweep step.
 	scale, shift := sw.cols*norm, sw.mid(0)*norm
 	amp := min(3, length/6)
 	front := -amp + max(t, 0)*(length+2*amp+waveCrest)
 	phase := t * waveSpeed * 2 * math.Pi
 
-	// The wobble of the front depends only on how far across it a cell is,
-	// which is the same for every cell of a lane.
+	// The wobble of the front depends only on a cell's position across the
+	// front, which is the same for every cell of a lane.
 	lo, lanes := sw.lanes()
 	var buf [512]float64
 	wobble := buf[:0]

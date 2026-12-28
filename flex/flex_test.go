@@ -44,9 +44,9 @@ func TestSplit(t *testing.T) {
 		{"overflow without collapse", 10, 0, []Track{Fixed(8), Fixed(8)}, []int{8, 8}},
 		{"no grow leaves space", 10, 0, []Track{Auto(3)}, []int{3}},
 		{"empty", 10, 0, nil, []int{}},
-		// A track keeps a cell while they all can, rather than being
-		// rounded away while those after it keep theirs, and when they
-		// cannot, the last give up theirs first.
+		// While there is room for a cell each, no track is rounded away to
+		// nothing while the tracks after it keep theirs. When there is not,
+		// the last tracks give up their cells first.
 		{"a small track keeps a cell", 20, 0, []Track{Auto(40), Auto(1), Auto(40)}, []int{10, 1, 9}},
 		{"a cell each while they fit", 12, 0, []Track{Auto(4), Auto(3), Auto(6), Auto(3), Auto(18)}, []int{2, 1, 2, 1, 6}},
 		{
@@ -55,8 +55,8 @@ func TestSplit(t *testing.T) {
 			[]int{1, 1, 1, 1, 1, 1, 0, 0},
 		},
 		{"a cell each, from the end", 3, 0, []Track{Auto(4), Auto(1), Auto(4), Auto(1)}, []int{1, 1, 1, 0}},
-		// A growing track left with nothing takes no gap, which the others
-		// share.
+		// A growing track left with nothing takes no gap, and the other
+		// tracks share the space.
 		{"no gap for a fill left empty", 5, 2, []Track{Auto(4), Auto(4), Fill(1)}, []int{2, 1, 0}},
 		{"a cell each, at their min", 5, 0, []Track{Auto(4), {Basis: 4, Min: 3, Shrink: 1}, Auto(4)}, []int{1, 3, 1}},
 	}
@@ -72,11 +72,15 @@ func TestSplit(t *testing.T) {
 	}
 }
 
-// TestSplitFromEnd checks that a deficit taken with [ShrinkFromEnd] comes
-// from the last tracks that can shrink, each down to its Min, before any
-// before them gives up space, that what does not shrink works as it does
-// when shrinking by basis, and that collapsible tracks are dropped while
-// the tracks at their basis do not fit, before any is cut.
+// TestSplitFromEnd checks how [ShrinkFromEnd] takes a deficit from the
+// tracks:
+//
+//   - The last tracks that can shrink go first, each down to its Min, before
+//     any earlier track gives up space.
+//   - Everything other than shrinking works as it does when shrinking by
+//     basis.
+//   - Collapsible tracks are dropped while the tracks do not fit at their
+//     basis, before any track is cut.
 func TestSplitFromEnd(t *testing.T) {
 	t.Parallel()
 
@@ -94,12 +98,12 @@ func TestSplitFromEnd(t *testing.T) {
 		{"fill gets none when the rest fill it", 3, 0, []Track{Auto(1), Fill(1), Auto(1), Auto(1)}, []int{1, 0, 1, 1}},
 		{"fill takes what is left", 5, 0, []Track{Auto(1), Fill(1), Auto(1)}, []int{1, 3, 1}},
 		{"gaps", 7, 1, []Track{Auto(2), Auto(2), Auto(2)}, []int{2, 2, 1}},
-		// A track cut to nothing takes no gap, which the tracks before it
-		// keep.
+		// A track cut to nothing takes no gap, so the tracks before it keep
+		// that space.
 		{"a gap given back", 6, 2, []Track{Auto(2), Auto(2), Auto(2)}, []int{2, 2, 0}},
 		{"gaps given back", 11, 1, []Track{Auto(5), Auto(5), Auto(5), Auto(5)}, []int{5, 5, 0, 0}},
-		// Nothing collapses while the tracks fit at their bases with the
-		// gaps between those with cells.
+		// Nothing collapses while the tracks fit at their bases, counting
+		// only the gaps between tracks that have cells.
 		{
 			"no collapse for a fill's gap", 4, 1,
 			[]Track{{Basis: 1, Min: 1, Max: 1, Collapse: 1}, Auto(2), Fill(1)},
@@ -162,7 +166,7 @@ func TestFit(t *testing.T) {
 			if got != tt.want {
 				t.Fatalf("Fit(%v) = %d, want %d", tt.wants, got, tt.want)
 			}
-			// It is enough, and one cell less is not.
+			// The budget is enough, and one cell less is not.
 			fits := func(budget int) bool {
 				sizes := Split(nil, budget, 0, tt.tracks, ShrinkByBasis)
 				for i, tr := range tt.tracks {
@@ -226,8 +230,8 @@ func FuzzSplit(f *testing.F) {
 		}
 		for _, shrink := range []Shrinking{ShrinkByBasis, ShrinkFromEnd} {
 			checkSplit(t, budget, gap, tracks, shrink)
-			// With none collapsed, no track is given less for more space,
-			// which Fit's search counts on.
+			// When no track collapses, more space never gives a track less.
+			// The search in Fit relies on this.
 			less, more := Split(nil, budget, gap, tracks, shrink), Split(nil, budget+1, gap, tracks, shrink)
 			if slices.Contains(less, Collapsed) || slices.Contains(more, Collapsed) {
 				continue
@@ -241,8 +245,8 @@ func FuzzSplit(f *testing.F) {
 	})
 }
 
-// checkSplit checks what [Split] gives tracks in budget, with gap between
-// them, a Fill track among them.
+// checkSplit checks the sizes that [Split] gives tracks in budget, with gap
+// between them. The tracks must include a Fill track.
 func checkSplit(t *testing.T, budget, gap int, tracks []Track, shrink Shrinking) {
 	t.Helper()
 	sizes := Split(nil, budget, gap, tracks, shrink)
@@ -269,11 +273,12 @@ func checkSplit(t *testing.T, budget, gap int, tracks []Track, shrink Shrinking)
 		keeps += tracks[i].kept()
 	}
 	avail := budget - gap*max(visible-1, 0)
-	// A Fill track is always present, so space never goes unused when the
-	// tracks fit at their bases; shrinking by basis, while each keeps a
-	// cell, the sizes and the gaps between those given cells fill the
-	// budget, unless they fit at their bases; and those only overflow when
-	// even the floors do not fit.
+	// The tracks include a Fill track, so no space goes unused when they fit
+	// at their bases. When they do not, and the tracks shrink by basis with
+	// room for each to keep a cell, the sizes and the gaps between tracks
+	// with cells fill the budget, unless the tracks were given their bases.
+	// The sizes and gaps overflow the budget only when even the floors do
+	// not fit.
 	if bases <= avail && sum != avail {
 		t.Fatalf("sizes %v add up to %d, want %d", sizes, sum, avail)
 	}
@@ -284,9 +289,10 @@ func checkSplit(t *testing.T, budget, gap int, tracks []Track, shrink Shrinking)
 	if floors <= avail && used > budget {
 		t.Fatalf("sizes %v and their gaps take %d, past %d", sizes, used, budget)
 	}
-	// While a track after it that can shrink still has more than its
-	// floor, no track gives up space when shrinking from the end, and none
-	// that had a cell is left with none when shrinking by basis.
+	// These hold for a track while a later track that can shrink still has
+	// more than its floor. When shrinking from the end, the track must not
+	// have lost any space. When shrinking by basis, it must not have lost
+	// its last cell.
 	later := -1
 	for i, s := range slices.Backward(sizes) {
 		if s == Collapsed {
@@ -317,7 +323,7 @@ func checkSplit(t *testing.T, budget, gap int, tracks []Track, shrink Shrinking)
 	}
 }
 
-// atBases reports whether every track not collapsed is at its basis.
+// atBases reports whether every track that is not collapsed is at its basis.
 func atBases(sizes []int, tracks []Track) bool {
 	for i, s := range sizes {
 		if s != Collapsed && s != tracks[i].clamp(tracks[i].Basis) {

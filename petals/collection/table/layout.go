@@ -18,19 +18,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the header, the rows in sight, the
-// footer, the filter's line while it shows, the title and the count of
-// what's selected, and the scrollbar, in the table's frame. It places the
-// columns for the width it's given, which the keys then act on.
+// Layout implements [bloom.Child]. Inside the table's frame, it lays out the
+// header, the rows in sight, the footer and the scrollbar. It also lays out
+// the title, the number of rows selected, and the filter's line while that
+// shows.
+//
+// It places the columns for the width it's given, and the keys then act on
+// those columns.
 func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
-	// The rows draw with the styles of this layout, and the columns placed
-	// for it, worked out once for it.
+	// Work out this layout's styles and columns once here. The rows then draw
+	// with them.
 	m.drawn, m.custom = m.styles.In(ctx), false
 	st := &m.drawn
 	sst, k := st.shell(), m.keys.Get().shell()
 
-	// The rows are as wide as the table, short of its frame, and of the
-	// scrollbar beside them when the frame has no right border for it.
+	// The rows are as wide as the table, less its frame. When the frame has no
+	// right border to hold the scrollbar, they're also narrower by the
+	// scrollbar beside them.
 	w := ctx.Width() - st.Frame.GetHorizontalFrameSize()
 	if !m.sh.NoScrollbar && m.rows.Len() > 0 && st.Frame.GetBorderRightSize() == 0 {
 		w--
@@ -52,7 +56,8 @@ func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	if m.skeletal() {
 		around.Placeholder = m.skeleton(st)
 	}
-	// The lines between columns run on down under the rows, to the footer.
+	// The lines between columns continue under the last row, down to the
+	// footer.
 	if st.sepWidth() > 0 {
 		around.Filler = m.filler(st)
 	}
@@ -62,8 +67,8 @@ func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	return m.node(m.sh.Layout(ctx, &sst, &k, m.handlers(ctx.Frame), around), ctx.Frame)
 }
 
-// filler is the lines between columns, carried on down in the room under
-// the rows.
+// filler returns the lines between columns for the empty room under the
+// rows.
 func (m *Model[T]) filler(st *Styles) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		line := m.line(nil, m.separator(st, lipgloss.NewStyle()), func(int) bloom.Child { return nil })
@@ -75,8 +80,8 @@ func (m *Model[T]) filler(st *Styles) bloom.Child {
 	})
 }
 
-// joins are where the rules and the lines between columns meet the border
-// of the table's frame, and the glyphs that join them to it.
+// joins returns where the rules and the lines between columns meet the
+// border of the table's frame, and the glyphs that join them to it.
 func (m *Model[T]) joins(st *Styles) *shell.Joins {
 	frame := st.Frame
 	j := &shell.Joins{}
@@ -90,7 +95,8 @@ func (m *Model[T]) joins(st *Styles) *shell.Joins {
 	return j
 }
 
-// separator is the line between columns, on fill, or nil without one.
+// separator returns the line between columns, drawn on fill, or nil if there
+// is no gap between columns.
 func (m *Model[T]) separator(st *Styles, fill lipgloss.Style) bloom.Child {
 	if m.sizes.Gap == 0 {
 		return nil
@@ -98,14 +104,14 @@ func (m *Model[T]) separator(st *Styles, fill lipgloss.Style) bloom.Child {
 	return bloom.Text(st.Separator).Style(style.Onto(st.SeparatorStyle, fill))
 }
 
-// titles is the line of the columns' titles: a click on one sorts by it,
-// dragging its right edge resizes it, and the arrows at either end scroll
-// the columns sideways.
+// titles returns the line of column titles. A click on a title sorts by its
+// column, and dragging the title's right edge resizes the column. The arrows
+// at either end of the line scroll the columns sideways.
 func (m *Model[T]) titles(st *Styles) bloom.Child {
 	p := &m.laid
 	line := m.line(nil, m.separator(st, lipgloss.NewStyle()), func(i int) bloom.Child { return m.title(st, i) })
-	// With room right of the columns, the mark that more are scrolled off
-	// that side goes at the right edge.
+	// If there's room to the right of the columns, the mark for more columns on
+	// that side goes at the table's right edge.
 	if n := len(p.cols); p.right && n > 0 {
 		last := &p.cols[n-1]
 		if mw := ansi.StringWidth(st.MoreRight); p.width-(last.x+last.w) >= mw {
@@ -115,7 +121,7 @@ func (m *Model[T]) titles(st *Styles) bloom.Child {
 	return line
 }
 
-// title is the title of the column placed at i, with its edge.
+// title returns the title of the i-th column placed, with its edge.
 func (m *Model[T]) title(st *Styles, i int) bloom.Child {
 	p := &m.laid
 	s := &p.cols[i]
@@ -136,8 +142,9 @@ func (m *Model[T]) title(st *Styles, i int) bloom.Child {
 	if pad == 0 {
 		return text
 	}
-	// The first column scrolled to says there are more before it, and the
-	// last there are more after it, and a click on either scrolls.
+	// The first column that scrolls has the mark for more columns before it,
+	// and the last column shown has the mark for more after it. A click on
+	// either mark scrolls that way.
 	var lead, tail bloom.Child
 	if p.left && !s.pinned && (i == 0 || p.cols[i-1].pinned) {
 		lead = m.more(st, st.MoreLeft, -1)
@@ -151,8 +158,8 @@ func (m *Model[T]) title(st *Styles, i int) bloom.Child {
 		On(m.rightClick(TargetHeader, "", none, s.c))
 }
 
-// more is the mark that columns are scrolled off one side, dir -1 for the
-// left and 1 for the right, which a click scrolls toward.
+// more returns the mark that columns are scrolled off one side, the left for
+// dir -1 or the right for dir 1. A click on it scrolls that way.
 func (m *Model[T]) more(st *Styles, glyph string, dir int) bloom.Child {
 	return bloom.Text(glyph).Style(st.MoreStyle).On(on.Click(func() tea.Cmd {
 		m.ScrollColumns(dir)
@@ -160,21 +167,24 @@ func (m *Model[T]) more(st *Styles, glyph string, dir int) bloom.Child {
 	}))
 }
 
-// resizing is a column's edge being dragged, or under the pointer.
+// resizing is the state of a column's edge while the pointer is over it or
+// drags it.
 type resizing struct {
-	// hover is the column whose edge is under the pointer, while hovered, and col
-	// the one being dragged, from width from, while active.
+	// hover is the column whose edge is under the pointer, while hovered is
+	// set. While active is set, col is the column being resized, and from is
+	// its width when the drag started.
 	hover, col, from int
 	active, hovered  bool
 }
 
-// on reports whether column c's edge is dragged, or under the pointer.
+// on reports whether column c's edge is being dragged or is under the
+// pointer.
 func (r *resizing) on(c int) bool {
 	return (r.hovered && r.hover == c) || (r.active && r.col == c)
 }
 
-// rule is the line under the header, and over the footer, meeting the
-// lines between columns with cross.
+// rule returns the line under the header or over the footer. cross is drawn
+// where it meets the lines between columns.
 func (m *Model[T]) rule(st *Styles, cross string) bloom.Child {
 	p := &m.laid
 	sw := st.sepWidth()
@@ -195,8 +205,8 @@ func (m *Model[T]) rule(st *Styles, cross string) bloom.Child {
 	})
 }
 
-// drawRow is the table's own look of the row shown as cr and e: the gutter
-// and the row's cells.
+// drawRow draws a row in the table's own look: its gutter and its cells. cr
+// is the collection's row, and e the table's entry for it.
 func (m *Model[T]) drawRow(cr *collection.Row, e entry) bloom.Child {
 	st := &m.drawn
 	if e.row < 0 {
@@ -219,8 +229,9 @@ func (m *Model[T]) drawRow(cr *collection.Row, e entry) bloom.Child {
 	return node
 }
 
-// heading is the heading of group e, shown as r: the gutter, the arrow that
-// says whether it's folded, its name and how many rows it has.
+// heading draws the heading of group e: the gutter, the arrow that shows
+// whether the group is folded, the group's name, and how many rows it has. r
+// is the collection's row for it.
 func (m *Model[T]) heading(st *Styles, r *collection.Row, e entry) bloom.Child {
 	fill := r.Fill
 	ts := style.Onto(st.Rows.Heading, fill)
@@ -236,17 +247,17 @@ func (m *Model[T]) heading(st *Styles, r *collection.Row, e entry) bloom.Child {
 	return bloom.Box(fill, bloom.Row(kids...))
 }
 
-// gutter is the gutter of the row shown as r and e, on fill: the cursor's
-// lead, the selection's check, and the arrow of a row that opens.
+// gutter draws the gutter of row r, whose entry is e, on fill. It holds the
+// cursor's lead, the selection's check, and the arrow of a row that can
+// open.
 func (m *Model[T]) gutter(st *Styles, r *collection.Row, e entry, fill lipgloss.Style) bloom.Child {
 	rs := &st.Rows
 	parts := make([]bloom.Child, 0, 3)
 	if w := ansi.StringWidth(rs.Lead); w > 0 {
 		var lead bloom.Child
 		if r.Cursor {
-			// A fill of reverse video, as with 16 colors, would turn the
-			// lead into a block, so it's drawn beside the fill rather than on
-			// it.
+			// A reverse video fill, used for example with 16 colors, would turn the
+			// lead into a solid block. Draw the lead without the fill then.
 			under := fill
 			if fill.GetReverse() {
 				under = lipgloss.NewStyle()
@@ -285,12 +296,14 @@ func (m *Model[T]) gutter(st *Styles, r *collection.Row, e entry, fill lipgloss.
 	return bloom.Row(parts...)
 }
 
-// cell is cell c, w cells wide with its padding, on fill, its text in ink.
+// cell draws cell c on fill, with its text in ink. w is the cell's width,
+// padding included.
 func (m *Model[T]) cell(st *Styles, c *Cell[T], w int, fill lipgloss.Style, ink collection.RowText) bloom.Child {
 	pad := min(st.Pad, w/2)
 	if in := m.inputOf(c); in != nil {
-		// The input draws the cell edited, on the row's own fill, a line
-		// tall, as rows are: what's wrong with what's typed shows beside it.
+		// While the cell is edited, the input draws it on the row's own fill. It
+		// stays one line tall, like the other rows, so an error in what's typed
+		// shows in a tooltip beside it.
 		box := lipgloss.NewStyle().Padding(0, pad).Inherit(fill)
 		why := ""
 		if err := in.Err(); err != nil && in.ShowsErr() {
@@ -326,18 +339,19 @@ func (m *Model[T]) cell(st *Styles, c *Cell[T], w int, fill lipgloss.Style, ink 
 	return node
 }
 
-// clickCell moves a cell cursor to column c of the row with key k, as a
-// click on that cell does: along the cursor's row, here, and onto another
-// row, by the collection's click, which the event goes on to.
+// clickCell handles a click on the cell in column c of the row with key k.
+// If the cursor is already on that row, clickCell moves it to the column.
+// Otherwise it only sets the column, and passes the click on to the
+// collection, which moves the cursor to the row.
 func (m *Model[T]) clickCell(k string, c int, e on.Event) tea.Cmd {
 	if e.Msg != nil && e.Msg.Mouse().Mod.Contains(tea.ModShift) {
-		return on.Pass // a range of marks, as the collection makes
+		return on.Pass // the collection marks a range of rows
 	}
 	was := m.col
 	m.col = c
 	if r, ok := m.rows.Cursor(); ok && r.Key == k {
 		if was == c {
-			return on.Pass // as a click on the row: a mark, in a selection
+			return on.Pass // as a click on the row, which can mark it
 		}
 		return m.moved()
 	}
@@ -357,8 +371,8 @@ func (m *Model[T]) footed() bool {
 	return false
 }
 
-// footCache is the footer's values as last worked out, from the rows shown
-// then, worked out again only once they change.
+// footCache keeps the footer's values and the rows they were worked out
+// from, so they're worked out again only when those rows change.
 type footCache[T any] struct {
 	query  string
 	rows   []T
@@ -366,8 +380,9 @@ type footCache[T any] struct {
 	done   []bool
 }
 
-// footValue is column c's [Column.Footer], of the rows shown, in their
-// order, those in folded groups too, without the headings of groups.
+// footValue returns column c's [Column.Footer] for the rows shown, in the
+// order shown. The rows include those in folded groups, but not group
+// headings.
 func (m *Model[T]) footValue(c int) string {
 	fc := &m.foot
 	if fc.values == nil || fc.query != m.Query() {
@@ -382,8 +397,9 @@ func (m *Model[T]) footValue(c int) string {
 	return fc.values[c]
 }
 
-// shownRows is the rows the filter shows, or all of them, in the order
-// shown, those in folded groups too: the filter shows its matches in them.
+// shownRows returns the rows the filter shows, or every row without a query,
+// in the order shown. It includes rows in folded groups, because the filter
+// shows its matches there too.
 func (m *Model[T]) shownRows() []T {
 	if m.Query() == "" {
 		out := make([]T, 0, len(m.data))
@@ -404,9 +420,9 @@ func (m *Model[T]) shownRows() []T {
 	return out
 }
 
-// footerLine is the footer: each column's [Column.Footer], from the rows
-// shown, and in the first column shown without one, how many there are,
-// running on over the columns after it without one.
+// footerLine draws the footer. Each column with a [Column.Footer] shows its
+// value. The first column shown without one has the number of rows, which
+// can run on over the columns after it that have no footer either.
 func (m *Model[T]) footerLine(st *Styles) bloom.Child {
 	p := &m.laid
 	kids := make([]bloom.Child, 0, len(p.cols)+2)
@@ -445,7 +461,9 @@ func (m *Model[T]) footerLine(st *Styles) bloom.Child {
 	return bloom.Row(kids...)
 }
 
-// count says how many rows there are, and how many the filter shows.
+// count returns the text for the number of rows, and with a query, for how
+// many of them the filter shows. While the skeleton shows, it says the table
+// is loading.
 func (m *Model[T]) count() string {
 	if m.skeletal() {
 		return "loading…"
@@ -461,14 +479,14 @@ func (m *Model[T]) count() string {
 	return strconv.Itoa(total) + noun
 }
 
-// shineWidth is how many cells wide the skeleton's shine is.
+// shineWidth is the width of the skeleton's shine, in cells.
 const shineWidth = 6
 
-// skeleton is rows of bars, the shape of the columns, that stand in for
-// rows while they're read: the same each time, with a band of shine sweeping
-// across them, at a slant, with the [Styles] Shimmer set.
+// skeleton draws rows of bars in the shape of the columns, in place of the
+// rows while they're read. The bars are the same each time. With the
+// [Styles] Shimmer set, a slanted band of shine sweeps across them.
 func (m *Model[T]) skeleton(st *Styles) bloom.Child {
-	shine := -1 << 30 // where the band's left edge is, on the first line
+	shine := -1 << 30 // the left edge of the band, on the first line
 	if st.Shimmer > 0 && st.SkeletonShine != "" && m.shimmer.Animating() {
 		span := m.laid.width + 2*shineWidth
 		at := float64(m.shimmer.Elapsed()%st.Shimmer) / float64(st.Shimmer)
@@ -482,10 +500,11 @@ func (m *Model[T]) skeleton(st *Styles) bloom.Child {
 				s := &m.laid.cols[i]
 				pad := min(st.Pad, s.w/2)
 				inner := max(s.w-2*pad, 0)
-				// Bars of a few widths, from half the cell to most of it,
-				// the same each time.
+				// The bars have a few different widths, from half the cell to most of
+				// it. The width depends only on the row and the column, so it's the same
+				// in every frame.
 				bar := max(inner*(5+(y*37+s.c*17)%5)/10, min(inner, 1))
-				// The part of the bar the band is over, from its start.
+				// from and to are where the band starts and ends on the bar.
 				from := min(max(shine-y-(s.x+pad), 0), bar)
 				to := min(max(shine-y+shineWidth-(s.x+pad), 0), bar)
 				if from == to {

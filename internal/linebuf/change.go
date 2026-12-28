@@ -21,14 +21,18 @@ func (p Pos) Compare(q Pos) int {
 	return 0
 }
 
-// Edit makes edits at once, as one change, and returns it: each clamped,
-// with its ends swapped when From comes after To, and with the positions of
-// the store before any of them, in any order, and sorted in place. Of two
-// that overlap, rather than touch, the one given later is dropped, and text
-// put in at the same place by more than one goes in in the order given. It
-// reports whether the text changed: not when every edit puts nothing in
-// place of nothing, in a store with lines, which takes the change as though
-// it held one empty line.
+// Edit makes edits at once, as one change, and returns the change. The
+// positions of every edit are in the text as it was before any of them. The
+// edits may be given in any order, and are sorted in place.
+//
+// Each edit is clamped, and its ends are swapped when From comes after To.
+// When two edits overlap, rather than only touch, the one given later is
+// dropped. When several put text in at the same place, the text goes in in
+// the order given.
+//
+// Edit reports whether the text changed. It did not when every edit replaces
+// nothing with nothing, in a store with lines. A store without lines takes
+// the change as though it held one empty line.
 func (t *Store) Edit(edits ...TextEdit) (Change, bool) {
 	switch len(edits) {
 	case 0:
@@ -46,8 +50,8 @@ func (t *Store) Edit(edits ...TextEdit) (Change, bool) {
 		t.Replace(TextEdit{From: from, To: to, Text: e.Text})
 		return c, true
 	}
-	// The edits kept, in order, are put at the start of edits, which none
-	// of those not yet looked at are in.
+	// The edits that are kept go, in order, at the start of edits. None of
+	// the edits still to be looked at are in that part.
 	kept := edits[:0]
 	for _, e := range edits {
 		from, to := t.Clamp(e.From), t.Clamp(e.To)
@@ -55,7 +59,7 @@ func (t *Store) Edit(edits ...TextEdit) (Change, bool) {
 			from, to = to, from
 		}
 		te := TextEdit{From: from, To: to, Text: e.Text}
-		// Where it goes among those kept, after those it ties with.
+		// Find the edit's place among those kept, after any it ties with.
 		i, _ := slices.BinarySearchFunc(kept, te, func(k, e TextEdit) int {
 			if c := k.From.Compare(e.From); c != 0 {
 				return c
@@ -88,11 +92,11 @@ func (t *Store) Edit(edits ...TextEdit) (Change, bool) {
 	return c, true
 }
 
-// overlaps reports whether edits a and b, a not after b, share more than
-// a place where they touch.
+// overlaps reports whether edits a and b share more than a place where they
+// touch. a must not come after b.
 func overlaps(a, b TextEdit) bool { return a.From.Before(b.To) && b.From.Before(a.To) }
 
-// EndOf returns where text ends, put in at at.
+// EndOf returns where text ends once it is put in at at.
 func EndOf(at Pos, text string) Pos {
 	_, last, ok := strings.CutLast(text, "\n")
 	if !ok {
@@ -101,30 +105,32 @@ func EndOf(at Pos, text string) Pos {
 	return Pos{Line: at.Line + strings.Count(text, "\n"), Col: TextLen(last)}
 }
 
-// Change is what [Store.Edit] did to a store's text, to follow positions
-// through it with. Its methods take positions in the text as it was before
-// the change, and give them in the text as it is after. The zero value is
-// a change that moves no position.
+// Change is what [Store.Edit] did to a store's text. Use it to follow
+// positions through the edit. Its methods take positions in the text before
+// the change, and return positions in the text after it. The zero value is a
+// change that moves no position.
 type Change struct {
 	one  edited   // the last edit
 	more []edited // every edit in order, when there are more than one
 }
 
-// edited is an edit as a change made it: the text from from up to to of
-// the store before, which is from nfrom up to nend after it.
+// edited is one edit of a change. In the text before the change, the edit
+// replaced from from up to to. In the text after it, the edit's own text is
+// from nfrom up to nend.
 type edited struct {
 	from, to, nfrom, nend Pos
 }
 
-// past reports whether p is past edit e, at or after its end, to be shifted
-// by it rather than moved into it: after its end, or at the end of text it
-// replaced, or where it put text in when after.
+// past reports whether p is past edit e, so that e shifts p along with the
+// text after it. That is so when p is after the end of e, or at the end of
+// text that e replaced. It is also so when p is where e put text in without
+// replacing any, but only with after set.
 func (e *edited) past(p Pos, after bool) bool {
 	c := p.Compare(e.to)
 	return c > 0 || c == 0 && (e.from != e.to || after)
 }
 
-// shift returns p, past edit e, moved as e moves the text after it.
+// shift returns p moved as edit e moves the text after it. p must be past e.
 func (e *edited) shift(p Pos) Pos {
 	if p.Line == e.to.Line {
 		return Pos{Line: e.nend.Line, Col: e.nend.Col + p.Col - e.to.Col}
@@ -132,9 +138,10 @@ func (e *edited) shift(p Pos) Pos {
 	return Pos{Line: p.Line + e.nend.Line - e.to.Line, Col: p.Col}
 }
 
-// at returns p, not past edit e, where e moves it: unchanged before it, to
-// the start of its text at its start, and to the end of its text within
-// the text it replaced.
+// at returns where edit e moves p, which must not be past e, and whether p
+// is at the start of e or inside it. A p before e is not moved. A p at the
+// start of e goes to the start of e's text. A p within the text that e
+// replaced goes to the end of e's text.
 func (e *edited) at(p Pos) (Pos, bool) {
 	switch {
 	case p.Before(e.from):
@@ -145,11 +152,13 @@ func (e *edited) at(p Pos) (Pos, bool) {
 	return e.nend, true
 }
 
-// Map returns where position p of the text before the change is after it:
-// unchanged before the text changed, moved with the text after it, and at
-// the end of the text put in when it was within the text replaced. A
-// position where text was put in stays before that text, or with after,
-// goes after it, as a caret where text is typed does.
+// Map returns where position p of the text before the change is after it. A
+// position before the changed text stays the same, and one after it moves
+// with the text around it. A position within replaced text goes to the end
+// of the text put in.
+//
+// A position where text was put in stays before that text. With after set,
+// it goes after that text instead, like a caret where text is typed.
 func (c Change) Map(p Pos, after bool) Pos {
 	if c.more == nil {
 		if c.one.past(p, after) {
@@ -158,7 +167,7 @@ func (c Change) Map(p Pos, after bool) Pos {
 		p, _ = c.one.at(p)
 		return p
 	}
-	// The edits p is past come first.
+	// The edits that p is past come first.
 	i, _ := slices.BinarySearchFunc(c.more, p, func(e edited, p Pos) int {
 		if e.past(p, after) {
 			return -1
@@ -176,9 +185,10 @@ func (c Change) Map(p Pos, after bool) Pos {
 	return c.more[i-1].shift(p)
 }
 
-// MapSpan returns where the run of text from a to b, either way round, is
-// after the change, its ends mapped so that text put in at either end is
-// left out of it, and an empty one mapped as Map maps a position.
+// MapSpan returns where the run of text between a and b is after the change.
+// a and b may be in either order. Text put in at either end is left out of
+// the run. An empty run is mapped as [Change.Map] maps a position with after
+// false.
 func (c Change) MapSpan(a, b Pos) (from, to Pos) {
 	switch {
 	case a == b:
@@ -191,20 +201,20 @@ func (c Change) MapSpan(a, b Pos) (from, to Pos) {
 }
 
 // End returns where the text put in by the change's last edit ends, in the
-// text after it, which is where a caret goes after typing.
+// text after the change. This is where a caret goes after typing.
 func (c Change) End() Pos { return c.one.nend }
 
 // logSize is how many changes a [ChangeLog] keeps.
 const logSize = 32
 
-// ChangeLog is the last few changes made to a store by its edits, each
-// with the [Store.Rev] it made, to follow positions through from one
-// revision to a later one. The zero value is ready to use.
+// ChangeLog keeps the last few changes that edits made to a store, each with
+// the [Store.Rev] it made. Use it to follow positions from one revision to a
+// later one. The zero value is ready to use.
 type ChangeLog struct {
 	ring [logSize]logged
-	n    int    // changes added, the last at ring[(n-1)%logSize]
+	n    int    // changes added; the last is at ring[(n-1)%logSize]
 	lost uint64 // the revision of the last change no longer kept
-	cut  uint64 // a change at this revision, such as setting the text, moved positions it does not tell of
+	cut  uint64 // the revision of a change that positions cannot be followed through, such as setting the text
 }
 
 type logged struct {
@@ -212,7 +222,7 @@ type logged struct {
 	c   Change
 }
 
-// Add notes change c, which made revision rev.
+// Add records change c, which made revision rev.
 func (l *ChangeLog) Add(rev uint64, c Change) {
 	if l.n >= logSize {
 		l.lost = l.ring[l.n%logSize].rev
@@ -221,14 +231,15 @@ func (l *ChangeLog) Add(rev uint64, c Change) {
 	l.n++
 }
 
-// Reset notes a change at revision rev that positions cannot be followed
-// through.
+// Reset records a change at revision rev that positions cannot be followed
+// through. It drops the changes before it.
 func (l *ChangeLog) Reset(rev uint64) { *l = ChangeLog{cut: rev} }
 
-// Since returns the changes made after revision rev, up to revision now,
-// in order, and true, or false when positions from then cannot be followed
-// to now: the log was reset since, or more changes were made than it
-// keeps. Lines appended move no position, and need no change.
+// Since returns the changes made after revision rev, up to revision now, in
+// order. It returns false when positions cannot be followed from rev to now,
+// either because the log was reset since, or because more changes were made
+// than it keeps. Appending lines moves no position, so it needs no change in
+// the log.
 func (l *ChangeLog) Since(rev, now uint64) ([]Change, bool) {
 	switch {
 	case rev > now || rev < l.cut || rev < l.lost:

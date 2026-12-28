@@ -14,10 +14,11 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To rewrite them, run
+// the tests with UPDATE_SNAPSHOTS=true.
 
-// draw draws m at w×h in a Root, hovering the row at hoverY, if any.
+// draw draws m at w×h in a Root. The pointer hovers the row at hoverY,
+// unless hoverY is negative.
 func draw(m *Model, w, h, hoverY int) string {
 	r := bloom.New()
 	r.Render(w, h, m)

@@ -6,10 +6,10 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, on the outermost node. The text's
-// node is inside it, so its bindings come first, and a chord it doesn't
-// bind comes here. The clipboard's are here, as they go through the Root, so
-// that what is copied flashes.
+// keys are the example's own bindings, on the outermost node. The text's node
+// is inside it, so the text's bindings come first, and a chord that they
+// don't use comes here. The clipboard's bindings are here because they go
+// through the Root, which flashes the copied text.
 type keys struct {
 	SelectAll, Copy, Cut, Paste, Clear key.Binding
 	Save, Quit                         key.Binding
@@ -23,10 +23,11 @@ func defaultKeys() keys {
 		Paste:     key.New("app.paste", "paste", "ctrl+v").WithWeight(1),
 		Clear:     key.New("app.clear", "clear selection", "esc").WithSecondary(),
 		Save:      key.New("app.save", "save", "ctrl+s").WithSecondary(),
-		// ctrl+c quits too, when nothing is selected to copy.
+		// ctrl+c also quits, but only when nothing is selected to copy.
 		Quit: key.New("app.quit", "quit", "ctrl+q", "ctrl+c").WithWeight(2),
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

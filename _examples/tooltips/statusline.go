@@ -9,13 +9,14 @@ import (
 	"bloomfx.dev/petals/help"
 )
 
-// statusline is the line at the bottom: a TooltipSink while tooltips go
-// there, and a hint otherwise, and the keys, from their bindings.
+// statusline is the line at the bottom. Its left side is a TooltipSink while
+// tooltips go there, and otherwise a hint. Its right side lists the keys,
+// from their bindings.
 type statusline struct {
 	st        *styles
 	bar       *help.Bar
-	focusKeys bloom.FocusKeyMap // the root's, for the hint
-	sink      bool              // tooltips go to the status line
+	focusKeys bloom.FocusKeyMap // the root's focus keys, for the hint
+	sink      bool              // whether tooltips go to the status line
 }
 
 func (s statusline) Layout(bloom.Context) bloom.Child {

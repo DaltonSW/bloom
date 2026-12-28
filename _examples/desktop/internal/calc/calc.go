@@ -2,9 +2,9 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package calc is the desktop's calculator app: a display, and a grid of
-// keys that take clicks. It is the most self contained of the components:
-// its keys change only its own state, so it tells the desktop nothing.
+// Package calc is the desktop's calculator app: a display, and a grid of keys
+// that take clicks. It is the most self-contained of the components. Its keys
+// change only its own state, so it never has to tell the desktop anything.
 package calc
 
 import (
@@ -18,15 +18,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Calc is the calculator. Its keys change it from their handlers, so it is
-// placed as a pointer.
+// Calc is the calculator. The handlers of its keys change it, so it is placed
+// by pointer.
 type Calc struct {
 	st theme.Styles
 
 	display string
 	acc     float64
 	op      string
-	fresh   bool // the next digit starts a new number
+	fresh   bool // whether the next digit starts a new number
 }
 
 // New returns a calculator showing 0.
@@ -36,8 +36,8 @@ func New() *Calc {
 	return c
 }
 
-// SetStyles sets the styles the calculator is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the calculator is drawn with. The calculator
+// keeps its own copy, which a [theme.ChangeMsg] in Update replaces.
 func (c *Calc) SetStyles(st theme.Styles) *Calc {
 	c.st = st
 	return c
@@ -60,11 +60,12 @@ var keys = []string{
 	"±", "0", ".", "=",
 }
 
-// ops are the keys that aren't digits.
+// ops are the keys drawn in the operators' style. "=" has a style of its own,
+// and "." is drawn like a digit.
 var ops = []string{"C", "⌫", "%", "÷", "×", "−", "+", "±"}
 
-// Layout is the calculator's display, and a grid of keys that take clicks
-// while the window can still be dragged by its title bar.
+// Layout shows the calculator's display above its grid of keys. The keys take
+// clicks, and the window can still be dragged by its title bar.
 func (c *Calc) Layout(bloom.Context) bloom.Child {
 	grid := make([]bloom.Child, len(keys))
 	for i, k := range keys {
@@ -136,10 +137,11 @@ func (c *Calc) set(v float64) {
 	c.display = strconv.FormatFloat(v, 'g', 12, 64)
 }
 
-// apply runs the operator waiting for the number just typed.
+// apply runs the pending operator on the number just typed. If no number was
+// typed after the operator, it does nothing.
 func (c *Calc) apply() {
 	if c.fresh && c.op != "" {
-		return // another operator replaces the last
+		return // the operator pressed now replaces the pending one
 	}
 	v := c.value()
 	switch c.op {

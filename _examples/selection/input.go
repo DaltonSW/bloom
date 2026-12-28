@@ -13,8 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// inputKeys are the note's bindings, besides the text it types, on its
-// node, so they work while it types.
+// inputKeys are the note's bindings, apart from the text typed into it. They
+// are on the note's node, and work only while it is being typed in.
 type inputKeys struct {
 	Left, Right, Home, End                         key.Binding
 	SelectLeft, SelectRight, SelectHome, SelectEnd key.Binding
@@ -39,18 +39,21 @@ func defaultInputKeys() inputKeys {
 
 var _ = key.Register(defaultInputKeys())
 
-// noteEditedMsg is the note changed, or its selection.
+// noteEditedMsg is sent when the note's text or its selection changes.
 type noteEditedMsg struct{}
 
-// noteDoneMsg is the note done with, as with esc.
+// noteDoneMsg is sent when typing in the note stops, which esc does.
 type noteDoneMsg struct{}
 
-// input is a one-line field of ASCII text, a byte to a cell. It implements
-// bloom.Editable: it keeps its own selection, whose Head is its caret, which
-// the arrows move and shift and the arrows extend, and which the mouse sets
-// with Select. Typing replaces what is selected. It is placed in the layout
-// by pointer, so that Select reaches it. While it types, its node captures
-// text, so typing "q" types it rather than quitting.
+// input is a one-line field of ASCII text, one byte to a cell. It implements
+// bloom.Editable, so it keeps its own selection. The Head of that selection
+// is the caret. The arrows move the caret, shift with the arrows extends the
+// selection, and the mouse sets it through Select. Typing replaces what is
+// selected.
+//
+// The input is placed in the layout by pointer, so that Select changes the
+// model's copy. While it is being typed in, its node captures text, so that
+// "q" types a letter instead of quitting.
 type input struct {
 	st     styles
 	keys   inputKeys
@@ -108,8 +111,8 @@ func (f *input) move(col int, extend bool) tea.Cmd {
 	return edited
 }
 
-// step moves the caret a character left, or right, onto the edge of the
-// selection when there is one.
+// step moves the caret one character left or right. If there is a selection,
+// it moves the caret to the selection's edge on that side instead.
 func (f *input) step(left bool) tea.Cmd {
 	from, to, head := f.sel.From().Col, f.sel.To().Col, f.sel.Head.Col
 	switch {
@@ -123,8 +126,9 @@ func (f *input) step(left bool) tea.Cmd {
 	return f.move(head+1, false)
 }
 
-// typeKey types text over the selection, and leaves every other key to the
-// field's bindings and the nodes around it.
+// typeKey handles a key that types text, by replacing the selection with it.
+// It leaves every other key to the field's bindings and to the nodes around
+// it.
 func (f *input) typeKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !key.IsText(msg) {
 		return nil, false
@@ -133,7 +137,8 @@ func (f *input) typeKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	return edited, true
 }
 
-// handlers are the field's key handlers, which work only while it types.
+// handlers returns the field's key handlers, which work only while it is
+// being typed in.
 func (f *input) handlers() []key.Handler {
 	km := f.keys
 	head := func() int { return f.sel.Head.Col }
@@ -156,7 +161,8 @@ func (f *input) handlers() []key.Handler {
 			f.replace(from, to, "")
 			return edited
 		}),
-		// A range the field makes itself is the selection at once.
+		// A selection that the field makes itself becomes the program's
+		// selection at once.
 		key.Do(km.SelectAll, func() tea.Cmd {
 			f.sel = bloom.Range{Head: bloom.Pos{Col: len(f.text)}}
 			return edited
@@ -173,16 +179,15 @@ func (f *input) handlers() []key.Handler {
 	return hs
 }
 
-// Layout implements [bloom.Child]: the field draws its own cells, so it is
-// placed with bloom.View, and takes keys on its node while it types. A
-// click on it starts typing.
+// Layout implements [bloom.Child]. The field draws its own cells, so it is
+// placed with bloom.View. Its key handlers are on its node, and a click on it
+// starts typing.
 func (f *input) Layout(bloom.Context) bloom.Child {
 	return bloom.Row(bloom.Fill(bloom.View(f)).ID(f.id).Keys(f.handlers()...).
 		On(on.Click(func() tea.Cmd { f.typing = true; return nil })))
 }
 
-// replace replaces the text from from up to to with s, leaving the caret
-// after it.
+// replace replaces text[from:to] with s, and leaves the caret after s.
 func (f *input) replace(from, to int, s string) {
 	f.text = f.text[:from] + s + f.text[to:]
 	f.sel = bloom.Range{Anchor: bloom.Pos{Col: from + len(s)}, Head: bloom.Pos{Col: from + len(s)}}

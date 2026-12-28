@@ -6,9 +6,10 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the app's own bindings. Quit goes on the outermost node, as a
-// priority binding, so it works while typing and past the dialogs, which
-// are modal layers that keys stop at. Close goes on each dialog.
+// keys are the app's own bindings. Quit is a priority binding on the
+// outermost node, so it works while typing. It also works while a dialog is
+// open, although a dialog is a modal layer, which other keys don't go past.
+// Close goes on each dialog.
 type keys struct {
 	Quit, Close key.Binding
 }
@@ -20,5 +21,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

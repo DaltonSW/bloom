@@ -15,9 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// paneSizes are how wide the panes are: fixed, or sharing the width by
-// weight down to a minimum. Those with a priority collapse as the terminal
-// narrows, the lowest first.
+// paneSizes says how wide each pane is. A pane has a fixed width, or grows by
+// weight to share what is left, down to a minimum. Panes with a collapse
+// priority collapse as the terminal narrows, lowest first.
 var paneSizes = map[bloom.ID]struct {
 	fixed    int
 	grow     int
@@ -30,18 +30,20 @@ var paneSizes = map[bloom.ID]struct {
 	paneServices: {grow: 3, min: 26},
 }
 
-// Panes glide to their new places and sizes as they are zoomed, and a
-// dragged pane trails the pointer a little, and glides into its place when
-// dropped.
+// glide moves panes to their new places and sizes as they are zoomed. It also
+// makes a dragged pane trail the pointer a little, and glide into its place
+// when dropped.
 var glide = anim.Spring(14, 0.85)
 
-// Panes making way for a dragged pane fly to their new places: their cells
-// take off from where they were and land where they go, over this long.
+// flight moves the panes that make way for a dragged pane. Their cells take
+// off from where they were and land where they go, over this duration.
 var flight = []anim.Option{anim.Duration(800 * time.Millisecond), anim.Ease(anim.Linear)}
 
-// dragLayer floats the dragged pane under the pointer, held where it was
-// grabbed, over a shadow. It has the pane's ID, so it carries on from where
-// the pane was, and the pane carries on from it when dropped.
+// dragLayer returns a layer that floats the dragged pane under the pointer,
+// over a shadow. The pointer stays where it grabbed the pane. The layer has
+// the pane's ID, so its animation continues from the pane's place in the row.
+// When the pane is dropped, its animation continues from the layer in the
+// same way.
 func (m *model) dragLayer() bloom.LayerNode {
 	at := m.at.Sub(m.grab)
 	return bloom.Layer(m.pane(m.dragging)).
@@ -53,9 +55,10 @@ func (m *model) dragLayer() bloom.LayerNode {
 		Animate(glide)
 }
 
-// slot is pane id's place in the row: sharing the width, all of it while
-// zoomed, or none while another pane is. While the pane is dragged, its
-// place is left empty, for the other panes to fly into as they move.
+// slot returns the place of pane id in the row. The pane shares the width, or
+// takes all of it while zoomed, or none while another pane is zoomed. While
+// the pane is dragged, its place is left empty, and the other panes fly into
+// the space it leaves as it moves along the row.
 func (m *model) slot(id bloom.ID) bloom.SlotNode {
 	if id == m.dragging {
 		size := paneSizes[id]
@@ -81,8 +84,9 @@ func (m *model) slot(id bloom.ID) bloom.SlotNode {
 	return s.ID(id).Animate(flight...).MoveWith(fx.Fly{Seed: uint32(len(id))}) //nolint:gosec // IDs are short.
 }
 
-// pane boxes the pane's content under its title, which, except for the
-// sidebar's, can be dragged to move the pane, and double clicked to zoom.
+// pane returns pane id: its content in a box, under its title. The title can
+// be dragged to move the pane, and double clicked to zoom it. The sidebar's
+// title does neither.
 func (m *model) pane(id bloom.ID) bloom.Child {
 	var body bloom.Child
 	switch id {
@@ -98,14 +102,15 @@ func (m *model) pane(id bloom.ID) bloom.Child {
 
 	box, title := m.st.pane, m.st.title
 	if id == m.dragging {
-		// Lifted, it brings its own background over the panes beneath.
+		// A lifted pane has its own background, to cover the panes beneath
+		// it.
 		box, title = m.st.lifted, m.st.grabbed
 	}
 
 	head := bloom.Text(string(id)).Style(title)
 	if id != paneTints {
-		// The title has an ID of its own, by which bloom follows the drag of
-		// it as the pane moves from the row to its own layer.
+		// The title has its own ID. With it, bloom keeps following the drag
+		// when the pane moves from the row to its own layer.
 		head = bloom.Text("⠿ "+string(id)).Style(title).HoverStyle(m.st.grabbed).ID(id.Sub("title")).On(
 			on.Drag(func(e on.Event) tea.Cmd { return m.drag(id, e) }),
 			on.DoubleClick(func() tea.Cmd { return m.zoom(id) }),
@@ -114,10 +119,10 @@ func (m *model) pane(id bloom.ID) bloom.Child {
 	return bloom.Box(box, bloom.Column(head, bloom.Fixed(1, nil), bloom.Fill(body)))
 }
 
-// drag lifts pane id out of the row once its title is dragged, to float
-// under the pointer, and moves its place in the row to wherever the pointer
-// is. The other panes glide out of the way, and when it is dropped, it
-// glides into its place.
+// drag handles a drag of pane id's title. It lifts the pane out of the row,
+// to float under the pointer, and moves the pane's slot in the row to where
+// the pointer is. The other panes fly out of the way. When the pane is
+// dropped, it glides into its slot.
 func (m *model) drag(id bloom.ID, e on.Event) tea.Cmd {
 	if e.Done {
 		m.dragging = ""
@@ -133,9 +138,10 @@ func (m *model) drag(id bloom.ID, e on.Event) tea.Cmd {
 	}
 	m.at = e.Screen
 
-	// The pane goes after the last of the others on screen whose middle the
-	// pointer is past, or before the first on screen if it is past none, so
-	// panes collapsed out of sight keep their places around it.
+	// Find the pane's new place in the order. It goes after the last pane on
+	// screen whose middle is left of the pointer. If there is none, it goes
+	// before the first pane on screen. Panes that are collapsed out of sight
+	// don't count, so they keep their places around it.
 	others := slices.DeleteFunc(slices.Clone(m.order), func(p bloom.ID) bool { return p == id })
 	i, placed := slices.Index(m.order, id), false
 	for j, p := range others {
@@ -152,7 +158,8 @@ func (m *model) drag(id bloom.ID, e on.Event) tea.Cmd {
 	return nil
 }
 
-// zoom gives pane id the full width, or gives the others theirs back.
+// zoom gives pane id the full width. If it already has that, zoom gives the
+// other panes their width back.
 func (m *model) zoom(id bloom.ID) tea.Cmd {
 	m.zooming = true
 	if m.zoomed == id {

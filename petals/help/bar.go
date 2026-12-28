@@ -19,28 +19,31 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Bar is a line of hints of the bindings in effect, for a footer, a status
-// bar or a dialog's border, each a click away from running. It reads them
-// from the [bloom.Root] as it's laid out, so it follows the focus and every
-// binding's [key.Handler.When], and a key rebound in the app's keymap. Make
-// one with [NewBar]; it's a [bloom.Child] of its own.
+// Bar is a line of hints for the bindings in effect, for a footer, a status
+// bar or a dialog's border. A click on a hint runs its binding. Make one
+// with [NewBar], and place it in the layout as a [bloom.Child].
 //
-// A bar is as wide as its hints, up to the width it's given: in a slot
-// sized by its content, such as [bloom.Auto] or a box's edge, it takes only
-// what it needs. Where they don't all fit, those of the lowest
-// [key.Binding.Weight] are left out first, those dimmed before the rest,
-// and the last before the first.
+// The bar reads the bindings from the [bloom.Root] each time it's laid out.
+// It therefore follows the focus, every binding's [key.Handler.When], and
+// keys rebound in the app's keymap.
 //
-// It shows the bindings of a [key.Binding.Group] as one hint, of each one's
-// key, such as "↑↓ move", and leaves [key.Binding.Secondary] ones to the
-// [Overlay]. It lists them by [key.Binding.Order], lowest first, and those
-// of the same in the order keys reach them.
+// A bar is as wide as its hints, up to the width it's given. In a slot sized
+// by its content, such as [bloom.Auto] or a box's edge, it takes only the
+// width it needs. If the hints don't all fit, those with the lowest
+// [key.Binding.Weight] are left out first. Among those, dimmed hints go
+// before the others, and later hints before earlier ones.
 //
-// A bar ends with the binding of ID [Bar.More], help's toggle by default,
-// where the bindings have it, such as from an [Overlay], and Annotate
-// doesn't make it [key.Binding.Secondary] or [key.Binding.Hidden]: it then
-// reads "more" while hints are left out, and lists them in its tooltip.
-// Without one, the bar ends with [BarStyles.MoreMark] in their place.
+// The bindings of a [key.Binding.Group] are shown as one hint with all their
+// keys, such as "↑↓ move". [key.Binding.Secondary] bindings are left to the
+// [Overlay]. Hints are listed by [key.Binding.Order], lowest first, and
+// hints with the same order are in the order keys reach them.
+//
+// The bar ends with the binding whose ID is set by [Bar.More], which is
+// help's toggle by default. That binding must be in effect, for example from
+// an [Overlay], and Annotate must not make it [key.Binding.Secondary] or
+// [key.Binding.Hidden]. While hints are left out, it reads "more", and its
+// tooltip lists them. Without that binding, [BarStyles.MoreMark] is shown
+// instead while hints are left out.
 type Bar struct {
 	id       bloom.ID
 	root     *bloom.Root
@@ -50,7 +53,7 @@ type Bar struct {
 	more     string
 }
 
-// NewBar returns a bar of the bindings of root, the program's, with the
+// NewBar returns a bar of the bindings of root, the program's Root, with the
 // default styles.
 func NewBar(root *bloom.Root) *Bar {
 	m := &Bar{
@@ -65,20 +68,20 @@ func NewBar(root *bloom.Root) *Bar {
 // ID returns the ID of the bar's node.
 func (m *Bar) ID() bloom.ID { return m.id }
 
-// SetID sets the ID of the bar's node, in place of the one [NewBar] made.
+// SetID replaces the ID that [NewBar] made for the bar's node.
 func (m *Bar) SetID(id bloom.ID) *Bar { m.id = id; return m }
 
-// Look sets how the hints are set apart: [Dots] unless it's set.
+// Look sets how the hints are set apart. The default is [Dots].
 func (m *Bar) Look(l Look) *Bar { m.look = l; m.styles.Reset(); return m }
 
-// Styles sets how the bar looks, whatever the theme, in place of those of its
-// [Bar.Look].
+// Styles sets how the bar looks, whatever the theme. It replaces the styles
+// that [Bar.Look] gives.
 func (m *Bar) Styles(s BarStyles) *Bar { m.styles.Set(s); return m }
 
-// StylesFunc sets fn to give the styles each time the bar is drawn, for the
-// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
-// those of its [Bar.Look]. It runs each time, so styles that are slow to make
-// are best kept until what they're made from changes.
+// StylesFunc sets fn to return the styles for the theme and layer the bar is
+// drawn on (see [bloom.Context.Theme]). It replaces the styles that
+// [Bar.Look] gives. fn runs each time the bar is drawn, so cache styles that
+// are slow to make until what they're made from changes.
 func (m *Bar) StylesFunc(fn func(sc style.Scope) BarStyles) *Bar {
 	m.styles.Func(fn)
 	return m
@@ -86,8 +89,8 @@ func (m *Bar) StylesFunc(fn func(sc style.Scope) BarStyles) *Bar {
 
 func (m *Bar) st() BarStyles { return m.styles.Get() }
 
-// Annotate sets fn to fill in each hint as it's listed, as the bindings
-// don't say themselves, such as whether its action can run:
+// Annotate sets fn to fill in what a binding doesn't say itself, such as
+// whether its action can run. fn is called for each hint as it's listed:
 //
 //	bar.Annotate(func(h *help.Hint) {
 //		switch h.ID {
@@ -98,27 +101,30 @@ func (m *Bar) st() BarStyles { return m.styles.Get() }
 //		}
 //	})
 //
-// It can change what a hint shows, too: [key.Binding.Help], the key as
-// shown, the label, and the [key.Binding.Group], Secondary, Order and
-// Weight the keymap gave it. Setting [key.Binding.Hidden] leaves it out.
-// It's called as the bar is laid out, so it should be quick. Give an
-// [Overlay] the same, so the two agree.
+// fn can also change what a hint shows: its [key.Binding.Help], which is the
+// key as shown, its label, and the [key.Binding.Group], Secondary, Order and
+// Weight from the keymap. Setting [key.Binding.Hidden] leaves the hint out.
+//
+// fn is called each time the bar is laid out, so it should be quick. Give an
+// [Overlay] the same function, so that the two agree.
 func (m *Bar) Annotate(fn func(h *Hint)) *Bar { m.annotate = fn; return m }
 
-// More sets the ID of the binding the bar ends with, help's toggle by
-// default, such as an app's own binding that opens its help.
+// More sets the ID of the binding the bar ends with. The default is help's
+// toggle. Use it, for example, for an app's own binding that opens its help.
 func (m *Bar) More(id string) *Bar { m.more = id; return m }
 
-// Hints returns the hints the bar shows, from the bindings in effect,
-// annotated, by [key.Binding.Order], then in the order keys reach them, but
-// for the one it ends with, such as for a footer of the app's own.
+// Hints returns the annotated hints of the bindings in effect that the bar
+// lists, before any are left out for lack of space. They are sorted by
+// [key.Binding.Order], then by the order keys reach them. The binding the
+// bar ends with isn't included. Use it, for example, to draw a footer of the
+// app's own.
 func (m *Bar) Hints() []Hint {
 	out, _, _ := m.hints()
 	return out
 }
 
-// hints returns the hints the bar shows, and the binding it ends with, as
-// the bindings have it, and whether they have it.
+// hints returns the hints the bar lists, and more, the binding it ends with.
+// ok is whether that binding is in effect.
 func (m *Bar) hints() (hints []Hint, more key.Binding, ok bool) {
 	st := m.st()
 	for _, s := range m.root.Bindings() {
@@ -155,15 +161,15 @@ func (m *Bar) hints() (hints []Hint, more key.Binding, ok bool) {
 	return hints, more, ok
 }
 
-// byOrder sorts hints by their [key.Binding.Order], lowest first, keeping
-// the order keys reach those of the same.
+// byOrder sorts hints by their [key.Binding.Order], lowest first. Hints with
+// the same order stay in the order keys reach them.
 func byOrder(hints []Hint) {
 	slices.SortStableFunc(hints, func(a, b Hint) int { return a.Order - b.Order })
 }
 
-// join adds m to g, the hint of its group: g takes the keys of each of its
-// members, split by sep but where each is an arrow, as in "↑↓", the highest
-// weight of them, and the lowest order.
+// join adds m to g, the hint of its group. g shows the keys of all its
+// members, separated by sep, or by nothing if each is an arrow, as in "↑↓".
+// It takes the highest weight and the lowest order of its members.
 func (g *Hint) join(m Hint, sep string) {
 	m.Members = nil
 	g.Members = append(g.Members, m)
@@ -175,9 +181,9 @@ func (g *Hint) join(m Hint, sep string) {
 	g.Help = strings.Join(keys, sep)
 }
 
-// groupKeys returns how a hint of a group shows the keys of its members,
-// and what goes between them: sep, but where each is an arrow, as in "↑↓",
-// which read apart without one.
+// groupKeys returns the keys that a group's hint shows for its members, and
+// what goes between them. That is sep, or nothing if every key is an arrow,
+// as in "↑↓", because arrows are easy to tell apart without one.
 func groupKeys(members []Hint, sep string) (keys []string, between string) {
 	keys = make([]string, len(members))
 	arrows := true
@@ -195,9 +201,10 @@ func groupKeys(members []Hint, sep string) (keys []string, between string) {
 	return keys, sep
 }
 
-// memberKey is how a hint of a group shows b's key: as help shows it alone,
-// but the first of the keys its [key.Binding.Help] names, such as "↑" of
-// "↑/k", as the others would read as more of the group.
+// memberKey returns b's key as a group's hint shows it. That is how help
+// shows the key alone, but if [key.Binding.Help] names several keys, only
+// the first. For example, "↑/k" gives "↑", because the "k" would look like
+// another member of the group.
 func memberKey(b key.Binding) string {
 	if b.Help == "" {
 		return b.Glyph()
@@ -208,8 +215,8 @@ func memberKey(b key.Binding) string {
 	return b.Help
 }
 
-// run returns a function that runs the binding with id, for a hint's
-// click.
+// run returns a function for a hint's click, which runs the binding with the
+// given id.
 func (m *Bar) run(id string) func() tea.Cmd {
 	return func() tea.Cmd {
 		cmd, _ := m.root.Run(id)
@@ -220,15 +227,15 @@ func (m *Bar) run(id string) func() tea.Cmd {
 // barItem is a hint as the bar draws it.
 type barItem struct {
 	h    Hint
-	text string // its key and label, drawn
-	w    int    // its width, as a segment where it is one
-	// keys are the parts of text of a group's hint, its members' keys each
-	// a part of its own, which a click runs, with run the ID of the binding
-	// it runs, or "".
+	text string // the key and label, with their styles
+	w    int    // the width, including the segment's if it's drawn as one
+	// keys splits the text of a group's hint into parts, so that a click on
+	// each member's key runs that member. It's empty for other hints.
 	keys []itemPart
 }
 
-// itemPart is a part of a hint of a group.
+// itemPart is a part of a group's hint. run is the ID of the binding that a
+// click on it runs, or "" for none.
 type itemPart struct {
 	text, run string
 }
@@ -276,8 +283,8 @@ func (m *Bar) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Box(st.Bar, bloom.Row(parts...)).ID(m.id)
 }
 
-// total is how wide items are, split by the separator, with more after
-// them, unless it's empty.
+// total returns the width of items with separators between them, followed by
+// more, unless more is empty.
 func (st *BarStyles) total(items []barItem, more barItem) int {
 	sep := ansi.StringWidth(st.Sep)
 	w := 0
@@ -290,9 +297,10 @@ func (st *BarStyles) total(items []barItem, more barItem) int {
 	return w + more.w
 }
 
-// drop leaves items out until the rest fit in width, with more after them:
-// the lowest weight first, the dimmed of those first, and of those the
-// last first. It returns those kept, in order, and the hints left out.
+// drop leaves items out until the others fit in width with more after them.
+// The lowest weight goes first. Among equal weights, dimmed hints go first,
+// and then the last first. It returns the items kept, in order, and the
+// hints left out.
 func (st *BarStyles) drop(items []barItem, more barItem, width int) (kept []barItem, dropped []Hint) {
 	order := make([]int, len(items))
 	for i := range order {
@@ -377,8 +385,9 @@ func (st *BarStyles) item(h Hint) barItem {
 	return it
 }
 
-// moreItem returns the hint of end, the binding the bar ends with, while
-// some hints are left out, or, without it, the mark that says so.
+// moreItem returns the last item of the bar while some hints are left out.
+// With ok set, it's the hint of end, the binding the bar ends with.
+// Otherwise it's the mark that says hints are missing.
 func (st *BarStyles) moreItem(end key.Binding, ok bool) barItem {
 	if !ok {
 		return barItem{text: st.SepStyle.Render(st.MoreMark), w: ansi.StringWidth(st.MoreMark)}
@@ -390,9 +399,9 @@ func (st *BarStyles) moreItem(end key.Binding, ok bool) barItem {
 // segmented reports whether hints are drawn as segments.
 func (st *BarStyles) segmented() bool { return style.HasColor(st.Segment.GetBackground()) }
 
-// node returns it as a node of the bar, which click runs, if it isn't nil,
-// with a tooltip saying why it can't run, or may not. Of a group's hint,
-// each key runs its own binding instead.
+// node returns it as a node of the bar. If click isn't nil, a click on the
+// node runs it. In a group's hint, a click on each key runs that key's
+// binding instead. The tooltip says why the hint can't run, or might not.
 func (st *BarStyles) node(it barItem, click func() tea.Cmd, run func(id string) func() tea.Cmd) bloom.BoxNode {
 	var text bloom.Child = bloom.Text(it.text).NoWrap()
 	if len(it.keys) > 0 {
@@ -418,14 +427,15 @@ func (st *BarStyles) node(it barItem, click func() tea.Cmd, run func(id string) 
 	}
 	node := bloom.Box(lipgloss.NewStyle(), text).Tooltip(feedback.Tip(it.h.Status, it.h.Why))
 	if click != nil {
-		// The fill under the pointer is the box's, which the hint's own
-		// styles draw over.
+		// The hover fill is on the box, and the hint's own styles are drawn
+		// over it.
 		node = node.HoverStyle(st.Hover)
 	}
 	return clickable(node, click)
 }
 
-// clickable returns node running click when clicked, if it isn't nil.
+// clickable returns node with click run when it's clicked, or node unchanged
+// if click is nil.
 func clickable(node bloom.BoxNode, click func() tea.Cmd) bloom.BoxNode {
 	if click == nil {
 		return node
@@ -433,8 +443,8 @@ func clickable(node bloom.BoxNode, click func() tea.Cmd) bloom.BoxNode {
 	return node.On(on.Click(click))
 }
 
-// moreTip is the tooltip of the bar's last hint, listing the hints left
-// out.
+// moreTip returns the tooltip of the bar's last item, which lists the hints
+// left out.
 func moreTip(dropped []Hint, end key.Binding, ok bool) string {
 	var sb strings.Builder
 	sb.WriteString("Also ")

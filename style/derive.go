@@ -11,7 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Slot is one of the terminal's 16 colors, as ANSI numbers them.
+// Slot is one of the terminal's 16 colors, numbered as in ANSI.
 type Slot uint8
 
 // Slots.
@@ -51,45 +51,48 @@ func (s Slot) String() string {
 func (s Slot) normal() Slot { return s & 7 }
 func (s Slot) bright() Slot { return s | 8 }
 
-// Colors is what [Derive] works a palette out from: a background, its text,
-// and the terminal's 16 colors, any of which may be unknown. They're the
-// terminal's own, as it reports them, or a tint's, or a brand's.
+// Colors is what [Derive] builds a palette from: a background color, a text
+// color, and the terminal's 16 colors. Any of them may be unknown. They can
+// be the colors that the terminal reports as its own, or come from a tint or
+// a brand.
 type Colors struct {
-	// Bg and Fg are the background and its text. Either nil leaves the
-	// palette at the terminal's 16 colors, as nothing can be shaded from an
-	// unknown background.
+	// Bg is the background and Fg is the text on it. If either is nil, the
+	// palette uses the terminal's 16 colors, because nothing can be shaded
+	// from an unknown background.
 	Bg, Fg color.Color
-	// ANSI is the 16 colors. An unknown one (nil) is drawn as the terminal's
-	// own slot, and estimated where it has to be mixed, such as into a soft
-	// fill.
+	// ANSI holds the 16 colors, by [Slot]. An unknown color (nil) is drawn
+	// as the terminal's own slot. Where it has to be mixed, such as into a
+	// soft fill, it is estimated.
 	ANSI [16]color.Color
-	// Primary and Secondary are the slots the [Primary] and [Secondary]
-	// tones take. Black, the zero value, is the default: blue and magenta.
+	// Primary and Secondary are the slots for the [Primary] and [Secondary]
+	// tones. Black, the zero value, means the default, which is blue for
+	// Primary and magenta for Secondary.
 	Primary, Secondary Slot
-	// Paint is whether the background is painted with Bg. Without it, the
-	// page is left as the terminal's own, and only what's shaded off it is
-	// painted.
+	// Paint is whether the page's background is painted with Bg. If it is
+	// false, the page keeps the terminal's own background, and only surfaces
+	// shaded from it are painted.
 	Paint bool
-	// Flat draws every surface as the background, so lines set them apart
-	// instead of shades.
+	// Flat draws every surface in the color of the background. Lines then
+	// set surfaces apart instead of shades.
 	Flat bool
 }
 
-// Derive works out a palette from c, fitted to depth d. With no colors at
-// all it's the terminal's own 16, which suit it whether it's dark or light:
+// Derive builds a palette from c, fitted to depth d. With no colors at all,
+// the palette is the terminal's own 16, which suit both dark and
+// light terminals:
 //
 //	p := style.Derive(style.Colors{}, style.Depth16)
 //
-// Given the background and text, as the terminal reports them with
-// [tea.BackgroundColorMsg] and [tea.ForegroundColorMsg], surfaces are
-// shaded off the background, in true color or 256, each layer at least as
-// far off the one under it on a light page as on a dark one:
+// Given the background and text colors, surfaces are shaded from the
+// background, in true color or 256 colors. The terminal reports these two
+// colors with [tea.BackgroundColorMsg] and [tea.ForegroundColorMsg]. The
+// layers are at least as far apart on a light page as on a dark one:
 //
 //	p := style.Derive(style.Colors{Bg: bg, Fg: fg}, style.DepthTrue)
 //
-// Text, marks and lines are kept readable against what they're drawn on,
-// moving a color's lightness but keeping its hue. With 256 colors,
-// neighboring shades are kept from snapping to the same color.
+// Text, marks and lines are kept readable against what they are drawn on. To
+// do that, a color's lightness is changed but its hue is kept. With 256
+// colors, neighboring shades are kept from becoming the same color.
 //
 // [tea.BackgroundColorMsg]: https://pkg.go.dev/charm.land/bubbletea/v2#BackgroundColorMsg
 // [tea.ForegroundColorMsg]: https://pkg.go.dev/charm.land/bubbletea/v2#ForegroundColorMsg
@@ -104,33 +107,37 @@ func Derive(c Colors, d Depth) Palette {
 		p = newDeriver(c, d).palette()
 	}
 	// Something selected on the selected row, such as a chosen tab in it,
-	// takes the row's pressed shade: a step off the row, as bubbletint's
-	// roles have it, where a selected row can't be selected again.
+	// takes the row's pressed shade, which is one step off the row.
+	// bubbletint's roles have no such shade, because a selected row can't be
+	// selected again there.
 	p.SelectedRow.Selected = p.SelectedRow.Active
 	return p
 }
 
-// Contrast floors, as WCAG contrast ratios, as bubbletint's roles keep them.
+// Minimum contrasts, as WCAG contrast ratios. bubbletint's roles use the
+// same ones. minStep is a distance instead.
 const (
-	minFg     = 4.8  // body text, a little over AA, so muted text fits below it
+	minFg     = 4.8  // body text, a little over AA so that muted text fits below it
 	minText   = 4.5  // muted text: WCAG 2.2 AA
 	minColor  = 3.5  // tones as text and marks
 	minSubtle = 2.6  // hints, placeholders and disabled text
 	minLine   = 1.45 // outlines and dividers
-	minInset  = 1.1  // a well, just visible as its own area
-	minStep   = 0.02 // how far a state moves to show, in OKLab
+	minInset  = 1.1  // an inset, just visible as its own area
+	minStep   = 0.02 // how far a state must differ to show, in OKLab
 )
 
-// The least each layer is shaded off the one under it, in OKLab, so a light
-// theme's layers stand as far apart as a dark theme's do: a light page's
-// shades are a smaller share of the way to its text.
+// The minimum distance of each layer from the one under it, in OKLab. A
+// light page's shades are a smaller share of the way to its text. Without a
+// minimum, the layers of a light theme would be closer together than those
+// of a dark one.
 const (
 	minSurfaceStep = 0.022 // the surface off the background
 	minRaisedStep  = 0.022 // raised off the surface
 	minOverlayStep = 0.04  // the overlay off raised
 )
 
-// slotOf is the slot a tone takes, and false for [Neutral], which has none.
+// slotOf returns the slot for a tone. It returns false for [Neutral], which
+// has none.
 func (c Colors) slotOf(t Tone) (Slot, bool) {
 	switch t {
 	case Primary:
@@ -156,31 +163,32 @@ func (c Colors) slotOf(t Tone) (Slot, bool) {
 	return Black, false
 }
 
-// noColorAttr is what marks a tone where nothing is colored, so the louder
-// tones still stand out.
+// noColorAttr holds the attributes that mark a tone where there is no color,
+// so that the louder tones still stand out.
 var noColorAttr = [numTones]Attr{
 	Neutral: Faint, Primary: Bold, Secondary: Italic, Warning: Bold, Danger: Bold | Italic,
 }
 
-// basic is the palette for the terminal's 16 colors, or, with mono, for
-// none. Nothing is shaded: every layer is the terminal's background, so
-// lines set surfaces apart, and attributes stand in for each state.
+// basic returns the palette for the terminal's 16 colors, or for no colors
+// if mono is set. Nothing is shaded, so every layer is the terminal's
+// background. Lines set surfaces apart, and attributes show each state.
 func basic(c Colors, mono bool) Palette {
 	dark := c.Bg == nil || rgbOf(c.Bg).dark()
 	p := Palette{Depth: Depth16, Dark: dark}
 	if mono {
 		p.Depth = DepthNone
 	}
-	// toneColor is a tone's slot, and the slot of its other brightness,
-	// which its fill takes under the pointer; nil for none.
+	// toneColor returns a tone's slot as a color, and the same slot in its
+	// other brightness, which the tone's fill takes when hovered or pressed.
+	// Both are nil if the tone has no color.
 	toneColor := func(t Tone) (tc, other color.Color) {
 		s, ok := c.slotOf(t)
 		if !ok || mono {
 			return nil, nil
 		}
-		// The normal slots are the ones a terminal's palette is made to read
-		// on its background; the bright ones read better on a dark one we
-		// know of.
+		// A terminal's palette is designed so that the normal slots are
+		// readable on its background. If the background is known to be dark,
+		// the bright slots are more readable.
 		if c.Bg != nil && dark {
 			s = s.bright()
 		}
@@ -201,13 +209,14 @@ func basic(c Colors, mono bool) Palette {
 		Line:          Swatch{Color: line},
 		OnControl:     Swatch{Attr: pick(mono, Underline, Reverse)},
 	}
-	// Pressed, a neutral control is the terminal's gray in reverse video,
-	// as a toned one takes its other brightness.
+	// When pressed, a neutral control is the terminal's gray in reverse
+	// video. A toned control takes its other brightness instead.
 	g.ControlHover, g.ControlActive = g.Hover, Swatch{}
 	g.OnControlHover, g.OnControlActive = g.OnControl, Swatch{Color: line, Attr: Reverse}
 	if mono {
-		// With no color, it's underlined, so it differs from a toned one,
-		// reversed; under the pointer it's reversed too, and pressed, bold.
+		// With no color, a neutral control is underlined, so that it differs
+		// from a toned one, which is reversed. When hovered it is reversed
+		// too, and when pressed it is also bold.
 		g.ControlHover, g.ControlActive = Swatch{Attr: Reverse}, Swatch{Attr: Reverse | Bold}
 		g.OnControlActive = Swatch{}
 	}
@@ -219,8 +228,9 @@ func basic(c Colors, mono bool) Palette {
 		}
 		onFill := Swatch{Color: tc, Attr: Reverse}
 		if mono && t == Neutral {
-			// Toned fills are reversed; a neutral one is underlined, so the
-			// way out of a dialog still differs from the way on.
+			// Toned fills are reversed, but a neutral fill is underlined. A
+			// dialog's cancel button therefore still differs from its
+			// main button.
 			onFill = Swatch{Attr: Underline | Bold}
 		}
 		ts := ToneSet{
@@ -236,13 +246,14 @@ func basic(c Colors, mono bool) Palette {
 		}
 		switch {
 		case other != nil:
-			// Under the pointer, the fill takes its color's other
-			// brightness, which shows on any terminal's palette.
+			// When hovered or pressed, the fill takes the color's other
+			// brightness, which shows with any terminal's palette.
 			ts.FillHover, ts.FillActive = Swatch{}, Swatch{}
 			ts.OnFillHover, ts.OnFillActive = reversedStates(other)
 		case mono && t != Neutral:
-			// Pressed, a reversed fill turns back, underlined, as under the
-			// pointer it's italic.
+			// When pressed, the fill is no longer reversed, and is
+			// underlined. That differs from hover, where the fill is
+			// reversed and italic.
 			ts.OnFillActive = Swatch{}
 		}
 		*g.Tone(t) = ts
@@ -251,22 +262,22 @@ func basic(c Colors, mono bool) Palette {
 	for _, l := range Layers() {
 		*p.On(l) = g
 	}
-	// The selected row is reversed, and so is everything on it, so text
-	// doesn't break the fill.
+	// The selected row is reversed. Everything on it is reversed too, so
+	// that text doesn't break up the row's fill.
 	sel := &p.SelectedRow
 	for _, s := range sel.swatches() {
 		s.Attr |= Reverse
 	}
-	// Pressed, a fill turns back, so it shows apart from under the pointer,
-	// as it does on the page.
+	// When pressed, a fill on the row isn't reversed, just as on the page.
+	// It then differs from a hovered one.
 	sel.ControlActive, sel.OnControlActive = g.ControlActive, g.OnControlActive
 	for _, t := range Tones() {
 		sel.Tone(t).FillActive, sel.Tone(t).OnFillActive = g.Tone(t).FillActive, g.Tone(t).OnFillActive
 	}
 	if mono {
-		// A neutral control reversed with the row is as it is under the
-		// pointer on the page, so under the pointer here it turns back, and
-		// pressed, it's only bold.
+		// At rest, a neutral control on the row is reversed, which is how a
+		// hovered one looks on the page. On the row, a hovered control is
+		// therefore not reversed, and a pressed one is only bold.
 		sel.ControlHover, sel.OnControlHover = Swatch{}, Swatch{Attr: Underline}
 		sel.ControlActive = Swatch{Attr: Bold}
 	}
@@ -280,8 +291,9 @@ func pick[T any](cond bool, ifTrue, ifFalse T) T {
 	return ifFalse
 }
 
-// reference is an estimate of each slot, for mixing a slot the terminal
-// hasn't reported into a shade: a soft fill only needs its hue roughly.
+// reference holds an estimate of each slot's color. It is used to mix a slot
+// that the terminal hasn't reported into a shade. That works because a soft
+// fill only needs the approximate hue.
 var reference = [16]rgb{
 	{0.12, 0.12, 0.12},
 	{0.80, 0.24, 0.26},
@@ -301,16 +313,18 @@ var reference = [16]rgb{
 	{0.98, 0.98, 0.98},
 }
 
-// toneSrc is a tone's color: c, to derive from, and, where the terminal
-// didn't report it, slot, its own slot to draw it as.
+// toneSrc is the color of a tone. c is the color to derive from. If the
+// terminal didn't report the tone's color, slot is the terminal's own slot
+// to draw it with.
 type toneSrc struct {
 	c    rgb
 	slot color.Color // nil when c is the tone's real color
-	// other is slot's other brightness, which its fill takes under the
-	// pointer.
+	// other is slot in its other brightness, which the tone's fill takes
+	// when hovered or pressed.
 	other color.Color
-	// fill and on are the tone's solid fill and its text, at rest, under the
-	// pointer and pressed, which are the same on every ground.
+	// fill and on are the tone's solid fill and the text on it. Each holds
+	// the look at rest, hovered and pressed, in that order. They are the
+	// same on every ground.
 	fill, on [3]Swatch
 }
 
@@ -318,7 +332,7 @@ type deriver struct {
 	c      Colors
 	depth  Depth
 	dark   bool
-	bg, fg rgb // the page's background, and its text, kept readable on it
+	bg, fg rgb // the page's background, and its text, made readable on the background
 	span   float64
 	tones  [numTones]toneSrc
 }
@@ -341,11 +355,11 @@ func newDeriver(c Colors, d Depth) *deriver {
 	return dr
 }
 
-// byDark is ifDark on a dark background, and ifLight on a light one.
+// byDark returns ifDark on a dark background, and ifLight on a light one.
 func (d *deriver) byDark(ifDark, ifLight float64) float64 { return pick(d.dark, ifDark, ifLight) }
 
-// toneOf works out a tone's color: its bright slot, unless that's gray, as
-// some palettes' brights are, then its normal slot.
+// toneOf returns a tone's color. It uses the tone's bright slot, or its
+// normal slot if the bright one is gray, as it is in some palettes.
 func (d *deriver) toneOf(t Tone) toneSrc {
 	s, ok := d.c.slotOf(t)
 	if !ok {
@@ -361,10 +375,13 @@ func (d *deriver) toneOf(t Tone) toneSrc {
 	return toneSrc{c: reference[s.normal()], slot: ansi.BasicColor(s.normal()), other: ansi.BasicColor(s.bright())} //nolint:gosec // a slot is 0-15
 }
 
-// apart keeps c from drawing as the same color as from, moving it further
-// toward toward until it doesn't, as far as it can: with 256 colors, apart
-// in the palette, and in true color, apart once rounded to 8 bits a channel,
-// as a shade just off black can be.
+// apart returns c, changed if needed so that it isn't drawn as the same
+// color as from. It mixes in more of the color toward until the two differ.
+// If they never do, it returns c unchanged.
+//
+// With 256 colors, two colors differ if they snap to different colors of the
+// palette. In true color, they differ if they are still different after
+// rounding to 8 bits per channel. A shade just off black can fail that.
 func (d *deriver) apart(c, from, toward rgb) rgb {
 	key := func(c rgb) color.Color { return c.color() }
 	if d.depth == Depth256 {
@@ -382,9 +399,9 @@ func (d *deriver) apart(c, from, toward rgb) rgb {
 	return c
 }
 
-// atLeast is t, a share of the way from c to the page's text, or more, to
-// move c at least least in OKLab: a mix in OKLab moves c that share of the
-// distance.
+// atLeast returns how far to mix c toward the page's text, as a share of the
+// way there. It is t, or more if t would move c by less than least in OKLab.
+// A mix in OKLab by some share moves c by that share of the distance.
 func (d *deriver) atLeast(c rgb, t, least float64) float64 {
 	if dist := c.distance(d.fg); dist > 0 {
 		return min(1, max(t, least/dist))
@@ -392,14 +409,16 @@ func (d *deriver) atLeast(c rgb, t, least float64) float64 {
 	return t
 }
 
-// shade is base mixed t of the way toward toward, kept apart from base.
+// shade returns base mixed t of the way to toward, kept different from base.
 func (d *deriver) shade(base, toward rgb, t float64) rgb {
 	return d.apart(base.mix(toward, t), base, toward)
 }
 
-// step moves c toward the page's text by amt of the way from the background
-// to its text, so a step is as large on a tone as on the page. Where c is too
-// near the text for a step past it, it steps toward the background instead.
+// step moves c toward the page's text. amt is a share of the distance
+// between the page's background and its text, so a step is as large on a
+// tone as on the page. If c is too close to the text for a step to fit, it
+// moves toward the background instead. step also returns the color that it
+// moved toward.
 func (d *deriver) step(c rgb, amt float64) (out, toward rgb) {
 	toward = d.fg
 	room := d.byDark(0.18, 0.14) * d.span
@@ -418,23 +437,25 @@ func (d *deriver) step(c rgb, amt float64) (out, toward rgb) {
 	return d.apart(out, c, toward), toward
 }
 
-// hover is c under the pointer: a step toward the text.
+// hover returns c as hovered, which is one step toward the text.
 func (d *deriver) hover(c rgb) rgb {
 	out, _ := d.step(c, d.byDark(0.1, 0.08))
 	return out
 }
 
-// active is c pressed: a step past hover, the same way, kept apart from it.
+// active returns c as pressed. It is a larger step than hover, in the same
+// direction, and is kept different from it.
 func (d *deriver) active(c rgb) rgb {
 	out, toward := d.step(c, d.byDark(0.18, 0.14))
 	return d.apart(out, d.hover(c), toward)
 }
 
-// textOn is the text that reads on fill, kept to floor.
+// textOn returns text that is readable on fill, with a contrast of at
+// least floor.
 func (d *deriver) textOn(fill rgb, floor float64) rgb { return d.bestText(fill).guard(fill, floor) }
 
-// bestText is whichever of the page's text and background reads better on
-// fill.
+// bestText returns the page's text color or its background color, whichever
+// has more contrast with fill.
 func (d *deriver) bestText(fill rgb) rgb {
 	if d.bg.contrast(fill) > d.fg.contrast(fill) {
 		return d.bg
@@ -442,8 +463,8 @@ func (d *deriver) bestText(fill rgb) rgb {
 	return d.fg
 }
 
-// selected is g tinted toward the primary tone, as far as text still reads
-// on it, for a selected row.
+// selected returns g tinted toward the primary tone, for a selected row. The
+// tint is as strong as it can be while text stays readable on it.
 func (d *deriver) selected(g rgb) rgb {
 	accent, text := d.tones[Primary].c, d.bestText(g)
 	floor := min(minText, text.contrast(g))
@@ -458,9 +479,13 @@ func (d *deriver) selected(g rgb) rgb {
 	return d.apart(sel, g, accent)
 }
 
-// sunken is a well sunk into g: toward black on a dark ground, and toward
-// the darker of the background and its text on a light one. A dark ground
-// already near black rises toward the text instead, past a row's hover.
+// sunken returns the color of an inset in g. On a dark ground, the inset is
+// darker, toward black. If the ground is too close to black for that to
+// show, the inset is lighter instead, toward the text and past the color of
+// a hovered row.
+//
+// On a light ground, the inset is mixed toward the page's background or its
+// text, whichever is darker.
 func (d *deriver) sunken(g rgb) rgb {
 	if d.c.Flat {
 		return g
@@ -487,7 +512,8 @@ func (d *deriver) sunken(g rgb) rgb {
 	return d.apart(in, g, d.fg)
 }
 
-// control is a neutral button on g: well clear of g, while its text reads.
+// control returns the color of a neutral button on g. It stands out clearly
+// from g, while its text stays readable.
 func (d *deriver) control(g rgb) rgb {
 	c, least := g.readable(d.fg, d.fg, d.byDark(0.22, 0.17), minText), g.mix(d.fg, 0.08)
 	if c.contrast(g) < least.contrast(g) {
@@ -501,8 +527,8 @@ func (d *deriver) palette() Palette {
 	surface, raised, overlay := bg, bg, bg
 	if !d.c.Flat {
 		surface = d.shade(bg, fg, d.atLeast(bg, d.byDark(0.05, 0.04), minSurfaceStep))
-		// Raised is kept apart from the surface too, as a dialog can sit on
-		// a panel.
+		// Raised is also kept different from the surface, because a dialog
+		// can be drawn on a panel.
 		up := bg.distance(surface) + minRaisedStep
 		raised = d.apart(d.shade(bg, fg, d.atLeast(bg, d.byDark(0.095, 0.065), up)), surface, fg)
 		over := d.atLeast(raised, d.byDark(0.095, 0.065), minOverlayStep)
@@ -519,12 +545,15 @@ func (d *deriver) palette() Palette {
 		SelectedRow: d.ground(d.selected(bg)),
 	}
 	if !d.c.Paint {
-		// The page is the terminal's own background, with its own text.
+		// The page keeps the terminal's own background and text color.
 		p.Background.Fill, p.Background.Text = Swatch{}, Swatch{}
-		// A layer drawn as the background, as with flat surfaces, is the
-		// terminal's own too, so it reads as unshaded.
-		// Its inset too, where the layer is: elsewhere, nil would take the
-		// layer's own fill.
+		// A layer with the same color as the background, as with flat
+		// surfaces, uses the terminal's own background too. It then counts
+		// as unshaded.
+		//
+		// The layer's inset is left unset in the same way, but only on such
+		// a layer. On any other, an unset inset would show the layer's
+		// own fill.
 		for _, l := range Layers() {
 			g := p.On(l)
 			if g.Fill.Color != nil && !same(g.Fill.Color, bg.color()) {
@@ -546,7 +575,7 @@ func (d *deriver) palette() Palette {
 	return p
 }
 
-// ground works out everything drawn on g.
+// ground returns every color that is drawn on g.
 func (d *deriver) ground(g rgb) Ground {
 	text := d.bestText(g).guard(g, minFg)
 	ctl := d.control(g)
@@ -583,14 +612,18 @@ func (d *deriver) ground(g rgb) Ground {
 	return out
 }
 
-// insetFocus is the well of a field with focus, inset into a layer: the
-// selected shade of the well, held back toward the well until the shade, as
-// the terminal draws it, stands apart from the well, and keeps the field's
-// text and an invalid value's danger text as readable as on the well, up to
-// their floors; or the well, in bold, where no shade between them does.
+// insetFocus returns the fill for an input that has focus. inset is the fill
+// of the same input without focus.
+//
+// It is inset's selected shade, moved back toward inset as far as needed. As
+// the terminal draws it, the result must differ from inset. The input's text
+// and the danger text of an invalid value must also stay as readable as on
+// inset, or at least reach their minimum contrast.
+//
+// If no shade meets these conditions, it returns inset with bold text.
 func (d *deriver) insetFocus(inset rgb) Swatch {
-	// final is c as it's drawn: in the 256-color palette, or rounded to 8
-	// bits a channel.
+	// final returns c as the terminal draws it, either in the 256-color
+	// palette or rounded to 8 bits per channel.
 	final := func(c rgb) rgb {
 		if d.depth == Depth256 {
 			return rgbOf(index256(c))
@@ -626,7 +659,7 @@ func (d *deriver) insetFocus(inset rgb) Swatch {
 	return Swatch{Color: inset.color(), Attr: Bold}
 }
 
-// toneSet works out tone t drawn on g.
+// toneSet returns the colors of tone t when drawn on g.
 func (d *deriver) toneSet(t Tone, g rgb) ToneSet {
 	src := d.tones[t]
 	amt := d.byDark(0.17, 0.14)
@@ -640,11 +673,13 @@ func (d *deriver) toneSet(t Tone, g rgb) ToneSet {
 		SoftActive: Swatch{Color: d.active(soft).color()},
 	}
 	if src.slot != nil {
-		// The terminal's own color, which can't be shaded or checked: the
-		// fill is the slot reversed, so its text is the terminal's
-		// background, and the fill's states are marked as with 16 colors.
+		// The color is the terminal's own, so it can't be shaded and its
+		// contrast can't be checked. The fill is the slot in reverse video,
+		// so the fill's text is the terminal's background color. The fill's
+		// states are shown as with 16 colors.
 		ts.Text = Swatch{Color: src.slot}
-		// Under the pointer, it takes the slot's other brightness.
+		// When hovered or pressed, the fill takes the slot's
+		// other brightness.
 		ts.OnFill = Swatch{Color: src.slot, Attr: Reverse}
 		ts.OnFillHover, ts.OnFillActive = reversedStates(src.other)
 		ts.OnSoft = Swatch{Color: src.slot, Attr: Bold}
@@ -657,9 +692,10 @@ func (d *deriver) toneSet(t Tone, g rgb) ToneSet {
 	return ts
 }
 
-// reversedStates is the text of a fill drawn in reverse video, under the
-// pointer and pressed: the fill's color's other brightness, and pressed,
-// underlined too. Underlined, reverse video is italic instead: see [Scope.Tone].
+// reversedStates returns the text swatches of a fill in reverse video when
+// it is hovered and pressed. other is the fill's color in its other
+// brightness. The pressed fill is underlined as well, which [Scope.Tone]
+// draws as italic because the fill is reversed.
 func reversedStates(other color.Color) (hover, active Swatch) {
 	return Swatch{Color: other, Attr: Reverse}, Swatch{Color: other, Attr: Reverse | Underline}
 }

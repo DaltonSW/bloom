@@ -22,7 +22,7 @@ func TestStyles(t *testing.T) {
 	move := func(x, y int) *steep.Harness { return h.Mouse(vt.MouseMotion, vt.MouseUnknown, x, y) }
 	h.Wait("Tones × variants").Sleep(demo.Hold(900 * time.Millisecond))
 
-	// A tint, dark then light, restyles every part at once.
+	// A tint, first dark and then light, restyles every part at once.
 	h.Key("p").Wait("Tokyo Night").Sleep(demo.Hold(1200 * time.Millisecond))
 	h.AssertSnapshot(snapshot.WithSuffix("tokyo-night"))
 
@@ -32,11 +32,13 @@ func TestStyles(t *testing.T) {
 	}
 	move(100, 30).Sleep(demo.Hold(300 * time.Millisecond))
 
-	// On a dialog, everything is worked out for the dialog.
+	// On the raised layer, as in a dialog, every style is computed for
+	// that layer.
 	h.Key("l").Wait("surface").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Key("l").Wait("raised").Sleep(demo.Hold(1000 * time.Millisecond))
 
-	// Fewer colors: shades give way to lines, then colors to attributes.
+	// With fewer colors, shades give way to lines, then colors give way to
+	// text attributes.
 	h.Key("d").Wait("256").Sleep(demo.Hold(900 * time.Millisecond))
 	h.Key("d").Wait("depth 16").Sleep(demo.Hold(1200 * time.Millisecond))
 	h.AssertSnapshot(snapshot.WithSuffix("16"))

@@ -22,94 +22,102 @@ type OutcomeMark struct {
 	Style lipgloss.Style
 }
 
-// SpinnerStyles is how a [Spinner] looks and moves, from
+// SpinnerStyles is how a [Spinner] looks and moves. Get one from
 // [DefaultSpinnerStyles] or [SpinnerStylesFor].
 type SpinnerStyles struct {
-	// Spin is how the glyph moves.
+	// Spin holds the frames of the glyph.
 	Spin Spin
-	// Still shows in place of the spin while motion is off, such as "…".
-	// While motion is reduced, it breathes instead, fading in and out,
-	// where colors can be mixed.
+	// Still shows in place of the spin while motion is off or reduced, such
+	// as "…". While motion is reduced, it also fades in and out, if colors
+	// can be mixed.
 	Still string
 
-	// Glyph draws the spin's cells, fully lit, and Dim them unlit, at 0,
-	// such as the end of a trail or a track: a cell is mixed between them
-	// by how lit it is. Where colors can't be mixed, a cell is drawn in
-	// Dim, Glyph, or Glyph in bold, by how lit it is.
+	// Glyph draws the cells of the spin that are fully lit, and Dim those
+	// that are unlit, such as a track or the end of a trail. A cell in
+	// between gets a color mixed from the two, by how lit it is. Where
+	// colors can't be mixed, each cell is drawn in Dim, in Glyph, or in
+	// Glyph with bold.
 	Glyph, Dim lipgloss.Style
-	// Gradient, given two colors or more, colors the spin's cells from the
-	// first color to the last across them, and back, in place of Glyph's
-	// color. Flow is how long it takes to flow across them and back; zero
-	// holds it still. A spin one cell wide shows each of its colors in
-	// turn, as it flows.
+	// Gradient colors the spin's cells in place of Glyph's color, if it has
+	// at least two colors. It runs across the cells from the first color to
+	// the last. As it flows, it runs back to the first color again, so that
+	// it loops. A spin one cell wide shows each color in turn.
+	//
+	// Flow is how long the gradient takes to flow there and back once. Zero
+	// holds it still.
 	Gradient []color.Color
 	Flow     time.Duration
-	// Blend is whether colors may be mixed, as they can in true color and
-	// 256 colors, where none of them is one of the terminal's 16, which are
-	// whatever the terminal makes them. Without it, a cell of a gradient
-	// takes the nearest of its colors, a cell's light comes in steps, and
-	// the label's shimmer is a bold band.
+	// Blend is whether colors can be mixed. They can in true color and 256
+	// colors, unless one of them is among the terminal's 16 colors, whose
+	// exact values the terminal decides.
+	//
+	// Without Blend, a gradient's cell takes the nearest of its colors, a
+	// cell's light changes in steps, and the label's shimmer is a bold band.
 	Blend bool
 
-	// Label draws the label. While it shimmers, it's drawn in Dull, with
-	// the band of light at its brightest in Shine.
+	// Label draws the label. While the label shimmers, Dull draws it
+	// instead, and Shine is the brightest part of the band of light.
 	Label, Dull, Shine lipgloss.Style
 	// Shimmer is how long a band of light takes to sweep across the label,
-	// such as 1.6 seconds; zero is no shimmer. ShimmerWidth is how many
-	// cells wide the band is.
+	// such as 1.6 seconds. Zero turns the shimmer off. ShimmerWidth is the
+	// width of the band in cells.
 	Shimmer      time.Duration
 	ShimmerWidth int
-	// Reverse runs it all backwards: the spin's frames, last to first, so
-	// [Dots] turns the other way and a [Wave] travels left, the gradient's
-	// flow, and the shimmer, which sweeps from the right.
+	// Reverse runs the spinner's motion backwards. The spin's frames go from
+	// last to first, so [Dots] turns the other way and a [Wave] travels
+	// left. The gradient flows the other way, and the shimmer sweeps from
+	// the right.
 	Reverse bool
 
-	// Entrance is how long the spinner takes to come in once it shows: each
-	// cell of its spin, and each character of its label, stands as a dim
-	// "·" until its own moment within it, at random, so it fills in as if
-	// tuned in. Zero shows it all at once, as does motion that isn't full.
-	// The label's shimmer starts once it's in.
+	// Entrance is how long the spinner takes to fill in once it shows. Each
+	// cell of its spin and each character of its label is a dim "·" until
+	// its turn comes, in random order. The label's shimmer starts once all
+	// of them are in. The spinner shows all at once if Entrance is zero or
+	// motion isn't full.
 	Entrance time.Duration
 
-	// Ellipsis follows the label with dots that count up, ".", "..",
-	// "...", in Dull, or "…" while motion is reduced or off.
+	// Ellipsis adds dots after the label that count up: ".", "..",
+	// "...". They're drawn in Dull. While motion is reduced or off, it
+	// adds "…" instead.
 	Ellipsis bool
 
-	// Elapsed draws the time spent, and Slow the time once it's past
+	// Elapsed draws the time spent, and Slow draws it once it's past
 	// [Spinner.SlowAfter].
 	Elapsed, Slow lipgloss.Style
-	// Gap is how many cells there are between the glyph, the label and the
-	// time.
+	// Gap is the number of cells between the glyph, the label and the time.
 	Gap int
 
-	// Succeeded, Failed, Warned and Canceled are what shows in place of
-	// the spin once the spinner finishes with each [Outcome].
+	// Succeeded, Failed, Warned and Canceled replace the spin once the
+	// spinner finishes with that [Outcome].
 	Succeeded, Failed, Warned, Canceled OutcomeMark
 
-	// Motion is how much the spinner moves: [anim.Full] spins, and
-	// [anim.Reduced] and [anim.Off] show Still in place of the spin. The
-	// program's level, from [anim.SetMotion], lowers it further.
+	// Motion is how much the spinner moves. With [anim.Full], it spins. With
+	// [anim.Reduced] and [anim.Off], Still shows in place of the spin. If
+	// the program's level, set with [anim.SetMotion], allows less motion,
+	// that level applies instead.
 	Motion anim.MotionLevel
 }
 
-// DefaultSpinnerStyles returns [Dots] in the [style.Primary] tone, on sc.
+// DefaultSpinnerStyles returns the styles of [Dots] in the [style.Primary]
+// tone, for drawing on sc.
 func DefaultSpinnerStyles(sc style.Scope) SpinnerStyles {
 	return SpinnerStylesFor(sc, Dots, style.Primary)
 }
 
-// SpinnerStylesFor returns spin, on sc, in tones: with one, the spin is in
-// its color, and with more, it's colored along a gradient of theirs that
-// flows across it, such as [style.Primary] to [style.Secondary]. Where
-// colors can't be mixed, as with 16 colors, each cell takes the nearest of
-// the tones' colors, and its light comes in steps, bold, plain and dim, so
-// a trail still reads without color.
+// SpinnerStylesFor returns the styles of spin in tones, for drawing on sc.
+// With one tone, the spin is that color. With more, such as [style.Primary]
+// and [style.Secondary], it's colored with a gradient of them that flows
+// across it. With none, it's [style.Primary].
 //
-// The label is body text, the time muted, and once it's past
-// [Spinner.SlowAfter], in the [style.Warning] tone. A finished spinner
-// shows ✓, ✗, ! or – in the success, danger, warning or subtle tone. The
-// spinner moves as the theme's [style.Theme.MotionLevel] allows.
+// Where colors can't be mixed, for example with 16 colors, each cell takes
+// the nearest of the tones' colors. Its light then changes in steps of bold,
+// plain and dim, so a trail can still be seen without color.
 //
-// The label doesn't shimmer: see [Spinner.Shimmer].
+// The label is body text, without a shimmer: see [Spinner.Shimmer]. The time
+// is muted, and in the [style.Warning] tone once it's past
+// [Spinner.SlowAfter]. A finished spinner shows ✓, ✗, ! or – in the success,
+// danger, warning or subtle tone. The spinner moves as much as the theme's
+// [style.Theme.MotionLevel] allows.
 func SpinnerStylesFor(sc style.Scope, spin Spin, tones ...style.Tone) SpinnerStyles {
 	if len(tones) == 0 {
 		tones = []style.Tone{style.Primary}
@@ -143,9 +151,9 @@ func SpinnerStylesFor(sc style.Scope, spin Spin, tones ...style.Tone) SpinnerSty
 	return s
 }
 
-// mixable reports whether each of cs is a color of its own, rather than
-// one of the terminal's 16, which is whatever the terminal makes it, so
-// can't be mixed with another.
+// mixable reports whether every one of cs is a color with a known value, so
+// that it can be mixed with another. The terminal's 16 colors aren't,
+// because the terminal decides what they look like.
 func mixable(cs ...color.Color) bool {
 	for _, c := range cs {
 		if !style.HasColor(c) {
@@ -163,7 +171,7 @@ func mixable(cs ...color.Color) bool {
 	return true
 }
 
-// mark returns what shows for outcome o.
+// mark returns the mark for outcome o, or an empty one for Running.
 func (s *SpinnerStyles) mark(o Outcome) OutcomeMark {
 	switch o {
 	case Succeeded:

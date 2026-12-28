@@ -2,10 +2,10 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package splash is what the screen shows while the desktop starts up and
-// shuts down: a logo and a progress bar, after which the desktop opens from
-// its middle row and fades in, like an old CRT turning on, and closes back
-// to it as one turning off.
+// Package splash is what the terminal shows while the desktop starts up and
+// shuts down. Starting up shows a logo and a progress bar. The desktop then
+// opens from its middle row and fades in, like an old CRT turning on.
+// Shutting down plays the same in reverse.
 package splash
 
 import (
@@ -19,16 +19,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// on is where the power rests while the desktop is on. Past 1, the desktop
-// turns on, which takes a fifth of the time the power takes to get here.
+// on is the value the power rests at while the desktop is on. The splash runs
+// while the power goes from 0 to 1. The desktop turns on while it goes from 1
+// to on, which is the last fifth of the time.
 const on = 1.25
 
-// Splash is the splash, and the power of the desktop behind it.
+// Splash shows the splash, and holds the power of the desktop behind it.
 type Splash struct {
 	st theme.Styles
 
-	// power runs from 0 to 1 as the splash starts up, and on to on as the
-	// desktop turns on, and back down to 0 once off, to shut down.
+	// power runs from 0 to 1 while the splash starts up, and then on to the
+	// constant on while the desktop turns on. To shut down, it runs back to
+	// 0.
 	power anim.Value
 }
 
@@ -39,8 +41,8 @@ func New() *Splash {
 	return s
 }
 
-// SetStyles sets the styles the splash is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the splash is drawn with. The splash keeps its
+// own copy, which a [theme.ChangeMsg] in Update replaces.
 func (s *Splash) SetStyles(st theme.Styles) *Splash {
 	s.st = st
 	return s
@@ -50,23 +52,25 @@ func (s *Splash) options() []anim.Option {
 	return []anim.Option{anim.Duration(2 * time.Second), anim.Ease(anim.Linear)}
 }
 
-// Skip turns the desktop on at once, past the splash, as tests do.
+// Skip turns the desktop on at once, without the splash. It is for tests.
 func (s *Splash) Skip() { s.power = anim.NewValue(on, s.options()...) }
 
 // Start starts the desktop up.
 func (s *Splash) Start() tea.Cmd { return s.power.To(on) }
 
-// Shutdown shuts the desktop down: it shades out to the splash, which runs
-// back down.
+// Shutdown shuts the desktop down. The desktop closes to the splash, whose
+// progress bar runs back down.
 func (s *Splash) Shutdown() tea.Cmd { return s.power.To(0) }
 
-// Off reports whether the desktop is shutting down, once it has started up.
+// Off reports whether the desktop is shutting down or has shut down. It is
+// also true before [Splash.Start] is called.
 func (s *Splash) Off() bool { return s.power.Target() == 0 }
 
-// Done reports whether the desktop has shut down, for the program to quit.
+// Done reports whether the desktop has finished shutting down, so that the
+// program can quit.
 func (s *Splash) Done() bool { return s.Off() && s.power.Float() <= 0 }
 
-// Update moves the power along, and takes the styles of a new theme.
+// Update advances the power, and takes the styles of a new theme.
 func (s *Splash) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(theme.ChangeMsg); ok {
 		s.st = *msg.Styles
@@ -74,15 +78,15 @@ func (s *Splash) Update(msg tea.Msg) tea.Cmd {
 	return s.power.Update(msg)
 }
 
-// Screen returns what the terminal shows: the splash, or the desktop that
-// desktop lays out, as it turns on or off, or once on. The desktop is laid
-// out only once it shows.
+// Screen returns what the terminal shows. That is the splash, or the desktop,
+// which may be turning on or off. It calls desktop to lay out the desktop,
+// but only when the desktop shows.
 func (s *Splash) Screen(desktop func() bloom.Child) bloom.Child {
 	p := s.power.Float()
 	if p >= 1 {
-		// Once on, the CRT effects would only cost a pass over the screen on
-		// every frame. It stays in the Transition, for its nodes to keep
-		// their paths.
+		// Once the desktop is on, drop the CRT effects, because they would
+		// only cost a pass over the screen on every frame. Keep the
+		// Transition, so that the paths of the nodes in it don't change.
 		var crt []fx.Effect
 		if p < on {
 			crt = []fx.Effect{fx.Unfold{}, fx.Fade{}}

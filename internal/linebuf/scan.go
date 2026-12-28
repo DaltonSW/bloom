@@ -2,12 +2,13 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package linebuf keeps the lines of text a viewport shows, and works out
-// what it draws of them: how wide each line is, the rows it wraps to, and
-// the cells of a row as a string that draws them, as fast as a line of a
-// log a million lines long needs. It makes the edits to the lines, follows
-// positions in them through the edits, and finds the positions that the
-// cells of the rows show.
+// Package linebuf keeps the lines of text that a viewport shows, and
+// computes what to draw of them. It finds how wide each line is, the rows it
+// wraps to, and the cells of a row as a string that draws them. It is fast
+// enough for a log a million lines long.
+//
+// The package also edits the lines, follows positions in them through the
+// edits, and finds the positions that the cells of the rows show.
 package linebuf
 
 import (
@@ -18,8 +19,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// tabStop is how many columns apart the stops a tab in a [Store] moves to
-// are, as Lip Gloss draws a tab four spaces wide.
+// tabStop is how many columns apart the tab stops of a line in a [Store]
+// are. Lip Gloss likewise draws a tab four spaces wide.
 const tabStop = 4
 
 // glyphKind is what [scanner.next] found.
@@ -27,18 +28,19 @@ type glyphKind uint8
 
 const (
 	glyphEnd  glyphKind = iota
-	glyphText           // a glyph, or a space a tab is drawn as
+	glyphText           // a glyph, or one of the spaces that a tab is drawn as
 	glyphSeq            // a style or hyperlink sequence
-	glyphPass           // a command passed to the terminal, when kept
+	glyphPass           // a command passed to the terminal, found only when pass is set
 )
 
-// scanner walks a line of a buffer as a viewport draws it: glyph by glyph,
-// measured as the canvas measures them when it parses a string, with tabs
-// drawn as spaces to the next stop, and control characters and escape
-// sequences other than styles and hyperlinks dropped. With a parser, it
-// follows the style text is drawn in, from the style the line starts in,
-// and when pass is set, it finds the commands that [escape.PassThrough]
-// keeps too.
+// scanner walks a line of a store glyph by glyph, as a viewport draws it.
+// Glyphs are measured as the canvas measures them when it parses a string.
+// Tabs are drawn as spaces to the next stop. Control characters are dropped,
+// and so are escape sequences other than styles and hyperlinks.
+//
+// With a parser p, the scanner also follows the style that text is drawn in,
+// from the style the line starts in. With pass set, it also finds the
+// commands that [escape.PassThrough] accepts.
 type scanner struct {
 	s      string
 	i      int
@@ -47,22 +49,23 @@ type scanner struct {
 	p      *ansi.Parser
 	pass   bool
 	pen    pen
-	adv    int // cells the last glyph took, to move past before the next
-	tabs   int // spaces left of a tab
+	adv    int // cells the last glyph took, to skip before the next
+	tabs   int // spaces of a tab still to return
 
-	// What next found: a glyph's text and width, starting at cell x and
-	// byte at of s, or a sequence's text.
+	// These are what next found. For a glyph, g is its text, w its width, x
+	// the cell it starts at, and at the byte of s it starts at. For a
+	// sequence, g is its text.
 	g        string
 	w, x, at int
 	tab      bool // g is a space of a tab
-	tabFirst bool // and the first of them
+	tabFirst bool // g is the first space of a tab
 }
 
 func newScanner(s string, method ansi.Method) scanner {
 	return scanner{s: s, method: method}
 }
 
-// next finds the next glyph or sequence of the line.
+// next finds the next glyph or sequence of the line, and returns its kind.
 func (sc *scanner) next() glyphKind {
 	sc.x += sc.adv
 	sc.adv = 0
@@ -79,15 +82,16 @@ func (sc *scanner) next() glyphKind {
 			sc.g, sc.w, sc.adv, sc.at = sc.s[at:at+1], 1, 1, at
 			return glyphText
 		}
-		// Decoding a sequence with too many parameters with a parser
-		// panics, so such a one is decoded without, and dropped.
+		// Decode a sequence with too many parameters without the parser, so
+		// that the sequence is dropped. See [escape.Overflows].
 		p := sc.p
 		if c := sc.s[at]; (c == ansi.ESC || c == ansi.CSI || c == ansi.DCS) && escape.Overflows(sc.s[at:]) {
 			p = nil
 		}
 		seq, width, n, state := sc.method.DecodeSequenceInString(sc.s[at:], sc.state, p)
-		// The decoder's ASCII fast path does not look for combining marks
-		// after the character, as the canvas does when it parses.
+		// The decoder has a fast path for ASCII that does not look for
+		// combining marks after the character. The canvas does look for them
+		// when it parses.
 		if n == 1 && seq[0] > 0x1f && seq[0] < 0x7f && len(sc.s) > at+1 && sc.s[at+1] >= 0xc0 {
 			if cluster, cw := ansi.FirstGraphemeCluster(sc.s[at:], sc.method); len(cluster) > 1 {
 				seq, width, n = cluster, cw, len(cluster)
@@ -117,9 +121,10 @@ func (sc *scanner) next() glyphKind {
 			sc.g, sc.at = seq, at
 			return glyphSeq
 		case seq != "" && seq[0] >= 0xc0 && !escape.IsC1(seq):
-			// A combining mark parted from its glyph by a sequence, which
-			// takes no cells of its own. A C1 control is dropped, as a
-			// terminal may read it as the start of a sequence.
+			// This is a combining mark separated from its glyph by a
+			// sequence. It takes no cells of its own. A C1 control is
+			// dropped instead, because a terminal may read it as the start
+			// of a sequence.
 			sc.g, sc.w, sc.at = seq, 0, at
 			return glyphText
 		}
@@ -127,8 +132,8 @@ func (sc *scanner) next() glyphKind {
 	return glyphEnd
 }
 
-// simpleLine reports whether s is only printable ASCII, so that each byte
-// is a cell.
+// simpleLine reports whether s is only printable ASCII, so that each byte is
+// one cell.
 func simpleLine(s string) bool {
 	for i := range len(s) {
 		if c := s[i]; c < 0x20 || c >= 0x7f {
@@ -138,7 +143,7 @@ func simpleLine(s string) bool {
 	return true
 }
 
-// lineWidth32 returns how many cells line s takes, and whether a glyph of
+// lineWidth32 returns how many cells line s takes, and whether any glyph in
 // it is wider than one cell.
 func lineWidth32(s string, method ansi.Method) (w int, wide bool) {
 	if n, ok := asciiWidth(s); ok {
@@ -147,7 +152,7 @@ func lineWidth32(s string, method ansi.Method) (w int, wide bool) {
 	return scanWidth(s, method)
 }
 
-// scanWidth is [lineWidth32] for any line, a glyph at a time.
+// scanWidth is [lineWidth32] for any line. It reads one glyph at a time.
 func scanWidth(s string, method ansi.Method) (w int, wide bool) {
 	sc := newScanner(s, method)
 	for sc.next() != glyphEnd {
@@ -156,23 +161,24 @@ func scanWidth(s string, method ansi.Method) (w int, wide bool) {
 	return sc.x + sc.adv, wide
 }
 
-// What measuring a line tells of it, kept in the bits of its width above
-// the cells it takes.
+// A measured width holds the cells that a line takes in its low bits, and
+// these flags about the line in the bits above.
 const (
 	// wideLine marks a line with a glyph wider than one cell, which cannot
 	// be wrapped by counting its cells alone.
 	wideLine = 1 << 30
-	// plainLine marks a line of only printable ASCII, a cell a byte.
+	// plainLine marks a line of only printable ASCII, one cell for each
+	// byte.
 	plainLine = 1 << 29
-	// asciiLine marks a line of printable ASCII and whole control
-	// sequences and commands, without tabs, which [asciiCut] cuts.
+	// asciiLine marks a line of printable ASCII and whole control sequences
+	// and commands, without tabs. [asciiCut] can cut such a line.
 	asciiLine = 1 << 28
-	// widthMask is the cells a line takes.
+	// widthMask covers the bits that hold the cells a line takes.
 	widthMask = asciiLine - 1
 )
 
-// measureLine returns how many cells line s takes, measured with method,
-// with what measuring it told of it in the bits above.
+// measureLine returns how many cells line s takes, measured with method. The
+// bits above widthMask hold the flags wideLine, plainLine, and asciiLine.
 func measureLine(s string, method ansi.Method) int32 {
 	w, wide := lineWidth32(s, method)
 	flags := 0
@@ -189,32 +195,34 @@ func measureLine(s string, method ansi.Method) int32 {
 	return int32(min(w, widthMask) | flags) //nolint:gosec // Bounded by the mask.
 }
 
-// LongLineBytes is how long a line must be for a viewport to keep
-// checkpoints of it, and the rows it wraps to, rather than scan it from
-// its start for each row it shows of it, every frame.
+// LongLineBytes is how long a line must be for the store to keep checkpoints
+// of it, and the rows it wraps to. A shorter line is scanned from its start
+// for each of its rows that a viewport shows, every frame.
 const LongLineBytes = 8 << 10
 
 // CheckpointEvery is how many cells apart the checkpoints of a long line
-// are, so that cutting a row out of a line megabytes long scans little more
-// than the row.
+// are. With checkpoints, cutting a row out of a line megabytes long scans
+// little more than the row.
 const CheckpointEvery = 1024
 
-// checkpoint is where a glyph of a line starts, and the style it is drawn
-// in there, to start scanning the line from.
+// checkpoint is a place to start scanning a line from. It is where a glyph
+// of the line starts, with the style that the line is in there.
 type checkpoint struct {
-	x, i int // its cell, and its byte
-	t    int // the bytes of the line's text before it, as PlainText gives it
+	x, i int // its cell, and its byte in the line
+	t    int // its byte in the line's text, as PlainText gives it
 	pen  pen
 }
 
-// scanner returns a scanner of line s from cp, following its style.
+// scanner returns a scanner of line s that starts at cp, and follows the
+// style from there.
 func (cp checkpoint) scanner(s string, method ansi.Method, p *ansi.Parser) scanner {
 	return scanner{s: s, i: cp.i, x: cp.x, method: method, p: p, pen: cp.pen}
 }
 
-// skipSeq returns the index just past the escape sequence at s[i], an ESC,
-// for a control sequence (CSI) or an operating system command (OSC) that is
-// whole, or -1 for any other, which only [scanner] knows how to take.
+// skipSeq returns the index just past the escape sequence that starts with
+// the ESC at s[i]. It handles only a whole control sequence (CSI) or
+// operating system command (OSC). For any other sequence it returns -1, and
+// the line must be read with a [scanner].
 func skipSeq(s string, i int) int {
 	if i+1 >= len(s) {
 		return -1
@@ -229,16 +237,18 @@ func skipSeq(s string, i int) int {
 			return j + 1
 		}
 	case ']':
-		// One with anything but printable ASCII in it, such as an escape
-		// that starts a sequence of its own, is left for the scanner.
+		// Leave an OSC that holds anything but printable ASCII to the
+		// scanner. For example, it may hold an escape that starts a sequence
+		// of its own.
 		return escape.OSCEnd(s, i+2)
 	}
 	return -1
 }
 
-// asciiWidth returns how many cells line s takes, and true, when it is only
-// printable ASCII, tabs, and whole control sequences and commands, which
-// take no cells, as most logs are; otherwise it returns false.
+// asciiWidth returns how many cells line s takes, and true, when the line
+// holds only printable ASCII, tabs, and whole control sequences and
+// commands. The sequences and commands take no cells. Most logs are made of
+// such lines. For any other line it returns false.
 func asciiWidth(s string) (w int, ok bool) {
 	for i := 0; i < len(s); {
 		switch c := s[i]; {
@@ -259,15 +269,15 @@ func asciiWidth(s string) (w int, ok bool) {
 	return w, true
 }
 
-// penAfter returns the style text is drawn in at the end of line s, which
-// starts in start. Only its escape sequences are read.
+// penAfter returns the style that text is drawn in at the end of line s,
+// when the line starts in start. It reads only the line's escape sequences.
 func penAfter(s string, start pen) pen {
 	p := ansi.GetParser()
 	defer ansi.PutParser(p)
 	at := start
 	for i := strings.IndexByte(s, ansi.ESC); i >= 0 && i < len(s); {
-		// Decoding a sequence with too many parameters with a parser
-		// panics, and such a one is not a style.
+		// Decode a sequence with too many parameters without the parser, and
+		// ignore it, because it is not a style. See [escape.Overflows].
 		q := p
 		if escape.Overflows(s[i:]) {
 			q = nil
@@ -290,7 +300,8 @@ func penAfter(s string, start pen) pen {
 	return at
 }
 
-// PlainText returns the text of line s without its styles, with its tabs.
+// PlainText returns the text of line s, without its styles but with its
+// tabs.
 func PlainText(s string, method ansi.Method) string {
 	if simpleLine(s) {
 		return s
@@ -309,8 +320,7 @@ func PlainText(s string, method ansi.Method) string {
 	return b.String()
 }
 
-// pen is the style and hyperlink that text is drawn in at some point of a
-// line.
+// pen is the style and hyperlink that text is drawn in at a point of a line.
 type pen struct {
 	style uv.Style
 	link  uv.Link

@@ -9,8 +9,8 @@ import (
 	"image"
 )
 
-// ListNode shows as many items of a list as fit in the space it is given,
-// laying out and drawing only those, however many items there are. Build one
+// ListNode shows as many items of a list as fit in the space it is given. It
+// lays out and draws only those items, however many there are. Build one
 // with [List].
 type ListNode struct {
 	meta
@@ -23,26 +23,31 @@ type ListNode struct {
 	gap      int
 }
 
-// List returns a list of count items, top to bottom, where item returns the
+// List returns a list of count items, shown top to bottom. item returns the
 // node for item i. It is called only for items that may be shown, so a list
-// of a million rows costs no more to draw than the rows on screen. Each item
-// is as wide as the list and as tall as it wants. The list shows items from
-// the first set with [ListNode.Offset], cutting off the last one that does
-// not fit, and never leaves space below its last item while there are items
-// before the first that would fill it.
+// of a million rows costs no more to draw than the rows on screen.
 //
-// [Frame.List] tells which items a frame showed, and [ScrollbarOf] the list's
-// ID makes a scrollbar for it, in items. In space of unbounded height, such
-// as inside a [Scroll], every item from the first is laid out.
+// Each item is as wide as the list and as tall as it wants. The list shows
+// items from the first one, set with [ListNode.Offset], and cuts off the
+// last one if it does not fit. It never leaves space below its last item
+// while there are items before the first that would fill it.
 //
-// Item is also called outside of a frame, in Update, to read the text of a
-// selection in the list (see [ListNode.Selectable]): [Root.Selection],
-// [Root.CopySelection], and the Root as it sends a [SelectionMsg] build the
-// items selected that the last frame did not, at the width the list was
-// laid out at. Until the next frame, item must give the items of the list as
-// it was drawn, for any index below count, even after the program has
-// changed what the list holds. When it panics then, such as with an index
-// out of range, the panic is raised again saying so.
+// [Frame.List] reports which items a frame showed. To make a scrollbar for
+// the list, in items, pass the list's ID to [ScrollbarOf]. In space of
+// unbounded height, for example inside a [Scroll], every item from the first
+// is laid out.
+//
+// item is also called outside of a frame, in Update, to read the text of a
+// selection in the list (see [ListNode.Selectable]). [Root.Selection],
+// [Root.CopySelection], and the Root when it sends a [SelectionMsg] all need
+// that text. They build the selected items that the last frame did not
+// build, at the width the list was laid out at.
+//
+// Until the next frame, item must therefore return the items of the list as
+// it was drawn, for any index below count. That applies even after the
+// program has changed what the list holds. If item panics then, for example
+// with an index out of range, the panic is raised again with a message
+// explaining this.
 func List(count int, item func(i int) Child) ListNode {
 	return ListNode{count: max(count, 0), item: item, keep: -1}
 }
@@ -50,62 +55,68 @@ func List(count int, item func(i int) Child) ListNode {
 // Offset sets the first item shown.
 func (n ListNode) Offset(i int) ListNode { n.offset = i; return n }
 
-// Keep scrolls the list as little as it can from its offset so that item i
-// is shown whole, such as the item under a cursor. An item taller than the
-// list is shown from its top. While it is given, the list cannot be scrolled
-// away from item i: to let the wheel do that, move i along with the offset,
-// or stop giving it.
+// Keep scrolls the list so that item i is shown whole, moving it as little
+// as possible from its offset. Use it, for example, for the item under a
+// cursor. An item taller than the list is shown from its top.
+//
+// While Keep is given, the list cannot be scrolled away from item i. To let
+// the wheel do that, move i along with the offset, or stop calling Keep.
 func (n ListNode) Keep(i int) ListNode { n.keep = i; return n }
 
-// Gap puts n cells between items.
+// Gap sets how many empty cells go between items.
 func (n ListNode) Gap(cells int) ListNode { n.gap = max(cells, 0); return n }
 
-// ItemText sets the text a selection takes from item i of the list when the
-// item is selected whole and the list did not build it, such as when it is
-// scrolled out of sight, rather than building the item to read it. It must
-// return what selecting all of the item would: the text of its nodes, joined
-// as a selection joins them, a line to a row and a space between nodes side
-// by side. The items a selection starts and ends in are built to read, as
-// it starts and ends at a place in them as laid out.
+// ItemText sets a function that returns the text of item i for a selection.
+// The list uses it for an item that is selected whole and that the list did
+// not build, for example because it is scrolled out of sight. Without
+// ItemText, the list builds the item to read its text.
 //
-// It is called outside of a frame, as item is (see [List]), for each such
-// item every time the text is read.
+// text must return what selecting all of the item would give. That is the
+// text of the item's nodes, joined as a selection joins them: one line for
+// each row, and a space between nodes side by side. The items that a
+// selection starts and ends in are always built, because the selection
+// starts and ends at a place within their layout.
+//
+// Like item, text is called outside of a frame (see [List]). It is called
+// for each such item every time the selected text is read.
 func (n ListNode) ItemText(text func(i int) string) ListNode { n.itemText = text; return n }
 
-// ListView is the part of a [List] that a frame showed, as [Frame.List]
-// reports it.
+// ListView is the part of a [List] that a frame showed. [Frame.List] returns
+// it.
 type ListView struct {
-	// First is the first item shown, which is where the list was scrolled to
-	// once its offset was clamped and [ListNode.Keep] applied. Keep it as the
-	// offset to scroll from.
+	// First is the first item shown. This is where the list was scrolled to
+	// after its offset was clamped and [ListNode.Keep] was applied. Use it
+	// as the offset to scroll from.
 	First int
-	// Visible is how many items from First were shown whole, or 1 when the
-	// first is too tall to be, so a page is Visible items long. A last item
-	// that was cut off is not counted.
+	// Visible is how many items from First were shown whole. A last item
+	// that was cut off is not counted. Visible is 1 when even the first item
+	// is too tall to be shown whole. A page is therefore Visible items long.
 	Visible int
 	// Count is how many items the list has.
 	Count int
 }
 
-// listRec is an item of a list being expanded: its box, or -1 for a nil
-// item, and its height.
+// listRec is an item of a list being expanded. box is the item's box, or -1
+// for a nil item, and h is its height.
 type listRec struct{ box, h int }
 
-// listWindow is the items of list n, box i, built while it is expanded w
-// cells wide. Items are built outward from the anchor without skipping any,
-// so each is kept by its distance from it: those from the anchor down the
-// list in the engine's listUp arena from index up, and those before it,
-// nearest first, in its listDown arena from index down. Lists inside items
-// measured meanwhile use the arenas past these, and give back what they
-// used.
+// listWindow holds the items of a list that are built while the list, n, box
+// i, is expanded at a width of w cells.
+//
+// Items are built outward from the anchor without skipping any, so each is
+// stored by its distance from the anchor. The anchor and the items after it
+// are in the engine's listUp arena, from index up. The items before it are
+// in the listDown arena, from index down, nearest first. Lists inside the
+// items use the arenas past these while they are measured, and remove what
+// they added.
 type listWindow struct {
 	i                   int
 	n                   ListNode
 	w, anchor, up, down int
 }
 
-// listItem returns item j of the list of win, building and measuring it the
-// first time it is asked for.
+// listItem returns item j of the list of win. It builds and measures the
+// item the first time it is asked for.
 func (e *engine) listItem(win *listWindow, j int) listRec {
 	arena, at := &e.listUp, win.up+j-win.anchor
 	if j < win.anchor {
@@ -122,8 +133,8 @@ func (e *engine) listItem(win *listWindow, j int) listRec {
 		c = win.n.item(j)
 	}
 	if c != nil && !absent(c) {
-		// The item's index is its slot, so it is followed from frame to frame
-		// as the list scrolls, rather than where it is on screen.
+		// The item's index is its slot, so that as the list scrolls, the
+		// item is identified by its index and not by where it is on screen.
 		r.box = e.build(c, win.i, j)
 		r.h = e.measure(r.box, Size{W: win.w, H: unbounded}).H
 	}
@@ -131,12 +142,13 @@ func (e *engine) listItem(win *listWindow, j int) listRec {
 	return r
 }
 
-// itemApart calls fn, the item function of a list of count items as it was
-// last drawn, or the function it was given with [ListNode.ItemText], for
-// item j, outside of a frame, to read the text of a selection. The program
-// may have changed what the list holds since, so that fn panics, such as
-// with an index out of range: it panics again with an [itemError], which
-// says so.
+// itemApart calls fn for item j outside of a frame, to read the text of a
+// selection. fn is the item function of a list as it was last drawn, with
+// count items, or the function given to [ListNode.ItemText].
+//
+// The program may have changed what the list holds since then, so fn may
+// panic, for example with an index out of range. itemApart then panics with
+// an [itemError], which explains the cause.
 func itemApart[T any](count, j int, fn func(i int) T) T {
 	defer func() {
 		if v := recover(); v != nil {
@@ -146,8 +158,9 @@ func itemApart[T any](count, j int, fn func(i int) T) T {
 	return fn(j)
 }
 
-// itemError is what a list's item function panicked with when it was called
-// outside of a frame: for item, of a list of count items, with value.
+// itemError is the panic of a list's item function that was called outside
+// of a frame. It holds the item asked for, the list's count of items, and
+// the value the function panicked with.
 type itemError struct {
 	item, count int
 	value       any
@@ -160,16 +173,17 @@ func (p itemError) Error() string {
 		"index it no longer has", p.item, p.value, p.count)
 }
 
-// Unwrap returns what the function panicked with, when it is an error.
+// Unwrap returns the value the function panicked with if it is an error, or
+// nil.
 func (p itemError) Unwrap() error {
 	err, _ := p.value.(error)
 	return err
 }
 
-// listSpan returns the rows item j of the list of win spans: its height and
-// the gap after it, or nothing for a nil item. A run of items fits in h rows
-// while their spans add up to no more than h and a gap, for the gap after the
-// last.
+// listSpan returns how many rows item j of the list of win takes: its height
+// and the gap after it, or 0 for a nil item. A run of items fits in h rows
+// when their spans add up to at most h plus one gap, because the last item
+// needs no gap after it.
 func (e *engine) listSpan(win *listWindow, j int) int {
 	if r := e.listItem(win, j); r.box >= 0 {
 		return r.h + win.n.gap
@@ -177,17 +191,18 @@ func (e *engine) listSpan(win *listWindow, j int) int {
 	return 0
 }
 
-// listFirst returns the first item the list of win shows in h rows: its
-// offset, clamped, moved as little as needed to show the kept item whole, and
-// moved back to fill any space below its last item.
+// listFirst returns the first item that the list of win shows in h rows.
+// This is the list's offset, clamped. It is moved as little as needed to
+// show the kept item whole, and moved back to fill any space below the last
+// item.
 func (e *engine) listFirst(win *listWindow, h int) int {
 	n, room := win.n, h+win.n.gap
 	first := min(max(n.offset, 0), n.count-1)
 	if k := win.anchor; k < first {
 		first = k
 	} else if k > first {
-		// The lowest first from which item k ends in sight, no lower than
-		// where the list was.
+		// Find the lowest first item from which item k is still wholly in
+		// sight, but no lower than where the list was.
 		j, used := k, e.listSpan(win, k)
 		for j > first {
 			s := e.listSpan(win, j-1)
@@ -216,7 +231,7 @@ func (e *engine) listFirst(win *listWindow, h int) int {
 }
 
 // expandList works out which items of list n, box i, show in avail, and
-// builds them as the box's children, building again only when avail
+// builds them as the box's children. It builds them again only when avail
 // changed.
 func (e *engine) expandList(i int, n ListNode, avail Size) {
 	b := &e.boxes[i]
@@ -238,7 +253,7 @@ func (e *engine) expandList(i int, n ListNode, avail Size) {
 	}
 	first := e.listFirst(&win, avail.H)
 
-	// The items in sight become the box's children, in a span of their own.
+	// The items in sight become the box's children, in one span of kids.
 	view, natural, start := ListView{First: first, Count: n.count}, Size{}, len(e.stack)
 	for j, y := first, 0; j < n.count && y < avail.H; j++ {
 		r := e.listItem(&win, j)
@@ -265,7 +280,8 @@ func (e *engine) expandList(i int, n ListNode, avail Size) {
 	e.stack = e.stack[:start]
 }
 
-// arrangeList places the items list n, box i, shows in r, top to bottom.
+// arrangeList places the items that list n, box i, shows in r, top to
+// bottom.
 func (e *engine) arrangeList(i int, n ListNode, r image.Rectangle) {
 	e.expandList(i, n, Size{W: r.Dx(), H: r.Dy()})
 	y := r.Min.Y

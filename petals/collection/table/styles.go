@@ -15,122 +15,134 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Look is how a table marks the row under its cursor.
+// Look sets how a table marks the row under its cursor.
 type Look = collection.Look
 
 const (
-	// Bar shades the cursor's row softly, with a bar at its left edge.
+	// Bar shades the cursor's row softly and puts a bar at its left edge.
 	Bar = collection.Bar
-	// Inverted fills the cursor's row solidly in the primary tone.
+	// Inverted fills the cursor's row with the solid primary tone.
 	Inverted = collection.Inverted
-	// Arrow points at the cursor's row, without shading it.
+	// Arrow points an arrow at the cursor's row and doesn't shade the row.
 	Arrow = collection.Arrow
 )
 
-// Density is how much room a table's rows take.
+// Density sets how much room a table's rows take.
 type Density = collection.Density
 
 const (
-	// Compact puts rows one under the other.
+	// Compact puts rows directly one under the other.
 	Compact = collection.Compact
-	// Comfortable puts a blank line between rows, and more room either side
+	// Comfortable puts a blank line between rows, and more room on either side
 	// of each value.
 	Comfortable = collection.Comfortable
 )
 
-// Styles is how a table looks. Build them from a theme with [DefaultStyles]
-// or [StylesFor], and change them with [Zebra], [Ruled], [Borderless] and
-// [Boxed].
+// Styles holds how a table looks. Build it from a theme with [DefaultStyles]
+// or [StylesFor], change its fields, and pass it to [Model.Styles]. Options
+// such as [Model.Zebra], [Model.Ruled], [Model.Borderless] and [Model.Boxed]
+// apply on top of it.
 type Styles struct {
-	// Rows is how the rows look: their fills, the text on them, the cursor's
-	// lead, the selection's checks, the headings of groups, with Expanded or
-	// Collapsed before each, and the scrollbar. The table draws the lead and the checks in a gutter of its
-	// own, left of the cells, so the header and the footer line up with
-	// them.
+	// Rows styles the rows: their fills and text, the cursor's lead, the
+	// selection's checks, and the scrollbar. It also styles the headings of
+	// groups, with Expanded or Collapsed before each. The table draws the lead
+	// and the checks in a gutter of its own, left of the cells, so the header
+	// and the footer line up with the rows.
 	Rows collection.Styles
 
-	// Stripe is the fill of every other row, for zebra rows; none, by
-	// default. The cursor's row, and one under the pointer, take their own.
+	// Stripe is the fill of every other row. It's empty by default, which
+	// shades none. The cursor's row and a row under the pointer keep their own
+	// fill.
 	Stripe lipgloss.Style
 
-	// Pad is how many cells pad each value on either side, and Separator
-	// what goes between columns, in SeparatorStyle: none, by default, or a
-	// line in a ruled table.
+	// Pad is how many cells of padding go on either side of each value.
+	// Separator goes between columns, in SeparatorStyle. It's empty by default,
+	// and a line in a [Model.Ruled] table.
 	Pad            int
 	Separator      string
 	SeparatorStyle lipgloss.Style
 
-	// Header is a column's title, HeaderSorted the title of the column the
-	// rows are sorted by, with SortAsc or SortDesc after it, and HeaderHover
-	// a title that sorts under the pointer.
+	// Header styles a column's title. HeaderSorted styles the title of the
+	// column the rows are sorted by, which has SortAsc or SortDesc after it.
+	// HeaderHover styles a sortable column's title while the pointer is over
+	// it.
 	Header, HeaderSorted, HeaderHover lipgloss.Style
 	SortAsc, SortDesc                 string
-	// Rule is repeated across the table under the header and over the
-	// footer, in RuleStyle, with RuleCross where it meets a Separator, and
-	// RuleFoot where a Separator meets it from above, over the footer.
-	// Empty draws none.
+	// Rule is repeated across the table under the header and over the footer,
+	// in RuleStyle. RuleCross is drawn where the header's rule meets a
+	// Separator, and RuleFoot where the footer's rule does. An empty Rule draws
+	// no rules.
 	Rule, RuleCross, RuleFoot string
 	RuleStyle                 lipgloss.Style
 	// Join joins the rules and the lines between columns to the border of a
-	// Frame they meet, with glyphs that match the border: off, by default.
+	// Frame where they meet it, with glyphs that match the border. It's off by
+	// default.
 	Join bool
-	// Handle is the edge of a column that resizes it, as it's drawn under
-	// the pointer and while dragged, in HandleStyle.
+	// Handle is drawn on a column's right edge, in HandleStyle, while the
+	// pointer is over the edge or drags it to resize the column.
 	Handle      string
 	HandleStyle lipgloss.Style
-	// More marks the side columns are scrolled off, MoreLeft and MoreRight,
-	// in MoreStyle.
+	// MoreLeft and MoreRight mark the sides that columns are scrolled off, in
+	// MoreStyle.
 	MoreLeft, MoreRight string
 	MoreStyle           lipgloss.Style
 
 	// Cell is the fill of the cell under a cell cursor while the table has
-	// focus, and CellText the text on it; CellBlurred is that cell's fill
-	// while it doesn't.
+	// focus, and CellText is the text on it. CellBlurred is the cell's fill
+	// while the table doesn't have focus.
 	Cell, CellBlurred lipgloss.Style
 	CellText          collection.RowText
 
-	// Detail is the box around what a row opens to show, as [Model.Detail]
-	// draws it, from under the row's arrow, which is Rows' Expanded or
-	// Collapsed, to the table's right edge: a line down its left, by default,
-	// with what's in it in line with the first column.
+	// Detail is the box around the details that [Model.Detail] draws under an
+	// open row. It spans from under the row's arrow, which is Expanded or
+	// Collapsed in Rows, to the table's right edge. By default it has a line
+	// down its left, and its content lines up with the text of the first
+	// column.
 	Detail lipgloss.Style
 
-	// Tone is a cell's text in a tone, as [Column.Tone] gives it, and
-	// CursorTone one on the cursor's row while the table has focus. Each is
-	// drawn onto the row's fill.
+	// Tone returns the style of a cell's text in a tone set by [Column.Tone].
+	// CursorTone does the same for the cursor's row while the table has focus.
+	// Each is drawn onto the row's fill.
 	Tone, CursorTone func(t style.Tone) lipgloss.Style
 
-	// Footer is the footer's text, and Skeleton the bars of SkeletonBar
-	// that stand in for rows while they're read. With Shimmer, a band of
-	// SkeletonShine, in SkeletonShineStyle, sweeps across the bars, taking
-	// that long to cross the table: none, by default, as [Shimmering] sets
-	// it. It holds still while motion is off (see [bloomfx.dev/bloom/anim.SetMotion]).
+	// Footer styles the footer's text. Skeleton styles the bars, made of
+	// SkeletonBar, that are drawn in place of the rows while they're read.
+	//
+	// Shimmer is how long a band of SkeletonShine, in SkeletonShineStyle, takes
+	// to sweep across the bars. Zero, the default, draws no band, and
+	// [Model.Shimmer] sets it. The band doesn't move while motion is off (see
+	// [bloomfx.dev/bloom/anim.SetMotion]).
 	Footer, Skeleton, SkeletonShineStyle lipgloss.Style
 	SkeletonBar, SkeletonShine           string
 	Shimmer                              time.Duration
 
-	// Filter is how the filter's line looks, and Edit a cell being edited.
+	// Filter styles the filter's line, and Edit a cell being edited.
 	Filter, Edit input.Styles
 
-	// Frame is the box around the table, and FrameFocused the box while it
-	// has focus: none, by default. A box with a top border has the title and
-	// the count of what's selected on it; otherwise they go on a line above
-	// the header, when the table has a title or a multiple selection. One
-	// with a right border has the scrollbar on it.
+	// Frame is the box around the table, and FrameFocused the box while the
+	// table has focus. By default there is none.
+	//
+	// If the box has a top border, the title and the number of rows selected go
+	// on it. Otherwise they go on a line above the header, which shows only
+	// when the table has a title or a multiple selection. If the box has a
+	// right border, the scrollbar goes on it.
 	Frame, FrameFocused lipgloss.Style
-	// Title is the table's title, and Count how many rows are selected.
+	// Title styles the table's title, and Count the number of rows selected.
 	Title, Count lipgloss.Style
 
-	// Empty says there are no rows, or that the filter matched none, with
-	// the query in Query, and Hint, under it, what to do about it.
+	// Empty styles the text that says there are no rows, or that the filter
+	// matched none. Query styles the filter's query in that text, and Hint the
+	// line under it that says what to do.
 	Empty, Query, Hint lipgloss.Style
 }
 
-// DefaultStyles returns the styles for drawing on sc: the [Bar] look,
-// [Compact], with a rule under the header and no lines between columns.
+// DefaultStyles returns the default styles for drawing on sc. They have the
+// [Bar] look and [Compact] density, with a rule under the header and no
+// lines between columns.
 func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Bar, Compact) }
 
-// StylesFor returns the styles for drawing on sc in look, at density.
+// StylesFor returns the styles for drawing on sc with the given look and
+// density.
 func StylesFor(sc style.Scope, look Look, density Density) Styles {
 	rows := collection.StylesFor(sc, look, density)
 	rows.Check, rows.Uncheck, rows.Partial = "■", "□", "▪"
@@ -147,16 +159,16 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 		Match:    on.Bold(true).Underline(true),
 	}
 	if look == Inverted || !style.HasColor(cell.GetForeground()) {
-		// On a solid fill, or with no colors, where a solid cell is the
-		// row's own reversed fill, the cell under the cursor is set apart by
-		// weight and an underline.
+		// The fill can't set the cursor's cell apart from its row here. On an
+		// Inverted row the fill is already solid, and without colors a solid cell
+		// is the row's own reversed fill. Use weight and an underline instead.
 		cell = lipgloss.NewStyle()
 		cellText = rows.CursorText
 		cellText.Text = cellText.Text.Underline(true)
 	}
 	switch look {
 	case Inverted:
-		// On the solid fill, only the fill's own text reads.
+		// Tones aren't readable on the solid fill, so use the fill's own text.
 		cursor = func(style.Tone) lipgloss.Style { return rows.CursorText.Muted }
 	case Arrow:
 		cursor = tone
@@ -214,10 +226,11 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 	return s
 }
 
-// shimmerEvery is how long [Model.Shimmer]'s shine takes to sweep across.
+// shimmerEvery is how long the shine of [Model.Shimmer] takes to sweep
+// across the table.
 const shimmerEvery = 1600 * time.Millisecond
 
-// finish returns s, for drawing on sc, with what the options change of it.
+// finish returns s with the look options applied, for drawing on sc.
 func (l *looks) finish(s Styles, sc style.Scope) Styles {
 	if l.zebra {
 		s.Stripe = stripe(sc)
@@ -241,8 +254,9 @@ func (l *looks) finish(s Styles, sc style.Scope) Styles {
 	return s
 }
 
-// stripe is the fill of every other row on sc, a step off its layer, or no
-// fill where shades don't show, as with 16 colors or none.
+// stripe returns the fill of every other row on sc, one step off sc's layer.
+// The fill is empty where shades don't show, which is with 16 colors or
+// none.
 func stripe(sc style.Scope) lipgloss.Style {
 	up := sc.Layer() + 1
 	if up > style.Overlay {
@@ -255,9 +269,9 @@ func stripe(sc style.Scope) lipgloss.Style {
 	return lipgloss.NewStyle().Background(bg)
 }
 
-// joins are the glyphs that join the table's light lines to frame's border,
-// on its left, right, top and bottom, in the border's weight: light, heavy
-// or double.
+// joins returns the glyphs that join the table's light lines to frame's
+// border on its left, right, top and bottom. They match the weight of the
+// border: light, heavy or double.
 func joins(frame lipgloss.Style) (left, right, top, bottom string) {
 	switch frame.GetBorderStyle().Left {
 	case "┃":
@@ -268,23 +282,23 @@ func joins(frame lipgloss.Style) (left, right, top, bottom string) {
 	return "├", "┤", "┬", "┴"
 }
 
-// collection is the styles the collection under the table draws its rows
-// with: their fills, with no lead, check or padding of its own, which the
-// table draws in its gutter and its cells.
+// collection returns the styles that the collection under the table draws
+// its rows with. They keep the rows' fills, but have no lead, checks or
+// padding, because the table draws those itself in its gutter and its cells.
 func (s *Styles) collection() collection.Styles {
 	c := s.Rows
 	c.Lead, c.LeadTail = "", ""
 	c.Check, c.Uncheck, c.Partial, c.Chosen = "", "", "", ""
 	c.Pad = 0
-	// Groups are branches of the collection, whose arrows the table draws,
-	// with no indent under them.
+	// Groups are branches of the collection. The table draws their arrows
+	// itself, and their rows aren't indented.
 	c.Indent, c.Expanded, c.Collapsed, c.Guide = "", "", "", collection.Guide{}
 	return c
 }
 
-// gutterWidth is how wide the gutter left of the cells is, with mode the
-// selection's: the cursor's lead, and the selection's check with a space
-// after it.
+// gutterWidth returns the width of the gutter left of the cells, for the
+// selection mode. The gutter holds the cursor's lead, and the selection's
+// check with a space after it.
 func (s *Styles) gutterWidth(mode SelectionMode) int {
 	w := ansi.StringWidth(s.Rows.Lead)
 	switch mode {
@@ -301,26 +315,26 @@ func (s *Styles) gutterWidth(mode SelectionMode) int {
 	return w
 }
 
-// sizes are the room the table's own look puts around the values, with mode
-// the selection's, and opens set when rows open.
+// sizes returns the room that the table's own look puts around the values,
+// for the selection mode. opens is set when rows can open.
 func (s *Styles) sizes(mode SelectionMode, opens bool) Sizes {
 	sz := Sizes{Gutter: s.gutterWidth(mode), Gap: s.sepWidth(), Pad: s.Pad}
 	if aw := s.arrowWidth(); opens && aw > 0 {
 		if sz.Gutter == ansi.StringWidth(s.Rows.Lead) {
-			sz.Gutter++ // the arrow is apart from the lead, as it is from a check
+			sz.Gutter++ // keep the arrow apart from the lead, as the check's space does
 		}
 		sz.Gutter += aw
 	}
 	if w := max(ansi.StringWidth(s.SortAsc), ansi.StringWidth(s.SortDesc)); w > 0 {
-		sz.Sort = 1 + w // a space, and the arrow
+		sz.Sort = 1 + w // a space and the arrow
 	}
 	return sz
 }
 
-// sepWidth is how wide the line between columns is.
+// sepWidth returns the width of the line between columns.
 func (s *Styles) sepWidth() int { return ansi.StringWidth(s.Separator) }
 
-// shell is what the frame around the rows is drawn with, of s.
+// shell returns the parts of s that draw the frame around the rows.
 func (s *Styles) shell() shell.Styles {
 	return shell.Styles{
 		Rows: &s.Rows, Frame: s.Frame, FrameFocused: s.FrameFocused, Title: s.Title, Count: s.Count,

@@ -2,27 +2,32 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command checklist is a tour of the feedback petal's checklists: steps that
-// run in the open, each showing where it stands, how long it took, and what
-// it printed. Two pipelines run side by side, one after another, step by
-// step: CI, whose tests are sub-steps, each printing as it runs, and a
-// release, whose compile fails, which stops it there: the steps yet to run
-// are skipped, and what's done stays done, with why it failed under the step
-// that did. One of CI's tests passes with a warning, which doesn't stop it.
+// Command checklist is a tour of the feedback petal's checklists, whose
+// steps show their state, how long they took, and what they printed as
+// they run.
 //
-// Installing writes a progress meter to its step's output, as a writer,
-// which starts its line over as it goes, as a terminal shows one.
+// Two pipelines run side by side, each one step at a time. CI has tests as
+// sub-steps, each printing as it runs. One of them passes with a warning,
+// which doesn't stop the run. The release fails to compile, which stops it.
+// Its remaining steps are skipped, its finished steps stay done, and the
+// reason is shown under the step that failed.
 //
-// Tab moves between the two, and the arrows between their steps. Enter, or
-// a click on a step, shows what it printed, scrolled to its end, or hides
-// it; the wheel, a drag of its scrollbar, and page up and down scroll it.
-// On a step with sub-steps, enter shows or hides them, which a step that's
-// done folds away. v changes the look: boxed, a tree, or plain. m steps the
-// motion down, from full to reduced, where the spinners breathe, to off,
-// where they're still, and back.
+// The install step writes a progress meter to its output, which is an
+// [io.Writer]. The meter starts its line over as it goes, and is shown as a
+// terminal would show it.
 //
-// Keys: tab, the arrows, enter, page up and down, r runs them again, v
-// changes the look, m the motion, and q or ctrl+c quits.
+// Tab moves between the two checklists, and the arrows between a checklist's
+// steps. Enter, or a click on a step, shows what the step printed, scrolled
+// to its end, or hides it. The wheel, a drag of the scrollbar, and page up
+// and down scroll that output. On a step with sub-steps, enter shows or
+// hides the sub-steps, which fold away on their own once the step is done.
+//
+// v changes the look: boxed, a tree, or plain. m steps the motion down from
+// full to reduced, where the spinners breathe, to off, where they are still,
+// and then back to full.
+//
+// Keys: tab, the arrows, enter, page up and down, r runs the pipelines
+// again, v changes the look, m changes the motion, and q or ctrl+c quits.
 package main
 
 import (
@@ -61,13 +66,13 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// every is how often a step moves on: prints its next line, or finishes.
+// every is how often the running step advances. On each tick it prints any
+// lines that are due, and may finish.
 const every = 150 * time.Millisecond
 
-// task is what a step does, as the tour plays it: how long it takes, the
-// lines it prints along the way, or a progress meter, written to its output
-// as a terminal shows one, and why it fails, or what it warns of, if it
-// does.
+// task describes how the tour plays a step. A step takes some time, and
+// along the way prints lines, or writes a progress meter to its output. It
+// may then fail or warn, for the reason given.
 type task struct {
 	takes time.Duration
 	lines []string
@@ -76,15 +81,15 @@ type task struct {
 	warns string
 }
 
-// pipeline is a checklist, and the tasks of its steps, by key.
+// pipeline is a checklist and the tasks its steps play, by step key.
 type pipeline struct {
 	list  *feedback.Checklist
 	tasks map[string]task
-	ran   time.Duration // how long the step running has run
-	shown int           // how many of its lines it has printed
+	ran   time.Duration // how long the running step has run
+	shown int           // how many of the running step's lines are printed
 }
 
-// tickMsg moves the pipelines of run on.
+// tickMsg advances the pipelines. run is the run that the tick belongs to.
 type tickMsg struct{ run int }
 
 func ci() *pipeline {
@@ -115,8 +120,8 @@ func ci() *pipeline {
 	}
 }
 
-// focusTests is what the focus tests print: more than shows, expanded,
-// which scrolls.
+// focusTests returns what the focus tests print. It is more lines than an
+// expanded step shows at once, so the output scrolls.
 func focusTests() []string {
 	lines := []string{"=== RUN   TestFocusRing"}
 	for _, name := range []string{"wraps", "skips", "nested", "blur", "click", "keys", "tab", "trap", "restore"} {
@@ -147,7 +152,7 @@ func release() *pipeline {
 	}
 }
 
-// start starts p's next step, if it has one.
+// start starts p's next step, if there is one.
 func (p *pipeline) start() tea.Cmd {
 	k, ok := p.list.Next()
 	if !ok {
@@ -157,9 +162,9 @@ func (p *pipeline) start() tea.Cmd {
 	return p.list.Start(k)
 }
 
-// step moves the step running on by a tick: it prints its next line, as
-// its lines are spread over the time it takes, and once that's up, it
-// finishes, or fails, and the next starts.
+// step advances the running step by one tick. The step's lines are spread
+// over the time it takes, and step prints those that are due. Once the time
+// is up, the step fails, or it finishes and the next step starts.
 func (p *pipeline) step() tea.Cmd {
 	k, ok := p.running()
 	if !ok {
@@ -168,8 +173,8 @@ func (p *pipeline) step() tea.Cmd {
 	t := p.tasks[k]
 	p.ran += every
 	if t.meter != "" {
-		// Written to the step's output, as a writer: each tick starts the
-		// line over, as a terminal shows a progress meter.
+		// The step's output is an io.Writer. The carriage return starts the
+		// line over on each tick, as a progress meter does in a terminal.
 		fmt.Fprintf(p.list.Output(k), "\r%s %3d%%", t.meter, min(p.ran*100/t.takes, 100))
 		if p.ran >= t.takes {
 			fmt.Fprintln(p.list.Output(k))
@@ -194,7 +199,7 @@ func (p *pipeline) step() tea.Cmd {
 	return p.start()
 }
 
-// running returns the key of the step running.
+// running returns the key of the running step.
 func (p *pipeline) running() (string, bool) {
 	for k := range p.tasks {
 		if p.list.State(k) == feedback.StepRunning {
@@ -211,7 +216,7 @@ type model struct {
 	keys  keys
 
 	pipes  []*pipeline
-	run    int // the run, so a tick of an old one is dropped
+	run    int // the current run, so that ticks of an older run are dropped
 	look   feedback.ChecklistLook
 	motion anim.MotionLevel
 	bar    *help.Bar
@@ -227,7 +232,7 @@ func newModel() *model {
 	)
 	m.pipes = []*pipeline{ci(), release()}
 	for _, p := range m.pipes {
-		// What a step printed, expanded, scrolls past 8 rows.
+		// An expanded step's output scrolls once it is over 8 rows.
 		p.list.FocusFrom(&m.focus).Look(m.look).OutputRows(8)
 	}
 	m.focus.Set(m.pipes[0].list.ID())
@@ -235,7 +240,7 @@ func newModel() *model {
 	return m
 }
 
-// Init runs the pipelines.
+// Init starts both pipelines.
 func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.restart()) }
 
 // restart runs the pipelines again from the start.
@@ -267,7 +272,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmds...)
 	}
-	// The rest go to the checklists: their beats.
+	// Pass everything else to the checklists, for their animations.
 	for _, p := range m.pipes {
 		if pcmd, used := p.list.Update(msg); used {
 			cmd = tea.Batch(cmd, pcmd)
@@ -289,8 +294,8 @@ func (m *model) cycleLook() tea.Cmd {
 	return nil
 }
 
-// cycleMotion steps the program's motion down, from full to reduced to
-// off, and back to full.
+// cycleMotion steps the program's motion down from full to reduced to off,
+// then back to full.
 func (m *model) cycleMotion() tea.Cmd {
 	m.motion = (m.motion + 1) % (anim.Off + 1)
 	anim.SetMotion(m.motion)

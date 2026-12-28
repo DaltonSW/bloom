@@ -25,9 +25,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Root renders a layout as a model's [tea.View], keeping what it can between
-// frames. Keep one in the root model, by pointer, and hand it the model's
-// Init, Update and View:
+// Root renders a layout as a model's [tea.View], and keeps what it can reuse
+// between frames. Keep one in the root model, by pointer, and call its Init,
+// Update, and View from the model's:
 //
 //	type model struct {
 //		ui    *bloom.Root // bloom.New()
@@ -48,12 +48,13 @@ import (
 //
 // # Doing it yourself
 //
-// [Root.Update] and [Root.View] only put together what the Root has methods
-// for: Update remembers the window's size and gives key presses to
-// [Root.Key], and View fills that size with [Root.ViewSize], in the alternate
-// screen. A model that wants to decide any of it, such as which keys bloom
-// gets to see, or how much of the window it has, calls those itself, and
-// needs nothing else in their place:
+// [Root.Update] and [Root.View] only combine other methods of Root. Update
+// records the window's size and gives key presses to [Root.Key]. View fills
+// the window with [Root.ViewSize], in the alternate screen.
+//
+// A model can call those methods itself to decide more, for example which
+// keys bloom gets to see, or how much of the window it fills. Nothing else
+// is needed in place of Update and View:
 //
 //	func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 //		switch msg := msg.(type) {
@@ -79,54 +80,60 @@ import (
 //		return v
 //	}
 //
-// Of the messages left, a model can keep its own from Update too. bloom needs
-// the mouse's, the terminal's (its focus and its colors), and those the
-// commands of the Root send, which have no exported types, so leave out the
-// messages you know rather than passing on the ones you know of. A layout
-// animation that a message kept from Update sets off starts moving with the
-// next one that isn't.
+// A model can also keep some of its other messages from Update. bloom needs
+// three kinds of message:
+//
+//   - mouse messages
+//   - the terminal's messages about its focus and colors
+//   - the messages sent by the Root's own commands, which have no exported
+//     types
+//
+// Because of the last kind, skip the messages you know instead of passing on
+// only the ones you know. If a message kept from Update sets off a layout
+// animation, the animation starts moving with the next message that is
+// passed on.
 type Root struct {
 	r         *renderer
 	interval  time.Duration
-	unfocused time.Duration // the interval while the terminal is blurred
+	unfocused time.Duration // the interval while the terminal is not focused
 	blurred   bool
 	pending   bool
 	now       func() time.Time
 	mouse     mouse
 	tip       tipState
 	keys      keyState
-	// drawSel is the selection of the frame on screen, which Selection
-	// reports while the next is laid out.
+	// drawSel is the selection of the frame on screen. Selection reports it
+	// while the next frame is laid out.
 	drawSel struct {
 		text   string
 		ok, on bool
 	}
 
-	// What text is selected with the mouse, and what was copied last,
-	// while the band sweeping across it is drawn.
+	// sel is the text selected with the mouse. flash is the text copied
+	// last, kept while a highlight band sweeps across it.
 	sel        selection
 	selSeq     int
 	flash      selection
 	flashAt    time.Time
-	flashRange Range     // the range of the Editable flash is over, which ends it when it changes
-	heldCmds   []tea.Cmd // the commands of ranges kept outside the Root set since Update returned
+	flashRange Range     // the range of the Editable that flash is over; the flash ends when it changes
+	heldCmds   []tea.Cmd // commands from setting ranges kept outside the Root, not yet returned
 	copyFlash  bool
 	clickDelay bool
 	clipboard  func(text string) error
 
-	size Size // the window's, as Update last had it
+	size Size // the window's size, as last reported to Update
 
-	// The colors of a cell without its own: those the model set with
-	// SetColors, those the theme paints, and those the terminal reported,
-	// for those neither did.
+	// The colors of a cell that sets none of its own. fg and bg are set by
+	// the model with SetColors, and win over the theme's colors. termFg and
+	// termBg are the terminal's, used when neither of those is set.
 	fg, bg         color.Color
 	termFg, termBg color.Color
-	// after returns a command sending what fn returns after d, as tea.Tick
-	// does; tests have it send at once.
+	// after returns a command that sends what fn returns after d, like
+	// tea.Tick. Tests replace it to send at once.
 	after func(d time.Duration, fn func(time.Time) tea.Msg) tea.Cmd
 }
 
-// layoutFrameMsg is the tick of a layout animation frame for root.
+// layoutFrameMsg asks root for the next frame of a layout animation.
 type layoutFrameMsg struct{ root *Root }
 
 // Option configures a [Root].
@@ -156,54 +163,65 @@ type config struct {
 }
 
 // WithWidthMethod sets how the width of graphemes is measured. It must match
-// the terminal's, which Bubble Tea measures with [ansi.GraphemeWidth] when
-// the terminal supports it. The default is [ansi.GraphemeWidth], as Lip
-// Gloss uses.
+// the method used for the terminal, which in Bubble Tea is
+// [ansi.GraphemeWidth] when the terminal supports it. The default is
+// [ansi.GraphemeWidth], which Lip Gloss uses too.
 func WithWidthMethod(method ansi.Method) Option {
 	return func(c *config) { c.method = method }
 }
 
-// WithWheelStep sets how many rows, or columns sideways, a step of the mouse
-// wheel scrolls: a viewport given [ViewportNode.OnScroll], and a component
-// that reads [Context.WheelStep]. The default is [DefaultWheelStep], 3.
-// Values below one use one. Many terminals send more than one step for a
-// notch of the wheel.
+// WithWheelStep sets how many rows, or columns when scrolling sideways, one
+// step of the mouse wheel scrolls. It applies to a viewport given
+// [ViewportNode.OnScroll], and to a component that reads
+// [Context.WheelStep]. The default is [DefaultWheelStep], 3. Values below
+// one use one. Many terminals send more than one step for each notch of the
+// wheel.
 func WithWheelStep(rows int) Option { return func(c *config) { c.wheel = max(rows, 1) } }
 
-// WithColors sets the colors a cell without its own shows from the start, as
-// [Root.SetColors] does.
+// WithColors sets the colors shown by a cell that sets none of its own, from
+// the first frame on. See [Root.SetColors], which changes them later.
 func WithColors(fg, bg color.Color) Option {
 	return func(c *config) { c.fg, c.bg = fg, bg }
 }
 
-// WithFPS sets the layout animation tick rate, defaulting to 60.
-// Values below one use one frame per second.
+// WithFPS sets how many frames per second layout animations are drawn at.
+// The default is 60. Values below one use one.
 func WithFPS(n int) Option { return func(c *config) { c.fps = max(n, 1) } }
 
-// WithUnfocusedFPS sets the layout animation tick rate while the terminal is
-// not focused, defaulting to 20, and never above [WithFPS]. Terminals report
-// focus only while [tea.View] ReportFocus is set, as on the view from
-// [Root.View]; until they do, the root counts the terminal as focused.
+// WithUnfocusedFPS sets how many frames per second layout animations are
+// drawn at while the terminal is not focused. The default is 20, and the
+// rate is never above that of [WithFPS]. Values below one use one.
+//
+// Terminals report focus only while ReportFocus is set on the [tea.View].
+// [Root.View] does not set it, so set it on the view that it returns.
+// Until the terminal reports that it lost the focus, the root treats it as
+// focused.
 func WithUnfocusedFPS(n int) Option { return func(c *config) { c.unfocusedFPS = max(n, 1) } }
 
-// WithClock sets the clock for layout animations and for telling double
-// clicks apart, for tests. It must not be nil.
+// WithClock sets the clock the root reads, for example for layout animations
+// and to recognize double clicks. It is for tests. It must not be nil.
 func WithClock(now func() time.Time) Option { return func(c *config) { c.now = now } }
 
-// WithFocus lets clicks move the model's focus: a click focuses the
-// innermost node under the pointer that f can focus, as [Focus.Next]
-// would, before any handler for the click runs, so a handler can move the
-// focus on from there. With tooltips on (see [WithTooltips]), a key press
-// that moves the focus onto a node shows the node's tooltip. f also picks
-// the terminal cursor: one given inside a focusable node f moves to is shown
-// only while that node is focused (see [TextNode.Cursor]). f must stay where
-// it is, as a field of a model used by pointer does.
+// WithFocus gives the root the model's focus, f, so that clicks can move it.
+// A click focuses the innermost node under the pointer that [Focus.Next]
+// could focus. It does so before any handler for the click runs, so a
+// handler can move the focus on from there.
+//
+// With tooltips on (see [WithTooltips]), a key press that moves the focus
+// onto a node shows the node's tooltip.
+//
+// f also picks the terminal cursor. A cursor given inside a focusable node
+// is shown only while that node is focused (see [TextNode.Cursor]).
+//
+// f must keep its address, so make it a field of a model that is used by
+// pointer.
 func WithFocus(f *Focus) Option { return func(c *config) { c.focus = f } }
 
-// WithTheme sets the theme components draw with, as [Root.SetTheme] does.
+// WithTheme sets the theme components draw with. See [Root.SetTheme], which
+// changes it later.
 func WithTheme(t *style.Theme) Option { return func(c *config) { c.theme = t } }
 
-// New returns a Root.
+// New returns a Root configured by opts.
 func New(opts ...Option) *Root {
 	c := config{method: ansi.GraphemeWidth, fps: 60, unfocusedFPS: 20, now: time.Now, keyTimeout: time.Second}
 	for _, opt := range opts {
@@ -249,8 +267,9 @@ func New(opts ...Option) *Root {
 }
 
 // Init asks the terminal for its default colors, which effects that blend
-// colors use, unless they were set already, with [WithTheme] or [WithColors].
-// Return it from the model's Init.
+// colors use. It asks nothing when both colors were already set by
+// [WithColors] or by a theme that paints its background. Return its command
+// from the model's Init.
 func (r *Root) Init() tea.Cmd {
 	fg, bg := r.painted()
 	if cmp.Or(r.fg, fg) != nil && cmp.Or(r.bg, bg) != nil {
@@ -259,17 +278,18 @@ func (r *Root) Init() tea.Cmd {
 	return tea.Batch(tea.RequestBackgroundColor, tea.RequestForegroundColor)
 }
 
-// Theme returns the theme components draw with, [style.Default] until one is
-// set.
+// Theme returns the theme components draw with. It is [style.Default] until
+// one is set.
 func (r *Root) Theme() *style.Theme { return r.r.theme.Theme() }
 
-// SetTheme sets the theme components draw with, from the next frame on, as
-// [Context.Theme] returns it to them. Every petal takes its styles from it,
-// unless it's given others with its Styles or StylesFunc. Nil is
-// [style.Default], the terminal's own 16 colors.
+// SetTheme sets the theme components draw with, from the next frame on.
+// [Context.Theme] returns its styles to them. Every petal takes its styles
+// from the theme, unless it is given others with its Styles or StylesFunc. A
+// nil t sets [style.Default], which uses the terminal's own 16 colors.
 //
-// A theme that paints its background sets the colors effects blend with,
-// where [Root.SetColors] sets none, and those of the view from [Root.View].
+// A theme that paints its background also sets the colors that effects blend
+// with, where [Root.SetColors] sets none, and the colors of the view from
+// [Root.View].
 func (r *Root) SetTheme(t *style.Theme) {
 	if t == nil {
 		t = style.Default()
@@ -277,8 +297,8 @@ func (r *Root) SetTheme(t *style.Theme) {
 	r.r.theme = t.Scope
 }
 
-// painted returns the colors the theme paints the screen with, or nil for
-// those it leaves to the terminal.
+// painted returns the colors the theme paints the screen with. A nil color
+// is left to the terminal.
 func (r *Root) painted() (fg, bg color.Color) {
 	g := r.Theme().Palette().Background
 	if !style.HasColor(g.Fill.Color) {
@@ -287,43 +307,52 @@ func (r *Root) painted() (fg, bg color.Color) {
 	return g.Text.Color, g.Fill.Color
 }
 
-// Size returns the size of the window, as [Root.Update] last had it, or zero
-// before then.
+// Size returns the size of the window as last reported to [Root.Update]. It
+// is zero before then.
 func (r *Root) Size() Size { return r.size }
 
-// SetColors sets the colors a cell without its own shows, which effects that
-// blend colors need for it: a dimmed backdrop, a fade, the mouse selection,
-// and a tooltip's background. A theme that paints the screen gives them (see
-// [Root.SetTheme]); a model that paints it in others, such as with the
-// BackgroundColor and ForegroundColor of its [tea.View], sets them to the
-// colors it paints, and again when they change.
+// SetColors sets the colors shown by a cell that sets none of its own.
+// Effects that blend colors need them, for example a dimmed backdrop, a
+// fade, the mouse selection, and a tooltip's background.
 //
-// A nil color is the theme's, or where it has none, the terminal's own, as it
-// reports it to [Root.Update]; until it does, or if it never does, light gray
-// on black is used. A report never
-// replaces a color set here, but it is kept, for when the color is set back
-// to nil. While the screen is painted, the terminal reports the colors it is
-// painted with, so a model that stops painting can ask it again, with
-// [tea.RequestBackgroundColor] and [tea.RequestForegroundColor].
+// A theme that paints the screen provides these colors (see
+// [Root.SetTheme]). A model that paints the screen in other colors, for
+// example with the BackgroundColor and ForegroundColor of its [tea.View],
+// must set them here, and again whenever they change.
+//
+// A nil color falls back to the theme's color, and then to the terminal's
+// own, as reported to [Root.Update]. If the terminal has not reported one,
+// light gray on black is used.
+//
+// A report from the terminal never replaces a color set here. The report is
+// kept, and is used once the color is set back to nil. While the screen is
+// painted, the terminal reports the colors it is painted with. A model that
+// stops painting can therefore ask again, with [tea.RequestBackgroundColor]
+// and [tea.RequestForegroundColor].
 func (r *Root) SetColors(fg, bg color.Color) {
 	r.fg, r.bg = fg, bg
 }
 
-// Update takes what the layout has to do with a message. Pass every message to
-// it and return its command. To handle the window's size or the keys
-// yourself, see [Root].
+// Update handles a message on behalf of the layout. Pass every message to it
+// and return its command. To handle the window's size or the keys yourself,
+// see [Root].
 //
-// It gives a key press to the key handlers of the layout, as [Root.Key] does,
-// notes the window's size, for [Root.View], and what the terminal reports
-// about itself: its default colors (see [Root.SetColors]) and focus. It
-// schedules frames while layout animations run, fewer while the terminal is
-// not focused (see [WithUnfocusedFPS]), and returns the commands of mouse
-// handlers it runs. It runs them for mouse events that the OnMouse
-// handler of [Root.View] did not see, such as when the view is built some
-// other way, and runs [on.Hover] handlers as nodes move under the pointer or
-// the window loses focus. It also ends the wait for the next key of a
-// sequence (see [Root.Key]), and runs the bindings [Root.RunNext] asked
-// for.
+// Update does the following:
+//
+//   - It gives a key press to the key handlers of the layout, like
+//     [Root.Key].
+//   - It records the window's size, for [Root.View].
+//   - It records what the terminal reports about its default colors (see
+//     [Root.SetColors]) and its focus.
+//   - It schedules frames while layout animations run, and fewer of them
+//     while the terminal is not focused (see [WithUnfocusedFPS]).
+//   - It runs mouse handlers for mouse events that the OnMouse handler of
+//     [Root.View] did not see, for example because the view is built some
+//     other way. It returns the handlers' commands.
+//   - It runs [on.Hover] handlers when nodes move under the pointer or the
+//     window loses focus.
+//   - It ends the wait for the next key of a sequence (see [Root.Key]).
+//   - It runs the bindings that [Root.RunNext] asked for.
 func (r *Root) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case tea.KeyPressMsg:
@@ -343,8 +372,8 @@ func (r *Root) Update(msg tea.Msg) tea.Cmd {
 	return r.update(msg)
 }
 
-// update does for msg what doesn't depend on what the message is, once Update
-// or Key did the rest.
+// update does the part of Update that is the same for every message. Update
+// and Key call it after handling msg itself.
 func (r *Root) update(msg tea.Msg) tea.Cmd {
 	r.checkHeld()
 	r.keyHint(msg)
@@ -370,9 +399,10 @@ func (r *Root) tick(msg tea.Msg) tea.Cmd {
 			return nil
 		}
 	}
-	// With motion off, boxes reach their targets as they are laid out. A
-	// frame follows any other message while a box could animate, or a layer
-	// enter or exit, as the frame drawn for it may start one.
+	// With motion off, boxes reach their targets as they are laid out, so no
+	// frames are needed. Otherwise, any message schedules a frame while a
+	// box could animate or a layer could enter or exit, because the frame
+	// drawn for the message may start an animation.
 	if r.pending || (r.r.motion.Len() == 0 && !r.r.presence.armed()) || !anim.Animates() {
 		return nil
 	}
@@ -386,12 +416,13 @@ func (r *Root) tick(msg tea.Msg) tea.Cmd {
 
 // Render lays out and draws c in a w×h frame and returns it as a string. A
 // height of zero or less is c's natural height, for programs that do not use
-// the whole screen. Nothing is drawn while the width is zero or less, as it is
-// before Bubble Tea reports the window's size.
+// the whole screen. Nothing is drawn while the width is zero or less, which
+// is the case before Bubble Tea reports the window's size.
 //
-// A layout that lists [Root.Bindings] as it is laid out, such as help, is
-// drawn again when they changed with the frame, so it lists them as this
-// frame has them, rather than as the frame before did.
+// A layout may list [Root.Bindings] while it is laid out, for example to
+// show help. If the bindings changed with this frame, the layout is drawn a
+// second time, so that it lists this frame's bindings and not the previous
+// frame's.
 func (r *Root) Render(w, h int, c Child) string {
 	r.keys.drawing, r.keys.read, r.keys.readOK = true, nil, false
 	defer func() { r.keys.drawing = false }()
@@ -403,16 +434,18 @@ func (r *Root) Render(w, h int, c Child) string {
 	return out
 }
 
-// draw lays out and draws c, as [Root.Render] does.
+// draw lays out and draws c once, for [Root.Render].
 func (r *Root) draw(w, h int, c Child) string {
 	if w <= 0 {
 		c = nil
 	}
-	// A range an Editable made since the last frame is the selection.
+	// If an Editable changed its own range since the last frame, that range
+	// becomes the selection.
 	r.checkHeld()
-	// The text copied last is drawn as selected, with the band sweeping
-	// across it, until the band has crossed it or motion is turned off, or
-	// over the range of an Editable, until that changes.
+	// The text copied last is drawn as selected, with a highlight band
+	// sweeping across it. This ends when the band has crossed the text, or
+	// when motion is turned off. Over the range of an Editable, it also ends
+	// when the range changes.
 	shown := &r.sel
 	r.r.flashT, r.r.heldFlashT = -1, -1
 	if r.flash.ok {
@@ -435,18 +468,21 @@ func (r *Root) draw(w, h int, c Child) string {
 	r.r.env.Fg = cmp.Or(r.fg, fg, r.termFg, canvas.DefaultEnv.Fg)
 	r.r.env.Bg = cmp.Or(r.bg, bg, r.termBg, canvas.DefaultEnv.Bg)
 	r.noteFocus()
-	// A layer can start entering or exiting only on a frame another follows.
+	// A layer can start entering or exiting only on a frame that another
+	// frame follows.
 	r.r.presence.follow = r.pending
-	// The frame is laid out from scratch, which forgets where the selection
-	// is until it's painted: while it is, [Root.Selection] reports the
-	// frame on screen's, as a [key.Handler.When] read from Layout asks.
+	// Laying out the frame forgets where the selection is until the frame is
+	// painted. In between, [Root.Selection] reports the selection of the
+	// frame on screen. A [key.Handler.When] called from Layout can ask for
+	// it.
 	r.drawSel.text, r.drawSel.ok = r.shownSelection()
 	r.drawSel.on = true
 	out := r.r.render(w, h, c)
 	r.drawSel.on = false
-	// Where the selection starts and ends is found in the frame, and
-	// followed from frame to frame by the text it is in, unless the text it
-	// was in was set again.
+	// Drawing found where the selection starts and ends in this frame. These
+	// positions follow the text from frame to frame. The selection is
+	// dropped when they could not be followed, because its text was set
+	// again.
 	if r.r.selLost {
 		*shown = selection{}
 	} else {
@@ -460,10 +496,12 @@ func (r *Root) draw(w, h int, c Child) string {
 	return out
 }
 
-// View lays out and draws c to fill the window, whose size [Root.Update]
-// noted, in the alternate screen, painted in the theme's colors, where it has
-// some (see [Root.SetTheme]). It's short for this, for a model that wants
-// another size, or less of it:
+// View lays out and draws c to fill the window, in the alternate screen. The
+// window's size is the one [Root.Update] recorded. If the theme paints the
+// screen, the view has the theme's colors (see [Root.SetTheme]).
+//
+// View is short for the following, which a model can use to pick another
+// size:
 //
 //	size := m.ui.Size()
 //	v := m.ui.ViewSize(size.W, size.H, m.layout())
@@ -471,7 +509,7 @@ func (r *Root) draw(w, h int, c Child) string {
 //	v.ForegroundColor, v.BackgroundColor = colors // the theme's
 //	return v
 //
-// As with any view, set a field of the one returned to have it another way:
+// To change anything else, set a field of the returned view:
 //
 //	v := m.ui.View(m.layout())
 //	v.AltScreen = false
@@ -484,29 +522,35 @@ func (r *Root) View(c Child) tea.View {
 	return v
 }
 
-// ViewSize lays out and draws c in a w×h frame, and returns a view showing it,
-// with the cursor of the [TextNode] that placed one, and an OnMouse handler
-// that runs the mouse handlers of the nodes under the pointer in this
-// frame, which is the one on screen when Bubble Tea calls it, or in the
-// latest frame if that draws the same. It runs them on the event loop,
-// before Update gets the event, so they can change the model, and returns
-// their commands to run in the background.
+// ViewSize lays out and draws c in a w×h frame, and returns a view showing
+// it. The view has the cursor of the [TextNode] that placed one.
 //
-// The view's MouseMode is the least the frame needs: all motion while a
-// node follows the pointer with a hover style or [on.Hover], or has a
-// tooltip that the pointer can open, and otherwise cell motion while a
-// node takes clicks, the wheel, or drags, is selectable, or can be focused
-// with a click (see [WithFocus]). Tooltips pinned open need nothing. Set the
-// field on the view returned to ask for something else.
+// The view's OnMouse handler runs the mouse handlers of the nodes under the
+// pointer in this frame, which is the frame on screen when Bubble Tea calls
+// OnMouse. If the latest frame draws the same content, its handlers are used
+// instead. The handlers run on the event loop, before Update gets the event,
+// so they can change the model. Their commands are returned to run in the
+// background.
+//
+// The view's MouseMode reports as little as the frame needs:
+//
+//   - All motion, while a node has a hover style, an [on.Hover] handler, or
+//     a tooltip that the pointer can open.
+//   - Otherwise cell motion, while a node takes clicks, the wheel, or drags,
+//     is selectable, or can be focused with a click (see [WithFocus]).
+//   - Otherwise none. A tooltip pinned open needs no mouse events.
+//
+// Set MouseMode on the returned view to ask for something else.
 func (r *Root) ViewSize(w, h int, c Child) tea.View {
 	content := r.Render(w, h, c)
 	f := r.r.frame
 	v := tea.NewView(content)
 	v.OnMouse = func(msg tea.MouseMsg) tea.Cmd {
-		// Bubble Tea routes the mouse with the last view it painted, and
-		// may keep it over a newer one with the same content, whose
-		// handlers and tooltips would then never be routed with. A frame
-		// drawing something else may not be on screen yet.
+		// Bubble Tea routes the mouse with the last view it painted. When a
+		// newer view has the same content, Bubble Tea may keep the old one,
+		// so the newer handlers and tooltips would never be used. If the
+		// latest frame has different content, it may not be on screen yet,
+		// so f is used.
 		if content == r.r.out {
 			return r.mouseEvent(r.r.frame, msg)
 		}
@@ -523,8 +567,8 @@ func (r *Root) Frame() *Frame {
 	return r.r.frame
 }
 
-// handlerFrame returns the frame whose handlers are running, or the last one
-// drawn, for [Context.Frame].
+// handlerFrame returns the frame whose handlers are running, or else the
+// last frame drawn. It is what [Context.Frame] returns.
 func (r *Root) handlerFrame() *Frame {
 	if r.mouse.routing != nil {
 		return r.mouse.routing
@@ -532,9 +576,10 @@ func (r *Root) handlerFrame() *Frame {
 	return r.r.frame
 }
 
-// updateFrame makes the Frame for the frame just drawn, keeping the last one
-// when nothing about it changed. Handlers are closures made by the latest
-// View, so a frame with any is made again, sharing what did not change.
+// updateFrame makes the Frame for the frame just drawn, or keeps the last
+// one when nothing about it changed. Handlers are closures made by the
+// latest View, so a frame with any handlers is always made again. It then
+// shares the parts that did not change.
 func (r *renderer) updateFrame() {
 	f := r.frame
 	same := f != nil && slices.Equal(f.entries, r.entries) && sameCursor(f.cursor, r.cursor) && sameTips(f.tips, r.tips)
@@ -570,28 +615,33 @@ func sameCursor(a, b *tea.Cursor) bool {
 
 var renderers = sync.Pool{New: func() any { return newRenderer(ansi.GraphemeWidth) }}
 
-// layouts are for [Solve] and [Debug], which end frames of their renderers'
-// caches without drawing them. Apart from renderers, the frame a renderer
-// drew last, which names canvases of its cache, outlives none of the frames
-// its cache keeps them for, so the next frame is not taken for it.
+// layouts are for [Solve] and [Debug], which end frames of a renderer's
+// cache without drawing them. The cache may then reuse a canvas that the
+// renderer's last drawn frame still refers to. If [Render] used the same
+// renderer, its next frame could be mistaken for that last frame. These
+// renderers are therefore kept in a pool of their own.
 var layouts = sync.Pool{New: func() any { return newRenderer(ansi.GraphemeWidth) }}
 
-// Render lays out and draws c in a w×h frame and returns it as a string,
-// for using a layout where a string is wanted. A w or h of zero or less is
-// c's natural size on that axis. A model's View should use [Root] instead,
-// which keeps more between frames. Render is stateless and draws animation
-// targets immediately.
+// Render lays out and draws c in a w×h frame and returns it as a string. Use
+// it where a layout is wanted as a string. A w or h of zero or less is c's
+// natural size on that axis.
+//
+// Render keeps no state between calls, and draws animations at their
+// targets. A model's View should use a [Root] instead, which keeps more
+// between frames.
 func Render(w, h int, c Child) string {
 	r, _ := renderers.Get().(*renderer)
 	defer renderers.Put(r)
 	return r.render(w, h, c)
 }
 
-// Measure returns the size c takes in a w×h space: its natural size, cut
-// to w×h, as a slot that sizes it to its content would give it. A w or h of
-// zero or less is unbounded on that axis. A [Measurer] that falls back to
-// another child can return its size, and a component can size children it
-// is given. Like [Render], Measure is stateless.
+// Measure returns the size c takes in a w×h space. This is its natural size,
+// cut to w×h, as in a slot that is sized to its content. A w or h of zero or
+// less is unbounded on that axis.
+//
+// Use it in a [Measurer] that falls back to the size of another child, or in
+// a component that sizes children it is given. Like [Render], Measure keeps
+// no state between calls.
 func Measure(w, h int, c Child) Size {
 	e, _ := engines.Get().(*engine)
 	defer engines.Put(e)
@@ -602,17 +652,20 @@ func Measure(w, h int, c Child) Size {
 	return s
 }
 
-// engines are for [Measure], apart from renderers, so that measuring
-// doesn't drop what a renderer keeps for its next frame.
+// engines are for [Measure]. They are kept apart from renderers, so that
+// measuring doesn't drop what a renderer keeps for its next frame.
 var engines = sync.Pool{New: func() any {
 	return &engine{method: ansi.GraphemeWidth, cache: canvas.NewCache(ansi.GraphemeWidth)}
 }}
 
-// Solve lays out c in a w×h frame without drawing it, and returns its
-// geometry at animation targets. Solve is stateless; retained layout
-// animations may draw intermediate rectangles. Components that need their
-// target size in Update can use Solve there. Effects are not run, so a node a
-// transition is moving, such as with [fx.Slide], is where it was laid out:
+// Solve lays out c in a w×h frame without drawing it, and returns the
+// frame's geometry. Use it in Update for a component that needs its size
+// there.
+//
+// Solve keeps no state between calls, and reports where layout animations
+// end. A [Root] may draw a node somewhere between while an animation runs.
+// Effects are not run either, so a node moved by a transition, for example
+// with [fx.Slide], is reported where it was laid out:
 //
 //	case tea.WindowSizeMsg:
 //		m.width, m.height = msg.Width, msg.Height

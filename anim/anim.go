@@ -2,21 +2,24 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package anim animates numbers in a Bubble Tea model: a [Value] eases or
-// springs toward a target, and a [Presence] is a value from 0 to 1 for
-// showing and hiding something, such as a dialog.
+// Package anim animates numbers in a Bubble Tea model. A [Value] eases or
+// springs toward a target. A [Presence] is a value from 0 to 1 for showing
+// and hiding something, such as a dialog. A [Sequence] runs through a list of
+// steps, and a [Ticker] is a clock for animations that never end.
 //
 // Animations are model state, advanced by the messages their commands
-// schedule: return the command from [Value.To] or [Presence.Show], and pass
-// every message to Update, which schedules the next frame until the
-// animation is done. Progress follows the clock, not the number of frames, so
-// a slow frame does not slow an animation down.
+// schedule. Return the command from [Value.To] or [Presence.Show], and pass
+// every message to Update, which schedules the next frame until the animation
+// is done. Progress follows the clock, not the number of frames, so a slow
+// frame does not slow an animation down.
 //
 // While the terminal is not focused, animations ask for fewer frames (see
 // [UnfocusedFPS]). Terminals report focus only to programs that enable it
-// with [tea.View] ReportFocus. [SetMotion] turns animation off for the whole
-// program, for terminals that struggle with it or people who would rather not
-// see it.
+// with the ReportFocus field of [tea.View].
+//
+// [SetMotion] reduces animation or turns it off for the whole program. Use it
+// for terminals that struggle with animation, or for people who would rather
+// not see it.
 //
 // See the [documentation] for guides and examples. It is also available for
 // LLMs and agents as [llms.txt].
@@ -33,7 +36,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// FrameMsg advances an animation. Values ignore those that are not theirs.
+// FrameMsg advances an animation by a frame. Each animation ignores the
+// frames of others.
 type FrameMsg struct {
 	id, gen uint64
 }
@@ -76,8 +80,8 @@ type config struct {
 	now       func() time.Time
 }
 
-// curve is how a value moves to its target, which a step of a [Sequence]
-// can change for itself.
+// curve is how a value moves to its target. A step of a [Sequence] can have
+// its own.
 type curve struct {
 	duration  time.Duration
 	ease      Easing
@@ -86,7 +90,7 @@ type curve struct {
 	damping   float64
 }
 
-// defaults are the options of [NewValue], with opts applied.
+// defaults returns the default options, with opts applied.
 func defaults(opts []Option) config {
 	c := config{
 		duration: 250 * time.Millisecond, ease: OutCubic,
@@ -103,36 +107,40 @@ func (c config) with(opts []Option) config {
 	return c
 }
 
-// Duration makes the value ease to each target over d.
+// Duration makes the value ease to each target over d. The default is 250ms.
 func Duration(d time.Duration) Option {
 	return func(c *config) { c.duration, c.spring = max(d, 0), false }
 }
 
-// Ease sets the easing of a duration-based value.
+// Ease sets the easing of a value that moves over a [Duration]. The default
+// is [OutCubic]. It has no effect on a [Spring].
 func Ease(e Easing) Option {
 	return func(c *config) { c.ease = e }
 }
 
-// Spring makes the value move like a damped spring of the given angular
-// frequency, where higher is faster, and damping ratio, where 1 settles
-// without overshooting and less than 1 bounces. Unlike easing, a spring
-// keeps its speed when its target changes mid-flight.
+// Spring makes the value move like a damped spring. frequency is the angular
+// frequency, where higher is faster. damping is the damping ratio, where 1
+// settles without overshooting and less than 1 bounces. Unlike easing, a
+// spring keeps its speed when its target changes partway.
 func Spring(frequency, damping float64) Option {
 	return func(c *config) { c.spring, c.frequency, c.damping = true, frequency, damping }
 }
 
-// FPS sets how many frames per second the value asks for while animating.
-// It need not be more than Bubble Tea renders, 60 by default.
+// FPS sets how many frames per second the value asks for while animating. The
+// default is 60. It need not be more than Bubble Tea renders, which is also
+// 60 by default.
 func FPS(n int) Option {
 	return func(c *config) { c.interval = time.Second / time.Duration(max(n, 1)) }
 }
 
 // UnfocusedFPS sets how many frames per second the value asks for while the
-// terminal is not focused, 20 by default, as an animation nobody is looking
-// at need not be smooth. It never asks for more than [FPS]. The value learns
-// of focus from the [tea.FocusMsg] and [tea.BlurMsg] passed to its Update,
-// which Bubble Tea sends only while [tea.View] ReportFocus is set; until
-// then, a value counts the terminal as focused.
+// terminal is not focused. The default is 20, because an animation nobody is
+// looking at need not be smooth. The value never asks for more than [FPS].
+//
+// The value learns of focus from the [tea.FocusMsg] and [tea.BlurMsg] passed
+// to its Update. Bubble Tea sends those only while the ReportFocus field of
+// [tea.View] is set. Until one arrives, the value counts the terminal
+// as focused.
 func UnfocusedFPS(n int) Option {
 	return func(c *config) { c.unfocused = time.Second / time.Duration(max(n, 1)) }
 }
@@ -144,8 +152,8 @@ func Clock(now func() time.Time) Option {
 
 var ids atomic.Uint64
 
-// Value is a number that animates toward a target. The zero Value does not
-// animate; make one with [NewValue].
+// Value is a number that animates toward a target. Make one with [NewValue],
+// because the zero Value does not animate.
 type Value struct {
 	frames
 
@@ -155,8 +163,8 @@ type Value struct {
 	running         bool
 }
 
-// NewValue returns a value at v, which by default eases to each target over
-// 250ms.
+// NewValue returns a value at v. By default, it eases to each target
+// over 250ms.
 func NewValue(v float64, opts ...Option) Value {
 	return Value{frames: newFrames(opts), current: v, target: v}
 }
@@ -173,8 +181,8 @@ func (v *Value) Target() float64 { return v.target }
 // Animating reports whether the value is moving.
 func (v *Value) Animating() bool { return v.running }
 
-// Play jumps to from and starts animating to to, for something that runs
-// from the start each time it happens, such as a shake or a burst. It
+// Play jumps to from and starts animating to to. Use it for something that
+// runs from the start each time it happens, such as a shake or a burst. It
 // returns the command for the first frame.
 func (v *Value) Play(from, to float64) tea.Cmd {
 	v.Set(from)
@@ -188,8 +196,9 @@ func (v *Value) Set(x float64) {
 }
 
 // To starts animating toward target, from wherever the value is now. It
-// returns the command for the first frame, or nil when an animation already
-// running will carry on toward the new target.
+// returns the command for the first frame, or nil if none is needed. That is
+// the case when an animation is already running, which then carries on toward
+// the new target.
 func (v *Value) To(target float64) tea.Cmd {
 	if v.now == nil || target == v.target {
 		return nil
@@ -208,9 +217,9 @@ func (v *Value) To(target float64) tea.Cmd {
 	return v.frame()
 }
 
-// SetTarget starts moving toward target at now without scheduling a command.
-// It preserves spring velocity when retargeted. Use [Value.Advance] with the
-// same clock to drive it from an external frame loop.
+// SetTarget starts moving toward target at now, without scheduling a command.
+// A spring that is already moving keeps its velocity. To drive the value from
+// an external frame loop, call [Value.Advance] with the same clock.
 func (v *Value) SetTarget(target float64, now time.Time) {
 	if v.now == nil || target == v.target {
 		return
@@ -220,8 +229,8 @@ func (v *Value) SetTarget(target float64, now time.Time) {
 	v.gen++
 }
 
-// Advance moves the value to now without scheduling a command and reports
-// whether it is still animating.
+// Advance moves the value to where it should be at now, without scheduling a
+// command. It reports whether the value is still animating.
 func (v *Value) Advance(now time.Time) bool {
 	if v.running && v.advance(now) {
 		v.current, v.velocity, v.running = v.target, 0, false
@@ -229,9 +238,9 @@ func (v *Value) Advance(now time.Time) bool {
 	return v.running
 }
 
-// Update advances the value for its own [FrameMsg], returning the command for
-// the next frame while it is animating. It notes [tea.FocusMsg] and
-// [tea.BlurMsg] for [UnfocusedFPS].
+// Update advances the value for its own [FrameMsg]. It returns the command
+// for the next frame while the value is animating. It also tracks focus for
+// [UnfocusedFPS], from [tea.FocusMsg] and [tea.BlurMsg].
 func (v *Value) Update(msg tea.Msg) tea.Cmd {
 	v.noteFocus(msg)
 	if !v.own(msg) || !v.running {
@@ -243,9 +252,10 @@ func (v *Value) Update(msg tea.Msg) tea.Cmd {
 	return v.frame()
 }
 
-// frames asks for the frames of a value: its id and generation tell its own
-// frames apart from others', and from those asked for before it last
-// started or stopped, and it notes focus for [UnfocusedFPS].
+// frames asks for the frames of a value. id tells the value's own frames
+// apart from those of others. gen tells them apart from frames asked for
+// before the value last started or stopped. blurred tracks focus
+// for [UnfocusedFPS].
 type frames struct {
 	config
 
@@ -255,8 +265,9 @@ type frames struct {
 
 func newFrames(opts []Option) frames { return frames{config: defaults(opts), id: ids.Add(1)} }
 
-// noteFocus notes whether the terminal is focused. A frame already scheduled
-// keeps its time, so the full rate comes back from the next one.
+// noteFocus records whether the terminal is focused. A frame already
+// scheduled keeps its time, so the full rate only comes back from the
+// next frame.
 func (f *frames) noteFocus(msg tea.Msg) {
 	switch msg.(type) {
 	case tea.FocusMsg:
@@ -266,7 +277,7 @@ func (f *frames) noteFocus(msg tea.Msg) {
 	}
 }
 
-// own reports whether msg is the frame asked for last.
+// own reports whether msg is the frame this value asked for last.
 func (f *frames) own(msg tea.Msg) bool {
 	m, ok := msg.(FrameMsg)
 	return ok && m.id == f.id && m.gen == f.gen
@@ -285,8 +296,8 @@ func (f *frames) frame() tea.Cmd {
 	return tea.Tick(f.delay(), func(time.Time) tea.Msg { return msg })
 }
 
-// advance moves the value to where it is at now, reporting whether it is
-// done. Callers put a value that is done on its target.
+// advance moves the value to where it should be at now, and reports whether
+// it is done. The caller must then put a value that is done on its target.
 func (v *Value) advance(now time.Time) bool {
 	if !Animates() {
 		return true
@@ -301,7 +312,7 @@ func (v *Value) advance(now time.Time) bool {
 	}
 
 	// The spring is solved exactly, so it keeps to the clock however far
-	// apart frames are, as while the terminal is not focused.
+	// apart frames are, for example while the terminal is not focused.
 	dt := now.Sub(v.last)
 	v.last = now
 	if dt <= 0 {
@@ -312,9 +323,11 @@ func (v *Value) advance(now time.Time) bool {
 }
 
 // Presence animates something being shown and hidden, as a value from 0,
-// hidden, to 1, shown. Keep showing it while [Presence.Visible] reports true,
-// so it is still there to animate out after [Presence.Hide], and pass
-// [Presence.Progress] to a transition.
+// hidden, to 1, shown. Make one with [NewPresence].
+//
+// Pass [Presence.Progress] to a transition. Keep drawing what is shown for as
+// long as [Presence.Visible] reports true, so that it is still there to
+// animate out after [Presence.Hide].
 type Presence struct {
 	v    Value
 	hide uint64 // the generation of the timer that hides it after ShowFor
@@ -323,7 +336,8 @@ type Presence struct {
 // hideMsg hides a [Presence] shown with [Presence.ShowFor].
 type hideMsg struct{ id, gen uint64 }
 
-// NewPresence returns a hidden presence, configured as [NewValue] would be.
+// NewPresence returns a hidden presence. It takes the same options
+// as [NewValue].
 func NewPresence(opts ...Option) Presence {
 	return Presence{v: NewValue(0, opts...)}
 }
@@ -334,9 +348,9 @@ func (p *Presence) Show() tea.Cmd {
 	return p.v.To(1)
 }
 
-// ShowFor starts animating in, and out again once d has passed, such as for
-// a notification. Showing or hiding it again in the meantime cancels hiding
-// it after d, and calling ShowFor again restarts d.
+// ShowFor starts animating in, and starts animating out once d has passed.
+// Use it, for example, for a notification. Showing or hiding the presence in
+// the meantime cancels the timer, and calling ShowFor again restarts it.
 func (p *Presence) ShowFor(d time.Duration) tea.Cmd {
 	show := p.Show()
 	msg := hideMsg{id: p.v.id, gen: p.hide}
@@ -349,27 +363,29 @@ func (p *Presence) Hide() tea.Cmd {
 	return p.v.To(0)
 }
 
-// ShowAt starts animating in at now without scheduling a command, as
-// [Value.SetTarget] does, cancelling hiding it after a [Presence.ShowFor].
-// Use [Presence.Advance] with the same clock to drive it, such as in a test
-// with a [Clock] of its own.
+// ShowAt starts animating in at now, without scheduling a command, as
+// [Value.SetTarget] does. It cancels the timer of an earlier
+// [Presence.ShowFor]. To drive the presence, call [Presence.Advance] with the
+// same clock, for example in a test that has its own [Clock].
 func (p *Presence) ShowAt(now time.Time) {
 	p.hide++
 	p.v.SetTarget(1, now)
 }
 
-// HideAt starts animating out at now without scheduling a command, as
-// [Presence.ShowAt] starts animating in.
+// HideAt starts animating out at now, without scheduling a command. It is the
+// counterpart of [Presence.ShowAt].
 func (p *Presence) HideAt(now time.Time) {
 	p.hide++
 	p.v.SetTarget(0, now)
 }
 
-// Advance moves the presence to now without scheduling a command, as
-// [Value.Advance] does, and reports whether it is still animating.
+// Advance moves the presence to where it should be at now, without scheduling
+// a command, as [Value.Advance] does. It reports whether the presence is
+// still animating.
 func (p *Presence) Advance(now time.Time) bool { return p.v.Advance(now) }
 
-// Toggle starts animating in, or out if shown.
+// Toggle starts animating out if the presence is shown or animating in, and
+// starts animating in otherwise.
 func (p *Presence) Toggle() tea.Cmd {
 	if p.Shown() {
 		return p.Hide()
@@ -377,8 +393,8 @@ func (p *Presence) Toggle() tea.Cmd {
 	return p.Show()
 }
 
-// Update advances the animation, and hides it when the time given to
-// [Presence.ShowFor] is up; see [Value.Update].
+// Update advances the animation, as [Value.Update] does. It also starts
+// animating out when the time given to [Presence.ShowFor] is up.
 func (p *Presence) Update(msg tea.Msg) tea.Cmd {
 	if h, ok := msg.(hideMsg); ok {
 		if h.id != p.v.id || h.gen != p.hide {
@@ -389,31 +405,32 @@ func (p *Presence) Update(msg tea.Msg) tea.Cmd {
 	return p.v.Update(msg)
 }
 
-// Shown reports whether it is shown or animating in.
+// Shown reports whether the presence is shown or animating in.
 func (p *Presence) Shown() bool { return p.v.Target() == 1 }
 
-// Visible reports whether any of it is showing: shown, or not yet done
-// animating out. A spring that overshoots past hidden is still animating.
+// Visible reports whether any of the presence is showing. That is the case
+// while it is shown, and until it is done animating out. A spring that
+// overshoots past hidden is still animating, so it counts as visible.
 func (p *Presence) Visible() bool { return p.Shown() || p.v.Animating() || p.v.Float() > 0 }
 
-// Animating reports whether it is animating in or out.
+// Animating reports whether the presence is animating in or out.
 func (p *Presence) Animating() bool { return p.v.Animating() }
 
-// Progress returns how far in it is, from 0 to 1.
+// Progress returns how far in the presence is, from 0 to 1.
 func (p *Presence) Progress() float64 { return min(max(p.v.Float(), 0), 1) }
 
-// Float returns how far in it is, without keeping it between 0 and 1, as a
-// spring that overshoots goes past them, such as to bounce something past
-// its place.
+// Float returns how far in the presence is, without keeping it between 0 and
+// 1. A spring that overshoots goes past those limits, so use Float, for
+// example, to bounce something past its place.
 func (p *Presence) Float() float64 { return p.v.Float() }
 
-// Animation is anything animated by the messages passed to its Update, as
-// [Value], [Presence], and [Sequence] are.
+// Animation is anything animated by the messages passed to its Update, such
+// as a [Value], [Presence], [Sequence], or [Ticker].
 type Animation interface {
 	Update(msg tea.Msg) tea.Cmd
 }
 
-// Update passes msg to each of anims, returning their commands as one:
+// Update passes msg to each of anims, and returns their commands as one:
 //
 //	return m, tea.Batch(cmd, anim.Update(msg, &m.dialog, &m.toast, &m.sidebar))
 func Update(msg tea.Msg, anims ...Animation) tea.Cmd {

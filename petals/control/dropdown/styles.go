@@ -16,68 +16,69 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Look is how a select's or a combo's field is framed: the looks of a text
-// input, so either sits in a form beside one and matches it.
+// Look is how a select's or a combo's field is framed. The looks are
+// those of a text input, so a select or combo matches an input beside it
+// in a form.
 type Look = input.Look
 
 const (
-	// Inset sinks the field into what it's on, as a filled well; where the
-	// well can't show, its text is underlined.
+	// Inset draws the field as a filled well, sunk into what it's on. Where
+	// the well can't show, the field's text is underlined.
 	Inset = input.Inset
-	// Boxed draws a line around the field, with the label on its top edge.
+	// Boxed draws a line around the field, with the label on its top border.
 	Boxed = input.Boxed
 	// Underline draws a line under the field.
 	Underline = input.Underline
-	// Inline frames nothing, for a select in a line of text, such as a
-	// list of settings.
+	// Inline draws no frame. It's for a select in a line of text, for
+	// example in a list of settings.
 	Inline = input.Inline
 )
 
-// MenuStyles is how the menu of options floating from a [Select] or a
-// [Combo] looks.
+// MenuStyles holds how the menu of options of a [Select] or a [Combo] looks.
 type MenuStyles struct {
-	// Menu is the box the options float in, and MenuRows how many rows of
-	// options it shows at most, past which they scroll. The scrollbar goes
-	// on a box's right border, or without one, in a column beside the
-	// options while they scroll.
+	// Menu is the box the options are in. MenuRows is the most rows of
+	// options it shows before they scroll. Zero sets no limit. The scrollbar
+	// goes on the box's right border. In a box without one, it goes in a
+	// column beside the options while they scroll.
 	Menu     lipgloss.Style
 	MenuRows int
 
-	// List is how the options look: the cursor's row, the value picked's
-	// check, the headings and separators of groups, the letters that
-	// matched what's typed, in Match, and the scrollbar. An option's label
-	// is drawn in its Text styles, and its detail in Muted. A scrollbar on
-	// the menu's border whose thumb has no color of its own takes the
-	// border's.
+	// List holds how the options look: the cursor's row, the check of the
+	// value picked, the headings and separators of groups, and the
+	// scrollbar. An option's label is drawn in its Text styles, its detail
+	// in Muted, and the letters that matched what's typed in Match. A
+	// scrollbar on the menu's border whose thumb has no color of its own
+	// takes the border's color.
 	List list.Styles
 
-	// Hint is the hint of the option under the cursor, on a line under the
-	// options, which wraps to HintLines lines at most.
+	// Hint is the style of the hint of the option under the cursor, which
+	// goes under the options. The hint wraps to at most HintLines lines.
 	Hint      lipgloss.Style
 	HintLines int
 
-	// Float is how the menu floats: its motion as it opens and closes. Its
-	// box is Menu, so Float's Box is left unset.
+	// Float holds how the menu floats, including its motion as it opens and
+	// closes. The menu's box is Menu, so leave Float's Box unset.
 	Float overlay.Styles
 }
 
-// menuStylesFor returns the menu's styles, for a field drawn on sc: on the
-// [style.Overlay] layer, set apart by its shade alone, or where the shade
-// can't show, as with 16 colors or none, in a line.
+// menuStylesFor returns the menu's styles, for a field drawn on sc. The
+// menu is on the [style.Overlay] layer, and its shade alone sets it apart.
+// Where the shade can't show, as with 16 colors or none, it has a line
+// around it instead.
 func menuStylesFor(sc style.Scope) MenuStyles {
 	t := sc.Theme()
 	menu := t.On(style.Overlay)
 
 	rows := list.DefaultStyles(menu)
 	rows.Rows.Chosen = "✓"
-	// The menu is set apart by its shade where that shows against both
-	// the background and what the field is drawn on, such as a dialog, or
-	// a popover on the overlay layer itself.
+	// The shade sets the menu apart only if it differs from both the
+	// background and what the field is drawn on. The field can be in a
+	// dialog, or in a popover on the overlay layer itself.
 	box := menu.Fill()
 	if !menu.Shaded() || sameColor(box.GetBackground(), sc.Fill().GetBackground()) {
 		box = menu.Frame(style.Neutral, style.Idle)
-		// The menu's line takes the scrollbar, whose thumb with no color
-		// of its own takes the line's.
+		// The scrollbar goes on the menu's line. Its thumb is left without a
+		// color, so that it takes the line's.
 		rows.Rows.Scrollbar.ThumbStyle = rows.Rows.Scrollbar.ThumbStyle.UnsetForeground()
 	}
 
@@ -94,54 +95,59 @@ func menuStylesFor(sc style.Scope) MenuStyles {
 	}
 }
 
-// SelectStyles is how a [Select] looks: its field, and the menu its
-// options float in. Build them from a theme with [DefaultSelectStyles] or
+// SelectStyles holds how a [Select] looks: its field, and the menu of its
+// options. Make them from a theme with [DefaultSelectStyles] or
 // [SelectStylesFor].
 type SelectStyles struct {
-	// FieldStyles is the field, as a text input's is (see
-	// [input.FieldStyles]), so the select matches one beside it: the box
-	// around the value, the arrow and what sits beside them, Focused while
-	// the select has focus or is open, with the label before it, or on its
-	// top border where it has one; the placeholder shown while nothing is
-	// picked; the button that clears a [Select.Clearable] select; and the
-	// error, under the field, with its mark at the field's end.
+	// FieldStyles is the field, styled as a text input's is (see
+	// [input.FieldStyles]), so that the select matches an input beside it:
+	//
+	//   - The box around the value, the arrow and what sits beside them. Its
+	//     Focused style is used while the select has focus or is open.
+	//   - The label, on the box's top border if it has one, or else before
+	//     the field.
+	//   - The placeholder shown while nothing is picked.
+	//   - The button that clears a [Select.Clearable] select.
+	//   - The error under the field, and its mark at the field's end.
 	input.FieldStyles
 
-	// MenuStyles is the menu. A box with a top border also has what's
-	// typed to find an option on it, and one with a bottom border says how
-	// to put the value back while another is previewed; without a bottom
-	// border, that goes on a line under the options, after the hint.
+	// MenuStyles is the menu. A box with a top border shows on it the
+	// letters typed to find an option. While another option is previewed,
+	// the menu says how to put the value back: on its bottom border, or
+	// without one, on a line under the options and the hint.
 	MenuStyles
 
-	// Value is the label of the value picked, or of the option previewed
-	// while the menu is open, and Struck the value while the status keeps
-	// the select from opening. Each is drawn onto the field's fill (see
-	// [style.Onto]).
+	// Value is the style of the label of the value picked, or of the option
+	// previewed while the menu is open. Struck replaces it while the
+	// select's status keeps it from opening. Each is drawn onto the field's
+	// fill (see [style.Onto]).
 	Value, Struck lipgloss.Style
 
 	// Arrow is drawn at the end of the field while the menu is closed, and
-	// ArrowOpen while it's open, in ArrowStyle.
+	// ArrowOpen while it's open. Both are drawn in ArrowStyle.
 	Arrow, ArrowOpen string
 	ArrowStyle       lipgloss.Style
 
-	// Marks is how a [Select.Status] marks the select: its mark at the end
-	// of the field, in place of the arrow, and why it can't be changed in
-	// its tooltip.
+	// Marks holds how a [Select.Status] marks the select: its mark at the
+	// end of the field, which takes the place of the arrow if the status
+	// keeps the select from opening.
 	Marks feedback.Styles
 
-	// Typed is what's typed to find an option, on the menu's top border,
-	// and Restore what says how to put the value back, on its bottom border
-	// or its hint's line.
+	// Typed is the style of the letters typed to find an option, on the
+	// menu's top border. Restore is the style of the text that says how to
+	// put the value back, on the menu's bottom border or on a line under
+	// the hint.
 	Typed, Restore lipgloss.Style
 }
 
-// DefaultSelectStyles returns the styles for drawing on sc, in the [Inset]
-// look.
+// DefaultSelectStyles returns the styles of a select in the [Inset] look,
+// for drawing on sc.
 func DefaultSelectStyles(sc style.Scope) SelectStyles { return SelectStylesFor(sc, Inset) }
 
-// SelectStylesFor returns the styles for drawing on sc, the field in look,
-// and the menu on the [style.Overlay] layer: set apart by its shade alone,
-// or where the shade can't show, as with 16 colors or none, in a line.
+// SelectStylesFor returns the styles of a select whose field is in look, for
+// drawing on sc. The menu is on the [style.Overlay] layer, and its shade
+// alone sets it apart. Where the shade can't show, as with 16 colors or
+// none, it has a line around it instead.
 func SelectStylesFor(sc style.Scope, look Look) SelectStyles {
 	menu := sc.Theme().On(style.Overlay)
 	return SelectStyles{
@@ -162,38 +168,41 @@ func SelectStylesFor(sc style.Scope, look Look) SelectStyles {
 	}
 }
 
-// ComboStyles is how a [Combo] looks: its field, a text input's, and the
-// menu of what matches what's typed. Build them from a theme with
-// [DefaultComboStyles] or [ComboStylesFor].
+// ComboStyles holds how a [Combo] looks: its field, which is a text input's,
+// and the menu of options that match what's typed. Make them from a theme
+// with [DefaultComboStyles] or [ComboStylesFor].
 type ComboStyles struct {
-	// MenuStyles is the menu. The headings of groups head the recent
-	// options too.
+	// MenuStyles is the menu. The heading of the recent options is drawn as
+	// the headings of groups are.
 	MenuStyles
 
-	// Input is the field, as a text input's is: the ghost text of the
-	// option under the cursor in its Ghost, and the key that takes it,
-	// beside the text, while its AcceptHint is set.
+	// Input is the field, styled as a text input's is. Its Ghost style draws
+	// the ghost text of the option under the cursor. While its AcceptHint is
+	// set, the key that accepts the ghost text shows beside the text.
 	Input input.Styles
 
-	// Create is the option that creates what's typed, CreateMark before
-	// it, and CreateText the text typed, in quotes.
+	// Create is the style of the row that creates what's typed, and
+	// CreateMark is drawn at the row's start. CreateText is the style of the
+	// text typed, which is shown in quotes.
 	Create, CreateText lipgloss.Style
 	CreateMark         string
 
-	// Loading is the row that says more options are on their way, its
-	// spinner and its text, Empty what shows in place of the options when
-	// none match what's typed, and Failed why they didn't load, in their
-	// place.
+	// Loading holds the styles of the row that says options are loading, its
+	// spinner and its text. Empty is the style of the text shown in place of
+	// the options when none match what's typed. Failed is the style of the
+	// row that says why options didn't load, which takes the place of the
+	// loading row.
 	Loading       feedback.SpinnerStyles
 	Empty, Failed lipgloss.Style
 }
 
-// DefaultComboStyles returns the styles for drawing on sc, in the [Inset]
-// look.
+// DefaultComboStyles returns the styles of a combo in the [Inset] look, for
+// drawing on sc.
 func DefaultComboStyles(sc style.Scope) ComboStyles { return ComboStylesFor(sc, Inset) }
 
-// ComboStylesFor returns the styles for drawing on sc, the field in look,
-// and the menu on the [style.Overlay] layer, as [SelectStylesFor] does.
+// ComboStylesFor returns the styles of a combo whose field is in look, for
+// drawing on sc. The menu is on the [style.Overlay] layer, as
+// [SelectStylesFor] draws it.
 func ComboStylesFor(sc style.Scope, look Look) ComboStyles {
 	menu := sc.Theme().On(style.Overlay)
 	loading := feedback.DefaultSpinnerStyles(menu)
@@ -209,7 +218,7 @@ func ComboStylesFor(sc style.Scope, look Look) ComboStyles {
 	}
 }
 
-// sameColor reports whether a and b are the same color, or both none.
+// sameColor reports whether a and b are the same color, or are both nil.
 func sameColor(a, b color.Color) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil

@@ -12,19 +12,19 @@ import (
 	"github.com/charmbracelet/colorprofile"
 )
 
-// Theme is everything widgets draw with: a [Palette], fitted to the
-// terminal, and the choices that go with it, such as which line to draw
+// Theme is everything that widgets draw with. It is a [Palette] fitted to
+// the terminal, along with a few related choices. Those are the line to draw
 // where shades can't show, and how much things move.
 //
-// A theme is an immutable value. An app holds the current one and makes a
-// new one when the palette, a setting, or the terminal changes; widgets
-// that follow it rebuild their styles from the new one, and nothing keeps a
-// style from an old theme past the frame it drew. Use [Memo] to build a
-// widget's styles once per theme.
+// A theme is an immutable value. An app holds the current theme and makes a
+// new one when the palette, a setting, or the terminal changes. Widgets that
+// follow the theme then rebuild their styles from the new one. No style from
+// an old theme is kept after the frame it was drawn in. Use [Memo] to build
+// a widget's styles once per theme.
 //
-// A theme is the [Scope] for its background, so its text styles are those of
-// the page: t.Muted() is muted text on the page, and t.On(style.Raised).Muted()
-// muted text on a dialog.
+// A theme is also the [Scope] of its background, so its text styles are
+// those for the page. For example, t.Muted() is muted text on the page, and
+// t.On(style.Raised).Muted() is muted text on a dialog.
 type Theme struct {
 	Scope
 
@@ -32,30 +32,31 @@ type Theme struct {
 	set settings
 }
 
-// settings are a theme's choices besides its palette.
+// settings holds the choices of a theme other than its palette.
 type settings struct {
 	border lipgloss.Border
 	motion anim.MotionLevel
 }
 
-// Option configures a [Theme], when it's made with [New].
+// Option configures a [Theme] made with [New].
 type Option func(*settings)
 
-// WithBorder sets the line drawn where shades can't show, such as around a
-// dialog with 16 colors. It's [lipgloss.RoundedBorder] by default.
+// WithBorder sets the line that is drawn where shades can't show, such as
+// around a dialog with 16 colors. The default is [lipgloss.RoundedBorder].
 func WithBorder(b lipgloss.Border) Option { return func(s *settings) { s.border = b } }
 
-// WithMotion sets how much the theme's transitions move: [anim.Reduced] only
-// fades, and [anim.Off] turns them off. The program-wide level, from
-// [anim.SetMotion], lowers it further. It's [anim.Full] by default.
+// WithMotion sets how much the theme's transitions move. [anim.Reduced] only
+// fades, and [anim.Off] turns transitions off. The default is [anim.Full].
+// If the program's level from [anim.SetMotion] allows less motion, that
+// level is used instead.
 func WithMotion(l anim.MotionLevel) Option { return func(s *settings) { s.motion = l } }
 
-// New makes a theme of p.
+// New returns a theme that draws with p.
 //
-// Something selected on the selected row, such as a chosen tab in it, would
-// vanish into the row where p draws it as the row itself, as a palette
-// scanned from bubbletint's roles does: there, it takes the row's pressed
-// shade instead.
+// New changes one swatch if p needs it. Something selected on the selected
+// row, such as a chosen tab in it, needs a shade that differs from the row.
+// If p gives it the same swatch as the row, New uses the row's pressed shade
+// instead. A palette scanned from bubbletint's roles is one that does this.
 func New(p Palette, opts ...Option) *Theme {
 	if sr := &p.SelectedRow; same(sr.Selected.Color, sr.Fill.Color) && sr.Selected.Attr == sr.Fill.Attr {
 		sr.Selected = sr.Active
@@ -70,17 +71,19 @@ func New(p Palette, opts ...Option) *Theme {
 
 var defaultTheme = sync.OnceValue(func() *Theme { return New(Derive(Colors{}, Depth16)) })
 
-// Default is the theme widgets use until they're given one: the terminal's
-// own 16 colors, which suit it whether it's dark or light, so widgets look
-// native with no setup.
+// Default returns the theme that widgets use until they are given one. It
+// draws with the terminal's own 16 colors, which suit both dark and light
+// terminals, so widgets look native without any setup.
 func Default() *Theme { return defaultTheme() }
 
-// Terminal is the theme for a terminal that reported its colors: its
-// background and text, from [tea.BackgroundColorMsg] and
-// [tea.ForegroundColorMsg], and its color profile, from
-// [tea.ColorProfileMsg]. Either color nil leaves it at the terminal's 16
-// colors. The background is left as the terminal's own; only what's shaded
-// off it is painted.
+// Terminal returns a theme for a terminal that reported its colors. c holds
+// the background and text colors, from [tea.BackgroundColorMsg] and
+// [tea.ForegroundColorMsg]. profile is the color profile, from
+// [tea.ColorProfileMsg]. If either color is nil, the theme uses the
+// terminal's 16 colors.
+//
+// Unless [Colors.Paint] is set, the background is left as the terminal's
+// own. Only the surfaces shaded from it are painted.
 //
 // [tea.BackgroundColorMsg]: https://pkg.go.dev/charm.land/bubbletea/v2#BackgroundColorMsg
 // [tea.ForegroundColorMsg]: https://pkg.go.dev/charm.land/bubbletea/v2#ForegroundColorMsg
@@ -89,8 +92,9 @@ func Terminal(c Colors, profile colorprofile.Profile, opts ...Option) *Theme {
 	return New(Derive(c, DepthOf(profile)), opts...)
 }
 
-// DepthOf is the depth a color profile draws at. Unknown is taken as true
-// color, as a terminal that doesn't say usually has it.
+// DepthOf returns the depth that a color profile draws at. An unknown
+// profile gives [DepthTrue], because terminals that don't report a profile
+// usually support true color.
 func DepthOf(p colorprofile.Profile) Depth {
 	switch p {
 	case colorprofile.ANSI256:
@@ -104,8 +108,9 @@ func DepthOf(p colorprofile.Profile) Depth {
 	return DepthTrue
 }
 
-// Profile is the color profile that draws at d, for capping a renderer so
-// colors mixed outside the theme, such as by effects, stay within it too.
+// Profile returns the color profile that draws at depth d. Use it to limit a
+// renderer to that depth, so that colors mixed outside the theme, for
+// example by effects, are limited too.
 func (d Depth) Profile() colorprofile.Profile {
 	switch d {
 	case Depth256:
@@ -119,8 +124,8 @@ func (d Depth) Profile() colorprofile.Profile {
 	return colorprofile.TrueColor
 }
 
-// Palette returns a copy of the theme's palette, for drawing with a swatch
-// directly.
+// Palette returns a copy of the theme's palette. Use it to draw with a
+// swatch directly.
 func (t *Theme) Palette() Palette { return t.p }
 
 // Depth returns the depth the palette is fitted to.
@@ -129,16 +134,20 @@ func (t *Theme) Depth() Depth { return t.p.Depth }
 // Dark reports whether the background is dark.
 func (t *Theme) Dark() bool { return t.p.Dark }
 
-// Border returns the line drawn where shades can't show. See [Scope.Box].
+// Border returns the line that is drawn where shades can't show.
+// See [Scope.Box].
 func (t *Theme) Border() lipgloss.Border { return t.set.border }
 
 // On returns the scope for drawing on layer l.
 func (t *Theme) On(l Layer) Scope { return Scope{t: t, l: l} }
 
-// Memo returns build, run once per theme: called with the theme it last
-// ran with, it returns what it returned then. Build styles with it where
-// they're made each time something is drawn, such as in a petal's StylesFunc,
-// so following a theme costs nothing until it changes:
+// Memo returns a function that runs build once per theme. When it is called
+// with the same theme as the last time, it returns the same result without
+// running build.
+//
+// Use it for styles that are requested each time something is drawn, for
+// example in a petal's StylesFunc. Following a theme then costs nothing
+// until the theme changes:
 //
 //	var listStyles = style.Memo(func(t *style.Theme) list.Styles {
 //		st := list.DefaultStyles(t.Scope)
@@ -148,7 +157,7 @@ func (t *Theme) On(l Layer) Scope { return Scope{t: t, l: l} }
 //
 //	l := list.New(files).StylesFunc(func(sc style.Scope) list.Styles { return listStyles(sc.Theme()) })
 //
-// It's safe to call from more than one goroutine.
+// The returned function is safe to call from more than one goroutine.
 func Memo[T any](build func(*Theme) T) func(*Theme) T {
 	var (
 		mu   sync.Mutex

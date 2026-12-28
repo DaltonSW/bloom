@@ -24,7 +24,7 @@ func TestFeedback(t *testing.T) {
 	beat(1200)
 	h.AssertSnapshot(snapshot.WithSuffix("marks"))
 
-	// Down the menu to delete, which answers enter by saying why it can't.
+	// Move down the menu to delete, where enter says why it can't run.
 	for range 3 {
 		h.Key("j")
 		beat(250)
@@ -32,11 +32,11 @@ func TestFeedback(t *testing.T) {
 	h.Key("enter").Wait("can't delete: Your token needs delete on secret/app/db")
 	beat(1200)
 
-	// Rotate hasn't been checked: tried, it runs, and its "?" goes.
+	// Rotate hasn't been checked. Trying it works, and its "?" goes away.
 	h.Key("r").Wait("rotated: the server allowed it").WaitNot("r?")
 	beat(1200)
 
-	// The delete button is on row 13: a click on it can't delete, and its
+	// The delete button is on row 13. A click on it deletes nothing, and its
 	// tooltip says why at once.
 	h.LeftClick(13, 13).Wait("Your token needs delete on secret/app/db")
 	beat(1400)
@@ -49,7 +49,7 @@ func TestFeedback(t *testing.T) {
 	h.Key("e").Wait("can't edit: Read-only mode is on")
 	beat(1200)
 
-	// The marks are the same whichever way keys are drawn.
+	// The marks are the same however the keys are drawn.
 	h.Key("v").Wait("keys chips")
 	beat(1200)
 	h.Key("v").Wait("keys brackets").Wait("[c]")

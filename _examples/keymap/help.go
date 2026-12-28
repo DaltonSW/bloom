@@ -10,11 +10,13 @@ import (
 	"bloomfx.dev/bloom/style"
 )
 
-// helpPanel lists the bindings keys reach now, by scope, innermost first:
-// inactive ones dim, and those a binding before them takes every key of
-// struck out. It declares nothing itself: it reads Root.Bindings, the same
-// declarations the keys run, as it's laid out, so the root draws it as the
-// frame has them.
+// helpPanel lists the bindings that keys reach now, by scope, innermost
+// first. Inactive bindings are dimmed. A binding is struck out if earlier
+// ones take all of its keys.
+//
+// The panel declares no bindings itself. It reads Root.Bindings, which lists
+// the same declarations the keys run, each time it is laid out, so it always
+// matches the frame being drawn.
 type helpPanel struct {
 	ui   *bloom.Root
 	look *look
@@ -44,8 +46,8 @@ func (p *helpPanel) Layout(bloom.Context) bloom.Child {
 	return bloom.Box(sc.Box(style.Idle).Padding(0, 1), bloom.Column(rows...))
 }
 
-// rowKeys are how a row draws its keys, built once a frame rather than per
-// row.
+// rowKeys holds the ways a row can draw its keys. It is built once per frame
+// rather than once per row.
 type rowKeys struct {
 	idle, inactive, shadowed key.Kbd
 }

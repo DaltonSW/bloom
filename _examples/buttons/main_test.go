@@ -33,7 +33,8 @@ func TestButtons(t *testing.T) {
 	h.Key("enter").Wait("ghost pressed")
 	beat(500)
 
-	// A click presses, and a button's key presses it from anywhere.
+	// A click presses a button, and so does the button's own key, wherever
+	// the focus is.
 	h.Locate(reel.Contains("Run")).LeftClick().Wait("Run pressed")
 	beat(500)
 	h.Key("ctrl+s").Wait("Save pressed")
@@ -41,7 +42,8 @@ func TestButtons(t *testing.T) {
 	h.Key("o").Wait("Open pressed")
 	beat(600)
 
-	// Deploy loads, with a spinner in place of its glyph, until it's done.
+	// Deploy shows as loading, with a spinner in place of its glyph, until
+	// the deploy is done.
 	h.Locate(reel.Contains("Deploy")).LeftClick().Wait("deploying…")
 	beat(300)
 	h.AssertSnapshot(snapshot.WithSuffix("loading"))
@@ -53,7 +55,7 @@ func TestButtons(t *testing.T) {
 	beat(1200)
 	h.AssertSnapshot(snapshot.WithSuffix("blocked"))
 
-	// Delete is held to confirm: let go too soon, and nothing's pressed.
+	// Delete is held to confirm. Letting go too soon presses nothing.
 	at := h.Locate(reel.Contains("Hold to delete")).Offset(2, 0)
 	h.Mouse(vt.MousePress, vt.MouseLeft, at.X, at.Y)
 	beat(500)

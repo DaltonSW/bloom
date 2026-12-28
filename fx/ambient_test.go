@@ -15,9 +15,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// ambientFrame returns a 60×20 region of an empty frame, whose top-left
-// cell is at 5,3 of a larger one, with "hello world" written at 10,5 of the
-// region and a red-backgrounded blank at 30,10.
+// ambientFrame returns a 60×20 region of a larger, empty frame. The region's
+// top-left cell is at 5,3 of the frame. The region has "hello world" written
+// at 10,5, and a blank with a red background at 30,10.
 func ambientFrame() *canvas.Surface {
 	frame := canvas.New(70, 26, ansi.GraphemeWidth)
 	text := canvas.Parse("hello world", ansi.GraphemeWidth)
@@ -55,7 +55,7 @@ func drawn(s *canvas.Surface) int {
 			}
 		}
 	}
-	// Less the text and the block, which were there before.
+	// Do not count the letters of the text, which were there before.
 	return n - len("helloworld")
 }
 
@@ -97,7 +97,7 @@ func TestAmbient(t *testing.T) {
 			if drawn(s) == 0 {
 				t.Fatal("drew nothing")
 			}
-			// What was drawn is left alone, with a cell of room around it.
+			// The text is left alone, with an empty cell on each side of it.
 			for x := 9; x <= 21; x++ {
 				want := " "
 				if x >= 10 && x < 21 {
@@ -131,7 +131,7 @@ func TestRippleRing(t *testing.T) {
 		e.Apply(s, 1)
 
 		// The front is where the ring has travelled to, at 26 columns a
-		// second, with rows counting double.
+		// second. A row counts as two columns.
 		radius := 26 * age.Seconds()
 		far, near := 0, 0
 		for y := range s.Height() {
@@ -153,7 +153,8 @@ func TestRippleRing(t *testing.T) {
 		}
 	}
 
-	// Drops older than their life, and those yet to fall, draw nothing.
+	// Drops older than their life, and drops that have not fallen yet,
+	// draw nothing.
 	s := ambientFrame()
 	Ripple{Time: 5 * time.Second, Drops: dropsOf(
 		Drop{At: drop, Time: 2 * time.Second},
@@ -186,7 +187,7 @@ func TestDriftFocus(t *testing.T) {
 func TestDrops(t *testing.T) {
 	t.Parallel()
 
-	// Past what it holds, each drop added takes the place of the oldest.
+	// Once Drops is full, each drop added takes the place of the oldest.
 	var d Drops
 	for i := range maxDrops + 2 {
 		d.Add(Drop{At: image.Pt(i, 0)})
@@ -194,7 +195,7 @@ func TestDrops(t *testing.T) {
 	if d.list[0].At.X != maxDrops || d.list[1].At.X != maxDrops+1 || d.list[2].At.X != 2 {
 		t.Fatalf("kept %v", d.list[:3])
 	}
-	// A ripple holding them compares equal while nothing changes.
+	// Ripples holding the same drops compare equal.
 	if a, b := (Ripple{Drops: d}), (Ripple{Drops: d}); a != b {
 		t.Fatal("ripples with the same drops differ")
 	}

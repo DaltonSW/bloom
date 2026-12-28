@@ -27,7 +27,7 @@ var (
 	end        = tea.KeyPressMsg{Code: tea.KeyEnd}
 )
 
-// strategies are the options the tests choose between.
+// strategies returns the options the tests choose from.
 func strategies() []Option[string] {
 	return []Option[string]{
 		{Value: "rolling", Label: "Rolling", Detail: "one pod at a time", Key: "r"},
@@ -37,9 +37,9 @@ func strategies() []Option[string] {
 	}
 }
 
-// choiceHarness draws a choice with a root that has the model's focus, as
-// a program does, keys routed with Root.Key, and the rest given to the
-// choice's Update.
+// choiceHarness draws a choice with a root that has the model's focus. As a
+// program does, it gives every message to the root, which routes the keys,
+// and to the choice's Update.
 type choiceHarness struct {
 	t      *testing.T
 	r      *bloom.Root
@@ -97,7 +97,8 @@ func TestChoiceKeys(t *testing.T) {
 	}
 	c.Focus()
 
-	// The arrows choose as they move, passing over what can't be chosen.
+	// Moving with the arrows also chooses, and passes over options that
+	// can't be chosen.
 	h.send(arrowDown)
 	h.want("bluegreen")
 	h.send(arrowDown)
@@ -105,14 +106,15 @@ func TestChoiceKeys(t *testing.T) {
 	h.send(arrowUp, arrowLeft)
 	h.want("bluegreen", "recreate", "bluegreen", "rolling")
 
-	// At an end, the key goes on to what's around the choice.
+	// At the first or last option, the key goes on to the nodes around
+	// the choice.
 	if _, used := h.r.Key(arrowUp); used {
 		t.Fatal("up at the first option was used")
 	}
 	h.send(end, home)
 	h.want("bluegreen", "recreate", "bluegreen", "rolling", "recreate", "rolling")
 
-	// An option's key chooses it, with its modifiers.
+	// An option's key chooses it, including a key with modifiers.
 	h.send(letter('b'), tea.KeyPressMsg{Code: 'e', Mod: tea.ModAlt})
 	h.want("bluegreen", "recreate", "bluegreen", "rolling", "recreate", "rolling", "bluegreen", "recreate")
 }
@@ -156,7 +158,8 @@ func TestChoiceDisabledWhy(t *testing.T) {
 	h := newChoiceHarness(t, c, Radios)
 	c.Focus()
 
-	// Its key shows why it can't be chosen, and chooses nothing.
+	// The key of an option that can't be chosen shows why, and
+	// chooses nothing.
 	h.send(letter('c'))
 	h.want()
 	if !c.pinnedAt(2) {
@@ -167,7 +170,7 @@ func TestChoiceDisabledWhy(t *testing.T) {
 		t.Fatal("why still shows")
 	}
 
-	// A disabled choice takes no keys, clicks, or focus.
+	// A disabled choice takes no keys, clicks or focus.
 	c.Disabled(true)
 	if c.Focused() {
 		t.Fatal("focused while disabled")
@@ -182,8 +185,8 @@ func TestChoiceClick(t *testing.T) {
 	c := NewChoice(strategies()...)
 	h := newChoiceHarness(t, c, Radios)
 
-	// A click chooses the option it's on, its detail too, and focuses the
-	// choice.
+	// A click on an option, including its detail, chooses the option and
+	// focuses the choice.
 	h.send(down(6, 3), up(6, 3))
 	h.want("bluegreen")
 	if !c.Focused() {
@@ -231,7 +234,7 @@ func TestChoiceSlide(t *testing.T) {
 		t.Fatalf("thumb at %v+%v, want on Rolling", x, w)
 	}
 
-	// The thumb slides to the option chosen, through those between.
+	// The thumb slides to the chosen option, across the options between.
 	c.Focus()
 	h.send(end)
 	h.want("recreate")
@@ -246,7 +249,8 @@ func TestChoiceSlide(t *testing.T) {
 		t.Fatalf("thumb at %v+%v halfway", x, w)
 	}
 
-	// Chosen again on its way, it turns from where it is.
+	// If another option is chosen during the slide, the thumb turns from
+	// where it is.
 	h.send(home)
 	if x, w := at(); x != 15.5 || w != 9.5 {
 		t.Fatalf("thumb at %v+%v as it turns", x, w)
@@ -255,13 +259,14 @@ func TestChoiceSlide(t *testing.T) {
 	if x, w := at(); x != 1 || w != 9 {
 		t.Fatalf("thumb at %v+%v at the end", x, w)
 	}
-	// The next message it's given ends its frames.
+	// Once the slide is over, the next message to the choice stops
+	// its frames.
 	h.c.Update(tea.FocusMsg{})
 	if c.frames.Animating() {
 		t.Fatal("frames still run once the slide is over")
 	}
 
-	// With motion reduced or off, it moves at once.
+	// With motion reduced or off, the thumb moves at once.
 	for _, l := range []anim.MotionLevel{anim.Reduced, anim.Off} {
 		th := style.New(style.Derive(style.Colors{}, style.DepthNone), style.WithMotion(l))
 		if ChoiceStylesFor(th.Scope, Segments, style.Primary).Slide.Enabled() {
@@ -295,12 +300,12 @@ func TestChoiceSetOptions(t *testing.T) {
 	if c.Index() != 3 {
 		t.Fatalf("SetValue chose %d", c.Index())
 	}
-	// The value chosen stays chosen, where it's still an option.
+	// The value chosen stays chosen if it's still an option.
 	c.SetOptions(strategies()[2:]...)
 	if v, _ := c.Value(); v != "recreate" || c.Index() != 1 {
 		t.Fatalf("kept %q at %d", v, c.Index())
 	}
-	// Otherwise, the first that can be chosen is.
+	// Otherwise, the first option that can be chosen is chosen.
 	c.SetOptions(strategies()[:2]...)
 	if v, _ := c.Value(); v != "rolling" {
 		t.Fatalf("chose %q", v)
@@ -309,12 +314,12 @@ func TestChoiceSetOptions(t *testing.T) {
 	if _, ok := c.Value(); ok || c.Index() != -1 {
 		t.Fatal("Clear left one chosen")
 	}
-	// None chosen stays none.
+	// If none was chosen, none is chosen after SetOptions.
 	c.SetOptions(strategies()[:2]...)
 	if c.Index() != -1 {
 		t.Fatalf("SetOptions chose %d after Clear", c.Index())
 	}
-	// With none chosen, down chooses the first, and up the last.
+	// With none chosen, down chooses the first option and up the last.
 	c.Focus()
 	c.HandleKey(arrowUp)
 	if c.Index() != 1 {
@@ -358,14 +363,15 @@ func TestChoiceHelp(t *testing.T) {
 		}
 	}
 
-	// Help runs an option's key by its ID.
+	// Help can run an option's key by the ID of its binding.
 	if _, ok := h.r.Run(string(c.ID().Sub(1))); !ok {
 		t.Fatal("Root.Run didn't run Blue/green's key")
 	}
 	h.want("bluegreen")
 }
 
-// The keyboard's focus shows only after a key, as a button's does.
+// A choice shows the keyboard's focus only after a key is pressed, as a
+// button does.
 func TestChoiceFocusVisible(t *testing.T) {
 	t.Parallel()
 
@@ -390,13 +396,15 @@ func TestChoiceCycle(t *testing.T) {
 
 	c := NewChoice(strategies()...)
 	h := newChoiceHarness(t, c, Cycle)
-	// As wide as the widest option, so the arrows stay put.
+	// The cycle is as wide as the widest option, so that the arrows
+	// don't move.
 	if h.out != "‹  Rolling   ›" {
 		t.Fatalf("drew %q", h.out)
 	}
 	c.Focus()
 
-	// Left and right go round, passing over what can't be chosen.
+	// Left and right wrap around, and pass over options that can't
+	// be chosen.
 	h.send(arrowLeft)
 	h.want("recreate")
 	h.send(arrowRight, arrowRight)
@@ -404,14 +412,15 @@ func TestChoiceCycle(t *testing.T) {
 	h.send(arrowRight)
 	h.want("recreate", "rolling", "bluegreen", "recreate")
 
-	// Up and down go to what's around it, such as a list of settings.
+	// Up and down go to the nodes around the cycle, for example a list
+	// of settings.
 	for _, k := range []tea.KeyPressMsg{arrowUp, arrowDown} {
 		if _, used := h.r.Key(k); used {
 			t.Fatalf("%s was used", k)
 		}
 	}
 
-	// A click on an arrow steps by it.
+	// A click on an arrow steps in its direction.
 	h.send(down(0, 0), up(0, 0))
 	h.want("recreate", "rolling", "bluegreen", "recreate", "bluegreen")
 	h.send(down(13, 0), up(13, 0))
@@ -440,7 +449,7 @@ func TestChoiceRequired(t *testing.T) {
 		t.Fatalf("Check didn't show the error:\n%s", h.out)
 	}
 
-	// Choosing one answers it.
+	// Choosing an option clears the error.
 	c.Focus()
 	h.send(arrowDown)
 	h.want("rolling")
@@ -448,15 +457,17 @@ func TestChoiceRequired(t *testing.T) {
 		t.Fatalf("error %v after choosing:\n%s", c.Err(), h.out)
 	}
 
-	// Required doesn't clear what was set, and, turned off on a choice no
-	// one has touched, chooses the first.
+	// Required doesn't clear an option that was already set. Turning
+	// Required off, on a choice nobody has touched, chooses the
+	// first option.
 	if v, _ := NewChoice(strategies()...).Select(1).Required(true).Value(); v != "bluegreen" {
 		t.Fatalf("Required cleared %q", v)
 	}
 	if v, _ := NewChoice(strategies()...).Required(true).Required(false).Value(); v != "rolling" {
 		t.Fatalf("Required(false) chose %q", v)
 	}
-	// New options leave a required choice untouched empty.
+	// SetOptions leaves a required choice that nobody has touched with
+	// none chosen.
 	r := NewChoice(strategies()...).Required(true)
 	r.SetOptions(strategies()[1:]...)
 	if r.Index() != -1 {
@@ -464,7 +475,7 @@ func TestChoiceRequired(t *testing.T) {
 	}
 }
 
-// An option's key wins over the keys that move, such as "l".
+// An option's key wins over the keys that move, for example "l".
 func TestChoiceKeyOverMove(t *testing.T) {
 	t.Parallel()
 

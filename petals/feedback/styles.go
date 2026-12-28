@@ -10,44 +10,45 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Mark is how one [Status] shows, from three things, which a status
-// combines: a mark before what it marks, a suffix after its key, and
-// dimming.
+// Mark is how one [Status] shows. It combines up to three things: a prefix,
+// a suffix after the key, and dimming.
 type Mark struct {
-	// Prefix goes before the key, or the text, with the space after it,
-	// such as "⊘ ", in PrefixStyle. Empty is none.
+	// Prefix goes before the key or the text, and includes the space
+	// after it, such as "⊘ ". PrefixStyle draws it. If it's empty,
+	// there's no prefix.
 	Prefix      string
 	PrefixStyle lipgloss.Style
-	// Suffix goes right after the key, such as the "?" of "d? delete", in
-	// SuffixStyle. Text without a key shows none.
+	// Suffix goes right after the key, such as the "?" of "d? delete".
+	// SuffixStyle draws it. Text without a key shows no suffix.
 	Suffix      string
 	SuffixStyle lipgloss.Style
-	// Dim draws the key and the text as disabled: [Styles.KbdDim],
-	// [Styles.TextDim] and [Styles.LabelDim], and [style.Disabled] from
-	// [Styles.State], for a button in its tone.
+	// Dim draws the action as disabled. The key, text and label are
+	// drawn in [Styles.KbdDim], [Styles.TextDim] and [Styles.LabelDim].
+	// [Styles.State] returns [style.Disabled], for a button drawn in
+	// its tone.
 	Dim bool
 }
 
-// Styles is how each [Status] is marked, and how what it marks is drawn.
-// Build them from a scope with [DefaultStyles] or [StylesFor].
+// Styles is how each [Status] is marked, and how the marked keys, labels and
+// text are drawn. Get one from [DefaultStyles] or [StylesFor].
 type Styles struct {
-	// Allowed, Unknown, Denied, Unavailable, ReadOnly and Pending are how
-	// each status is marked.
+	// Allowed, Unknown, Denied, Unavailable, ReadOnly and Pending are the
+	// marks of each status.
 	Allowed, Unknown, Denied, Unavailable, ReadOnly, Pending Mark
 
-	// Kbd draws a hint's key, and KbdDim one that's dimmed.
+	// Kbd draws a hint's key, and KbdDim draws it dimmed.
 	Kbd, KbdDim key.Kbd
-	// Label is a hint's label, after its key, and LabelDim one that's
-	// dimmed. Gap goes between the key and the label.
+	// Label draws a hint's label, which goes after its key, and LabelDim
+	// draws it dimmed. Gap goes between the key and the label.
 	Label, LabelDim lipgloss.Style
 	Gap             string
-	// Text is marked text without a key, such as a menu item's, and
-	// TextDim that text dimmed.
+	// Text draws marked text that has no key, such as a menu item's. TextDim
+	// draws it dimmed.
 	Text, TextDim lipgloss.Style
 }
 
-// DefaultStyles returns the styles for drawing on sc, with keys drawn bold
-// ([key.Bare]), as they are in a footer.
+// DefaultStyles returns the styles for drawing on sc, with keys in bold
+// ([key.Bare]), as in a footer.
 func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, key.Bare) }
 
 // StylesFor returns the styles for drawing on sc, with keys drawn by kbd,
@@ -60,12 +61,13 @@ func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, key.Bare) }
 //	read-only  ◇ d delete      dimmed, its mark in the info tone
 //	pending    ⧗ d delete      its mark in the info tone
 //
-// Read-only and pending are in the info tone, as neither is a problem with
-// what the user may do. The marks are text, not Nerd Font icons, which most
-// fonts have. ⊘, ∅ and ◇ are ambiguous in width: a terminal set to draw
-// them two cells wide, as for CJK text, misaligns what follows them. Set
-// each [Mark.Prefix] to the app's own marks, such as those of an icon set,
-// in place of them.
+// Read-only and pending are in the info tone, because neither is a problem
+// with what the user may do.
+//
+// The marks are plain text that most fonts have, not Nerd Font icons. The
+// width of ⊘, ∅ and ◇ is ambiguous: a terminal set to draw them two cells
+// wide, as for CJK text, misaligns what follows them. For such a terminal,
+// set each [Mark.Prefix] to another mark, for example one from an icon set.
 func StylesFor(sc style.Scope, kbd func(style.Scope, style.State) key.Kbd) Styles {
 	off, info := sc.Subtle(), sc.ToneText(style.Info)
 	return Styles{
@@ -84,8 +86,8 @@ func StylesFor(sc style.Scope, kbd func(style.Scope, style.State) key.Kbd) Style
 	}
 }
 
-// Mark returns how status st is marked. A status it doesn't know is marked
-// as [Allowed].
+// Mark returns the mark of status st. A status that isn't one of the
+// package's gets the mark of [Allowed].
 func (s *Styles) Mark(st Status) Mark {
 	switch st {
 	case Unknown:
@@ -103,9 +105,10 @@ func (s *Styles) Mark(st Status) Mark {
 	return s.Allowed
 }
 
-// State is the style state of a part in status st, for drawing it from
-// [style.Scope.Tone], such as a button: [style.Disabled] where st is
-// dimmed, and [style.Idle] otherwise. Add the part's own states to it.
+// State returns the style state of a part in status st, such as a
+// button, for drawing it with [style.Scope.Tone]. It's [style.Disabled]
+// if the status is dimmed, or else [style.Idle]. Combine it with the
+// part's own states.
 func (s *Styles) State(st Status) style.State {
 	if s.Mark(st).Dim {
 		return style.Disabled

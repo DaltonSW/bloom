@@ -12,8 +12,8 @@ import (
 	"bloomfx.dev/bloom/fx"
 )
 
-// rainbow is a custom effect: glyphs take a hue by column that fades to
-// their own color as t reaches 1.
+// rainbow is a custom effect. Each glyph takes a hue from its column, which
+// fades to the glyph's own color as t reaches 1.
 var rainbow = fx.Func(func(s *canvas.Surface, t float64) {
 	for y := range s.Height() {
 		for x := range s.Width() {
@@ -27,9 +27,9 @@ var rainbow = fx.Func(func(s *canvas.Surface, t float64) {
 	}
 })
 
-// sweep is a custom effect: a bright band crosses the node diagonally,
-// leaving it as it was once it is past. The band's text is lit toward
-// bright, and its background tinted with accent.
+// sweep returns a custom effect in which a bright band crosses the node
+// diagonally. The band lights text toward bright and tints the background
+// with accent. Cells are unchanged once the band is past them.
 func sweep(bright, accent color.Color) fx.Effect {
 	return fx.Func(func(s *canvas.Surface, t float64) {
 		pos := t*float64(s.Width()+s.Height()+6) - 3
@@ -45,15 +45,15 @@ func sweep(bright, accent color.Color) fx.Effect {
 	})
 }
 
-// galleryCard is a card of the gallery: the effects it runs together, and
-// their name.
+// galleryCard is a card of the gallery: a name, and the effects it
+// runs together.
 type galleryCard struct {
 	name    string
 	effects []fx.Effect
 }
 
-// newGallery returns the gallery's cards, with the sweep effect's band lit
-// toward bright and tinted with accent.
+// newGallery returns the gallery's cards. The band of the sweep effect is
+// lit toward bright and tinted with accent.
 func newGallery(bright, accent color.Color) []galleryCard {
 	return []galleryCard{
 		{"Fade", []fx.Effect{fx.Fade{}}},

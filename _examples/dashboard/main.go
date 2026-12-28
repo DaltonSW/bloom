@@ -2,19 +2,21 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command dashboard is a service dashboard redrawn at up to 120 frames a
-// second: a sidebar that springs open and shut, live sparklines, a log
-// stream, a scrolling table, a confirmation dialog that slides up over a
-// dimmed backdrop, and a toast for each cell effect. The status bar shows
-// how long the layout engine took to draw the last frame.
+// Command dashboard demonstrates a busy screen redrawn at up to 120 frames a
+// second, as a dashboard of services. It has a sidebar that springs open and
+// shut, live sparklines, a log stream, and a scrolling table. A confirmation
+// dialog slides up over a dimmed backdrop, and a toast shows each cell
+// effect. The status bar shows how long the layout engine took to draw the
+// last frame.
 //
-// Keys: up/down select, enter restarts the selected service, tab moves
-// focus, ctrl+b toggles the sidebar, 1-6 show a toast with each effect, ?
-// lists every key, q quits. Everything can be clicked, the status bar's key
-// hints too, which the help petal makes from the bindings. Each key is a
-// bloom/key binding with an ID: the app's in keys.go, and each component's
-// in its own file. The styles are made from a bloom/style theme in
-// styles.go.
+// Keys: up/down select, enter restarts the selected service, tab moves focus,
+// ctrl+b toggles the sidebar, 1-6 show a toast with each effect, ? lists
+// every key, q quits. Everything can be clicked, including the key hints in
+// the status bar, which the help petal makes from the bindings.
+//
+// Each key is a bloom/key binding with an ID. The app's are in keys.go, and
+// each component's are in its own file. The styles are made from a
+// bloom/style theme in styles.go.
 package main
 
 import (
@@ -39,7 +41,7 @@ var services = []string{
 	"ingest", "mailer", "search", "storage", "worker",
 }
 
-// The IDs of the panes, for focus and layout animation.
+// IDs of the panes, for focus and layout animation.
 const (
 	paneSidebar bloom.ID = "sidebar"
 	paneMain    bloom.ID = "main"
@@ -57,7 +59,7 @@ type model struct {
 
 	focus bloom.Focus
 	bar   *help.Bar     // the status bar's key hints, made from the bindings
-	help  *help.Overlay // every key, on ?
+	help  *help.Overlay // lists every key, opened with ?
 	frame int
 	drawn time.Duration // time the last frame took to lay out and draw
 
@@ -120,12 +122,13 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// handlers are the app's bindings, with the sidebar's and the toast's,
-// which go on the outermost node too: the sidebar's pane can take focus,
-// while the selection works whichever pane has it, and the toast has no
-// node while it's hidden.
+// handlers returns the bindings for the outermost node: the app's, the
+// sidebar's and the toast's. The sidebar's are here because they must work
+// whichever pane has focus, and on the sidebar's own pane they would work
+// only while it has focus. The toast's are here because the toast has no node
+// while it is hidden.
 func (m *model) handlers() []key.Handler {
-	// In the order the status bar lists them.
+	// Keep this order, because the status bar lists the keys in it.
 	hs := m.sidebar.handlers()
 	hs = append(hs,
 		key.Do(m.keys.Restart, func() tea.Cmd {
@@ -138,15 +141,15 @@ func (m *model) handlers() []key.Handler {
 	return append(hs, key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// barStyles are the status bar's styles, on the raised layer it fills.
+// barStyles returns the status bar's styles, for the raised layer it fills.
 func (m *model) barStyles(style.Scope) help.BarStyles {
 	st := help.BarStylesFor(m.st.theme.On(style.Raised), help.Dots)
 	st.Bar = m.st.status
 	return st
 }
 
-// annotate keeps the status bar short: the effects' keys read as one hint,
-// "1-6 effects", and tab as "focus".
+// annotate keeps the status bar short. It shows the effects' keys as one
+// hint, "1-6 effects", and labels tab "focus".
 func (m *model) annotate(h *help.Hint) {
 	effects := m.toast.keys.Effects
 	switch h.ID {
@@ -161,8 +164,8 @@ func (m *model) annotate(h *help.Hint) {
 	}
 }
 
-// closeDialog closes the restart dialog, restarting the selected service if
-// restart is true.
+// closeDialog closes the restart dialog. If restart is true, it also restarts
+// the selected service.
 func (m *model) closeDialog(restart bool) tea.Cmd {
 	if restart {
 		m.logs.add(fmt.Sprintf("restarting %s…", services[m.sidebar.selected]))
@@ -175,8 +178,8 @@ func (m *model) closeDialog(restart bool) tea.Cmd {
 func (m *model) layout() bloom.Child {
 	title := fmt.Sprintf("◆ fleet  ·  %d services  ·  %s", len(services), services[m.sidebar.selected])
 
-	// The sidebar and the content beside it move together as the sidebar
-	// springs open and shut.
+	// The sidebar and the content beside it use the same spring, so they move
+	// together as the sidebar opens and shuts.
 	spring := []anim.Option{anim.Spring(14, 0.8), anim.FPS(120)}
 	sidebarWidth := 0
 	if m.sidebar.open {
@@ -207,12 +210,13 @@ func (m *model) layout() bloom.Child {
 		bloom.Fill(bloom.Row(sidebar, content).Gap(1)),
 		statusbar{st: &m.st, bar: m.bar, drawn: m.drawn},
 	)
-	// Help's overlay goes over it all, and ? opens it from anywhere.
+	// The help overlay goes over everything, and ? opens it from anywhere.
 	return m.help.Attach(bloom.Overlay(base, m.toast.Layer(), m.confirm.Layer(services[m.sidebar.selected])).
 		Keys(m.handlers()...))
 }
 
-// panel is the frame of pane id, which shows whether it has focus.
+// panel returns the frame style of pane id, which shows whether the pane has
+// focus.
 func (m *model) panel(id bloom.ID) lipgloss.Style {
 	if m.focus.Is(id) {
 		return m.st.focused

@@ -13,7 +13,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// boxSurface returns a surface over a 6×4 rounded box with a dot inside.
+// boxSurface returns a surface over a 6×4 rounded box with dots inside.
 func boxSurface() *canvas.Surface {
 	return textLayer("╭────╮\n│.  .│\n│.  .│\n╰────╯")
 }
@@ -43,8 +43,9 @@ func TestPerimeter(t *testing.T) {
 		}
 	}
 
-	// Clockwise from the top-left corner: the cell after the top row is
-	// below the top-right corner, and the last is above the bottom-left.
+	// The edge is walked clockwise from the top-left corner. The cell after
+	// the top row is below the top-right corner, and the last cell is below
+	// the top-left corner.
 	s := boxSurface()
 	var order []*uv.Cell
 	perimeter(s, func(c *uv.Cell, _, _ int) { order = append(order, c) })
@@ -66,7 +67,7 @@ func TestBorderEffectsChangeOnlyTheEdge(t *testing.T) {
 			t.Parallel()
 			s := boxSurface()
 			e.Apply(s, 0.4)
-			// Every cell inside is as it was, and some of the edge is not.
+			// No cell inside the box has changed, and some of the edge has.
 			fresh := boxSurface()
 			w, h := s.Width(), s.Height()
 			edge := 0
@@ -84,7 +85,8 @@ func TestBorderEffectsChangeOnlyTheEdge(t *testing.T) {
 			if edge == 0 {
 				t.Fatal("changed nothing on the edge at t=0.4")
 			}
-			// The loop is seamless, all the way around.
+			// The whole box looks the same at t=0 and t=1, so the loop does
+			// not jump.
 			a, b := boxSurface(), boxSurface()
 			e.Apply(a, 0)
 			e.Apply(b, 1)
@@ -99,8 +101,8 @@ func TestBorderEffectsChangeOnlyTheEdge(t *testing.T) {
 	}
 }
 
-// sameCell reports whether cell x, y of a and b shows the same, in the same
-// colors.
+// sameCell reports whether cell x, y shows the same glyph in the same colors
+// in a and b.
 func sameCell(a, b *canvas.Surface, x, y int) bool {
 	ca, cb := a.Cell(x, y), b.Cell(x, y)
 	return ca.Content == cb.Content && rgba(a.Fg(ca)) == rgba(b.Fg(cb)) && rgba(a.Bg(ca)) == rgba(b.Bg(cb))

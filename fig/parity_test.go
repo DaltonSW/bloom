@@ -23,8 +23,8 @@ import (
 	"bloomfx.dev/bloom/fig/fonts"
 )
 
-// parityCase is a layout compared against C figlet: the figlet arguments,
-// and the Options that should give the same output.
+// parityCase is a layout that is compared against C figlet. It holds the
+// figlet arguments and the Options that should give the same output.
 type parityCase struct {
 	name string
 	args []string
@@ -60,29 +60,30 @@ var parityCases = []parityCase{
 	{name: "latin", args: []string{"-C", "utf8"}, text: "Ünïcödé ßtrasse ÄÖÜ äöü", utf8: true},
 }
 
-// update regenerates testdata/parity.golden from C figlet, whose path is in the
-// FIGLET environment variable: figlet 2.2.5, built with TLF_FONTS, as its
-// Makefile builds it.
+// update regenerates testdata/parity.golden by running C figlet, whose path
+// is in the FIGLET environment variable. It must be figlet 2.2.5 built with
+// TLF_FONTS, which figlet's Makefile sets by default.
 var update = flag.Bool("update", false, "regenerate testdata/parity.golden from the figlet in $FIGLET")
 
-// parityFile holds a hash of figlet's output for each font and case, rather
-// than the output itself, which would be far larger.
+// parityFile holds a hash of figlet's output for each font and case. The
+// output itself would be far larger.
 const parityFile = "testdata/parity.golden"
 
-// skipParity are the fonts and cases where fig differs from figlet on
-// purpose.
+// skipParity reports whether to skip a font and case because fig differs
+// from figlet on purpose.
 func skipParity(font string, c parityCase) bool {
 	switch {
 	case font == "wideterm":
-		// figlet counts a double-width character as one column; fig, as
-		// TOIlet, counts the columns it takes.
+		// figlet counts a double-width character as one column. fig counts
+		// the columns it takes, as TOIlet does.
 		return true
 	case font == "font-font":
-		// Its UTF-8 byte order mark makes figlet refuse it.
+		// The font starts with a UTF-8 byte order mark, which
+		// figlet refuses.
 		return true
 	case c.utf8 && (font == "term" || font == "digital" || font == "bubble"):
-		// Their glyphs above 127 are Latin-1, which figlet's UTF-8 decoding
-		// drops; fig reads them as Latin-1.
+		// The fonts' glyphs above 127 are Latin-1. figlet's UTF-8 decoding
+		// drops them, and fig reads them as Latin-1.
 		return true
 	}
 	return false
@@ -124,8 +125,8 @@ func parityHash(s string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// writeParity runs figlet for each font and case, and writes the hash of
-// what it prints to parityFile.
+// writeParity runs figlet for each font and case, and writes a hash of each
+// output to parityFile.
 func writeParity(t *testing.T) {
 	t.Helper()
 	var b strings.Builder
@@ -196,8 +197,8 @@ func fontSource(t *testing.T, f *fig.Font) string {
 	return ""
 }
 
-// figletRows removes each row's trailing spaces and the line break at the
-// end, as [fig.Figure.String] leaves rows.
+// figletRows removes each row's trailing spaces and the final line break, so
+// that figlet's output can be compared with [fig.Figure.String].
 func figletRows(s string) string {
 	rows := strings.Split(strings.TrimSuffix(s, "\n"), "\n")
 	for i, r := range rows {
@@ -206,8 +207,8 @@ func figletRows(s string) string {
 	return strings.Join(rows, "\n")
 }
 
-// readParity reads parityFile: the hash for each font and case, by "font
-// case".
+// readParity reads parityFile. It returns the hash for each font and case,
+// with keys of the form "font case".
 func readParity(t *testing.T) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile(parityFile)

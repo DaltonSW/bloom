@@ -9,7 +9,8 @@ import (
 	"strings"
 )
 
-// reader is a plain Bubble Tea component, placed with bloom.View.
+// reader is a plain Bubble Tea component with only a View string. The model
+// places it with bloom.View.
 type reader struct{ page int }
 
 func (r reader) View() string {

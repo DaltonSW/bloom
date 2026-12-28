@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// grid returns a scene of rows, where "." is a blank cell, "#" one that
-// shows only a background, and anything else a glyph.
+// grid returns a scene from rows of text. "." is a blank cell, "#" is a cell
+// that shows only a background, and anything else is a glyph.
 func grid(rows ...string) *Scene {
 	return &Scene{
 		Screen: image.Rect(0, 0, len(rows[0]), len(rows)),
@@ -81,7 +81,8 @@ func TestFit(t *testing.T) {
 			rect(3, 2, 2, 1), true,
 		},
 		{
-			// Above costs 1, below costs nothing but is a step down.
+			// Above costs 1. Below hides nothing, but costs 1 for being a
+			// step down the order of preference.
 			"a tie goes up the order of preference",
 			grid(
 				"...#......",
@@ -142,7 +143,7 @@ func TestFit(t *testing.T) {
 			rect(5, 0, 2, 1), true,
 		},
 		{
-			// Shifted down inside the screen, above would cover the anchor.
+			// Above, once shifted down inside the screen, covers the anchor.
 			"not over the anchor",
 			grid(
 				"..aa......",
@@ -152,8 +153,8 @@ func TestFit(t *testing.T) {
 			rect(2, 1, 2, 1), true,
 		},
 		{
-			// Shifted left at the right edge, above covers the glyphs at 5
-			// and 6, which it would not where it started.
+			// Above, once shifted left at the right edge, covers the glyphs
+			// at 5 and 6. Before the shift it would not.
 			"scored once shifted inside the screen",
 			grid(
 				".....xx...",
@@ -213,26 +214,27 @@ func TestFitAvoids(t *testing.T) {
 		}
 	}
 
-	// With every candidate out, the first, shifted inside the screen.
+	// With every candidate ruled out, Fit returns the first, shifted inside
+	// the screen.
 	s := blank()
 	s.Avoid = []image.Rectangle{s.Screen}
 	if got, ok := s.Fit(rect(8, 0, 2, 1), image.Pt(4, 1), image.Pt(8, 0)); got != rect(6, 0, 4, 1) || ok {
 		t.Errorf("every candidate out: placed at %v (%t), want %v (false)", got, ok, rect(6, 0, 4, 1))
 	}
-	// A box bigger than the screen starts at its corner.
+	// A box bigger than the screen is placed from the screen's left edge.
 	s = blank()
 	if got, _ := s.Fit(anchor, image.Pt(12, 1), anchor.Min); got.Min != image.Pt(0, 1) {
 		t.Errorf("a box wider than the screen placed at %v", got)
 	}
-	// Without cells, the screen is blank.
+	// Without a Cell function, the screen is blank.
 	s = &Scene{Screen: image.Rect(0, 0, 10, 5)}
 	if got, ok := s.Fit(anchor, size, anchor.Min); got != rect(3, 1, 2, 1) || !ok {
 		t.Errorf("without cells: placed at %v (%t)", got, ok)
 	}
 }
 
-// TestFitSeveral places boxes one at a time, each avoiding the others and
-// the anchors of the rest, as tooltips shown together are.
+// TestFitSeveral places boxes one at a time, as for tooltips shown together.
+// Each box avoids the boxes already placed and the anchors of all of them.
 func TestFitSeveral(t *testing.T) {
 	t.Parallel()
 
@@ -255,7 +257,7 @@ func TestFitSeveral(t *testing.T) {
 		t.Fatalf("second placed at %v (%t), over the first at %v", second, ok, first)
 	}
 	s.Avoid = append(s.Avoid, second)
-	// Above and below both are taken, and the sides cover a or b.
+	// Above and below are both taken, and the sides cover a or b.
 	if third, fits := s.Fit(a, size, a.Min); fits {
 		t.Fatalf("third placed at %v, want it dropped", third)
 	}

@@ -10,28 +10,31 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// ChecklistKeyMap is the keys of a [Checklist], which work while it has
-// focus.
+// ChecklistKeyMap holds the keys of a [Checklist], which work while it
+// has focus.
 type ChecklistKeyMap struct {
-	// Up and Down move the cursor to the step before or after, of those
-	// shown, and First and Last to the first or last of them. At the first
-	// or last, Up and Down leave the key to the nodes around the checklist.
+	// Up and Down move the cursor to the previous or next step that shows,
+	// and First and Last to the first or last one. On the first step, Up
+	// leaves the key to the nodes around the checklist, and so does Down on
+	// the last.
 	Up, Down, First, Last key.Binding
-	// Toggle shows what's under the step at the cursor, what it printed and
-	// its sub-steps, or hides it, as a click on it does.
+	// Toggle shows what's under the step at the cursor, or hides it if it
+	// shows, as a click on the step does. That's what the step printed and
+	// its sub-steps.
 	Toggle key.Binding
-	// Open shows what's under the step at the cursor, or, where it shows
-	// already, moves to its first sub-step. Close hides it, or, where it's
-	// hidden already, moves to the step it's under.
+	// Open shows what's under the step at the cursor. If it already shows,
+	// Open moves to the step's first sub-step. Close hides what's under the
+	// step. If it's already hidden, Close moves to the step's parent.
 	Open, Close key.Binding
-	// PageUp and PageDown scroll what the step at the cursor printed, while
-	// it's expanded, by a page.
+	// PageUp and PageDown scroll what the step at the cursor printed by a
+	// page, while the step is expanded.
 	PageUp, PageDown key.Binding
 }
 
-// DefaultChecklistKeyMap returns the arrows, j and k, and h and l, home and
-// end, enter and space to show or hide what's under a step, and page up and
-// down to scroll what it printed.
+// DefaultChecklistKeyMap returns the default keys. The arrows, k and j, and
+// home and end move the cursor. Enter and space show or hide what's under a
+// step, and the right and left arrows, l and h, open and close it. Page up
+// and page down scroll what the step printed.
 func DefaultChecklistKeyMap() ChecklistKeyMap {
 	return ChecklistKeyMap{
 		Up:     key.New("checklist.up", "previous step", "up", "k").WithHelp("↑/k").WithGroup("move"),
@@ -47,10 +50,11 @@ func DefaultChecklistKeyMap() ChecklistKeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the checklist's IDs.
+// Registered so that a [key.Map] knows the IDs of the checklist's bindings.
 var _ = key.Register(DefaultChecklistKeyMap())
 
-// handlers are the checklist's bindings, while it has focus.
+// handlers returns the handlers of the checklist's bindings, which are used
+// while it has focus.
 func (c *Checklist) handlers() []key.Handler {
 	km := c.km()
 	return []key.Handler{
@@ -69,9 +73,10 @@ func (c *Checklist) handlers() []key.Handler {
 	}
 }
 
-// page scrolls what the step at the cursor printed by a page, by dir, from
-// where the frame on screen shows it, or leaves the key to the nodes around
-// the checklist, where it isn't expanded.
+// page scrolls what the step at the cursor printed by a page, up if dir is
+// negative and down otherwise. It scrolls from the position in the frame on
+// screen. If the step isn't expanded, it leaves the key to the nodes around
+// the checklist.
 func (c *Checklist) page(dir int) tea.Cmd {
 	i := c.cur()
 	if i < 0 || c.frame == nil || c.steps[i].open != openShown {
@@ -89,8 +94,8 @@ func (c *Checklist) page(dir int) tea.Cmd {
 	return nil
 }
 
-// shown reports whether the step at i shows: whether each step it's under
-// shows what's under it.
+// shown reports whether the step at i shows, which it does if every step
+// above it in the tree is open.
 func (c *Checklist) shown(i int) bool {
 	for p := c.steps[i].parent; p >= 0; p = c.steps[p].parent {
 		if !c.opened(p) {
@@ -100,8 +105,10 @@ func (c *Checklist) shown(i int) bool {
 	return true
 }
 
-// cur returns the step under the cursor, putting it on a step that shows,
-// if it isn't: the step it's under, the running step, or else the first.
+// cur returns the index of the step under the cursor, or -1 if there are no
+// steps. If the cursor is on a hidden step, cur first moves it to the
+// closest parent that shows. If the cursor is on no step, cur moves it to
+// the running step that shows first, or else to the first step.
 func (c *Checklist) cur() int {
 	if len(c.steps) == 0 {
 		return -1
@@ -122,7 +129,8 @@ func (c *Checklist) cur() int {
 	return c.cursor
 }
 
-// nextShown returns the step after i that shows, going by dir, or -1 for none.
+// nextShown returns the closest step that shows after i for dir 1, or before
+// i for dir -1. It returns -1 if there is none.
 func (c *Checklist) nextShown(i, dir int) int {
 	for j := i + dir; j >= 0 && j < len(c.steps); j += dir {
 		if c.shown(j) {
@@ -132,8 +140,7 @@ func (c *Checklist) nextShown(i, dir int) int {
 	return -1
 }
 
-// edge returns the first step that shows, from the start for dir 1, or the
-// end for -1.
+// edge returns the first step that shows for dir 1, or the last for dir -1.
 func (c *Checklist) edge(dir int) int {
 	if dir > 0 {
 		return c.nextShown(-1, 1)
@@ -141,7 +148,8 @@ func (c *Checklist) edge(dir int) int {
 	return c.nextShown(len(c.steps), -1)
 }
 
-// moveTo puts the cursor on step i.
+// moveTo puts the cursor on step i, or leaves it where it is if i is
+// negative.
 func (c *Checklist) moveTo(i int) tea.Cmd {
 	if i >= 0 {
 		c.cursor = i
@@ -149,8 +157,9 @@ func (c *Checklist) moveTo(i int) tea.Cmd {
 	return nil
 }
 
-// move moves the cursor to the step after, by dir, that shows, or leaves
-// the key to the nodes around the checklist past either end.
+// move moves the cursor to the next step that shows for dir 1, or to the
+// previous one for dir -1. Past either end, it leaves the key to the nodes
+// around the checklist.
 func (c *Checklist) move(dir int) tea.Cmd {
 	j := c.nextShown(c.cur(), dir)
 	if j < 0 {
@@ -159,8 +168,8 @@ func (c *Checklist) move(dir int) tea.Cmd {
 	return c.moveTo(j)
 }
 
-// open shows what's under the step at the cursor, or moves to its first
-// sub-step, once they show.
+// open shows what's under the step at the cursor. If it already shows, open
+// moves the cursor to the first sub-step.
 func (c *Checklist) open() tea.Cmd {
 	i := c.cur()
 	switch {
@@ -176,8 +185,9 @@ func (c *Checklist) open() tea.Cmd {
 	return nil
 }
 
-// close hides what's under the step at the cursor, or moves to the step
-// it's under, once it's hidden.
+// close hides what's under the step at the cursor. If it's already
+// hidden, or the step has nothing under it, close moves the cursor to the
+// step's parent.
 func (c *Checklist) close() tea.Cmd {
 	i := c.cur()
 	switch {

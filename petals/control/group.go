@@ -9,23 +9,26 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Group is toggles under a select-all: the select-all is checked or
-// unchecked while every item is, and [Mixed] otherwise, and
-// flipping it checks every item that can be changed, or unchecks them once
-// each is checked. Make one with [NewGroup].
+// Group is a set of toggles under a select-all. The select-all is checked
+// while every item is checked, unchecked while every item is unchecked,
+// and [Mixed] otherwise. Flipping it checks every item that can be
+// changed, or unchecks them if all of those are already checked. Make one
+// with [NewGroup].
 //
-// Each toggle is its own stop for tab, and runs its own
-// [Toggle.OnChange], or sends its own [ToggleMsg], as the user changes it,
-// through the select-all or not. A group is a [bloom.Child] that lays the
-// select-all out over its items, which are indented to its label; to lay
-// them out another way, place the toggles themselves.
+// Each toggle is its own stop for tab. It runs its own [Toggle.OnChange], or
+// sends its own [ToggleMsg], whenever the user changes it, directly or
+// through the select-all.
+//
+// A group is a [bloom.Child] that lays out the select-all above its items,
+// which are indented to line up with its label. To lay them out another way,
+// place the toggles yourself instead of the group.
 type Group struct {
 	all   *Toggle
 	items []*Toggle
 }
 
-// NewGroup returns a group of items under all, the select-all, which takes
-// its value from them.
+// NewGroup returns a group of items under all, the select-all. The
+// select-all takes its value from the items, replacing any value it had.
 func NewGroup(all *Toggle, items ...*Toggle) *Group {
 	g := &Group{all: all, items: items}
 	all.group = g
@@ -42,9 +45,9 @@ func (g *Group) All() *Toggle { return g.all }
 // Items returns the toggles under the select-all.
 func (g *Group) Items() []*Toggle { return g.items }
 
-// value is what the select-all's value is from its items': checked while
-// every one is, unchecked while every one is, and mixed otherwise, as an
-// item that's mixed itself is.
+// value returns the value the items give the select-all: checked if every
+// item is checked, unchecked if every item is unchecked, and mixed
+// otherwise. One mixed item is enough to make it mixed.
 func (g *Group) value() CheckState {
 	var checked, unchecked int
 	for _, t := range g.items {
@@ -65,8 +68,9 @@ func (g *Group) value() CheckState {
 	return Mixed
 }
 
-// set follows toggle t set by the program: the select-all sets every item,
-// checked or not, and an item sets the select-all's value.
+// set updates the group after the program sets toggle t. If t is the
+// select-all and isn't mixed, every item takes its value. The select-all
+// then takes its value from the items.
 func (g *Group) set(t *Toggle) {
 	if t == g.all && t.state != Mixed {
 		for _, it := range g.items {
@@ -77,12 +81,13 @@ func (g *Group) set(t *Toggle) {
 	g.all.state = g.value()
 }
 
-// follow changes the select-all for the user, as an item they changed
-// leaves it.
+// follow updates the select-all after the user changes an item, and runs its
+// OnChange if its value changed.
 func (g *Group) follow() tea.Cmd { return g.all.change(g.value()) }
 
-// flipAll is the select-all flipped by the user: every item that can be
-// changed is checked, or unchecked if each is already.
+// flipAll flips the group when the user flips the select-all. It checks
+// every item that can be changed, or unchecks them if all of those are
+// already checked.
 func (g *Group) flipAll() tea.Cmd {
 	to := Unchecked
 	for _, t := range g.items {
@@ -100,8 +105,8 @@ func (g *Group) flipAll() tea.Cmd {
 	return tea.Batch(append(cmds, g.follow())...)
 }
 
-// HandleKey gives key press k to the select-all or the item with focus, for
-// a program that routes keys itself, as [Toggle.HandleKey] does.
+// HandleKey gives key press k to the select-all or the item that has focus,
+// as [Toggle.HandleKey] does. It's for a program that routes keys itself.
 func (g *Group) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	for _, t := range append([]*Toggle{g.all}, g.items...) {
 		if cmd, used := t.HandleKey(k); used {
@@ -111,9 +116,9 @@ func (g *Group) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// Update passes msg to the select-all and every item, for the frames of a
-// switch's knob as it slides, reporting whether one of them used it. Pass it
-// every message.
+// Update passes msg to the select-all and every item, and reports whether
+// any of them used it. Pass it every message, for the frames of a switch's
+// knob as it slides.
 func (g *Group) Update(msg tea.Msg) (tea.Cmd, bool) {
 	cmd, used := g.all.Update(msg)
 	for _, t := range g.items {
@@ -123,8 +128,8 @@ func (g *Group) Update(msg tea.Msg) (tea.Cmd, bool) {
 	return cmd, used
 }
 
-// Layout implements [bloom.Child]: the select-all, with its items under
-// it, indented to its label.
+// Layout implements [bloom.Child]. It draws the select-all with its items
+// under it, indented to line up with its label.
 func (g *Group) Layout(ctx bloom.Context) bloom.Child {
 	st := g.all.styles.In(ctx)
 	indent := st.markWidth() + st.Gap

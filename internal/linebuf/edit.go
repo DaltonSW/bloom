@@ -13,28 +13,29 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Pos is a place in the text of a store's lines: a line, and a byte of the
-// line's text as [PlainText] gives it with ansi.GraphemeWidth, without its
-// styles, a tab one byte. It is between two glyphs, or at an end.
+// Pos is a place in the text of a store's lines, between two glyphs or at an
+// end of the text. Col is a byte of the line's text, not of the line as it
+// was given: the text is what [PlainText] returns with ansi.GraphemeWidth,
+// which has no styles, and in which a tab is one byte.
 type Pos struct{ Line, Col int }
 
 // Before reports whether p comes before q.
 func (p Pos) Before(q Pos) bool { return p.Line < q.Line || p.Line == q.Line && p.Col < q.Col }
 
-// TextEdit is a change to the text of a store: the text from From up to To
-// replaced with Text.
+// TextEdit is a change to the text of a store. It replaces the text from
+// From up to To with Text.
 type TextEdit struct {
 	From, To Pos
 	Text     string
 }
 
-// textMethod is how the text of a line is cut into glyphs, as [PlainText]
-// is given it for the text a [Pos] counts the bytes of.
+// textMethod is the method for cutting a line's text into glyphs. A [Pos]
+// counts the bytes of the text that [PlainText] returns with it.
 const textMethod = ansi.GraphemeWidth
 
-// textBytes returns the bytes of the text of the line a scanner found a
-// glyph of: those of the glyph, one for the first space of a tab, and none
-// for the rest.
+// textBytes returns how many bytes of the line's text the glyph that sc just
+// found takes. A tab is found as several spaces: the first counts as one
+// byte, and the others as none.
 func textBytes(sc *scanner) int {
 	switch {
 	case sc.tabFirst:
@@ -45,11 +46,13 @@ func textBytes(sc *scanner) int {
 	return len(sc.g)
 }
 
-// textCol returns the byte of line s that byte col of its text is at, and
-// col, moved back to the start of the glyph it falls in, or to the end of
-// the text past it. The byte is the one just after the glyph before col,
-// before the escape sequences between it and the next, so that text put
-// there is drawn in the style of the text before it.
+// textCol converts byte col of the text of line s to a byte of s, raw. It
+// also returns at, which is col moved back to the start of the glyph it
+// falls in, or to the end of the text when col is past it.
+//
+// raw is just after the glyph before col, and before any escape sequences
+// between that glyph and the next. Text put there is therefore drawn in the
+// style of the text before it.
 func textCol(s string, col int) (raw, at int) {
 	if col <= 0 {
 		return 0, 0
@@ -61,8 +64,8 @@ func textCol(s string, col int) (raw, at int) {
 	return textColFrom(s, col, checkpoint{})
 }
 
-// textColFrom is textCol for a line that is not only printable ASCII,
-// scanned from checkpoint from, which is at or before byte col of its text.
+// textColFrom is textCol for a line that is not only printable ASCII. It
+// scans from checkpoint from, which must be at or before col.
 func textColFrom(s string, col int, from checkpoint) (raw, at int) {
 	raw, at = from.i, from.t
 	sc := scanner{s: s, i: from.i, x: from.x, method: textMethod}
@@ -83,9 +86,9 @@ func textColFrom(s string, col int, from checkpoint) (raw, at int) {
 	return raw, at
 }
 
-// colOf returns the byte of the text of line s that byte raw of the line
-// is at: that of the glyph raw falls in, or of the next glyph when it falls
-// before one, in an escape sequence, say.
+// colOf converts byte raw of line s to a byte of the line's text. It returns
+// the start of the glyph that raw falls in. When raw falls before a glyph,
+// for example in an escape sequence, it returns the start of that glyph.
 func colOf(s string, raw int) int {
 	if simpleLine(s) {
 		return min(max(raw, 0), len(s))
@@ -105,7 +108,7 @@ func colOf(s string, raw int) int {
 	return at
 }
 
-// textLen returns how many bytes the text of line s is, as [PlainText]
+// textLen returns the length in bytes of the text of line s, as [PlainText]
 // gives it.
 func textLen(s string) int {
 	if simpleLine(s) {
@@ -121,14 +124,17 @@ func textLen(s string) int {
 	return n
 }
 
-// TextLen returns how many bytes the text of s is, as [PlainText] gives it
-// with ansi.GraphemeWidth.
+// TextLen returns the length in bytes of the text of s, as [PlainText] gives
+// it with ansi.GraphemeWidth.
 func TextLen(s string) int { return textLen(s) }
 
-// Clamp returns p moved to the nearest place in the store's text: the start
-// for a line before the first, the end for one past the last, the end of
-// the line for a byte past it, and the start of the glyph, such as a
-// character of many bytes or a grapheme cluster, that a byte falls in.
+// Clamp returns the place in the store's text nearest to p:
+//
+//   - For a line before the first, the start of the text.
+//   - For a line past the last, the end of the text.
+//   - For a byte past the end of its line, the end of the line.
+//   - For a byte inside a glyph, the start of the glyph. A glyph may be a
+//     character of many bytes or a grapheme cluster.
 func (t *Store) Clamp(p Pos) Pos {
 	n := t.Len()
 	switch {
@@ -143,15 +149,15 @@ func (t *Store) Clamp(p Pos) Pos {
 	if t.plain(p.Line, s) {
 		return Pos{Line: p.Line, Col: min(p.Col, len(s))}
 	}
-	// A long line is scanned from the checkpoint before the byte, as a
-	// caret far along it is clamped each frame it is drawn in.
+	// Scan a long line from the checkpoint before the byte, because a caret
+	// far along the line is clamped in every frame it is drawn in.
 	_, col := textColFrom(s, p.Col, t.textFrom(p.Line, s, textMethod, p.Col))
 	return Pos{Line: p.Line, Col: col}
 }
 
-// textFrom returns the checkpoint to scan line i, which is s, from for
-// byte col of its text, measured with method: the last one at or before it
-// for a long line, and the line's start otherwise.
+// textFrom returns the checkpoint to scan line i, which is s, from to reach
+// byte col of its text, measured with method. For a long line it is the last
+// checkpoint at or before col, and otherwise the start of the line.
 func (t *Store) textFrom(i int, s string, method ansi.Method, col int) checkpoint {
 	if len(s) < LongLineBytes || col < CheckpointEvery {
 		return checkpoint{}
@@ -175,10 +181,10 @@ func (t *Store) End() Pos {
 	return Pos{Line: n - 1, Col: textLen(s)}
 }
 
-// Text returns the text of line i without its styles, with its tabs, as
-// [PlainText] gives it with ansi.GraphemeWidth: the line itself when it is
-// only printable ASCII, which for a long line is known from measuring it,
-// without reading it again.
+// Text returns the text of line i without its styles and with its tabs, as
+// [PlainText] gives it with ansi.GraphemeWidth. A line of only printable
+// ASCII is returned as it is. Measuring a long line already found whether it
+// is one, so the line is not read again.
 func (t *Store) Text(i int) string {
 	s := t.Line(i)
 	if t.plain(i, s) {
@@ -187,9 +193,10 @@ func (t *Store) Text(i int) string {
 	return PlainText(s, textMethod)
 }
 
-// plain reports whether line i, which is s, is only printable ASCII, its
-// text a byte a cell: for a long line, as measuring it found, which is kept
-// until it changes, rather than by reading all of it again.
+// plain reports whether line i, which is s, is only printable ASCII, so that
+// each byte of its text is one cell. For a long line it uses what measuring
+// the line found, which is cached until the line changes, rather than read
+// the whole line again.
 func (t *Store) plain(i int, s string) bool {
 	if len(s) < LongLineBytes {
 		return simpleLine(s)
@@ -197,8 +204,8 @@ func (t *Store) plain(i int, s string) bool {
 	return t.flags(i, textMethod)&plainLine != 0
 }
 
-// Offset returns the byte of [Store.String] that p, as [Store.Clamp]
-// returns it, is at.
+// Offset returns the byte of [Store.String] that p is at. p must be a place
+// that [Store.Clamp] returns.
 func (t *Store) Offset(p Pos) int {
 	if t.root == nil {
 		return 0
@@ -207,10 +214,10 @@ func (t *Store) Offset(p Pos) int {
 	return t.bytesBefore(p.Line) + raw
 }
 
-// PosOf returns the place in the text that byte off of [Store.String] is
-// at: that of the glyph it falls in, or of the next one when it falls in
-// an escape sequence, the end of a line for its newline, and the end of the
-// text past it.
+// PosOf returns the place in the text that byte off of [Store.String] is at.
+// It returns the start of the glyph that the byte falls in, or of the next
+// glyph when it falls in an escape sequence. For a newline it returns the
+// end of the line, and past the text it returns the end of the text.
 func (t *Store) PosOf(off int) Pos {
 	if t.root == nil || off <= 0 {
 		return Pos{}
@@ -239,9 +246,9 @@ func (t *Store) bytesBefore(i int) int {
 	return sum
 }
 
-// lineAtByte returns the line that byte off of [Store.String] is in, a
-// byte before its end, and the byte of the line it is, which is the line's
-// length for its newline.
+// lineAtByte returns the line that byte off of [Store.String] is in, and the
+// byte within that line. For the line's newline, that is the line's length.
+// off must be before the end of the text.
 func (t *Store) lineAtByte(off int) (line, in int) {
 	n := t.root
 	for !n.leaf() {
@@ -262,25 +269,27 @@ func (t *Store) lineAtByte(off int) (line, in int) {
 	return line, 0
 }
 
-// Replace makes edits to the store's text, all at once, as one change:
-// each replaces the text from its From up to its To with its Text, split
-// into lines at its newlines, a newline at its end starting an empty line,
-// without the carriage return before a newline. The places of the edits
-// must be as [Store.Clamp] returns them, for the text before any of them,
-// each From at or before its To, and the edits in order, none overlapping
-// the next, though they may touch. A store with no lines takes them as
-// though it held one empty line.
+// Replace makes edits to the store's text, all at once, as one change. Each
+// edit replaces the text from its From up to its To with its Text.
 //
-// The text after an edit is drawn in the style it was drawn in before: the
-// escape sequences of the text removed, and of the lines between, are left
-// in its place as one that sets the style they leave, when it is not the
-// style already in force there. Text is put in as it is given, and may hold
-// escape sequences of its own, as an appended line may.
+// Text is split into lines at its newlines, and a carriage return before a
+// newline is dropped. A newline at the end of Text starts an empty line.
+// Text is put in as given, and may hold escape sequences of its own, as an
+// appended line may.
 //
-// Each edit works out again only the lines it adds, and an edit within the
-// lines of one leaf of the tree changes the nodes on the path to it in
-// place, where no snapshot shares them, and what they keep of the lines
-// with them, so that the store is measured again in a step a level.
+// The places of the edits must be as [Store.Clamp] returns them, for the
+// text before any of the edits. Each From must be at or before its To. The
+// edits must be in order, and must not overlap, though they may touch. A
+// store with no lines takes edits as though it held one empty line.
+//
+// The text after an edit keeps the style it was drawn in before. The escape
+// sequences of the removed text are replaced by ones that set the style they
+// leave, unless that style is already in force there.
+//
+// Each edit recomputes only the lines it adds. An edit within one leaf of
+// the tree changes the nodes on the path to that leaf, and what they cache,
+// in place, or copies those that a snapshot shares. Measuring the store
+// again then costs one node per level.
 func (t *Store) Replace(edits ...TextEdit) {
 	if len(edits) == 0 {
 		return
@@ -296,10 +305,11 @@ func (t *Store) Replace(edits ...TextEdit) {
 		t.changed()
 		return
 	}
-	// The bytes each edit is at are found before any is made: the edits are
-	// made last first, which leaves the bytes before each as they were, but
-	// may join the text after an earlier one into a glyph across its place,
-	// such as a combining mark put where it ends.
+	// Find the bytes that each edit is at before making any. The edits are
+	// made last first, which does not move the bytes before each. But an
+	// edit may join the text after an earlier one into a glyph that spans
+	// the earlier one's place, for example by putting a combining mark where
+	// the earlier one ends.
 	raws := make([][2]int, len(edits))
 	for i := range edits {
 		raws[i][0], raws[i][1] = t.rawOf(&edits[i])
@@ -311,22 +321,25 @@ func (t *Store) Replace(edits ...TextEdit) {
 	t.changed()
 }
 
-// compactFrom is the least bytes a store's lines must have been for the
-// store to be built again once most of them are removed.
+// compactFrom is the least bytes that a store's lines must have held for the
+// store to be copied once most of them are removed.
 const compactFrom = 1 << 20
 
-// compact copies the tree, and its lines, once they are a quarter of what
-// they have been, so that the rest can be freed: the lines and nodes a tree
-// is built from share their storage, and the lines the text they were
-// split from, all of which the lines left would otherwise keep. The copy
-// keeps what the tree kept of its lines, such as how wide they are, and a
-// snapshot taken before keeps what it shares, as it must.
+// compact copies the tree and its lines once they hold a quarter or less of
+// the bytes they once did, so that the rest can be freed. Without the copy,
+// the few lines left would keep all of it alive: the lines and nodes of a
+// built tree share their storage, and the lines share the text they were
+// split from.
+//
+// The copy keeps what the tree has cached, such as how wide the lines are. A
+// snapshot taken before still keeps everything it shares alive, as it must.
 func (t *Store) compact() {
 	if t.most < compactFrom || t.root == nil || t.root.bytes > t.most/4 {
 		return
 	}
-	// What the store holds of the tree as it was goes, or it would keep it,
-	// and the scratch it was worked out in, which was sized for it.
+	// Drop everything else that refers to the old tree, because it would
+	// keep the tree alive. Also drop the scratch, which was sized for the
+	// old tree.
 	t.slab, t.spare, t.snapped = nil, nil, nil
 	t.fin, t.finOK = cursor{}, false
 	t.long = [4]*longLine{}
@@ -347,8 +360,9 @@ func (t *Store) copyTree(n *node) *node {
 	return c
 }
 
-// rawOf returns the bytes of their lines that edit e starts at and ends
-// before.
+// rawOf returns the byte that edit e starts at in its first line, and the
+// byte it ends before in its last line. Both count the bytes of the line as
+// given, with its escape sequences.
 func (t *Store) rawOf(e *TextEdit) (ra, rb int) {
 	first := t.Line(e.From.Line)
 	last := first
@@ -360,9 +374,9 @@ func (t *Store) rawOf(e *TextEdit) (ra, rb int) {
 	return ra, rb
 }
 
-// replace makes edit e, which starts at byte ra of its first line and ends
-// before byte rb of its last, as [Store.Replace] does, without noting the
-// change.
+// replace makes edit e as [Store.Replace] does, but does not record the
+// change. The edit starts at byte ra of its first line, and ends before byte
+// rb of its last.
 func (t *Store) replace(e *TextEdit, ra, rb int) {
 	if e.From == e.To && e.Text == "" {
 		return
@@ -380,7 +394,7 @@ func (t *Store) replace(e *TextEdit, ra, rb int) {
 		case a == b && s == first:
 			return
 		case ra == 0 && e.Text == "" && tail == last:
-			// Whole lines removed, the last one kept as it is.
+			// Whole lines are removed, and the last line is kept as it is.
 			t.splice(a, b, nil)
 			return
 		}
@@ -402,8 +416,9 @@ func (t *Store) replace(e *TextEdit, ra, rb int) {
 		lines = append(lines, seg)
 		rest = after
 	}
-	// The first and last lines kept as they were, rather than measured
-	// again, as when a newline is put at the start or end of a line.
+	// Keep the first and last lines when they are unchanged, rather than
+	// measure them again. An example is a newline put in at the start or end
+	// of a line.
 	lo, hi := a, b+1
 	if lines[0] == first {
 		lines[0] = first
@@ -415,18 +430,20 @@ func (t *Store) replace(e *TextEdit, ra, rb int) {
 	t.splice(lo, hi, lines)
 }
 
-// tailOf returns what follows the text an edit puts in, which replaces the
-// text from byte ra of line a, first, up to byte rb of line b, last: the
-// rest of last, after the escape sequence that sets the style it was drawn
-// in, when that is not the style in force at ra. When the edit removes
-// text, a rest of last that holds no text, only escape sequences, is
-// replaced by the one that sets the style they leave, so that removing the
-// end of a styled line leaves no sequences that do nothing, unless the
-// text put in has sequences of its own.
+// tailOf returns what goes after the text that an edit puts in. The edit
+// replaces the text from byte ra of line a, first, up to byte rb of line b,
+// last. The tail is an escape sequence that sets the style the rest of last
+// was drawn in, and then the rest of last. The sequence is left out when
+// that style is already in force at ra.
+//
+// When an edit removes text, the rest of last may hold only escape sequences
+// and no text. It is then replaced by a sequence that sets the style they
+// leave. Removing the end of a styled line therefore leaves no sequences
+// that do nothing. This is not done when text has sequences of its own.
 func (t *Store) tailOf(a int, first string, ra, b int, last string, rb int, text string) string {
 	rest := last[rb:]
 	if a == b && ra == rb {
-		// Nothing removed.
+		// Nothing is removed.
 		return rest
 	}
 	removed := first[ra:]
@@ -435,7 +452,7 @@ func (t *Store) tailOf(a int, first string, ra, b int, last string, rb int, text
 	}
 	restSeqs := strings.IndexByte(rest, ansi.ESC) >= 0
 	if !restSeqs && (t.root.pen == nil || a == b && strings.IndexByte(removed, ansi.ESC) < 0) {
-		// No line sets a style, or the text removed does not change it.
+		// No line sets a style, or the removed text does not change it.
 		return rest
 	}
 	from := penAfter(first[:ra], t.penOf(a))
@@ -451,8 +468,8 @@ func (t *Store) tailOf(a int, first string, ra, b int, last string, rb int, text
 	return styleTo(from, to) + rest
 }
 
-// styleTo returns the escape sequences that set the style and hyperlink of
-// to, after text drawn in from, or "" when they are the same.
+// styleTo returns the escape sequences that change the style and hyperlink
+// from from to to. It returns "" when they are the same.
 func styleTo(from, to pen) string {
 	var s string
 	if !sameSGR(&from.style, &to.style) {
@@ -471,10 +488,10 @@ func styleTo(from, to pen) string {
 	return s
 }
 
-// splice replaces lines a up to b with lines, which it copies: in the leaf
-// they are in, when they are all in one, or else by splitting the tree at
-// a and b and joining it again around a tree of lines, so that removing a
-// lot of lines drops whole subtrees.
+// splice replaces lines a up to b with a copy of lines. When the replaced
+// lines are all in one leaf, it changes that leaf. Otherwise it splits the
+// tree at a and b, and joins the parts again around a tree of the new lines.
+// Removing a lot of lines therefore drops whole subtrees.
 func (t *Store) splice(a, b int, lines []string) {
 	if a == b && len(lines) == 0 {
 		return
@@ -492,7 +509,7 @@ func (t *Store) splice(a, b int, lines []string) {
 	t.root = t.join(t.join(l, t.treeOf(lines)), r)
 }
 
-// treeOf returns a tree of a copy of lines, or nil for none.
+// treeOf returns a tree of a copy of lines, or nil for no lines.
 func (t *Store) treeOf(lines []string) *node {
 	switch {
 	case len(lines) == 0:
@@ -513,13 +530,15 @@ func (t *Store) treeOf(lines []string) *node {
 	return n
 }
 
-// spliceLeaf is [Store.splice] for lines a up to b in one leaf, or a == b
-// at the start or end of one, which it reports whether they are, changing
-// nothing when they are not. It changes the leaf and the nodes on the path
-// to it in place, copying those a snapshot shares, splits or merges with a
-// neighbor each that ends up holding too much or too little, and works out
-// again what each keeps of the nodes it changed, so that what the root
-// keeps is kept.
+// spliceLeaf is [Store.splice] for lines a up to b that are all in one leaf.
+// It also handles a == b at the start or end of a leaf. For any other lines,
+// it changes nothing and returns false.
+//
+// It changes the leaf and the nodes on the path to it in place, but copies
+// those that a snapshot shares. A node that ends up holding too much is
+// split, and one that holds too little is merged with a neighbor. Each node
+// on the path then updates what it keeps about the nodes that changed, so
+// the root's cache stays valid.
 func (t *Store) spliceLeaf(a, b int, lines []string) bool {
 	var path [maxDepth]step
 	depth, n, i := 0, t.root, a
@@ -548,9 +567,9 @@ func (t *Store) spliceLeaf(a, b int, lines []string) bool {
 	return true
 }
 
-// leafReplace replaces lines j up to e of leaf n, which the store owns,
-// with lines, no more than a leaf holds, and works out for them what each
-// of n's cache slots keeps.
+// leafReplace replaces lines j up to e of leaf n with lines. The store must
+// own n, and lines must be no more than a leaf holds. It computes the
+// entries for the new lines in each valid cache slot of n.
 func (t *Store) leafReplace(n *node, j, e int, lines []string) {
 	var changes [leafMax]*penChange
 	styled := false
@@ -601,8 +620,8 @@ func (t *Store) leafReplace(n *node, j, e int, lines []string) {
 	}
 }
 
-// reslice returns s with s[j:e] replaced by n values to be set, in s's own
-// storage when it has room.
+// reslice returns s with s[j:e] replaced by n values, which the caller must
+// then set. It uses the storage of s when that has room.
 func reslice[T any](s []T, j, e, n int) []T {
 	old := len(s)
 	size := old - (e - j) + n
@@ -617,11 +636,11 @@ func reslice[T any](s []T, j, e, n int) []T {
 	return full[:size]
 }
 
-// settle has child k of inner node n, which the store owns, hold what a
-// child may again after an edit under it: split in two when it holds too
-// much, or merged with a neighbor, and split again if that holds too much,
-// when it holds too little. It works out again what n keeps of the
-// children it changed.
+// settle makes child k of inner node n hold an allowed number of lines or
+// children again after an edit under it. The store must own n. A child that
+// holds too much is split in two. A child that holds too little is merged
+// with a neighbor, and the result is split if it holds too much. settle then
+// updates what n keeps about the children it changed.
 func (t *Store) settle(n *node, k int) {
 	kid := n.kids[k]
 	most := leafMax
@@ -655,9 +674,10 @@ func (t *Store) settle(n *node, k int) {
 	t.insertKid(n, l+1, r)
 }
 
-// settleRoot has the root hold what it may again after an edit: split in
-// two under a new root when it holds too much, replaced by its child when
-// it holds only one, and nil when it holds no lines.
+// settleRoot makes the root hold an allowed number of lines or children
+// again after an edit. A root that holds too much is split in two under a
+// new root. A root with only one child is replaced by that child. A root
+// with no lines becomes nil.
 func (t *Store) settleRoot() {
 	n := t.root
 	most := leafMax
@@ -678,8 +698,8 @@ func (t *Store) settleRoot() {
 	}
 }
 
-// splitAt moves the lines or children of n, which the store owns, from at
-// on to a new node after it, which it returns.
+// splitAt moves the lines or children of n from index at on to a new node,
+// and returns it. The new node belongs after n. The store must own n.
 func (t *Store) splitAt(n *node, at int) *node {
 	if n.leaf() {
 		return t.splitLeaf(n, at)
@@ -687,9 +707,9 @@ func (t *Store) splitAt(n *node, at int) *node {
 	return t.splitInner(n, at)
 }
 
-// absorb adds the lines or children of r, a node of the same height, to
-// the end of n, which the store owns, with what n's cache slots keep of
-// them, from r's: a slot r lacks is dropped.
+// absorb adds the lines or children of r to the end of n. Both must have the
+// same height, and the store must own n. The cache slots of n take the
+// entries for them from r's. A slot of n that r has no match for is dropped.
 func (t *Store) absorb(n, r *node) {
 	size := n.size()
 	if n.leaf() {
@@ -742,8 +762,8 @@ func (t *Store) absorb(n, r *node) {
 	}
 }
 
-// removeKid removes child k of inner node n, which the store owns, with
-// what n keeps of it.
+// removeKid removes child k of inner node n, and what n keeps about it. The
+// store must own n.
 func (t *Store) removeKid(n *node, k int) {
 	n.n -= n.kidLines[k]
 	n.bytes -= n.kidBytes[k]
@@ -768,11 +788,11 @@ func (t *Store) removeKid(n *node, k int) {
 	}
 }
 
-// ByteAt returns the byte of the text of line i, as [PlainText] gives it,
-// of the glyph drawn at cell x of the line, measured with method: its first
-// byte for each of the cells of a wide glyph or a tab, and the end of the
-// text for a cell past the line's last glyph. A long line is scanned from
-// the checkpoint before x.
+// ByteAt returns the byte of line i's text, as [PlainText] gives it, where
+// the glyph drawn at cell x starts, measured with method. Every cell of a
+// wide glyph or a tab gives the glyph's first byte. A cell past the line's
+// last glyph gives the end of the text. A long line is scanned from the
+// checkpoint before x.
 func (t *Store) ByteAt(i int, method ansi.Method, x int) int {
 	s := t.Line(i)
 	switch {
@@ -806,11 +826,12 @@ func (t *Store) ByteAt(i int, method ansi.Method, x int) int {
 	return at
 }
 
-// CellOf returns the cell that byte col of the text of line i, as
-// [PlainText] gives it, is drawn at, measured with method: the first cell
-// of the glyph it is in, the cell of the glyph before it for a combining
-// mark drawn on that, and the cell after the line's last glyph for the end
-// of the text. A long line is scanned from the checkpoint before col.
+// CellOf returns the cell that byte col of line i's text, as [PlainText]
+// gives it, is drawn at, measured with method. It returns the first cell of
+// the glyph that the byte is in. For a combining mark drawn on another
+// glyph, it returns the cell of that glyph. For the end of the text, it
+// returns the cell after the last glyph. A long line is scanned from the
+// checkpoint before col.
 func (t *Store) CellOf(i int, method ansi.Method, col int) int {
 	s := t.Line(i)
 	switch {
@@ -839,15 +860,18 @@ func (t *Store) CellOf(i int, method ansi.Method, col int) int {
 }
 
 // Snapshot is the lines of a store as they were when [Store.Snapshot] took
-// it, which they stay as the store goes on changing. Its methods read only
-// what the nodes hold of their lines, which is never written again once a
-// snapshot shares them, so that they may be called from any goroutine while
-// the store is changed. The zero value holds no lines.
+// it. The lines stay the same while the store goes on changing. The zero
+// value holds no lines.
+//
+// The methods of a Snapshot may be called from any goroutine while the store
+// is changed. They read only the content of the tree's nodes, not what the
+// nodes cache, and that content is never written again once a snapshot
+// shares it.
 type Snapshot struct{ root *node }
 
-// Snapshot returns the store's lines as they are, in a step: the nodes of
-// the tree are shared with it, and a change copies those it touches rather
-// than change them in place.
+// Snapshot returns the store's lines as they are now, in constant time. The
+// snapshot shares the nodes of the store's tree. Later changes to the store
+// copy the nodes they touch rather than change them in place.
 func (t *Store) Snapshot() Snapshot {
 	if t.root != nil && t.root != t.snapped {
 		t.snapped = t.snapshot()
@@ -855,18 +879,21 @@ func (t *Store) Snapshot() Snapshot {
 	return Snapshot{root: t.root}
 }
 
-// Restore puts the store's lines back to those of snapshot s, in a step:
-// the store shares the nodes of s, and what they keep of their lines, such
-// as how wide each is, so that nothing is measured again. A snapshot of
-// another store may be restored too, the two then sharing what they keep,
-// which is safe while both are changed on one goroutine.
+// Restore sets the store's lines back to those of snapshot s, in constant
+// time. The store shares the nodes of s and what they cache, such as how
+// wide each line is, so nothing is measured again.
+//
+// A snapshot of another store may also be restored. The two stores then
+// share what the nodes cache, which is safe only while one goroutine uses
+// both.
 func (t *Store) Restore(s Snapshot) {
 	t.root = s.root
-	// The storage the last tree was built in is no longer the tree's alone
-	// to take over once cleared.
+	// The tree last built may now be shared with a snapshot, so its storage
+	// must not be reused once it is cleared.
 	t.slab = nil
 	t.snapped = s.root
-	// The lines it shares with the snapshot are not the store's to free.
+	// The store shares these lines with the snapshot, so they are not the
+	// store's to free.
 	t.most = 0
 	t.changed()
 }
@@ -928,8 +955,8 @@ func (s Snapshot) WriteTo(w io.Writer) (n int64, err error) {
 	return n, err
 }
 
-// Lines returns an iterator over the lines from line from on, and their
-// numbers.
+// Lines returns an iterator over the lines, starting at line from, with the
+// index of each.
 func (s Snapshot) Lines(from int) iter.Seq2[int, string] {
 	return func(yield func(int, string) bool) {
 		if s.root == nil || from >= s.root.n {

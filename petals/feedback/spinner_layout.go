@@ -19,22 +19,24 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the glyph, then the label, cut with "…"
-// where it doesn't fit, its whole text in its tooltip, then the time spent,
-// on one line, at its own size. Before its [Spinner.Delay] is up, it's
-// nothing at all.
+// Layout implements [bloom.Child]. The spinner is one line at its natural
+// size: the glyph, the label, then the time spent. If the label doesn't fit,
+// it's cut with "…", and its full text is in a tooltip. Until its
+// [Spinner.Delay] has passed, the spinner takes no space at all.
 func (s *Spinner) Layout(ctx bloom.Context) bloom.Child {
 	el := s.Elapsed()
 	st := s.styles.In(ctx)
 	level := motion(st.Motion)
 	if s.spinning && el < s.delay {
-		// Laid out, it's about to be drawn, once its delay is up.
+		// It's laid out but still hidden, so ask for a beat when its
+		// delay ends.
 		s.metronome().laidOut(s.delay - el)
 		return nil
 	}
-	// Its motion is drawn as at the start of the step it's in, and its
-	// metronome beats as the next begins. Its time is as it is: it changes
-	// on the next step, or as it's drawn for another reason.
+	// Draw the motion at moved, the start of the current step. The next
+	// beat comes when the next step starts. Draw the time spent at el, the
+	// actual time. It changes with a step, or when the spinner is drawn for
+	// another reason.
 	moved := el
 	if s.spinning {
 		var lasts time.Duration
@@ -45,7 +47,7 @@ func (s *Spinner) Layout(ctx bloom.Context) bloom.Child {
 	enter := s.entering(&st, level, moved, sw)
 
 	parts := make([]bloom.Child, 0, 4)
-	// The glyph and the time keep their room: the label gives way first.
+	// The glyph and the time keep their width. The label is cut first.
 	glyph := s.glyph(&st, level, moved, sw, enter)
 	parts = append(parts, bloom.Auto(bloom.Text(glyph).NoWrap()).Min(ansi.StringWidth(glyph)))
 	if s.label != "" {
@@ -54,14 +56,15 @@ func (s *Spinner) Layout(ctx bloom.Context) bloom.Child {
 		case enter != nil:
 			label = arriving(&st, s.label, sw, enter)
 		case s.spinning && level == anim.Full && st.Shimmer > 0:
-			// From the left, once the spinner shows and has come in.
-			// It slides as it's drawn, rather than in steps.
+			// The shimmer starts once the spinner shows and has filled in.
+			// It uses el, not moved, so that it slides smoothly rather than
+			// in the spin's steps.
 			label = shimmer(&st, s.label, max(el-s.delay-st.Entrance, 0))
 		}
 		node := bloom.Auto(bloom.Text(label).Truncate())
 		if st.Ellipsis && s.spinning {
-			// The dots keep their room as they count, so what follows
-			// holds still.
+			// The dots keep the same width as they count, so what follows
+			// them doesn't move.
 			node = bloom.Auto(bloom.Row(node, bloom.Fixed(3, bloom.Text(st.Dull.Render(ellipsis(level, moved))).NoWrap())))
 		}
 		parts = append(parts, node)
@@ -74,19 +77,25 @@ func (s *Spinner) Layout(ctx bloom.Context) bloom.Child {
 		at := formatElapsed(el)
 		parts = append(parts, bloom.Auto(bloom.Text(t.Render(at)).NoWrap()).Min(len(at)))
 	}
-	// At its own size both ways, as rows and columns stretch what's in
-	// them the other way.
+	// Rows and columns stretch what's in them across their direction.
+	// Nesting the row in a column keeps the spinner at its natural size
+	// both ways.
 	return bloom.Column(bloom.Auto(bloom.Row(parts...).Gap(st.Gap)))
 }
 
-// dotEvery is how long each step of the ellipsis' count shows.
+// dotEvery is how long each step of the ellipsis shows.
 const dotEvery = 400 * time.Millisecond
 
-// pace is how often what the spinner draws changes, at el, but for its
-// shimmer: with each frame of its spin, while it turns; 15 times a second
-// while only its gradient's flow or its entrance moves, or with motion
-// reduced, while it breathes; as its dots count; or each second, for its
-// time. It's 0 where nothing changes.
+// pace returns how often what the spinner draws changes at el, apart from
+// its shimmer. The first of these that applies decides:
+//
+//   - A spin that turns changes with each of its frames.
+//   - A gradient that flows, an entrance under way, or a glyph that breathes
+//     because motion is reduced changes 15 times a second.
+//   - The ellipsis changes with each dot it adds.
+//   - The time changes each second.
+//
+// It returns 0 if nothing changes.
 func (s *Spinner) pace(st *SpinnerStyles, level anim.MotionLevel, el time.Duration) time.Duration {
 	label := s.label != ""
 	switch {
@@ -103,13 +112,17 @@ func (s *Spinner) pace(st *SpinnerStyles, level anim.MotionLevel, el time.Durati
 	return 0
 }
 
-// step returns how long what the spinner draws at el, past its delay, stays
-// as it is, or 0 for until something else changes, and el back at the start
-// of the step it's in, to draw its motion as. Its steps come at its pace:
-// on the clock, below a second, so spinners of the same pace change
-// together, or else from its start, so its time counts whole seconds. Its
-// shimmer, which slides, rather than stepping, asks to be drawn again as
-// it moves a cell.
+// step returns how long what the spinner draws at el stays the same, and the
+// time to draw its motion at. el is past the delay. lasts is 0 if the
+// drawing changes only when something else does. at is el moved back to the
+// start of the current step.
+//
+// Steps come at the spinner's pace. Steps shorter than a second follow the
+// clock, so spinners of the same pace change together. Longer ones count
+// from the spinner's start, so its time changes on whole seconds.
+//
+// The shimmer slides instead of moving in steps, so while there is one,
+// lasts is at most the time it takes to move one cell.
 func (s *Spinner) step(st *SpinnerStyles, level anim.MotionLevel, el time.Duration) (lasts, at time.Duration) {
 	at = el
 	if p := s.pace(st, level, el); p > 0 {
@@ -120,7 +133,8 @@ func (s *Spinner) step(st *SpinnerStyles, level anim.MotionLevel, el time.Durati
 		lasts, at = p-into, max(el-into, s.delay)
 	}
 	if level == anim.Full && s.label != "" && st.Shimmer > 0 && el-s.delay >= st.Entrance {
-		// Across the label, and the band's width past each end of it.
+		// The band crosses the label plus its own width, because it starts
+		// and ends out of sight.
 		cell := st.Shimmer / time.Duration(ansi.StringWidth(ansi.Strip(s.label))+max(st.ShimmerWidth, 1))
 		if lasts == 0 || cell < lasts {
 			lasts = cell
@@ -129,8 +143,9 @@ func (s *Spinner) step(st *SpinnerStyles, level anim.MotionLevel, el time.Durati
 	return lasts, at
 }
 
-// ellipsis is the dots after the label: counting up, a dot every 400ms,
-// with full motion, and "…" otherwise.
+// ellipsis returns the dots after the label, padded to three cells. With
+// full motion, there's one more dot every 400ms, from none to three.
+// Otherwise it returns "…".
 func ellipsis(level anim.MotionLevel, el time.Duration) string {
 	if level != anim.Full {
 		return "…"
@@ -138,12 +153,15 @@ func ellipsis(level anim.MotionLevel, el time.Duration) string {
 	return [...]string{"   ", ".  ", ".. ", "..."}[int(el/dotEvery)%4]
 }
 
-// entering returns, while the spinner comes in, over its
-// [SpinnerStyles.Entrance] from when it shows, whether part i of it has come
-// in: cell i of its spin, or for i past them, a character of its label.
-// They come in one at a time, in an order shuffled once for each start, so
-// it's the same each time it's drawn. Its spin is sw cells wide. Once it's
-// all in, or without an entrance, it returns nil.
+// entering returns a function that reports whether part i of the spinner has
+// come in, for use during its [SpinnerStyles.Entrance]. The entrance runs
+// from when the spinner first shows. Parts 0 to sw-1 are the cells of the
+// spin, which is sw cells wide, and the parts after them are the characters
+// of the label.
+//
+// Parts come in one at a time in a random order. The order is shuffled from
+// the start time, so it's the same each time the spinner is drawn. entering
+// returns nil if there's no entrance, or once it's over.
 func (s *Spinner) entering(st *SpinnerStyles, level anim.MotionLevel, el time.Duration, sw int) func(i int) bool {
 	in := el - s.delay
 	if st.Entrance <= 0 || level != anim.Full || !s.spinning || in >= st.Entrance {
@@ -159,12 +177,13 @@ func (s *Spinner) entering(st *SpinnerStyles, level anim.MotionLevel, el time.Du
 	return func(i int) bool { return i >= n || order[i] < arrived }
 }
 
-// pending is what stands in for a part of the spinner that hasn't come in
-// yet, gw cells wide.
+// pending returns the dots that stand in for a part of the spinner that
+// hasn't come in yet, gw cells wide.
 func pending(gw int) string { return strings.Repeat("·", max(gw, 1)) }
 
-// arriving draws label as it comes in: each character that has, in Label,
-// and each that hasn't, as a dim "·". Its characters are parts from, on.
+// arriving draws label during the entrance. Characters that have come in are
+// drawn in Label, and each other one is a dim "·". in reports whether a part
+// has come in, and from is the part number of the label's first character.
 func arriving(st *SpinnerStyles, label string, from int, in func(i int) bool) string {
 	label = ansi.Strip(label)
 	var sb, run strings.Builder
@@ -197,16 +216,18 @@ func arriving(st *SpinnerStyles, label string, from int, in func(i int) bool) st
 	return sb.String()
 }
 
-// glyph draws the spin, sw cells wide, or what stands in for it, padded to
-// the width of the widest of them, so the label holds still as it changes.
-// While it comes in, a cell that enter says hasn't stands as a dim "·".
+// glyph draws the spin, which is sw cells wide, or what replaces it. The
+// result is padded so that the label doesn't move when one replaces the
+// other. During the entrance, enter reports which cells have come in, and
+// the others are drawn as a dim "·".
 func (s *Spinner) glyph(st *SpinnerStyles, level anim.MotionLevel, el time.Duration, sw int, enter func(int) bool) string {
 	return spinGlyph(st, s.outcome, s.spinning, level, el, sw, enter)
 }
 
-// spinGlyph draws a spin, sw cells wide, el into it, or what stands in for
-// it: outcome's mark once it's finished, or [SpinnerStyles.Still] while it
-// isn't spinning, or motion doesn't allow it.
+// spinGlyph draws the frame of a spin, sw cells wide, that shows after el,
+// or what replaces it. A finished spin is replaced by the mark of outcome.
+// A spin that isn't spinning, or can't move because of level, is replaced
+// by [SpinnerStyles.Still].
 func spinGlyph(st *SpinnerStyles, outcome Outcome, spinning bool, level anim.MotionLevel, el time.Duration, sw int,
 	enter func(int) bool,
 ) string {
@@ -226,7 +247,7 @@ func spinGlyph(st *SpinnerStyles, outcome Outcome, spinning bool, level anim.Mot
 		cells(&sb, st, st.Spin.Frame(i), el, enter)
 		padRight(&sb, w-sw)
 	case spinning && level == anim.Reduced && st.Blend:
-		// A breath: from dim to lit and back, in place.
+		// It breathes in place, from dim to lit and back.
 		lit := breathAt(el, 0.3)
 		c := mix(st.Dim.GetForeground(), st.color(0, 1, el), lit)
 		sb.WriteString(st.Glyph.Foreground(c).Render(st.Still))
@@ -244,9 +265,9 @@ func padRight(sb *strings.Builder, n int) {
 	}
 }
 
-// cells draws a frame's cells into sb, each colored by where it is in the
-// gradient, if any, and how lit it is, or as a dim "·", where enter says it
-// hasn't come in.
+// cells draws a frame's cells into sb. Each cell is colored by its place in
+// the gradient, if there is one, and by how lit it is. If enter is set and
+// reports that a cell hasn't come in, the cell is drawn as a dim "·".
 func cells(sb *strings.Builder, st *SpinnerStyles, frame []Cell, el time.Duration, enter func(int) bool) {
 	for x, c := range frame {
 		if c.Glyph == " " {
@@ -266,9 +287,9 @@ func cells(sb *strings.Builder, st *SpinnerStyles, frame []Cell, el time.Duratio
 	}
 }
 
-// stepped is the style of a cell, by how lit it is, from 0 to 1, where
-// colors can't be mixed: Dim, below about a third, Glyph, or in the
-// gradient's nearest color, and in bold from three quarters.
+// stepped returns the style of a cell where colors can't be mixed, by how
+// lit it is, from 0 to 1. Below 0.35 it's Dim. Above that it's Glyph, in the
+// nearest color of the gradient if there is one, and bold from 0.75.
 func (s *SpinnerStyles) stepped(lit float64, x, w int, el time.Duration) lipgloss.Style {
 	if lit < 0.35 {
 		return s.Dim
@@ -283,16 +304,17 @@ func (s *SpinnerStyles) stepped(lit float64, x, w int, el time.Duration) lipglos
 	return g
 }
 
-// color is the color of cell x of w at el: Glyph's, or where it is in the
-// gradient, which spans the cells there and back, flowing over Flow.
+// color returns the color of cell x of w at el. Without a gradient, that's
+// Glyph's color. A gradient flows across the cells over Flow, from the first
+// color to the last and back.
 func (s *SpinnerStyles) color(x, w int, el time.Duration) color.Color {
 	n := len(s.Gradient)
 	if n < 2 {
 		return s.Glyph.GetForeground()
 	}
-	// The gradient runs from the first color to the last, and back, over
-	// u from 0 to 1, so it loops without a seam. The cells show half of
-	// it, the first color to the last, at rest.
+	// As u goes from 0 to 1, the gradient goes from the first color to the
+	// last and back, so it loops without a jump. At rest, the cells show
+	// half of that, from the first color to the last.
 	u := float64(x) / float64(2*max(w-1, 1))
 	if s.Flow > 0 {
 		ph := float64(el%s.Flow) / float64(s.Flow)
@@ -302,16 +324,16 @@ func (s *SpinnerStyles) color(x, w int, el time.Duration) color.Color {
 		u += ph
 	}
 	u -= math.Floor(u)
-	pos := u * 2 * float64(n-1) // along the stops, there and back
+	pos := u * 2 * float64(n-1) // position along the stops, there and back
 	if pos > float64(n-1) {
 		pos = 2*float64(n-1) - pos
 	}
 	return stopAt(s.Gradient, s.Blend, pos)
 }
 
-// stopAt is the color pos along stops, from 0 to the last's index: mixed
-// between the stops either side, or where colors can't be mixed, the
-// nearest of them.
+// stopAt returns the color at pos along stops, where pos goes from 0 to the
+// last index. It's mixed from the stops on either side of pos, or is the
+// nearest one if blend is false.
 func stopAt(stops []color.Color, blend bool, pos float64) color.Color {
 	if !blend {
 		return stops[int(math.Round(pos))]
@@ -320,16 +342,17 @@ func stopAt(stops []color.Color, blend bool, pos float64) color.Color {
 	return mix(stops[i], stops[i+1], pos-float64(i))
 }
 
-// shimmer draws label in Dull, a band of light ShimmerWidth cells wide in
-// Shine sweeping across it once each Shimmer, from the left, or from the
-// right, reversed. Where colors can be mixed, the band fades in and out
-// along its width; otherwise, its middle is drawn in Shine.
+// shimmer draws label in Dull, with a band of light in Shine sweeping across
+// it once each st.Shimmer. The band is ShimmerWidth cells wide. It starts
+// from the left, or from the right if Reverse is set. Where colors can be
+// mixed, the band fades out toward both ends. Otherwise only its middle is
+// drawn, in Shine.
 func shimmer(st *SpinnerStyles, label string, el time.Duration) string {
 	label = ansi.Strip(label)
 	width := ansi.StringWidth(label)
 	half := float64(max(st.ShimmerWidth, 1)) / 2
-	// The band's middle runs from just before the label to just past it,
-	// or back, reversed.
+	// The middle of the band goes from just before the label to just past
+	// it, or the other way if reversed.
 	ph := float64(el%st.Shimmer) / float64(st.Shimmer)
 	if st.Reverse {
 		ph = 1 - ph
@@ -350,7 +373,8 @@ func shimmer(st *SpinnerStyles, label string, el time.Duration) string {
 		x += gw
 		f := smoothstep(k)
 		if k <= 0 || !st.Blend && f <= 0.5 {
-			// Outside the band, the dull text runs on.
+			// Outside the band, characters are collected into one run of
+			// dull text.
 			dull.WriteString(g)
 			continue
 		}
@@ -369,18 +393,17 @@ func shimmer(st *SpinnerStyles, label string, el time.Duration) string {
 	return sb.String()
 }
 
-// smoothstep eases k, from 0 to 1, in and out.
+// smoothstep eases k in and out, after limiting it to between 0 and 1.
 func smoothstep(k float64) float64 {
 	k = min(max(k, 0), 1)
 	return k * k * (3 - 2*k)
 }
 
-// mixSteps is how many colors there are along the way from one color to
-// another, when they're mixed.
+// mixSteps is how many colors a ramp from one color to another has.
 const mixSteps = 32
 
-// ramps holds the ways between colors mixed so far, so each is worked out
-// once: there are few, from the colors of a theme.
+// ramps caches the ramp between each pair of colors mixed so far, so each is
+// computed once. There are few pairs, because the colors come from a theme.
 var ramps struct {
 	mu sync.Mutex
 	m  map[[2]rgba][]color.Color
@@ -394,10 +417,12 @@ func channels(c color.Color) rgba {
 	return rgba{r, g, b, a}
 }
 
-// mix returns a moved t of the way to b, or b itself where either has no
-// color, as where colors aren't drawn. It mixes them with
-// [lipgloss.Blend1D], as the eye sees colors, so the way between two bright
-// colors stays bright, rather than passing through a muddy gray.
+// mix returns the color that's t of the way from a to b. If either has no
+// color, for example where colors aren't drawn, it returns b.
+//
+// It mixes with [lipgloss.Blend1D], which follows how colors are perceived.
+// The colors between two bright colors therefore stay bright, rather than
+// turning a muddy gray.
 func mix(a, b color.Color, t float64) color.Color {
 	if !style.HasColor(a) || !style.HasColor(b) {
 		return b
@@ -413,7 +438,7 @@ func mix(a, b color.Color, t float64) color.Color {
 	ramp, ok := ramps.m[key]
 	if !ok {
 		if len(ramps.m) >= 1024 {
-			// Themes come and go: forget the ways between old colors.
+			// Colors of themes no longer in use pile up, so start over.
 			clear(ramps.m)
 		}
 		if ramps.m == nil {

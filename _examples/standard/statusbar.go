@@ -6,7 +6,7 @@ package main
 
 import "bloomfx.dev/bloom"
 
-// statusbar is one line, cut to fit.
+// statusbar is one line of text, truncated to fit.
 type statusbar struct {
 	st  styles
 	msg string

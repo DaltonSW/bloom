@@ -10,15 +10,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// tintList is a row for each tint, with a few of its tones, which switches
-// to it when clicked.
+// tintList shows a row for each tint, with dots in a few of its tones. A
+// click on a row switches to its tint.
 type tintList struct {
 	st      *styles
-	current int                 // the tint in use, an index of tints.
-	pick    func(i int) tea.Cmd // switches to tint i.
+	current int                 // the tint in use, an index into tints
+	pick    func(i int) tea.Cmd // switches to tint i
 }
 
-// Layout lists the tints, the one in use marked.
+// Layout lists the tints, and marks the one in use.
 func (l tintList) Layout(bloom.Context) bloom.Child {
 	rows := make([]bloom.Child, 0, len(tints)+1)
 	for i, t := range tints {

@@ -10,11 +10,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Fold folds group g, hiding its rows under its heading, or with folded
-// unset, shows them again. A cursor on one of its rows moves onto its
-// heading. The filter shows the rows it matches in a folded group, and the
-// footer counts them all. A group stays folded as the rows are given again,
-// and is folded when it first shows, if it's folded before then.
+// Fold folds group g, hiding its rows under its heading, or shows them again
+// if folded is false. If the cursor is on one of the hidden rows, it moves
+// to the heading. A filter still shows the rows it matches in a folded
+// group, and the footer still counts them all.
+//
+// A group stays folded when the rows are given again. A group that doesn't
+// exist yet can be folded too, and is then folded when it first shows.
 func (m *Model[T]) Fold(g string, folded bool) *Model[T] {
 	if folded {
 		m.folded[g] = true
@@ -30,8 +32,8 @@ func (m *Model[T]) Fold(g string, folded bool) *Model[T] {
 // Folded reports whether group g is folded.
 func (m *Model[T]) Folded(g string) bool { return m.folded[g] }
 
-// FoldAll folds every group, or with folded unset, shows all their rows. A
-// cursor on a row moves onto its group's heading.
+// FoldAll folds every group, or shows all their rows if folded is false.
+// When folding, a cursor on a row moves to the heading of the row's group.
 func (m *Model[T]) FoldAll(folded bool) *Model[T] {
 	in, inGroup := m.cursorGroup()
 	ks := make([]string, 0, len(m.heads))
@@ -52,8 +54,8 @@ func (m *Model[T]) FoldAll(folded bool) *Model[T] {
 	return m
 }
 
-// cursorGroup is the group of the row, or the heading, under the cursor,
-// and whether it's in one.
+// cursorGroup returns the group of the row or heading under the cursor, and
+// whether there is one.
 func (m *Model[T]) cursorGroup() (string, bool) {
 	r, ok := m.rows.Cursor()
 	if !ok || m.group == nil {
@@ -63,7 +65,8 @@ func (m *Model[T]) cursorGroup() (string, bool) {
 	return e.group, ok
 }
 
-// onHeading reports whether the cursor is on a group's heading, and which.
+// onHeading returns the group whose heading is under the cursor, and whether
+// the cursor is on a heading.
 func (m *Model[T]) onHeading() (string, bool) {
 	r, ok := m.rows.Cursor()
 	if !ok {
@@ -72,8 +75,8 @@ func (m *Model[T]) onHeading() (string, bool) {
 	return groupOf(r.Key)
 }
 
-// foldKey folds the group of the row or the heading under the cursor, or
-// shows its rows again, as [KeyMap] Fold does.
+// foldKey folds the group that the cursor is in, or shows its rows again, as
+// the [KeyMap] Fold key does.
 func (m *Model[T]) foldKey() tea.Cmd {
 	g, ok := m.cursorGroup()
 	if !ok {
@@ -83,16 +86,16 @@ func (m *Model[T]) foldKey() tea.Cmd {
 	return m.moved()
 }
 
-// foldAllKey folds every group while any shows its rows, or otherwise
-// shows them all, as [KeyMap] FoldAll does.
+// foldAllKey folds every group if any group shows its rows, and otherwise
+// shows them all, as the [KeyMap] FoldAll key does.
 func (m *Model[T]) foldAllKey() tea.Cmd {
 	m.FoldAll(slices.ContainsFunc(m.heads, func(h int) bool { return !m.folded[m.view[h].group] }))
 	return m.moved()
 }
 
-// side is what [KeyMap] Left, for dir -1, or Right, for 1, does: on a
-// group's heading, folds the group, or shows its rows; elsewhere, moves a
-// cell cursor, or scrolls the columns.
+// side runs the [KeyMap] Left key, for dir -1, or Right key, for dir 1. On a
+// group's heading, left folds the group and right shows its rows. Elsewhere,
+// it moves a cell cursor or scrolls the columns.
 func (m *Model[T]) side(dir int) tea.Cmd {
 	if g, ok := m.onHeading(); ok {
 		m.Fold(g, dir < 0)
@@ -101,8 +104,8 @@ func (m *Model[T]) side(dir int) tea.Cmd {
 	return m.step(dir)
 }
 
-// canSide reports whether [KeyMap] Left, for dir -1, or Right, for 1, can do
-// anything: fold a group, or show its rows, on its heading, or move.
+// canSide reports whether the [KeyMap] Left key, for dir -1, or Right key,
+// for dir 1, would do anything (see [Model.side]).
 func (m *Model[T]) canSide(dir int) bool {
 	if g, ok := m.onHeading(); ok {
 		return m.folded[g] == (dir > 0)

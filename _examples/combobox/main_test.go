@@ -23,7 +23,8 @@ func TestCombobox(t *testing.T) {
 	h.Wait("Deploy").Wait("type to narrow")
 	beat(600)
 
-	// Typing narrows the services, best first, the letters matched lit up.
+	// Typing narrows the services, with the best match first and the matched
+	// letters highlighted.
 	h.Type("kbn", reel.Delay(120*time.Millisecond)).Wait("kube-bench").Wait(`Create "kbn"`)
 	beat(900)
 	h.AssertSnapshot(snapshot.WithSuffix("matches"))
@@ -36,14 +37,14 @@ func TestCombobox(t *testing.T) {
 	beat(1000)
 	h.Key("esc").WaitNot("Recent")
 
-	// A service that isn't one of them can be created.
+	// A service that isn't in the list can be created.
 	h.Type("payments-v2", reel.Delay(70*time.Millisecond)).Wait(`Create "payments-v2"`)
 	beat(600)
 	h.Locate(reel.Contains(`Create "payments-v2"`)).LeftClick()
 	h.Wait("service: created payments-v2")
 	beat(900)
 
-	// The image's options come from the registry, as typing pauses.
+	// The image's options come from the registry once typing pauses.
 	h.Key("tab").Type("post", reel.Delay(110*time.Millisecond)).Wait("searching registry")
 	h.AssertSnapshot(snapshot.WithSuffix("loading"))
 	h.Wait("postgres:16-alpine").WaitNot("searching registry")
@@ -57,7 +58,7 @@ func TestCombobox(t *testing.T) {
 	h.Wait(`image: took "my-app:dev"`)
 	beat(800)
 
-	// The branch completes what's typed, without a menu.
+	// The branch field completes what is typed, without a menu.
 	h.Key("tab").Type("fe", reel.Delay(120*time.Millisecond)).Wait("feat/petals")
 	beat(700)
 	h.Key("down").Wait("feat/combo")

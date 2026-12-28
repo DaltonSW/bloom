@@ -13,7 +13,8 @@ import (
 	"github.com/charmbracelet/colorprofile"
 )
 
-// A widget asks for a role, never a color, so any palette restyles it.
+// A widget asks for a role, never for a color, so any palette can
+// restyle it.
 func Example() {
 	t := style.Default() // the terminal's own 16 colors, no setup
 
@@ -21,16 +22,16 @@ func Example() {
 	hint := t.Subtle()
 
 	fmt.Printf("%q\n", save.Render(" Save ")+" "+hint.Render("ctrl+s"))
-	// With 16 colors, a solid fill is the tone reversed, so it reads on any
-	// terminal's background, dark or light.
+	// With 16 colors, a solid fill is the tone in reverse video, so it is
+	// readable on any terminal's background, dark or light.
 	fmt.Println("reversed:", save.GetReverse())
 	// Output:
 	// "\x1b[1;7;34m Save \x1b[m \x1b[90mctrl+s\x1b[m"
 	// reversed: true
 }
 
-// Given the terminal's colors, as it reports them, surfaces are shaded off
-// its background, and lines come back only where shades can't show.
+// Given the colors that the terminal reports, surfaces are shaded from its
+// background. Lines are only used where shades can't show.
 func ExampleTerminal() {
 	bg, fg := color.RGBA{0x1a, 0x1b, 0x26, 0xff}, color.RGBA{0xc0, 0xca, 0xf5, 0xff}
 	t := style.Terminal(style.Colors{Bg: bg, Fg: fg}, colorprofile.TrueColor)
@@ -45,8 +46,8 @@ func ExampleTerminal() {
 	// 16 colors shaded: false
 }
 
-// Everything drawn on a layer is worked out for it: muted text on a dialog
-// reads on the dialog, and a button on it stands off it.
+// Everything drawn on a layer is derived for that layer. Muted text on a
+// dialog is readable there, and a button stands out from the dialog.
 func ExampleTheme_On() {
 	t := style.Default()
 	dialog := t.On(style.Raised)
@@ -60,14 +61,14 @@ func ExampleTheme_On() {
 		note.Render("Remove the server?"),
 		cancel.Render(" Cancel ")+" "+remove.Render(" Remove "),
 	))
-	// With 16 colors a dialog can't be shaded, so its box has a line.
+	// With 16 colors, a dialog can't be shaded, so its box has a border.
 	fmt.Println("lined:", box.GetBorderTop())
 	// Output: lined: true
 }
 
 // A widget's styles are a struct of named slots, built from a theme. Memo
-// builds them once per theme, so a widget that follows a changing theme
-// costs nothing until it changes.
+// builds them once per theme, so following a theme costs nothing until the
+// theme changes.
 func ExampleMemo() {
 	type Styles struct {
 		Item, ItemSelected, Border lipgloss.Style
@@ -87,8 +88,8 @@ func ExampleMemo() {
 	// Output: true
 }
 
-// Motion is part of the style: a widget asks the theme how it moves, by
-// what's moving, so one setting turns all of it down.
+// Motion is part of the style. A widget asks the theme how something moves,
+// by the kind of thing it is, so one setting reduces all motion.
 func ExampleTheme_Motion() {
 	tr := style.Default().Motion(style.MotionPopup)
 	fmt.Println(tr.Duration, tr.Move)

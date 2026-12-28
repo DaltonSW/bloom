@@ -4,53 +4,54 @@
 
 package collection
 
-// Source is what a collection shows: a count of items, and each of them.
-// Item is called only for the items a collection needs, such as those in
-// sight, the one under the cursor, or each of them while it filters, so a
-// source can hold far more than it builds at once.
+// Source gives a collection its items: how many there are, and each of them.
+// Item is called only for the items the collection needs: those in sight,
+// the one under the cursor, or every item while it filters. A source can
+// therefore hold far more than it builds at once.
 //
-// [Items] is a source of items as they are, [Strings] one of plain text, and
-// [Of] one of any values.
+// [Items] is a source of items as they are, [Strings] makes one from plain
+// text, and [Of] makes one from any values.
 type Source interface {
-	// Len is how many items there are.
+	// Len returns how many items there are.
 	Len() int
-	// Item is item i, for i from 0 to Len()-1.
+	// Item returns item i, for i from 0 to Len()-1.
 	Item(i int) Item
 }
 
 // Item is an item of a collection.
 type Item struct {
-	// Key identifies the item, unique in the collection, and the same each
-	// time the source is read, so the cursor, the selection and what's
-	// expanded stay with it as the items are replaced. Empty is its Text.
+	// Key identifies the item. It must be unique in the collection, and the
+	// same each time the source is read, so that the cursor, the selection
+	// and what's expanded stay with the item when the items are replaced. If
+	// it's empty, Text is the key.
 	Key string
-	// Text is the item's text: what it shows unless the collection draws it
-	// another way, what a filter matches and typing ahead finds. It is
-	// plain text, without styles.
+	// Text is the item's text, in plain text without styles. It's what a
+	// filter matches and typing ahead finds. It's also what the row shows,
+	// unless the collection draws rows another way.
 	Text string
 
 	// Disabled items show, and the cursor can rest on them, but they can't
-	// be activated or selected. Reason says why, beside the text.
+	// be activated or selected. Reason says why, and shows beside the text.
 	Disabled bool
 	Reason   string
-	// Danger marks an item that destroys something.
+	// Danger marks an item that does something destructive.
 	Danger bool
-	// Inert marks a row that isn't an item, such as a heading, which has
-	// text, or a separator, which hasn't: the cursor passes over it, and a
-	// filter leaves it out, but for a heading above items it matches (see
+	// Inert marks a row that isn't an item. With text it's a heading, and
+	// without text it's a separator. The cursor passes over it. A filter
+	// leaves it out, except for a heading above items that match (see
 	// [Model.FilterHeadings]).
 	Inert bool
 
-	// Children are the item's children, which makes it a branch of a tree
-	// that can be expanded to show them.
+	// Children are the item's children. An item with children is a branch of
+	// a tree, which can be expanded to show them.
 	Children Source
-	// Branch makes the item a branch whose children aren't known yet, such
-	// as a directory not yet read: it can be expanded, which tells the
+	// Branch makes the item a branch whose children aren't known yet, for
+	// example a directory that hasn't been read. Expanding it tells the
 	// program to read them (see [ExpandMsg]).
 	Branch bool
 }
 
-// key is the item's key: its Key, or its Text.
+// key returns the item's key, which is its Key, or its Text if Key is empty.
 func (it *Item) key() string {
 	if it.Key != "" {
 		return it.Key
@@ -72,7 +73,8 @@ func (s Items) Len() int { return len(s) }
 // Item implements [Source].
 func (s Items) Item(i int) Item { return s[i] }
 
-// Strings returns a source of items of text, each its own key.
+// Strings returns a source with an item for each of texts. Each text is also
+// its item's key.
 func Strings(texts ...string) Items {
 	out := make(Items, len(texts))
 	for i, t := range texts {
@@ -81,9 +83,9 @@ func Strings(texts ...string) Items {
 	return out
 }
 
-// Of returns a source of values, whose items item makes, as each is asked
-// for. The values aren't copied, so a change to them shows the next time
-// the collection reads them.
+// Of returns a source with an item for each of values. It calls item to make
+// each one when it's asked for. The values aren't copied, so a change to
+// them shows the next time the collection reads them.
 func Of[T any](values []T, item func(v T) Item) Source {
 	return valueSource[T]{values: values, item: item}
 }

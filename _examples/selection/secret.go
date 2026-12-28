@@ -11,9 +11,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// secret is a token shown masked, but for its first and last few
-// characters. It implements bloom.TextSource, so that selecting it copies
-// the token itself rather than what is shown.
+// secret shows a token with all but its first head and last tail characters
+// masked. It implements bloom.TextSource, so that selecting it copies the
+// token itself, not the mask.
 type secret struct {
 	value string
 	head  int
@@ -26,7 +26,7 @@ func (s secret) Layout(bloom.Context) bloom.Child {
 	return bloom.Text(s.style.Render(s.value[:s.head] + masked + s.value[len(s.value)-s.tail:]))
 }
 
-// SelectedText implements bloom.TextSource: the token is one row, a
+// SelectedText implements bloom.TextSource. The token takes one row, with one
 // character to a cell.
 func (s secret) SelectedText(span bloom.Span) string {
 	from, to := span.Start.X, span.End.X+1

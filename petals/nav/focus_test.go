@@ -14,8 +14,9 @@ import (
 func TestOwnFocusInPane(t *testing.T) {
 	t.Parallel()
 
-	// Tabs that keep their own focus look focused only while the pane
-	// they're in, which their keys reach them through, has the model's.
+	// Tabs that keep their own focus must look focused only while the
+	// pane they're in has the model's focus. Their keys reach them
+	// through that pane.
 	inPane := func(c bloom.Child, focused bool) string {
 		var f bloom.Focus
 		if focused {

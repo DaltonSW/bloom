@@ -27,8 +27,8 @@ func big(n int) Items {
 	return out
 }
 
-// BenchmarkLayout draws lists of ever more items, which cost the same, as
-// only the rows in sight are laid out.
+// BenchmarkLayout draws lists of increasing length. Each should cost the
+// same, because only the rows in sight are laid out.
 func BenchmarkLayout(b *testing.B) {
 	for _, n := range []int{10, 10_000, 1_000_000} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
@@ -48,7 +48,8 @@ func BenchmarkFilter(b *testing.B) {
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
-		// A query a letter longer each time, as typed, and back.
+		// The query grows by a letter each time, as if typed, then starts
+		// over.
 		m.Filter("svc-9v1"[:1+i%7])
 		i++
 	}

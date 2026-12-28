@@ -2,12 +2,14 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package list is a list of items to move through and pick from: rows with
-// a title, a detail, a hint and a badge, in groups under headings, a filter
-// typed into a line above them, and a selection of one item or many. It is
-// built on [bloomfx.dev/petals/collection], which moves its cursor, selects,
-// filters, and lays out only the rows in sight, so ten thousand items cost
-// what ten do.
+// Package list is a list of items to move through and pick from. Its rows
+// have a title, a detail, a hint and a badge, and can be grouped under
+// headings. A filter is typed into a line above them, and one item or many
+// can be selected.
+//
+// It is built on [bloomfx.dev/petals/collection], which moves the cursor,
+// selects, filters, and lays out only the rows in sight. Ten thousand items
+// therefore cost what ten do.
 //
 //	services := list.New(list.Items{
 //		list.Heading("Deployed"),
@@ -19,26 +21,35 @@
 //
 // # Items
 //
-// A [Source] is a count of items and each of them, read only as they're
-// needed. An [Item] has a key, a title, which is what a filter matches, a
-// detail beside the title, or wrapped under it to as many lines as
-// [Model.DetailLines] allows, a hint at the right edge, such as a key or a
-// version, and a badge in a tone. It can be disabled, with the reason in
-// place of its detail, or dangerous, which tints it. [Heading] starts a group, and [Separator] draws a line between
-// groups; the cursor passes over both. [Items], [Strings] and [Of] are
-// sources of what the program has. Keys are stable: the cursor and the
-// selection follow them as [Model.SetSource] replaces the items.
+// A [Source] says how many items there are and returns each of them. Items
+// are read only when they're needed. [Items], [Strings] and [Of] make a
+// source from what the program has.
 //
-// Text that doesn't fit is cut with "…", the detail first, and shows whole
-// as its tooltip, with the Root's tooltips on.
+// An [Item] has these parts:
+//
+//   - a key, which is stable: the cursor and the selection follow it when
+//     [Model.SetSource] replaces the items
+//   - a title, which is what a filter matches
+//   - a detail beside the title, or wrapped under it to as many lines as
+//     [Model.DetailLines] allows
+//   - a hint at the right edge, for example a key or a version
+//   - a badge in a tone
+//
+// It can be disabled, which shows the reason in place of its detail, or
+// dangerous, which tints it. [Heading] starts a group, and [Separator] draws
+// a line between groups. The cursor passes over both.
+//
+// Text that doesn't fit is cut with "…", the detail first. If the Root's
+// tooltips are on, the whole text shows as its tooltip.
 //
 // # Rows of your own
 //
-// [Model.Render] draws each row's content the program's way, as many lines
-// tall as it likes, from a [Row]: the item, where the filter matched its
-// title, and the styles of the row's text. The cursor's lead, the
-// selection's check and the row's fill stay the list's, and
-// [Model.Content], the list's own content, can go inside it:
+// [Model.Render] lets the program draw each row's content, as many lines
+// tall as it likes. It is given a [Row], which has the item, where the
+// filter matched its title, and the styles of the row's text. The list still
+// draws the cursor's lead, the selection's check and the row's fill.
+// [Model.Content] returns the list's own content, to place inside the
+// program's:
 //
 //	services.Render(func(r list.Row) bloom.Child {
 //		return bloom.Row(bloom.Text(icon(r.Item)+" "), bloom.Fill(services.Content(r)))
@@ -46,60 +57,70 @@
 //
 // # Filtering
 //
-// / opens the filter, a line above the rows that shows the items whose
-// titles match what's typed, fuzzily, the letters matched highlighted, and
-// how many match, of how many there are. A heading stays above its group's
-// matches, which go best first among themselves ([Model.FilterHeadings]
-// turns that off). While it's open, the filter takes the keys that type, and
-// the rows only the arrows and the paging keys, so the cursor moves as the
-// query is typed. Enter applies it, keeping what it shows, so the keys move
-// through the rows again, and a click on its line opens it again; esc
-// clears it. With nothing matching, the list says so, and how to clear it.
-// [Model.Filterable] turns filtering off, and [Model.Filter] filters as
-// the program asks.
+// The / key opens the filter, a line above the rows. It shows the items
+// whose titles fuzzily match what's typed, with the matched letters
+// highlighted, and says how many match of how many there are. A heading
+// stays above the matches of its group, and they are sorted best first
+// within the group. [Model.FilterHeadings] turns that off.
+//
+// While the filter is open, it takes the keys that type. The rows take only
+// the arrows and the paging keys, so the cursor can move while the query is
+// typed. Enter applies the filter: it keeps what it shows, and the keys move
+// through the rows again. A click on its line opens it again. Esc clears it.
+// When nothing matches, the list says so, and how to clear the filter.
+//
+// [Model.Filterable] turns filtering off, and [Model.Filter] filters from
+// the program.
 //
 // # Selection
 //
-// [SelectNone] only activates items, [SelectSingle] selects the one
-// activated, and [SelectMultiple] marks any number: space marks one, shift
-// and a move or a click a range, and a drag every row dragged over. The
-// count of what's marked shows beside the title.
+// [SelectNone] only activates items. [SelectSingle] selects the item
+// activated. [SelectMultiple] marks any number of items: space marks one,
+// shift with a move or a click marks a range, and a drag marks every row
+// dragged over. The number marked shows beside the title.
 //
 // # Mouse
 //
 // The keys, a click, the wheel, a drag across the rows, and the scrollbar
-// all move one cursor. A click activates the item clicked, or in a
-// selection, selects it.
+// all move the same cursor. A click also activates the item, which selects
+// it in a single selection. In a multiple selection, a click marks the item
+// instead, and a double click activates it.
 //
 // # Keys
 //
-// The list's own bindings, in [DefaultKeyMap], by ID:
+// The list's own bindings are in [DefaultKeyMap], with these IDs:
 //
 //	list.filter        /      open the filter
 //	list.apply-filter  enter  apply the filter, back to the rows (while typing)
 //	list.clear-filter  esc    clear the filter
 //
-// The rows take the collection's keys, by its IDs (see
-// [collection.DefaultKeyMap] and [Model.RowKeyMap]): the arrows, j and k,
-// ctrl+n and ctrl+p to move, the paging keys, enter to activate, space to
-// select, shift with a move to mark a range, ctrl+a to mark all, and esc to
-// clear the marks, before the filter's esc clears the filter.
+// The rows take the collection's keys, with the collection's IDs (see
+// [collection.DefaultKeyMap] and [Model.RowKeyMap]):
 //
-// The bindings are on the list's node, for [bloom.Root.Update] to route to it
-// while it has focus: give it the model's focus with [Model.FocusFrom].
-// [Model.Update] takes text pasted into the open filter. A program that
-// routes keys itself gives them to [Model.HandleKey], which handles them as
-// [key.Run] does. [Model.Keys] adds the program's own bindings, such as a key
-// that deletes the item under the cursor.
+//   - the arrows, j and k, and ctrl+n and ctrl+p move the cursor, as do the
+//     paging keys
+//   - enter activates, and space selects
+//   - shift with a move marks a range, and ctrl+a marks all
+//   - esc clears the marks, and once there are none, the filter
+//
+// The bindings are on the list's node, and [bloom.Root.Update] routes keys
+// to them while the list has focus. Give it the model's focus with
+// [Model.FocusFrom]. [Model.Update] takes text pasted into the open filter.
+// A program that routes keys itself gives them to [Model.HandleKey], which
+// handles them as [key.Run] does. [Model.Keys] adds the program's own
+// bindings, for example a key that deletes the item under the cursor.
 //
 // # Styles
 //
-// [Model.Look] marks the row under the cursor, with a soft [Bar],
-// [Inverted], or with an [Arrow], and [Model.Density] sets how far apart
+// [Model.Look] sets how the row under the cursor is marked: with a soft
+// [Bar], [Inverted], or with an [Arrow]. [Model.Density] sets how far apart
 // rows are, [Compact] or [Comfortable]. [Model.Boxed] puts the list in a
-// box, with its title and count on the top border, and its scrollbar on the
-// right one. For anything else, give [Model.Styles] or [Model.StylesFunc] a
-// [Styles], from [StylesFor] a look at a density over a [style.Scope].
+// box, with its title and count on the top border and its scrollbar on the
+// right one.
+//
+// For anything else, give a [Styles] to [Model.Styles], or build one in
+// [Model.StylesFunc]. [StylesFor] returns the styles for a look and a
+// density over a [style.Scope], as a starting point.
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope

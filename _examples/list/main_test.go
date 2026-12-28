@@ -25,14 +25,14 @@ func TestList(t *testing.T) {
 	beat(800)
 	h.AssertSnapshot(snapshot.WithSuffix("start"))
 
-	// Space marks, and the count shows on the border.
+	// Space marks, and the border shows how many are marked.
 	h.Key("space").Wait("services: 1 marked")
 	beat(400)
 	h.Key("down").Key("space").Wait("2 selected")
 	beat(700)
 
-	// / filters, highlighting what matched, under each group's heading,
-	// and the arrows move as it's typed.
+	// / filters, and highlights what matched under each group's heading. The
+	// arrows still move while the filter is typed in.
 	h.Key("/")
 	beat(300)
 	h.Type("ap").Wait("3 of 10")
@@ -50,7 +50,8 @@ func TestList(t *testing.T) {
 	h.Wait("services: 5 marked")
 	beat(800)
 
-	// The next list, inverted, its statuses under its rows; and the wheel.
+	// The next list is inverted, with a status under each row. Move in it
+	// with keys, then the wheel.
 	h.Key("tab")
 	beat(400)
 	h.Key("j").Key("j")
@@ -59,7 +60,7 @@ func TestList(t *testing.T) {
 	h.WaitSettle()
 	beat(700)
 
-	// Actions under an arrow, picked with a click.
+	// The actions have an arrow as the cursor. A click picks one.
 	h.Locate(reel.Contains("Roll back")).LeftClick().Wait("actions: picked Roll back")
 	beat(900)
 	h.Key("z").WaitSettle()

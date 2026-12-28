@@ -11,15 +11,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// SettingsPanel is the settings app: a click on a theme changes the
-// desktop's colors to it.
+// SettingsPanel is the settings app. A click on a theme changes the desktop's
+// colors to it.
 type SettingsPanel struct{ st theme.Styles }
 
 // NewSettings returns the settings app.
 func NewSettings() *SettingsPanel { return &SettingsPanel{} }
 
-// SetStyles sets the styles the settings app is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the settings app is drawn with. The app keeps its
+// own copy, which a [theme.ChangeMsg] in Update replaces.
 func (s *SettingsPanel) SetStyles(st theme.Styles) *SettingsPanel {
 	s.st = st
 	return s

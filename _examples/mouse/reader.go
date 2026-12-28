@@ -13,8 +13,8 @@ import (
 )
 
 // reader shows the opened file under its name. Its scroll handler changes
-// where it is scrolled to, so it has pointer receivers, and is placed as
-// &m.reader.
+// its scroll position, so its methods have pointer receivers, and the model
+// places it as &m.reader.
 type reader struct {
 	st     styles
 	opened string
@@ -22,7 +22,7 @@ type reader struct {
 	at     bloom.ViewportPos
 }
 
-// open opens file f in the reader, from its top.
+// open opens file f in the reader, scrolled to the top.
 func (r *reader) open(f string) {
 	lines := make([]string, 40)
 	for i := range lines {

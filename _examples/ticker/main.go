@@ -2,18 +2,21 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command ticker is a market ticker driven by looping animation sequences: a
-// headline bar scrolling across the window, a watchlist whose long names are
-// cut off with "…" except the selected one, which scrolls, a banner that
-// slides in, holds, and slides out again, and an indicator pulsing while the
-// feed is live. Each is a looping [anim.Sequence] or an [anim.Presence], with
-// no timers of its own.
+// Command ticker shows looping animation sequences in a mock market ticker.
+//
+// A headline bar scrolls across the window. The watchlist cuts long names
+// off with "…", except for the selected one, which scrolls. A banner slides
+// in, holds, and slides out again. An indicator pulses while the feed is
+// live. Each of these is a looping [anim.Sequence] or an [anim.Presence], so
+// the program needs no timers of its own.
 //
 // Keys: up/down select, b shows a banner, space pauses the motion, q quits.
-// Items can be clicked. The keys are bloom/key bindings: the watchlist's on
-// it, in watchlist.go, the banner's in banner.go, and the app's on the
-// outermost node, in keys.go. The styles are made from a bloom/style theme in
-// styles.go.
+// Items can be clicked.
+//
+// The keys are bloom/key bindings. The watchlist's are on the watchlist,
+// in watchlist.go. The app's and the banner's are on the outermost node,
+// in keys.go and banner.go. The styles are made from a bloom/style theme
+// in styles.go.
 package main
 
 import (
@@ -32,7 +35,7 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// headlines scroll along the headline bar, one after the other.
+// headlines scroll along the headline bar, one after another.
 var headlines = []string{
 	"Central bank holds rates steady, citing stubborn services inflation",
 	"Chipmaker beats estimates as demand for datacenter accelerators doubles",
@@ -45,12 +48,12 @@ type model struct {
 	st       styles
 	keys     keys
 	listKeys listKeys
-	bar      *help.Bar // the keys, made from the bindings
+	bar      *help.Bar // lists the keys, from the bindings
 
 	selected int
 	paused   bool
 
-	headline anim.Sequence // 0 to 1, once around the headline bar, over and over
+	headline anim.Sequence // 0 to 1, once around the headline bar, looping
 	name     anim.Sequence // 0 to 1, once around the selected name
 	pulse    anim.Sequence // 0 to 1 and back, for the live indicator
 	banner   banner
@@ -63,7 +66,7 @@ func newModel() *model {
 		keys:     defaultKeys(),
 		listKeys: defaultListKeys(),
 		headline: anim.NewLoop(24*time.Second, anim.FPS(60)),
-		// The name waits a moment, truncated, before it starts to scroll.
+		// The name waits a moment, cut off, before it starts to scroll.
 		name: anim.NewSequence(0,
 			anim.Jump(0),
 			anim.Hold(900*time.Millisecond),
@@ -91,13 +94,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	v := m.ui.View(m.layout())
-	// The loops slow down while the terminal is not focused.
+	// Focus reports let the loops slow down while the terminal is
+	// not focused.
 	v.ReportFocus = true
 	return v
 }
 
-// handlers are the app's bindings, on the outermost node, with the
-// banner's, whose layer isn't there while it's hidden.
+// handlers returns the handlers for the outermost node. They include the
+// banner's, because the banner's own layer isn't there while it is hidden.
 func (m *model) handlers() []key.Handler {
 	return append([]key.Handler{
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
@@ -117,17 +121,18 @@ func (m *model) togglePause() tea.Cmd {
 	return m.play()
 }
 
-// play starts the motion that runs for as long as the feed is live.
+// play starts the loops that run while the feed is live.
 func (m *model) play() tea.Cmd {
 	return tea.Batch(m.headline.Loop(), m.name.Loop(), m.pulse.Loop())
 }
 
-// stepItem moves the selection by rows, wrapping around.
+// stepItem moves the selection by the given number of rows, wrapping around.
 func (m *model) stepItem(by int) tea.Cmd {
 	return m.selectItem((m.selected + len(stocks) + by) % len(stocks))
 }
 
-// selectItem selects an item, whose name starts scrolling from the start.
+// selectItem selects item i. Its name scrolls from the start, unless the
+// motion is paused.
 func (m *model) selectItem(i int) tea.Cmd {
 	m.selected = i
 	if m.paused {
@@ -136,8 +141,9 @@ func (m *model) selectItem(i int) tea.Cmd {
 	return m.name.Loop()
 }
 
-// phase returns where a looping sequence is, or 0 while the motion is
-// paused, which shows names cut off and the feed still.
+// phase returns how far along a looping sequence is. While the motion is
+// paused it returns 0, so that names are shown cut off and the headlines
+// stay still.
 func (m *model) phase(s *anim.Sequence) float64 {
 	if m.paused {
 		return 0
@@ -145,8 +151,8 @@ func (m *model) phase(s *anim.Sequence) float64 {
 	return s.Float()
 }
 
-// layout places the title bar and the headlines over the watchlist, with
-// the keys at the bottom, and the banner over it all.
+// layout places the title bar and the headlines above the watchlist, the
+// keys at the bottom, and the banner over everything.
 func (m *model) layout() bloom.Child {
 	pulse := blend(m.st.dim, m.st.lit, m.phase(&m.pulse))
 	title := bloom.Row(

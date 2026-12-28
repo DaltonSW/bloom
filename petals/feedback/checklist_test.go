@@ -20,8 +20,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// clockedList returns a checklist of steps whose clock stands still until
-// the returned func moves it on, from onEveryPace.
+// clockedList returns a checklist of steps whose clock starts at onEveryPace
+// and stands still. The returned func moves the clock on.
 func clockedList(steps ...Step) (c *Checklist, tick func(time.Duration)) {
 	at := onEveryPace
 	c = NewChecklist(steps...)
@@ -29,8 +29,10 @@ func clockedList(steps ...Step) (c *Checklist, tick func(time.Duration)) {
 	return c, func(d time.Duration) { at = at.Add(d) }
 }
 
-// ci is the checklist of the catalog's mockup: checked out and installed,
-// the tests running, two of three, the second printing, then publishing.
+// ci returns the first checklist of the catalog. Its first two steps are
+// done, the second with a warning. The tests are running: the first of
+// three is done, and the second is running and has printed output.
+// Publishing is pending.
 func ci(st ChecklistStyles) *Checklist {
 	c, tick := clockedList(
 		Step{Key: "checkout", Label: "Checkout"},
@@ -58,8 +60,8 @@ func ci(st ChecklistStyles) *Checklist {
 	return c
 }
 
-// release is the mockup's second checklist: linted, then failing to
-// compile, which stops it.
+// release returns the second checklist of the catalog. Its first step is
+// done, and its second fails, which stops it.
 func release(st ChecklistStyles) *Checklist {
 	c, tick := clockedList(
 		Step{Label: "Lint"}, Step{Label: "Compile"}, Step{Label: "Test"}, Step{Label: "Publish"},
@@ -75,8 +77,8 @@ func release(st ChecklistStyles) *Checklist {
 	return c
 }
 
-// plain draws n w cells wide, h tall, without its styles or the spaces that
-// end its lines.
+// plain draws n w cells wide and h tall, without styles, spaces at the ends
+// of lines, or blank lines at the end.
 func plain(n bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, n)), "\n")
 	for i, l := range lines {
@@ -85,7 +87,8 @@ func plain(n bloom.Child, w, h int) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// states returns where each of keys stands, by name.
+// states returns the state of each of the steps in keys, such as
+// "a=done b=pending".
 func states(c *Checklist, keys ...string) string {
 	out := make([]string, len(keys))
 	for i, k := range keys {
@@ -110,7 +113,7 @@ func TestStepState(t *testing.T) {
 	}
 }
 
-// A step with sub-steps stands as they do.
+// The state of a step with sub-steps comes from theirs.
 func TestChecklistGroups(t *testing.T) {
 	t.Parallel()
 
@@ -132,7 +135,7 @@ func TestChecklistGroups(t *testing.T) {
 	want("a=running a1=running a2=pending b=pending all=running")
 	tick(2 * time.Second)
 	c.Done("a1")
-	// Between its sub-steps, it's still under way.
+	// Between two of its sub-steps, a step is still running.
 	want("a=running a1=done a2=pending b=pending all=running")
 	tick(time.Second)
 	c.Start("a2")
@@ -145,7 +148,8 @@ func TestChecklistGroups(t *testing.T) {
 	c.Skip("b")
 	want("a=done a1=done a2=skipped b=skipped all=done")
 
-	// Done and Skip on a step with sub-steps finish those that haven't.
+	// Done and Skip on a step with sub-steps finish each sub-step that
+	// hasn't finished.
 	c.Reset()
 	c.Start("a1")
 	c.Done("a")
@@ -156,8 +160,8 @@ func TestChecklistGroups(t *testing.T) {
 	want("a=skipped a1=skipped a2=skipped b=skipped all=skipped")
 }
 
-// The first step that fails stops the checklist: those yet to start are
-// skipped, and what's done stays done.
+// The first step that fails stops the checklist: the steps that haven't
+// started are skipped, and finished steps stay as they are.
 func TestChecklistFail(t *testing.T) {
 	t.Parallel()
 
@@ -179,8 +183,8 @@ func TestChecklistFail(t *testing.T) {
 		t.Error("a stopped checklist has a next step")
 	}
 
-	// A step with sub-steps fails itself, with those of them running, and
-	// a step run beside it keeps running.
+	// Failing a step with sub-steps fails the step itself and its running
+	// sub-steps. A step that runs beside it keeps running.
 	c.Reset()
 	if c.Stopped() || c.Status() != StepPending || c.Err("b") != "" {
 		t.Fatal("Reset left it as it was")
@@ -191,7 +195,7 @@ func TestChecklistFail(t *testing.T) {
 	if got := states(c, "a", "b", "c", "c1", "d"); got != "a=running b=skipped c=failed c1=failed d=skipped" {
 		t.Errorf("got %s", got)
 	}
-	// Steps that don't exist change nothing.
+	// Calls for a step that doesn't exist change nothing.
 	c.Fail("nope", nil).Done("nope").Skip("nope").Print("nope", "x").Expand("nope", true).Toggle("nope")
 	if c.Start("nope") != nil || c.State("nope") != StepPending || c.Elapsed("nope") != 0 || c.Output("nope") != nil ||
 		c.Err("nope") != "" || c.Expanded("nope") {
@@ -199,8 +203,8 @@ func TestChecklistFail(t *testing.T) {
 	}
 }
 
-// A step that warned finishes, without stopping the checklist, and a step
-// with sub-steps that warned once they're all finished warned.
+// A step that warned is finished and doesn't stop the checklist. Once all of
+// its sub-steps have finished, a step is warned if one of them warned.
 func TestChecklistWarn(t *testing.T) {
 	t.Parallel()
 
@@ -217,7 +221,8 @@ func TestChecklistWarn(t *testing.T) {
 	if k, _ := c.Next(); k != "b" || c.Stopped() {
 		t.Errorf("Next() = %q, stopped %v; a warning doesn't stop it", k, c.Stopped())
 	}
-	// Its sub-steps open, to show which warned, and what it warned of.
+	// The group shows its sub-steps, so the one that warned can be seen with
+	// its warning.
 	if !c.Expanded("g") || !c.Expanded("a") || c.Warning("a") != "slow" {
 		t.Errorf("expanded %v %v, warning %q", c.Expanded("g"), c.Expanded("a"), c.Warning("a"))
 	}
@@ -228,7 +233,8 @@ func TestChecklistWarn(t *testing.T) {
 		t.Error("a step that warned folded its sub-steps away")
 	}
 
-	// A step done already takes a warning; one failed or skipped doesn't.
+	// A step that's already done takes a warning, but one that failed or was
+	// skipped doesn't.
 	c.Start("c")
 	c.Done("c")
 	c.Warn("c", "late")
@@ -239,7 +245,8 @@ func TestChecklistWarn(t *testing.T) {
 		t.Error("a skipped step took a warning")
 	}
 
-	// A step with sub-steps warns itself, and finishes them as done.
+	// Warning a step with sub-steps sets the warning on the step itself, and
+	// finishes its sub-steps as done.
 	c.Reset()
 	c.Start("a")
 	c.Warn("g", "flaky")
@@ -251,7 +258,8 @@ func TestChecklistWarn(t *testing.T) {
 	if c.Warning("g") != "" || c.State("g") != StepPending {
 		t.Error("Reset kept a warning")
 	}
-	// One skipped, after a failure, doesn't take a warning.
+	// A step with sub-steps that was skipped after a failure doesn't take
+	// a warning.
 	c.Start("c")
 	c.Fail("c", nil)
 	c.Warn("g", "after")
@@ -269,33 +277,34 @@ func TestChecklistPrint(t *testing.T) {
 	c, _ := clockedList(Step{Key: "a"})
 	c.Print("a", "one\n\x1b[31mtwo\x1b[0m\tthree\n")
 	c.Print("a", "10%\r50%\r100%\r\n")
-	// A line written in parts, to the step's buffer, as a writer.
+	// Write a line in parts to the step's buffer, as an [io.Writer].
 	fmt.Fprint(c.Output("a"), "go: down")
 	fmt.Fprint(c.Output("a"), "loading\n")
 	out := c.Output("a")
 	if got, want := out.String(), "one\n\x1b[31mtwo\x1b[0m\tthree\n100%\ngo: downloading"; got != want {
 		t.Errorf("Output() = %q, want %q", got, want)
 	}
-	// Under the step, its colors are dropped, and its tabs spaced out.
+	// The lines shown under the step have no colors, and their tabs are
+	// replaced by spaces.
 	if got, want := c.steps[0].tail(3), []string{"two    three", "100%", "go: downloading"}; !slices.Equal(got, want) {
 		t.Errorf("tail = %q, want %q", got, want)
 	}
-	// It keeps all of it.
+	// The step keeps everything it printed.
 	for i := range 3000 {
 		c.Print("a", strconv.Itoa(i))
 	}
 	if out.Len() != 3004 || out.Line(out.Len()-1) != "2999" {
 		t.Errorf("kept %d lines, the last %q", out.Len(), out.Line(out.Len()-1))
 	}
-	// Starting it again starts its output over.
+	// Starting the step again clears its output but keeps its buffer.
 	c.Start("a")
 	if c.Output("a").Len() != 0 || c.Output("a") != out {
 		t.Error("output kept from the run before, or a new buffer")
 	}
 }
 
-// What's under a step shows as suits where it stands, until it's shown or
-// hidden.
+// What shows under a step depends on its state, until it's explicitly shown
+// or hidden.
 func TestChecklistExpanded(t *testing.T) {
 	t.Parallel()
 
@@ -316,7 +325,7 @@ func TestChecklistExpanded(t *testing.T) {
 	c.Done("a")
 	c.Start("b")
 	c.Done("b")
-	// A step that's done folds its sub-steps away, and hides its output.
+	// A step that's done hides its sub-steps and its output.
 	if got := open(); got != "false false false" {
 		t.Errorf("done: %s", got)
 	}
@@ -324,7 +333,7 @@ func TestChecklistExpanded(t *testing.T) {
 	if got := open(); got != "true true false" {
 		t.Errorf("toggled: %s", got)
 	}
-	// One without anything under it doesn't toggle.
+	// A step with nothing under it doesn't toggle.
 	c.Toggle("c")
 	if c.Expanded("c") {
 		t.Error("toggled a step without output")
@@ -341,7 +350,7 @@ func TestChecklistExpanded(t *testing.T) {
 	}
 }
 
-// SetSteps keeps where steps it had stood.
+// SetSteps keeps the state and output of steps the checklist already had.
 func TestChecklistSetSteps(t *testing.T) {
 	t.Parallel()
 
@@ -379,8 +388,8 @@ func TestStepTime(t *testing.T) {
 	}
 }
 
-// It asks for beats only while a step runs, and is drawn again as its
-// spinners turn, and as its times count up.
+// A checklist asks for beats only while a step runs. The next beat comes
+// when its spinners or its times change.
 func TestChecklistBeats(t *testing.T) {
 	t.Parallel()
 
@@ -405,7 +414,8 @@ func TestChecklistBeats(t *testing.T) {
 	}
 }
 
-// The spinners of the steps running turn together, on the clock.
+// The spinners of all running steps turn together, because they follow
+// the clock.
 func TestChecklistSpinnersTurnTogether(t *testing.T) {
 	t.Parallel()
 
@@ -419,7 +429,7 @@ func TestChecklistSpinnersTurnTogether(t *testing.T) {
 	}
 }
 
-// With motion off, a running step's spinner stands still, and its time
+// With motion off, a running step's spinner stands still, but its time
 // still counts.
 func TestChecklistStill(t *testing.T) {
 	t.Parallel()
@@ -434,7 +444,7 @@ func TestChecklistStill(t *testing.T) {
 	}
 }
 
-// Keys move the cursor over the steps that show, and show or hide what's
+// Keys move the cursor through the steps that show, and show or hide what's
 // under them.
 func TestChecklistKeys(t *testing.T) {
 	t.Parallel()
@@ -474,8 +484,8 @@ func TestChecklistKeys(t *testing.T) {
 	if at() != "g2" {
 		t.Errorf("down thrice: on %q", at())
 	}
-	press(left) // to the group, which shows them
-	press(left) // hides them
+	press(left) // moves to the group, which shows its sub-steps
+	press(left) // hides the sub-steps
 	if at() != "g" || c.Expanded("g") {
 		t.Errorf("left twice: on %q, expanded %v", at(), c.Expanded("g"))
 	}
@@ -539,8 +549,9 @@ func TestChecklistMouse(t *testing.T) {
 	}
 }
 
-// expandedList is a step running with more output than shows, expanded, in
-// a tree, its output 4 rows tall at most.
+// expandedList returns a checklist with the tree look and an expanded,
+// running step. The step's output is at most 4 rows tall, and it has printed
+// more than that.
 func expandedList(sc style.Scope) *Checklist {
 	c, _ := clockedList(
 		Step{Key: "g", Label: "Group", Steps: []Step{{Key: "a", Label: "Alpha"}, {Key: "b", Label: "Beta"}}},
@@ -556,8 +567,8 @@ func expandedList(sc style.Scope) *Checklist {
 	return c.Expand("a", true)
 }
 
-// An expanded step's output scrolls, following its end, by a page with
-// the keys, and with the wheel.
+// An expanded step's output follows its end, and scrolls by a page with the
+// keys and with the wheel.
 func TestChecklistScroll(t *testing.T) {
 	t.Parallel()
 
@@ -580,7 +591,7 @@ func TestChecklistScroll(t *testing.T) {
 	if got := frame(); !strings.Contains(got, "line 27 of") || strings.Contains(got, "line 29 of") {
 		t.Errorf("page up:\n%s", got)
 	}
-	// Printing while scrolled up stays where it is.
+	// While scrolled up, the output doesn't move when the step prints.
 	c.Print("a", "line 30")
 	if got := frame(); !strings.Contains(got, "line 27 of") {
 		t.Errorf("moved as it printed:\n%s", got)
@@ -602,15 +613,16 @@ func TestChecklistScroll(t *testing.T) {
 		t.Errorf("wheel up:\n%s", got)
 	}
 
-	// On a step that isn't expanded, the keys go to the nodes around it.
+	// On a step that isn't expanded, the page keys go to the nodes around
+	// the checklist.
 	c.cursor = 0
 	if _, used := c.HandleKey(pgup); used {
 		t.Error("page up used on a step that isn't expanded")
 	}
 }
 
-// Detail shows what the program makes in place of an expanded step's
-// output, beside the guides.
+// Detail replaces an expanded step's output with what the program makes,
+// beside the guides.
 func TestChecklistDetail(t *testing.T) {
 	t.Parallel()
 
@@ -639,8 +651,8 @@ func TestChecklistDetail(t *testing.T) {
 	}
 }
 
-// Running a step again undoes what failed or warned around it: the step
-// it's under no longer fails or warns itself, and the checklist runs on.
+// Running a step again clears the failure or warning of the step it's under,
+// so the checklist can go on.
 func TestChecklistRunAgain(t *testing.T) {
 	t.Parallel()
 
@@ -661,7 +673,8 @@ func TestChecklistRunAgain(t *testing.T) {
 		t.Errorf("the step it's under kept why it failed: %q", c.Err("g"))
 	}
 
-	// Steps it no longer has don't keep it stopped.
+	// A failed step that SetSteps removed doesn't keep the checklist
+	// stopped.
 	c.Start("c")
 	c.Fail("c", nil)
 	c.SetSteps(Step{Key: "d"})
@@ -670,7 +683,7 @@ func TestChecklistRunAgain(t *testing.T) {
 	}
 }
 
-// An empty checklist takes keys without a step to act on.
+// A focused checklist without steps handles keys without panicking.
 func TestChecklistEmpty(t *testing.T) {
 	t.Parallel()
 

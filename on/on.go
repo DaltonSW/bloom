@@ -2,8 +2,8 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package on makes mouse handlers for bloom nodes, attached with their On
-// method:
+// Package on makes mouse handlers for bloom nodes. Attach them with a node's
+// On method:
 //
 //	bloom.Text(name).On(
 //		on.Click(func() tea.Cmd { m.selected = i; return nil }),
@@ -11,21 +11,25 @@
 //		on.RightClick(on.Msg(menuMsg{i})),
 //	)
 //
-// Handlers run on the Bubble Tea event loop, as Update does, so they can
-// change the model directly and return a command, which runs in the
-// background. A handler only changes the real model if it reaches it, such
-// as through a pointer receiver; one built in a component kept by value can
-// send a message with [Msg] instead, for the component's Update to handle.
-// Handlers must not block.
+// Handlers run on the Bubble Tea event loop, like Update does. They can
+// therefore change the model directly, and return a command, which runs in
+// the background. Handlers must not block.
 //
-// For each kind of event, the innermost node under the pointer with a
-// handler for it takes it, and the nodes it is inside do not, so a row's
-// [Click] and its pane's [Scroll] work side by side. [Hover] is the
-// exception: every node under the pointer is hovered. A handler can also
-// pass an event it has no use for on to the node around it by returning
-// [Pass], such as a pane at the end of what it scrolls handing the wheel to
-// the page, as a browser does. A modal layer takes every event from what is
-// beneath it.
+// A handler can change the real model only if it can reach it, for example
+// through a pointer receiver. A handler built in a component kept by value
+// can instead send a message with [Msg], for the component's Update to
+// handle.
+//
+// Each kind of event goes to the innermost node under the pointer that has a
+// handler for it. The nodes around that node don't get it. A row's [Click]
+// and its pane's [Scroll] therefore work side by side. [Hover] is an
+// exception: every node under the pointer is hovered.
+//
+// A handler that has no use for an event can return [Pass] to give it to the
+// node around it. For example, a pane that is scrolled to its end can hand
+// the wheel to the page, as a browser does.
+//
+// A modal layer takes every event from what is beneath it.
 package on
 
 import (
@@ -39,31 +43,33 @@ import (
 // Event is a mouse event at a node.
 type Event struct {
 	// Msg is the Bubble Tea event, in screen coordinates. It is nil when no
-	// event caused the handler to run, such as when a hovered node is
-	// covered by a dialog, or a key pressed a [Press] handler.
+	// mouse event caused the handler to run. That happens, for example, when
+	// a dialog covers a hovered node, or when a key runs a [Press] handler.
 	Msg tea.MouseMsg
 	// Screen is where the pointer is on screen.
 	Screen image.Point
 	// X and Y are where the pointer is, relative to the node's top-left
-	// cell, which for a box is the outer corner of its border. During a
+	// cell. For a box, that cell is the outer corner of its border. During a
 	// drag they can be outside the node.
 	X, Y int
 	// W and H are the node's size.
 	W, H int
-	// Inside reports whether the pointer is over the node, rather than over
-	// something drawn on top of it, or outside it.
+	// Inside reports whether the pointer is over the node. It is false when
+	// the pointer is outside the node, or over something drawn on top of it.
 	Inside bool
 	// Start is where a drag started, on screen.
 	Start image.Point
-	// Done is set on the last event of a drag: the button came up, or the
-	// node left the frame or was covered by a modal layer.
+	// Done is set on the last event of a drag. The drag ends when the button
+	// comes up, or when the node leaves the frame or is covered by a modal
+	// layer.
 	Done bool
 }
 
-// Kind is the kind of event a [Handler] takes.
+// Kind is a kind of event that a [Handler] takes.
 type Kind uint8
 
-// The kinds of handler, one for each function of this package.
+// The kinds of event. Each function of this package that makes a [Handler]
+// makes one for a single kind.
 const (
 	KindClick Kind = iota + 1 // [Click] and [ClickAt]
 	KindPress
@@ -83,7 +89,7 @@ var kindNames = [...]string{
 	"drag", "click-outside", "down", "mouse",
 }
 
-// String returns the kind's name, such as "right-click".
+// String returns the kind's name, for example "right-click".
 func (k Kind) String() string {
 	if k > 0 && int(k) < len(kindNames) {
 		return kindNames[k]
@@ -101,10 +107,12 @@ type Handler struct {
 // Kind returns the kind of event the handler takes.
 func (h Handler) Kind() Kind { return h.kind }
 
-// Handle runs the handler for e, returning its command, and whether it
-// took the event: false when it returned [Pass], with no command. bloom
-// calls it; it is exported for routing events some other way, and for
-// tests.
+// Handle runs the handler for e. It returns the handler's command, and
+// whether the handler took the event. When the handler returned [Pass], the
+// command is nil and the event was not taken.
+//
+// bloom calls Handle. It is exported for tests, and for programs that route
+// events some other way.
 func (h Handler) Handle(e Event) (tea.Cmd, bool) {
 	if h.fn == nil {
 		return nil, false
@@ -116,10 +124,11 @@ func (h Handler) Handle(e Event) (tea.Cmd, bool) {
 	return cmd, true
 }
 
-// Pass is the command a handler returns to pass its event on, as though
-// its node had no handler for it: the nearest node around it with a
-// handler for the event gets it, and so on outward, until one
-// takes it or none is left. It is returned as it is, as [tea.Quit] is:
+// Pass is the command a handler returns to pass its event on, as though its
+// node had no handler for it. The event then goes to the nearest node around
+// it with a handler for the event, and so on outward, until a handler takes
+// it or none is left. Return Pass itself, without calling it, as with
+// [tea.Quit]:
 //
 //	on.Scroll(func(_, dy int) tea.Cmd {
 //		next := min(max(m.cursor+dy, 0), len(m.items)-1)
@@ -130,24 +139,28 @@ func (h Handler) Handle(e Event) (tea.Cmd, bool) {
 //		return nil
 //	})
 //
-// Return it only when the handler changed nothing, since the nodes around
-// it act on the event too. It can't be batched with another command:
-// [tea.Batch] of it and nil is Pass, but of it and any other command takes
-// the event.
+// Return it only when the handler changed nothing, because the nodes around
+// it act on the event too. Pass can't be batched with another command.
+// [tea.Batch] of Pass and nil is Pass, but a batch of Pass and any other
+// command takes the event.
 //
-// It passes on the events of [Click], [ClickAt], [RightClick],
-// [RightClickAt], [MiddleClick], [DoubleClick], [Press], [Scroll] and
-// [Mouse], which go to one node. A [Press] run by a key leaves the key to
-// the program, as [bloom.Root.Key] tells. A left click goes to the
-// next [Click], [ClickAt] or [Press] handler, whichever it is. [Hover],
-// [Down] and [ClickOutside] already run for every node they are on, and
-// [Drag] stays with the node it started on: they take Pass as nil.
+// Pass works for the events that go to one node: those of [Click],
+// [ClickAt], [RightClick], [RightClickAt], [MiddleClick], [DoubleClick],
+// [Press], [Scroll], and [Mouse]. A left click goes to the next [Click],
+// [ClickAt], or [Press] handler, whichever comes first. When a key ran a
+// [Press] handler, Pass leaves the key to the program, as described in
+// [bloom.Root.Key].
+//
+// For the other kinds, Pass is the same as nil. [Hover], [Down], and
+// [ClickOutside] already run for every node they apply to, and [Drag] stays
+// with the node it started on.
 //
 // [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
 func Pass() tea.Msg { return nil }
 
-// pass is where the code of [Pass] is. Functions can't be compared, but a
-// function declared at the top level, unlike a closure, has its own code.
+// pass is the address of the code of [Pass]. Functions can't be compared, so
+// this address is compared instead. It is unique to Pass, because Pass is
+// declared at the top level and is not a closure.
 var pass = reflect.ValueOf(Pass).Pointer()
 
 // passes reports whether cmd is [Pass].
@@ -161,42 +174,44 @@ func simple(kind Kind, fn func() tea.Cmd) Handler {
 // node.
 func Click(fn func() tea.Cmd) Handler { return simple(KindClick, fn) }
 
-// ClickAt runs fn when the left button is pressed and released over the
-// node, with where it was released.
+// ClickAt is like [Click], and passes fn the event with where the button was
+// released.
 func ClickAt(fn func(e Event) tea.Cmd) Handler { return Handler{kind: KindClick, fn: fn} }
 
 // RightClick runs fn when the right button is pressed and released over
 // the node.
 func RightClick(fn func() tea.Cmd) Handler { return simple(KindRightClick, fn) }
 
-// RightClickAt runs fn when the right button is pressed and released over
-// the node, with where it was released, such as to open a menu there.
+// RightClickAt is like [RightClick], and passes fn the event with where the
+// button was released. Use it, for example, to open a menu there.
 func RightClickAt(fn func(e Event) tea.Cmd) Handler { return Handler{kind: KindRightClick, fn: fn} }
 
 // MiddleClick runs fn when the middle button is pressed and released over
 // the node.
 func MiddleClick(fn func() tea.Cmd) Handler { return simple(KindMiddleClick, fn) }
 
-// DoubleClick runs fn on the second of two left clicks on the node in
-// quick succession. Both clicks still run the node's [Click] handlers.
+// DoubleClick runs fn on the second of two left clicks on the node in quick
+// succession. The node's [Click] handlers still run for both clicks.
 func DoubleClick(fn func() tea.Cmd) Handler { return simple(KindDoubleClick, fn) }
 
-// Press runs fn when the node is clicked with the left button, as [Click]
-// does, or when enter or space is pressed while it has the focus, which
-// [bloom.Root.Update] handles.
+// Press runs fn when the node is clicked with the left button, like [Click],
+// or when enter or space is pressed while the node has the focus. The keys
+// are handled by [bloom.Root.Update].
 //
 // [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 func Press(fn func() tea.Cmd) Handler { return simple(KindPress, fn) }
 
-// Scroll runs fn when the wheel turns over the node: dy is 1 for each step
-// down and -1 for each step up, and dx is the same for left and right. Each
-// event is one step, on one axis.
+// Scroll runs fn when the wheel turns over the node. dy is 1 for each step
+// down and -1 for each step up. dx is 1 for each step right and -1 for each
+// step left. Each event is one step, on one axis.
 //
-// A step fn can't use, such as one down with a list's cursor already on its
-// last item, can be passed on with [Pass] to the node around it, so the
-// wheel over a field that can't scroll that way scrolls the form it is in.
+// When fn can't use a step, it can return [Pass] to give the step to the
+// node around it. For example, a list can pass on a step down when its
+// cursor is already on the last item. The wheel over a field that can't
+// scroll that way then scrolls the form it is in.
+//
 // The first handler that takes a step takes all of it, even when it moves
-// less than a whole step. Each step is judged on its own, even within a
+// less than a whole step. Each step is handled on its own, even within a
 // quick turn of the wheel.
 func Scroll(fn func(dx, dy int) tea.Cmd) Handler {
 	return Handler{kind: KindScroll, fn: func(e Event) tea.Cmd {
@@ -215,45 +230,54 @@ func Scroll(fn func(dx, dy int) tea.Cmd) Handler {
 	}}
 }
 
-// Hover runs fn with true when the pointer moves onto the node, and false
-// when it leaves, or something drawn on top of the node covers it, which
-// is noticed with the next message after the frame is drawn. The
-// pointer only moves while no button is down with [tea.MouseModeAllMotion],
-// which the view from [bloomfx.dev/bloom.Root.View] asks for while a node
-// has a Hover handler. Terminals do not report the pointer leaving the
-// window, so the hover ends when the window loses focus, which takes
-// [tea.View.ReportFocus].
+// Hover runs fn with true when the pointer moves onto the node, and with
+// false when it leaves. It also runs fn with false when something drawn on
+// top of the node covers it. That is noticed with the next message after the
+// frame is drawn.
+//
+// Terminals report the pointer moving with no button down only in
+// [tea.MouseModeAllMotion]. The view from [bloomfx.dev/bloom.Root.View] asks
+// for that mode while a node has a Hover handler.
+//
+// Terminals do not report the pointer leaving the window, so the hover ends
+// when the window loses focus. This works only with [tea.View.ReportFocus]
+// set.
 func Hover(fn func(over bool) tea.Cmd) Handler {
 	return Handler{kind: KindHover, fn: func(e Event) tea.Cmd { return fn(e.Inside) }}
 }
 
-// Drag runs fn when the left button goes down over the node, each time the
-// pointer moves while it is held, wherever the pointer is, and once more
-// with Done set when it comes up. A drag is followed from frame to frame by
-// the node's ID, or without one, by where the node is in the nearest node
-// with an ID around it, or in the tree, so a node that moves within the tree
-// while dragged needs an ID, or to be in a node with one that moves with it.
+// Drag runs fn when the left button goes down over the node, and each time
+// the pointer moves while the button is held, wherever the pointer is. When
+// the button comes up, fn runs once more with Done set.
+//
+// A drag follows its node from frame to frame by the node's ID. A node
+// without an ID is followed by where it is inside the nearest node with an
+// ID around it, or in the tree when there is none. A node that moves within
+// the tree while it is dragged therefore needs an ID, or a node around it
+// that has an ID and moves with it.
 func Drag(fn func(e Event) tea.Cmd) Handler { return Handler{kind: KindDrag, fn: fn} }
 
 // ClickOutside runs fn when a mouse button goes down anywhere but on the
-// node, such as to close a menu. The click still reaches what it is on.
-// On a modal layer, it runs for a click on the backdrop, which the layer
-// still keeps from what is beneath it.
+// node, for example to close a menu. The click still reaches the node it is
+// on. On a modal layer, fn runs for a click on the backdrop, and the layer
+// still keeps that click from what is beneath it.
 func ClickOutside(fn func() tea.Cmd) Handler { return simple(KindClickOutside, fn) }
 
-// Down runs fn when a mouse button goes down on the node, or on a node in
-// it, such as to bring a window to the front. It doesn't wait for the button
-// to come up, as a click does, and takes nothing from the nodes in it: their
-// clicks and drags still run, and so do the Down handlers of every node the
-// pointer is in, innermost first. It is the opposite of [ClickOutside].
+// Down runs fn when a mouse button goes down on the node or on a node inside
+// it, for example to bring a window to the front. Unlike a click, it doesn't
+// wait for the button to come up.
+//
+// Down takes nothing from the nodes inside: their clicks and drags still
+// run. The Down handlers of every node the pointer is in run, innermost
+// first. It is the opposite of [ClickOutside].
 func Down(fn func() tea.Cmd) Handler { return simple(KindDown, fn) }
 
 // Mouse runs fn for every mouse event over the node: presses, releases,
 // the wheel, and motion. The event is in e.Msg.
 func Mouse(fn func(e Event) tea.Cmd) Handler { return Handler{kind: KindMouse, fn: fn} }
 
-// Msg returns a handler function that sends msg to Update, for changing
-// state there rather than in the handler:
+// Msg returns a function that sends msg to Update, to pass to a handler such
+// as [Click]. Use it to change state in Update instead of in the handler:
 //
 //	bloom.Text(name).On(on.Click(on.Msg(selectMsg(i))))
 func Msg(msg tea.Msg) func() tea.Cmd {

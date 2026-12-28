@@ -11,18 +11,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Icons are the desktop's icons, one for each app: a click selects one, and
-// a double click launches its app.
+// Icons shows the desktop's icons, one for each app. A click selects an icon,
+// and a double click launches its app.
 type Icons struct {
 	st       theme.Styles
-	selected App // the icon selected, or -1 for none
+	selected App // the app whose icon is selected, or -1 for none
 }
 
 // NewIcons returns the desktop's icons, none of them selected.
 func NewIcons() *Icons { return &Icons{selected: -1} }
 
-// SetStyles sets the styles the icons are drawn with. They keep a copy of
-// their own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the icons are drawn with. Icons keeps its own
+// copy, which a [theme.ChangeMsg] in Update replaces.
 func (ic *Icons) SetStyles(st theme.Styles) *Icons {
 	ic.st = st
 	return ic

@@ -12,7 +12,7 @@ import (
 )
 
 // Selected returns the keys of the selected items, in the order of the
-// source, including those a filter or a collapsed branch hides.
+// source. It includes items that a filter or a collapsed branch hides.
 func (m *Model) Selected() []string {
 	if len(m.selected) == 0 || m.src == nil {
 		return nil
@@ -27,8 +27,8 @@ func (m *Model) Selected() []string {
 	return out
 }
 
-// SelectedLen returns how many items are selected, without walking the
-// source as [Model.Selected] does.
+// SelectedLen returns how many items are selected. Unlike [Model.Selected],
+// it doesn't walk the source.
 func (m *Model) SelectedLen() int { return len(m.selected) }
 
 // IsSelected reports whether the item with key k is selected.
@@ -37,8 +37,9 @@ func (m *Model) IsSelected(k string) bool {
 	return ok
 }
 
-// SetSelected selects the items with keys ks, and no others: in a single
-// selection, the first of them. It doesn't run OnSelect.
+// SetSelected selects the items with keys ks, and no others. A single
+// selection takes only the first key. Keys that aren't in the source are
+// ignored. It doesn't run OnSelect.
 func (m *Model) SetSelected(ks ...string) *Model {
 	clear(m.selected)
 	m.anchor, m.base = "", nil
@@ -51,13 +52,14 @@ func (m *Model) SetSelected(ks ...string) *Model {
 			break
 		}
 	}
-	m.prune() // only those in the source
+	m.prune() // drop keys that aren't in the source
 	m.settle()
 	return m
 }
 
 func (m *Model) selectionChanged() tea.Cmd {
-	// Every selected key is in the source, so one needs no walk to order.
+	// Every selected key is in the source, so a single key needs no walk to
+	// put it in order.
 	var keys []string
 	if len(m.selected) > 1 {
 		keys = m.Selected()
@@ -77,15 +79,16 @@ func (m *Model) selectable(j int) bool {
 	return !r.has(rowDisabled) && !r.has(rowInert)
 }
 
-// markable reports whether row j is marked by a range of marks, or by
-// marking all: one that can be selected, other than, as marking a branch
-// marks everything inside it, one a filter shows only for its matches.
+// markable reports whether marking a range, or marking all, marks row j. The
+// row must be selectable. If marking a branch marks everything inside it, a
+// branch that a filter shows only for the matches under it is left out.
 func (m *Model) markable(j int) bool {
 	return m.selectable(j) && (!m.cascading() || !m.rowAt(j).has(rowAncestor))
 }
 
-// Toggle selects the item under the cursor: in a multiple selection, marks
-// it or takes its mark off, and starts a range of marks from it.
+// Toggle selects the item under the cursor. In a multiple selection, it
+// marks the item or takes its mark off, and a range of marks then starts
+// from it.
 func (m *Model) Toggle() tea.Cmd {
 	if m.cur < 0 || !m.selectable(m.cur) {
 		return nil
@@ -104,9 +107,9 @@ func (m *Model) Toggle() tea.Cmd {
 	return nil
 }
 
-// extend moves the cursor with move, and in a multiple selection, marks
-// every row from where the range started to the cursor, on top of the marks
-// there were when it started.
+// extend moves the cursor by calling move. In a multiple selection, it also
+// marks every row from where the range started to the cursor, on top of the
+// marks there were when it started.
 func (m *Model) extend(move func() tea.Cmd) tea.Cmd {
 	if m.mode != SelectMultiple {
 		return move()
@@ -147,8 +150,8 @@ func (m *Model) markRange() tea.Cmd {
 	return m.selectionChanged()
 }
 
-// anchorRow is the row the anchor is on, or -1, looked for only when it
-// isn't where it was last found.
+// anchorRow returns the row the anchor is on, or -1. It searches for the
+// anchor only when it's no longer where it was last found.
 func (m *Model) anchorRow() int {
 	if m.anchor == "" {
 		return -1
@@ -160,7 +163,8 @@ func (m *Model) anchorRow() int {
 	return m.anchorAt
 }
 
-// SelectAll marks every item shown that can be, in a multiple selection.
+// SelectAll marks every item shown that can be marked. It does nothing
+// outside a multiple selection.
 func (m *Model) SelectAll() tea.Cmd {
 	if m.mode != SelectMultiple {
 		return nil
@@ -179,7 +183,7 @@ func (m *Model) SelectAll() tea.Cmd {
 	return m.selectionChanged()
 }
 
-// ClearSelection selects nothing.
+// ClearSelection clears the selection.
 func (m *Model) ClearSelection() tea.Cmd {
 	m.anchor, m.base = "", nil
 	if len(m.selected) == 0 {
@@ -190,25 +194,30 @@ func (m *Model) ClearSelection() tea.Cmd {
 	return m.selectionChanged()
 }
 
-// Cascade sets whether, in a multiple selection of a tree, marking a
-// branch marks everything inside it, and taking its mark off takes theirs,
-// and the marks of the branches it's in. A branch is marked while
-// everything inside it that can be is, and shows [Styles] Partial while
-// only some of it is. A branch whose children aren't known yet, marked,
-// marks them once they are. Marking a range, or all, leaves out the rows a
-// filter shows only for their matches. It's on by default; off, each item
+// Cascade sets whether marking a branch of a tree marks everything inside
+// it, in a multiple selection. It's on by default. When it's off, each item
 // is marked on its own.
+//
+// When it's on, taking a branch's mark off also takes the marks off
+// everything inside it, and off the branches it's in. A branch is marked
+// while everything inside it that can be marked is, and shows [Styles]
+// Partial while only some of it is. If a branch is marked before its
+// children are known, they are marked once they are known.
+//
+// Marking a range, or marking all, leaves out branches that a filter shows
+// only for the matches under them.
 func (m *Model) Cascade(cascade bool) *Model {
 	m.cascade = cascade
 	m.settle()
 	return m
 }
 
-// cascading reports whether marking a branch marks what's inside it now.
+// cascading reports whether marking a branch now marks what's inside it.
 func (m *Model) cascading() bool { return m.cascade && m.mode == SelectMultiple && !m.flat }
 
-// mark marks row j, or takes its mark off: with cascade, what's inside it
-// too, and taking it off, the marks of the branches it's in.
+// mark marks row j, or takes its mark off. With cascade, taking a mark off
+// also takes it off everything inside the row, and off the branches the row
+// is in.
 func (m *Model) mark(j int, on bool) {
 	k := m.keyAt(j)
 	if on {
@@ -228,13 +237,13 @@ func (m *Model) mark(j int, on bool) {
 			delete(m.selected, m.keyAt(p))
 		}
 	}
-	m.settle() // marking it marks what's inside it, and maybe its branches
+	m.settle() // with cascade, marks what's inside it, and maybe its branches
 }
 
-// settle makes the marks of a multiple selection of a tree whole, with
-// cascade: everything inside a marked branch is marked, and a branch with
-// everything inside it marked is too. It counts how many are marked inside
-// each branch.
+// settle completes the marks of a multiple selection in a tree. With
+// cascade, it marks everything inside a marked branch, and marks a branch
+// once everything inside it is marked. It also counts how many items are
+// marked inside each branch.
 func (m *Model) settle() {
 	clear(m.marksIn)
 	if m.mode != SelectMultiple || len(m.selected) == 0 || m.src == nil || m.flat {
@@ -243,9 +252,10 @@ func (m *Model) settle() {
 	m.settleIn(m.src, false)
 }
 
-// settleIn settles the items of src, inside a marked branch when under,
-// reporting whether every one of them that can be marked is, with at least
-// one that can, and how many are marked, inside them too.
+// settleIn settles the items of src. under is set if they are inside a
+// marked branch. all reports whether every item that can be marked is, with
+// at least one that can be. n is how many are marked, counting the items
+// inside them.
 func (m *Model) settleIn(src Source, under bool) (all bool, n int) {
 	cascade := m.cascading()
 	all, some := true, false
@@ -282,8 +292,8 @@ func (m *Model) settleIn(src Source, under bool) (all bool, n int) {
 	return all && some, n
 }
 
-// topSelected is [Model.Selected] without the items inside a selected
-// branch, which go with it.
+// topSelected returns the same keys as [Model.Selected], without the items
+// inside a selected branch, because they move with the branch.
 func (m *Model) topSelected() []string {
 	if len(m.selected) == 0 || m.src == nil {
 		return nil

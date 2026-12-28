@@ -17,8 +17,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// expanded runs OnExpand for a branch expanded or collapsed, and for one
-// whose children aren't read yet, expanded, asks for them.
+// expanded handles a branch being expanded or collapsed. It runs OnExpand,
+// or sends an [ExpandMsg]. If the branch was expanded and its children
+// haven't been read yet, it also asks for them.
 func (m *Model) expanded(msg collection.ExpandMsg) tea.Cmd {
 	ev := m.event(msg.Event)
 	var cmd tea.Cmd
@@ -34,13 +35,15 @@ func (m *Model) expanded(msg collection.ExpandMsg) tea.Cmd {
 	return cmd
 }
 
-// load asks for the children of the branch of ev, showing they're loading.
+// load asks for the children of the branch of ev, and shows that they're
+// loading.
 func (m *Model) load(ev Event) tea.Cmd {
 	m.reads[ev.Key] = readState{}
 	return tea.Batch(m.spinning(), m.emitEvent(ev, m.onLoad, loadMsg))
 }
 
-// emitEvent runs fn with ev, or sends msg of it.
+// emitEvent runs fn with ev. If fn is nil, it sends the message that msg
+// makes from ev.
 func (m *Model) emitEvent(ev Event, fn func(Event) tea.Cmd, msg func(Event) tea.Msg) tea.Cmd {
 	if fn != nil {
 		return fn(ev)
@@ -48,8 +51,9 @@ func (m *Model) emitEvent(ev Event, fn func(Event) tea.Cmd, msg func(Event) tea.
 	return func() tea.Msg { return msg(ev) }
 }
 
-// spinning starts the spinner, if it isn't turning, and returns the command
-// that turns it.
+// spinning starts the spinner and returns the command that drives it. It
+// returns nil if the spinner is already running, or if the styles give it no
+// frame interval.
 func (m *Model) spinning() tea.Cmd {
 	if m.spin.Animating() {
 		return nil
@@ -62,16 +66,19 @@ func (m *Model) spinning() tea.Cmd {
 	return m.spin.Start()
 }
 
-// readState is where reading a branch's children is.
+// readState is the state of reading a branch's children.
 type readState struct {
-	// failed is why they couldn't be read, or empty while they're read.
+	// failed is why they couldn't be read, or empty while they're being
+	// read.
 	failed string
 }
 
-// Loaded says the children of the branch with key k are read, or with err,
-// why they couldn't be: the branch stops loading, and the tree reads its
-// items again, which now have its children. A branch that failed is
-// collapsed, and shows why; expanding it, or r, tries again.
+// Loaded tells the tree that reading the children of the branch with key k
+// has finished. A nil err means they were read. The branch stops loading,
+// and the tree reads its items again, which should now include the children.
+//
+// Otherwise err is why they couldn't be read. The branch collapses and shows
+// the error. Expanding it, or pressing r on it, tries again.
 func (m *Model) Loaded(k string, err error) *Model {
 	delete(m.reads, k)
 	if err != nil {
@@ -88,12 +95,14 @@ func (m *Model) Loading(k string) bool {
 	return ok && r.failed == ""
 }
 
-// Failed returns why the children of the branch with key k couldn't be
-// read, or empty when they could, or haven't been tried.
+// Failed returns why the children of the branch with key k couldn't be read.
+// It is empty if they were read or are being read, or if reading them hasn't
+// been tried.
 func (m *Model) Failed(k string) string { return m.reads[k].failed }
 
-// Retry reads the children of the branch with key k again, after they
-// couldn't be, expanding it, as r does on it: it runs OnLoad.
+// Retry expands the branch with key k and runs OnLoad to read its children
+// again, as r does. It does nothing unless reading them failed before, and
+// the branch is shown.
 func (m *Model) Retry(k string) tea.Cmd {
 	if m.Failed(k) == "" {
 		return nil
@@ -113,9 +122,9 @@ func (m *Model) Retry(k string) tea.Cmd {
 	return m.load(Event{ID: m.sh.ID, Key: k, Item: item(r.Source, r.Index), Index: r.Index})
 }
 
-// settle forgets the branches loading, or that failed, that are gone, and
-// stops those loading whose children are now given, and the spinner once
-// none are.
+// settle updates which branches are loading or failed after the items
+// change. It removes branches that are gone, and loading ones whose children
+// are now given. It stops the spinner once none are loading.
 func (m *Model) settle() {
 	if left := len(m.reads); left > 0 {
 		seen := make(map[string]bool, left)
@@ -140,8 +149,9 @@ func (m *Model) settle() {
 	m.spin.Stop()
 }
 
-// arrow is what goes in a branch's arrow's place: the spinner while its
-// children load, or the mark of their failing, or nil for its arrow.
+// arrow returns what replaces a branch's arrow: the spinner while its
+// children load, or a mark if they couldn't be read. It returns nil to keep
+// the arrow.
 func (m *Model) arrow(r collection.Row) bloom.Child {
 	st := &m.drawn
 	loading, failed := style.Onto(st.Loading, fillOf(r)), style.Onto(st.Failed, fillOf(r))
@@ -158,7 +168,7 @@ func (m *Model) arrow(r collection.Row) bloom.Child {
 	return nil
 }
 
-// fillOf is row r's fill, which its text carries.
+// fillOf returns row r's fill, which the row's text styles carry.
 func fillOf(r collection.Row) lipgloss.Style {
 	return lipgloss.NewStyle().Background(r.Ink.Text.GetBackground()).Reverse(r.Ink.Text.GetReverse())
 }

@@ -40,9 +40,9 @@ func TestOverflows(t *testing.T) {
 		{"\x1bP" + seps(40) + "0q\x1b\\", true},
 		{"\x90" + seps(40) + "0q\x1b\\", true},
 		{"\x1b [" + seps(40) + "0m", true},
-		{"\x1b]" + seps(40) + "0\x07", false}, // An OSC has no parameters.
+		{"\x1b]" + seps(40) + "0\x07", false}, // an OSC has no parameters
 		{"a" + "\x1b[" + seps(40) + "0m", false},
-		{"\x1b[0<" + seps(40) + "0m", false}, // It ends at the marker.
+		{"\x1b[0<" + seps(40) + "0m", false}, // the parameters end at the marker
 	}
 	for _, tc := range tests {
 		if got := Overflows(tc.s); got != tc.want {
@@ -61,19 +61,20 @@ func TestDropOverflows(t *testing.T) {
 		{"a\x9b" + seps + "0mb", "ab"},
 		{"a\x1bP" + seps + "0qdata\x1b\\b", "ab"},
 		{"a\x1bP" + seps + "0qdata", "a"},
-		// What a sequence cut short does not join what follows it.
+		// A sequence cut short before a dropped one does not join the rest.
 		{"\x9b\x9b" + seps + "A" + strings.Repeat(";", 32) + "0mb", strings.Repeat(";", 32) + "0mb"},
 		{"\x1b [;\x1b[" + seps + "A" + strings.Repeat(";", 32) + "0mb", strings.Repeat(";", 32) + "0mb"},
 		{"\x1b7\x1b[" + seps + "Ab", "\x1b7b"},
 		{"\x1b[ ;\x1b[" + seps + "Ab", "\x1b[ ;b"},
 		{"\x1b[0<\x1b[" + seps + "Ab", "\x1b[0<b"},
-		// It ends where the decoder ends it.
+		// A dropped sequence ends where the decoder ends it.
 		{"a\x1b[" + seps + " ;b", "a;b"},
 		{"a\x1bP" + seps + "<b", "a<b"},
 		{"a\x1bP" + seps + "0qdata\x9cb", "ab"},
-		// A string the decoder ends inside a character leaves the rest of it.
+		// A string that the decoder ends inside a character leaves the rest
+		// of the character, which starts a sequence of its own.
 		{"\x1b]8;;✛" + seps + "0mb", "\x1b]8;;\xe2\x9cb"},
-		// A byte of a character is not an introducer.
+		// A byte inside a character is not an introducer.
 		{"✛" + seps + "0m", "✛" + seps + "0m"},
 	}
 	for _, tc := range tests {
@@ -102,9 +103,9 @@ func TestCleanLink(t *testing.T) {
 		{"\x1b]8;;https://x\x1by\x07", false},
 		{"\x1b]8;;https://x\ty\x07", false},
 		{"\x1b]8;;https://x\x9c", true},
-		{"\x1b]8;;https://xꛜ", false}, // The decoder ends it inside the ꛜ.
+		{"\x1b]8;;https://xꛜ", false}, // the decoder ends it inside the ꛜ
 		{"\x1b]8;;" + strings.Repeat("a", linkData-3) + "\x07", true},
-		{"\x1b]8;;" + strings.Repeat("a", linkData-5) + "ꛛ\x07", false}, // A parser cuts it inside the ꛛ.
+		{"\x1b]8;;" + strings.Repeat("a", linkData-5) + "ꛛ\x07", false}, // a parser cuts it inside the ꛛ
 	}
 	for _, tc := range tests {
 		if got := CleanLink(tc.seq); got != tc.want {

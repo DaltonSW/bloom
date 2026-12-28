@@ -24,8 +24,8 @@ func defaultLogKeys() logKeys {
 
 var _ = key.Register(defaultLogKeys())
 
-// logBox is a log of long lines, which scroll sideways rather than wrap,
-// with a horizontal scrollbar on its bottom edge and its name down its side.
+// logBox is a log of long lines that scroll sideways rather than wrap. It
+// has a horizontal scrollbar on its bottom edge and its name down its side.
 type logBox struct {
 	st    styles
 	keys  logKeys
@@ -33,8 +33,9 @@ type logBox struct {
 	at    bloom.ViewportPos
 }
 
-// handlers scroll the log sideways with left and right, from where it was
-// in the frame on screen. Like the list's, they go on the log's node.
+// handlers returns handlers that scroll the log sideways with left and
+// right. They scroll from the log's position in the frame on screen, which
+// frame returns. They go on the log's node, as the list's go on the list's.
 func (l *logBox) handlers(frame func() *bloom.Frame) []key.Handler {
 	return []key.Handler{
 		key.Do(l.keys.Left, func() tea.Cmd {

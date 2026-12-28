@@ -14,7 +14,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// notesLines are the notes, longer than the pane shows.
+// notesLines is the text of the notes, which is longer than the pane shows.
 var notesLines = []string{
 	"Refunds that time out upstream are retried three times, 2s apart, with the same idempotency key.",
 	"A 502 from payments is not a failed refund: check the retry queue before refunding again.",
@@ -26,11 +26,13 @@ var notesLines = []string{
 // gutter is how wide the reader's line numbers are.
 const gutter = 3
 
-// reader shows lines of text wrapped at words to w cells, beside a gutter
-// of line numbers, h rows at a time from row top of all that they wrap to,
-// as a component that scrolls its own text does. It implements
-// bloom.TextMap, so that a selection in it is kept on its text as it
-// scrolls, takes what is scrolled out of sight, and leaves the gutter out.
+// reader shows lines of text beside a gutter of line numbers, and does its
+// own wrapping and scrolling. It wraps the lines at words to w cells, gutter
+// included, and shows h of the wrapped rows, starting at row top.
+//
+// It implements bloom.TextMap, so that a selection stays on its text as the
+// reader scrolls, includes text scrolled out of sight, and leaves out the
+// gutter.
 type reader struct {
 	lines    []string
 	top      int
@@ -38,14 +40,14 @@ type reader struct {
 	numStyle lipgloss.Style
 }
 
-// row is a row of a reader: the bytes of a line from from up to to.
+// row is a wrapped row of a reader. It shows lines[line][from:to].
 type row struct {
 	line int
 	from int
 	to   int
 }
 
-// rows returns all of the rows the lines wrap to.
+// rows returns every row that the lines wrap to.
 func (r *reader) rows() []row {
 	var rows []row
 	w := max(r.w-gutter, 1)
@@ -96,8 +98,8 @@ func (r *reader) clamp(p bloom.Pos) bloom.Pos {
 	return p
 }
 
-// PosAt implements bloom.TextMap: a cell in the gutter is the start of its
-// row, and one past the text of a row its end.
+// PosAt implements bloom.TextMap. A cell in the gutter is the start of its
+// row, and a cell past the row's text is the end of the row.
 func (r *reader) PosAt(cell image.Point, _ bloom.Size) bloom.Pos {
 	rows := r.shown()
 	if cell.Y >= len(rows) {

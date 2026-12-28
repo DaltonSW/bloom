@@ -2,10 +2,10 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package typeahead finds items by typing the start of their text, as the
-// petals that list items do: the letters typed in quick succession build a
-// prefix to find, and one letter typed over and over steps from one item
-// starting with it to the next.
+// Package typeahead finds items by typing the start of their text, for the
+// petals that list items. Letters typed in quick succession build a prefix
+// to find. One letter typed repeatedly steps through the items that start
+// with that letter.
 package typeahead
 
 import (
@@ -26,11 +26,14 @@ type Buffer struct {
 	at    time.Time
 }
 
-// Type adds s, typed at now, starting over if the last letter came more
-// than [Timeout] before. It returns the prefix to find, as [Buffer.Prefix]
-// does, and whether to look from the item after the current one, rather
-// than the current one: the first letter, and a letter repeated, move on,
-// while more letters narrow what's found from where the cursor is.
+// Type adds s, typed at now, to the letters typed so far. It starts over if
+// the last letter came more than [Timeout] before. It returns the prefix to
+// find, as [Buffer.Prefix] does.
+//
+// It also returns whether to search from the item after the current one,
+// rather than from the current one. That is true for the first letter and
+// for a repeated letter, which move on. It is false for more letters, which
+// narrow the search from where the cursor is.
 func (b *Buffer) Type(now time.Time, s string) (prefix string, next bool) {
 	b.typed = b.Typed(now) + s
 	b.at = now
@@ -38,8 +41,8 @@ func (b *Buffer) Type(now time.Time, s string) (prefix string, next bool) {
 	return prefix, utf8.RuneCountInString(prefix) == 1
 }
 
-// Typed returns the letters typed, at now, while the next still adds to
-// them, or "".
+// Typed returns the letters typed so far, or "" if at now it's too late for
+// the next letter to add to them.
 func (b *Buffer) Typed(now time.Time) string {
 	if now.Sub(b.at) > Timeout {
 		return ""
@@ -47,9 +50,9 @@ func (b *Buffer) Typed(now time.Time) string {
 	return b.typed
 }
 
-// Prefix returns what the letters typed find, at now: all of them, or the
-// first where it's one letter typed over and over, to step through the
-// items starting with it.
+// Prefix returns the prefix to find at now, which is all the letters typed
+// so far. If they are one letter typed repeatedly, it returns that letter
+// once, to step through the items that start with it.
 func (b *Buffer) Prefix(now time.Time) string {
 	rs := []rune(b.Typed(now))
 	if len(rs) > 1 && !slices.ContainsFunc(rs[1:], func(r rune) bool { return r != rs[0] }) {
@@ -58,9 +61,10 @@ func (b *Buffer) Prefix(now time.Time) string {
 	return string(rs)
 }
 
-// Find returns the first of n items, from start and going round from the
-// last to the first, whose text starts with prefix, ignoring case, or -1.
-// text gives an item's text, and false for an item to pass over.
+// Find returns the index of the first of n items whose text starts with
+// prefix, ignoring case, or -1 if none does. The search begins at start and
+// wraps around from the last item to the first. text returns an item's text,
+// and false for an item to skip.
 func Find(n, start int, prefix string, text func(i int) (string, bool)) int {
 	if n <= 0 {
 		return -1

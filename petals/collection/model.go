@@ -24,12 +24,12 @@ type SelectionMode uint8
 const (
 	// SelectNone selects nothing: the cursor moves, and items are activated.
 	SelectNone SelectionMode = iota
-	// SelectSingle selects one item: the one activated, or the one space
-	// selects.
+	// SelectSingle selects one item: the item activated, or the item under
+	// the cursor when space is pressed.
 	SelectSingle
-	// SelectMultiple marks any number of items: space marks the item under
-	// the cursor, a click marks the one clicked, and shift with a move, or
-	// a click, marks every item from where marking started.
+	// SelectMultiple marks any number of items. Space marks the item under
+	// the cursor, and a click marks the item clicked. Shift with a move or a
+	// click marks every item from where marking started.
 	SelectMultiple
 )
 
@@ -44,8 +44,8 @@ func (m SelectionMode) String() string {
 }
 
 // Model is a collection: the items of a [Source], with a cursor over them, a
-// selection, a filter, and for a tree, what's expanded. It lays out only the
-// rows in sight. Make one with [New].
+// selection, a filter, and, for a tree, which branches are expanded. It lays
+// out only the rows in sight. Make one with [New].
 type Model struct {
 	view
 
@@ -59,38 +59,42 @@ type Model struct {
 	styles    styled.Styles[Styles]
 	keys      key.Keys[KeyMap]
 	matcher   Matcher
-	match     MatchFunc // the query, compiled by matcher; nil with none
+	match     MatchFunc // the query, compiled by matcher; nil without a query
 	query     string
 	empty     string
 	keepOrder bool
 
 	wrap, free, typeahead, skipDisabled, doubleClick, noScrollbar, drag, movable, cascade bool
-	wheelStep                                                                             int // rows a step of the wheel goes; 0 for the Root's
+	wheelStep                                                                             int // rows per step of the wheel; 0 uses the Root's setting
 
 	focus   *bloom.Focus
 	focused bool
 	extra   []key.Handler
 
-	// cur is the row under the cursor, or -1, and curKey its item's key,
-	// which the cursor follows as the items are replaced.
+	// cur is the row under the cursor, or -1. curKey is the key of the item
+	// there, which the cursor follows when the items are replaced.
 	cur    int
 	curKey string
 	hover  int // the row under the pointer, or -1
 
-	// seen is where the frame on screen showed the rows, as last synced,
-	// and off where they're scrolled to while loose, the wheel or scrollbar
-	// of a free collection having scrolled them away from the cursor, or
-	// pinned: a filter, or the scrollbar, put them there, the cursor kept in
-	// sight, until the cursor next moves.
+	// seen is where the frame on screen showed the rows, as of the last
+	// sync.
+	//
+	// off is the first row to scroll from while loose or pinned is set.
+	// loose is set while the rows are scrolled independently of the cursor:
+	// by the wheel or scrollbar of a free collection, or by a drag moving
+	// items. pinned is set once a filter or the scrollbar has placed the
+	// rows, until the cursor next moves. The cursor is kept in sight while
+	// pinned.
 	seen             bloom.ListView
 	off              int
 	loose, pinned    bool
 	held             dragState // a drag of the rows
 	selected         map[string]struct{}
-	marksIn          map[string]int      // how many are marked inside each branch with any
+	marksIn          map[string]int      // how many items are marked inside each branch that has any
 	anchor           string              // where a range of marks starts
 	anchorAt         int                 // the row anchor was last found on
-	base             map[string]struct{} // the marks before the range
+	base             map[string]struct{} // the marks there were before the range; nil without a range
 	expanded         map[string]bool
 	typed            typeahead.Buffer
 	onMove, onActive func(Event) tea.Cmd
@@ -99,8 +103,8 @@ type Model struct {
 	onDrop           func(DropMsg) tea.Cmd
 }
 
-// New returns a collection of src, focused, with the cursor on its first
-// item, nothing selected, and nothing expanded.
+// New returns a collection of src. It starts focused, with the cursor on the
+// first item, nothing selected, and nothing expanded.
 func New(src Source) *Model {
 	id := bloom.NewID("collection")
 	m := &Model{
@@ -113,23 +117,25 @@ func New(src Source) *Model {
 	return m.SetSource(src)
 }
 
-// ID is the collection's ID, the ID of its node in the frame.
+// ID returns the collection's ID, which is the ID of its node in the frame.
 func (m *Model) ID() bloom.ID { return m.id }
 
-// SetID sets the collection's ID, such as one of the program's for
-// [bloom.Focus] to focus, in place of the one [New] made.
+// SetID sets the collection's ID, in place of the one [New] made. Use it to
+// give the collection an ID the program knows, for example to focus it with
+// [bloom.Focus].
 func (m *Model) SetID(id bloom.ID) *Model {
 	m.id, m.listID = id, id.Sub("rows")
 	return m
 }
 
-// ListID is the ID of the [bloom.List] of its rows, for [bloom.Frame.List].
+// ListID returns the ID of the [bloom.List] that holds the rows, for use
+// with [bloom.Frame.List].
 func (m *Model) ListID() bloom.ID { return m.listID }
 
-// SetSource replaces the items. The cursor, the selection, and what's
-// expanded stay with their keys; the cursor on an item that's gone stays
-// where it was, on the item now there. Selected items that are gone are
-// no longer selected.
+// SetSource replaces the items. The cursor, the selection and the expanded
+// branches stay with their keys. If the item under the cursor is gone, the
+// cursor stays at the same row, on the item now there. Selected items that
+// are gone are no longer selected.
 func (m *Model) SetSource(src Source) *Model {
 	m.src = src
 	m.prune()
@@ -153,33 +159,38 @@ func (m *Model) Selection(mode SelectionMode) *Model {
 	return m
 }
 
-// Render sets fn to draw each row's content: what goes right of the cursor's
-// lead, the selection's check and a tree's indent. Without it, a row is the
-// item's text, with the letters a filter matched in [RowText] Match, and
-// for a disabled item, its reason.
+// Render sets fn to draw each row's content, which goes to the right of the
+// cursor's lead, the selection's check and a tree's indent. Without it, a
+// row shows the item's text, with the letters a filter matched in [RowText]
+// Match, and the reason if the item is disabled.
 func (m *Model) Render(fn func(r Row) bloom.Child) *Model { m.render = fn; return m }
 
-// RenderUnder sets fn to draw what goes under a row, such as the details of
-// one that's opened, as tall as it asks to be, or nil for nothing. It isn't
-// part of the row: the row's fill isn't under it, and a click on it only
-// moves the cursor to the row, neither activating it nor marking it. It is
-// kept in sight with the row while the cursor's on it, as far as they fit.
+// RenderUnder sets fn to draw something under a row, for example the details
+// of a row that has been opened. It takes the height it asks for. Return nil
+// to draw nothing under a row.
+//
+// What fn draws isn't part of the row. The row's fill isn't drawn behind it,
+// and a click on it only moves the cursor to the row, without activating or
+// marking the item. While the cursor is on the row, both are kept in sight
+// as far as they fit.
 func (m *Model) RenderUnder(fn func(r Row) bloom.Child) *Model { m.underFn = fn; return m }
 
-// RenderArrow sets fn to draw the arrow of a branch of a tree, in place of
-// [Styles] Expanded and Collapsed, whenever it returns something: such as a
-// spinner while the branch's children are read. A click on it still expands
-// or collapses the branch. It's as wide as those arrows are.
+// RenderArrow sets fn to draw the arrow of a tree's branch, in place of
+// [Styles] Expanded and Collapsed. For example, it can draw a spinner while
+// the branch's children are read. When fn returns nil, the usual arrow is
+// drawn. A click on what fn draws still expands or collapses the branch. It
+// gets the same width as the usual arrows.
 func (m *Model) RenderArrow(fn func(r Row) bloom.Child) *Model { m.arrowFn = fn; return m }
 
-// Styles sets how the collection looks, whatever the theme, in place of
-// [DefaultStyles].
+// Styles sets how the collection looks, in place of [DefaultStyles]. The
+// styles stay the same whatever the theme is.
 func (m *Model) Styles(s Styles) *Model { m.styles.Set(s); return m }
 
-// StylesFunc sets fn to give the styles each time the collection is drawn, for
-// the theme and the layer it's drawn on (see [bloom.Context.Theme]), in place
-// of [DefaultStyles]. It runs each time, so styles that are slow to make are
-// best kept until what they're made from changes.
+// StylesFunc sets fn to return the collection's styles, in place of
+// [DefaultStyles]. It is called each time the collection is drawn, with the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]). If the
+// styles are slow to build, fn should keep them until what they're built
+// from changes.
 func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
 	m.styles.Func(fn)
 	return m
@@ -188,32 +199,38 @@ func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
 // KeyMap sets the keys the collection handles.
 func (m *Model) KeyMap(km KeyMap) *Model { m.keys.Set(km); return m }
 
-// Rebind has the collection take its keys from lk, such as the user's
-// keymap, by their IDs.
+// Rebind has the collection look its keys up in lk by their IDs. Use it to
+// apply the user's keymap.
 func (m *Model) Rebind(lk key.Lookup) *Model { m.keys.Use(lk); return m }
 
-// Keys adds the program's own bindings to the collection's node, after
-// its own, such as a key that deletes the item under the cursor, so they
-// work while it has focus, and help lists them with its own.
+// Keys adds the program's own bindings to the collection's node, after the
+// collection's own. An example is a key that deletes the item under the
+// cursor. The bindings work while the collection has focus, and help lists
+// them with the collection's own.
 func (m *Model) Keys(hs ...key.Handler) *Model { m.extra = append(m.extra, hs...); return m }
 
-// Wrap sets whether a step of one row from either end goes around to the
-// other.
+// Wrap sets whether moving one row past either end goes around to the other
+// end.
 func (m *Model) Wrap(on bool) *Model { m.wrap = on; return m }
 
-// Free sets whether the wheel and the scrollbar scroll the rows, leaving
-// the cursor where it is until it next moves, rather than take it along.
+// Free sets whether the wheel and the scrollbar scroll the rows without
+// moving the cursor. The cursor then stays where it is until it next moves.
+// By default, they take the cursor along.
 func (m *Model) Free(on bool) *Model { m.free = on; return m }
 
 // Typeahead sets whether typing a letter that no key is bound to moves the
-// cursor to the next item whose text starts with the letters typed in the last
-// second, ignoring case. Typing one letter over and over goes from one item
-// starting with it to the next. The default keys bind j and k; turn them
-// off with [key.Binding.WithKeys] to type them ahead.
+// cursor to an item by its text. The cursor goes to the next item whose text
+// starts with the letters typed in quick succession, less than a second
+// apart, ignoring case. Typing one letter repeatedly steps through the items
+// that start with it.
+//
+// The default keys bind j and k. To use those letters for typing ahead, take
+// them off their bindings with [key.Binding.WithKeys].
 func (m *Model) Typeahead(on bool) *Model { m.typeahead = on; return m }
 
 // SkipDisabled sets whether the cursor passes over disabled items, as it
-// does inert rows. By default it rests on them, so their reasons can be read.
+// does inert rows. By default it can rest on them, so that their reasons can
+// be read.
 func (m *Model) SkipDisabled(on bool) *Model {
 	m.skipDisabled = on
 	if m.cur >= 0 && m.cur < m.count() && m.skip(m.cur) {
@@ -222,31 +239,37 @@ func (m *Model) SkipDisabled(on bool) *Model {
 	return m
 }
 
-// ActivateOnDoubleClick sets whether a click only moves the cursor, and
-// selects in a single selection, and a double click activates. Use it where moving does
-// something of its own, such as a preview, that a click should show before
-// committing to the item.
+// ActivateOnDoubleClick sets whether activating an item with the mouse takes
+// a double click. A single click then only moves the cursor, and in a single
+// selection it also selects the item. Use it where moving the cursor does
+// something of its own, for example showing a preview, that a click should
+// show before the user commits to the item.
+//
+// In a multiple selection it changes nothing: a click marks an item, and a
+// double click activates it.
 func (m *Model) ActivateOnDoubleClick(on bool) *Model { m.doubleClick = on; return m }
 
 // Drag sets whether dragging across the rows takes the cursor along, row by
-// row, and past the top or the bottom, scrolls them a row at a time as the
-// pointer moves; in a multiple selection, it marks every row from the one
-// the drag started on, as shift and a click do. It's on by default.
+// row. Past the top or the bottom, the rows scroll one at a time as the
+// pointer moves. In a multiple selection, the drag marks every row from the
+// one it started on, as shift and a click do. It's on by default.
 func (m *Model) Drag(on bool) *Model {
 	m.drag = on
 	if !on {
-		m.held = dragState{} // a drag going on won't hear its end
+		m.held = dragState{} // a drag in progress gets no event when it ends
 	}
 	return m
 }
 
-// WheelStep sets how many rows a step of the mouse wheel goes: the cursor
-// moves that many, or a [Model.Free] collection's rows scroll that many. Zero
-// or less, the default, uses the Root's [bloom.WithWheelStep], 3 unless set.
+// WheelStep sets how many rows a step of the mouse wheel goes. The cursor
+// moves that many rows, or in a [Model.Free] collection, the rows scroll by
+// that many. Zero or less, the default, uses the Root's
+// [bloom.WithWheelStep], which is 3 unless set.
 func (m *Model) WheelStep(rows int) *Model { m.wheelStep = max(rows, 0); return m }
 
 // HideScrollbar sets whether the scrollbar is left out of the collection's
-// layout, such as to place [Model.Scrollbar] on the edge of a box around it.
+// layout. Use it to place [Model.Scrollbar] elsewhere, for example on the
+// edge of a box around the collection.
 func (m *Model) HideScrollbar(hide bool) *Model { m.noScrollbar = hide; return m }
 
 // Empty sets what shows when there are no rows, or none match the filter.
@@ -256,9 +279,9 @@ func (m *Model) Empty(text string) *Model { m.empty = text; return m }
 // it, the collection sends a [MoveMsg].
 func (m *Model) OnMove(fn func(e Event) tea.Cmd) *Model { m.onMove = fn; return m }
 
-// OnActivate sets fn to run when an item is activated: enter, or a click.
+// OnActivate sets fn to run when an item is activated, by enter or a click.
 // Without it, the collection sends an [ActivateMsg]. Activating a branch of
-// a tree expands or collapses it instead.
+// a tree doesn't run fn, and expands or collapses the branch instead.
 func (m *Model) OnActivate(fn func(e Event) tea.Cmd) *Model { m.onActive = fn; return m }
 
 // OnExpand sets fn to run when a branch is expanded or collapsed. Without
@@ -269,15 +292,17 @@ func (m *Model) OnExpand(fn func(msg ExpandMsg) tea.Cmd) *Model { m.onExpand = f
 // collection sends a [SelectMsg].
 func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = fn; return m }
 
-// FocusFrom has the collection take focus from f, the model's focus: it's
-// focused while f has its ID, and its node can be focused, so [bloom.Root]
-// routes keys to it only then, and a click focuses it, with
-// [bloom.WithFocus]. Without it, the collection keeps its own, which only
-// [Model.Focus] and [Model.Blur] move: share the model's focus once anything
-// else on screen can take it. Keeping its own, it's drawn focused only while
-// the focus reaches it too: while the nearest node around it that can take
-// the focus has it, if there is one (see [bloom.Context.Focus]), as the rows
-// of a list do as part of the list.
+// FocusFrom has the collection take its focus from f, the model's focus. The
+// collection is focused while f has its ID. This also makes its node
+// focusable, so [bloom.Root] routes keys to it only while it's focused, and
+// a click focuses it if the Root has [bloom.WithFocus]. Use FocusFrom once
+// anything else on screen can take the focus.
+//
+// Without it, the collection keeps its own focus, which only [Model.Focus]
+// and [Model.Blur] change. It is then drawn focused only while the focus
+// reaches it as well. That means the nearest node around it that can take
+// the focus has it, or there is no such node (see [bloom.Context.Focus]).
+// The rows of a list, for example, are drawn focused as part of the list.
 func (m *Model) FocusFrom(f *bloom.Focus) *Model { m.focus = f; return m }
 
 // Focus focuses the collection.
@@ -305,18 +330,19 @@ func (m *Model) Focused() bool {
 	return m.focused
 }
 
-// Len returns how many rows are shown, which a filter or collapsed
-// branches leave fewer of, inert rows included.
+// Len returns how many rows are shown, including inert rows. A filter and
+// collapsed branches leave fewer of them.
 func (m *Model) Len() int { return m.count() }
 
-// Row returns row j of those shown, for j from 0 to [Model.Len]-1.
+// Row returns row j of the rows shown, for j from 0 to [Model.Len]-1.
 func (m *Model) Row(j int) Row {
 	r := m.rowAt(j)
 	it := r.src.Item(r.i)
 	return m.describe(j, &r, it)
 }
 
-// describe is row j, r, of item it, with its states.
+// describe returns the [Row] for row j, given its row r and item it, with
+// states such as Cursor and Selected set.
 func (m *Model) describe(j int, r *row, it Item) Row {
 	k := it.key()
 	out := Row{
@@ -343,8 +369,8 @@ func (m *Model) Cursor() (Row, bool) {
 	return m.Row(m.cur), true
 }
 
-// SetCursor moves the cursor to the item with key k, if it's shown,
-// reporting whether it is. It doesn't run OnMove.
+// SetCursor moves the cursor to the item with key k, and reports whether
+// that item is shown. If it isn't, the cursor stays. It doesn't run OnMove.
 func (m *Model) SetCursor(k string) bool {
 	j := m.find(k)
 	if j < 0 {
@@ -357,8 +383,9 @@ func (m *Model) SetCursor(k string) bool {
 // Expanded reports whether the branch with key k shows its children.
 func (m *Model) Expanded(k string) bool { return m.expanded[k] }
 
-// SetExpanded expands or collapses the branch with key k. Collapsing one
-// with the cursor inside moves the cursor onto it. It doesn't run OnExpand.
+// SetExpanded expands or collapses the branch with key k. If the cursor is
+// inside a branch being collapsed, it moves onto the branch. It doesn't run
+// OnExpand.
 func (m *Model) SetExpanded(k string, expanded bool) *Model {
 	if expanded != m.expanded[k] {
 		m.setExpanded(k, m.find(k), expanded)
@@ -366,10 +393,11 @@ func (m *Model) SetExpanded(k string, expanded bool) *Model {
 	return m
 }
 
-// SetExpandedKeys expands or collapses the branches with keys ks at once,
-// working out the rows shown once for them all, rather than once each as
-// [Model.SetExpanded] does. A cursor inside a branch collapsed stays on
-// the row now in its place. It doesn't run OnExpand.
+// SetExpandedKeys expands or collapses all the branches with keys ks. It
+// works out the rows shown once for all of them, where [Model.SetExpanded]
+// would do so for each one. If the cursor is inside a branch being
+// collapsed, it stays at the same row, on the item now there. It doesn't run
+// OnExpand.
 func (m *Model) SetExpandedKeys(expanded bool, ks ...string) *Model {
 	changed := false
 	for _, k := range ks {
@@ -388,13 +416,17 @@ func (m *Model) SetExpandedKeys(expanded bool, ks ...string) *Model {
 	return m
 }
 
-// Filter shows only the items that match query, as the [Matcher] has it,
-// best first, unless [Model.KeepOrder]; a tree keeps its order, and shows
-// the ancestors of each item that matches, and all the children of a branch
-// that matches once it's expanded. A heading stays above the items that
-// match under it, which go best first among themselves, unless
-// [Model.FilterHeadings] turns that off; other inert rows show only without
-// a query. A new query moves the cursor to the first row.
+// Filter shows only the items that match query, as the [Matcher] decides. A
+// new query moves the cursor to the first match, or to the first row when
+// it's empty.
+//
+// The best matches go first, unless [Model.KeepOrder] is set. A tree always
+// keeps its order. It also shows the ancestors of each match, and all the
+// children of a branch that matches and is expanded.
+//
+// A heading stays above the items that match under it, and they are sorted
+// best first within that group. [Model.FilterHeadings] turns that off. Other
+// inert rows show only without a query.
 func (m *Model) Filter(query string) *Model {
 	if query != m.query {
 		m.filter(query)
@@ -402,8 +434,8 @@ func (m *Model) Filter(query string) *Model {
 	return m
 }
 
-// filter shows only the items matching query, as the matcher matches
-// them, the cursor on the first.
+// filter shows only the items matching query, with the cursor on the first
+// match.
 func (m *Model) filter(query string) {
 	m.query = query
 	m.match = nil
@@ -413,7 +445,7 @@ func (m *Model) filter(query string) {
 	m.build(m.src, m.match, m.expanded, !m.keepOrder)
 	m.cur = -1
 	if !m.direct && m.query != "" {
-		// In a tree, onto the first match rather than its ancestors.
+		// In a tree, go to the first match rather than its ancestors.
 		for j := range m.rows {
 			if m.rows[j].has(rowMatched) && !m.skip(j) {
 				m.cur = j
@@ -431,12 +463,12 @@ func (m *Model) filter(query string) {
 // Query returns the filter's query.
 func (m *Model) Query() string { return m.query }
 
-// Matches returns how many items the filter's query matched, which in a
-// tree leaves out the ancestors shown for them, or 0 without a query.
+// Matches returns how many items the filter's query matched, or 0 without a
+// query. In a tree, it doesn't count the ancestors shown above the matches.
 func (m *Model) Matches() int { return m.matched }
 
-// Matcher sets how a filter matches items: [Fuzzy], the default, or
-// [Contains], or one of the program's own.
+// Matcher sets how a filter matches items. Use [Fuzzy], the default,
+// [Contains], or a matcher of the program's own.
 func (m *Model) Matcher(fn Matcher) *Model {
 	m.matcher = fn
 	if m.query != "" {
@@ -446,7 +478,7 @@ func (m *Model) Matcher(fn Matcher) *Model {
 }
 
 // KeepOrder sets whether the items a filter matches keep the order of the
-// source, rather than the best matches going first.
+// source. By default, the best matches go first.
 func (m *Model) KeepOrder(on bool) *Model {
 	if m.keepOrder != on {
 		m.keepOrder = on
@@ -457,10 +489,11 @@ func (m *Model) KeepOrder(on bool) *Model {
 	return m
 }
 
-// FilterHeadings sets whether a filter keeps each heading, an inert row with
-// text, above the items it matches under it, up to the next inert row, so
-// matches stay in their groups. It's on by default; off, a filter shows no
-// inert rows, and ranks the matches across the groups.
+// FilterHeadings sets whether a filter keeps headings, so that matches stay
+// in their groups. A heading is an inert row with text. It stays above the
+// items that match after it, up to the next inert row. It's on by default.
+// When it's off, a filter shows no inert rows, and sorts the matches across
+// the groups.
 func (m *Model) FilterHeadings(on bool) *Model {
 	if m.headings != on {
 		m.headings = on
@@ -471,7 +504,7 @@ func (m *Model) FilterHeadings(on bool) *Model {
 	return m
 }
 
-// rebuild works the rows out again, and puts the cursor back on the item it
+// rebuild works out the rows again, and puts the cursor back on the item it
 // was on.
 func (m *Model) rebuild() {
 	m.build(m.src, m.match, m.expanded, !m.keepOrder)
@@ -486,7 +519,7 @@ func (m *Model) rebuild() {
 	case j >= 0 && !m.skip(j):
 		m.cur = j
 	case j >= 0:
-		m.place(j, 1) // it's there, but can't be rested on now
+		m.place(j, 1) // it's still shown, but the cursor can't rest on it now
 	case m.cur >= 0:
 		m.place(min(m.cur, n-1), 1)
 	default:
@@ -495,7 +528,7 @@ func (m *Model) rebuild() {
 	m.keepCurKey()
 }
 
-// keepCurKey notes the key of the item under the cursor.
+// keepCurKey stores the key of the item under the cursor.
 func (m *Model) keepCurKey() {
 	m.curKey = ""
 	if m.cur >= 0 && m.cur < m.count() {
@@ -528,8 +561,8 @@ func (m *Model) find(k string) int {
 	return -1
 }
 
-// prune forgets the selection and expansion of items no longer in the
-// source.
+// prune removes items that are no longer in the source from the selection,
+// the expanded branches and the range of marks.
 func (m *Model) prune() {
 	if m.src == nil {
 		clear(m.selected)
@@ -537,8 +570,9 @@ func (m *Model) prune() {
 		m.anchor, m.base = "", nil
 		return
 	}
-	// The keys still to find: the selected, the expanded and the anchor.
-	// The walk stops once it's found them all, and those left are gone.
+	// gone starts as every key to look for: the selected, the expanded and
+	// the anchor. The walk removes each key it finds, and stops once none
+	// are left. Any keys still in gone after it aren't in the source.
 	gone := maps.Clone(m.selected)
 	for k := range m.expanded {
 		gone[k] = struct{}{}
@@ -559,8 +593,8 @@ func (m *Model) prune() {
 			m.anchor, m.base = "", nil
 		}
 	}
-	// The range's marks are on top of base, which is some of the selection:
-	// what's gone from one is gone from the other.
+	// base holds marks that are part of the selection, so an item that's
+	// gone from the selection is gone from base too.
 	maps.DeleteFunc(m.base, func(k string, _ struct{}) bool {
 		_, ok := m.selected[k]
 		return !ok
@@ -568,7 +602,8 @@ func (m *Model) prune() {
 }
 
 // walkKeys calls fn with the key of every item of src and their children,
-// depth first, until it reports false.
+// depth first. It stops when fn returns false, and returns false if it
+// stopped.
 func walkKeys(src Source, fn func(k string) bool) bool {
 	for i := range src.Len() {
 		it := src.Item(i)
@@ -582,43 +617,46 @@ func walkKeys(src Source, fn func(k string) bool) bool {
 	return true
 }
 
-// Event is an item of a collection that something happened to.
+// Event identifies an item of a collection that something happened to.
 type Event struct {
-	// ID is the collection's.
+	// ID is the collection's ID.
 	ID bloom.ID
 	// Key is the item's key, and Item the item.
 	Key  string
 	Item Item
-	// Index is where the item is in Source, which is the collection's, or
-	// for a child in a tree, its parent's Children.
+	// Index is the item's position in Source. Source is the collection's
+	// source, or for a child in a tree, its parent's Children.
 	Index  int
 	Source Source
 }
 
-// MoveMsg is the cursor moved onto an item, as sent without
-// [Model.OnMove].
+// MoveMsg is sent when the cursor moves onto another item, unless
+// [Model.OnMove] is set.
 type MoveMsg struct{ Event }
 
-// ActivateMsg is an item activated, as sent without [Model.OnActivate].
+// ActivateMsg is sent when an item is activated, unless [Model.OnActivate]
+// is set.
 type ActivateMsg struct{ Event }
 
-// ExpandMsg is a branch of a tree expanded or collapsed, as sent without
-// [Model.OnExpand]. A branch whose children aren't known yet ([Item.Branch])
-// is expanded before they are: give them with [Model.SetSource].
+// ExpandMsg is sent when a branch of a tree is expanded or collapsed, unless
+// [Model.OnExpand] is set. A branch whose children aren't known yet
+// ([Item.Branch]) sends it too when expanded. The program should then read
+// the children and give them with [Model.SetSource].
 type ExpandMsg struct {
 	Event
 
 	Expanded bool
 }
 
-// SelectMsg is the selection changed, as sent without [Model.OnSelect].
+// SelectMsg is sent when the selection changes, unless [Model.OnSelect] is
+// set.
 type SelectMsg struct {
 	ID bloom.ID
 	// Keys are the selected items' keys, in the order of the source.
 	Keys []string
 }
 
-// eventAt is the event of row j.
+// eventAt returns an event for the item of row j.
 func (m *Model) eventAt(j int) Event {
 	r := m.rowAt(j)
 	it := r.src.Item(r.i)
@@ -644,8 +682,8 @@ func (m *Model) skip(j int) bool {
 	return r.has(rowInert) || (m.skipDisabled && r.has(rowDisabled))
 }
 
-// nearest is the row nearest j that the cursor can rest on, toward dir
-// first.
+// nearest returns the row nearest to j that the cursor can rest on. It looks
+// from j toward dir first, and then the other way. A dir of 0 means down.
 func (m *Model) nearest(j, dir int) (int, bool) {
 	if dir == 0 {
 		dir = 1
@@ -658,8 +696,9 @@ func (m *Model) nearest(j, dir int) (int, bool) {
 	return 0, false
 }
 
-// place puts the cursor on row j, or the nearest it can rest on, toward
-// dir first, reporting whether it moved onto another item.
+// place puts the cursor on row j, or on the nearest row it can rest on,
+// looking toward dir first. It reports whether the cursor moved onto another
+// item.
 func (m *Model) place(j, dir int) bool {
 	n := m.count()
 	if n == 0 {
@@ -680,8 +719,9 @@ func (m *Model) place(j, dir int) bool {
 	return true
 }
 
-// MoveTo moves the cursor to row j, or the nearest row it can rest on,
-// toward dir first.
+// MoveTo moves the cursor to row j. If the cursor can't rest there, it goes
+// to the nearest row where it can, looking toward dir first: 1 for down, or
+// -1 for up.
 func (m *Model) MoveTo(j, dir int) tea.Cmd {
 	if m.place(j, dir) {
 		return m.moved()
@@ -689,7 +729,8 @@ func (m *Model) MoveTo(j, dir int) tea.Cmd {
 	return nil
 }
 
-// Step moves the cursor n rows, past those it can't rest on.
+// Step moves the cursor n rows down, or up when n is negative. It passes
+// over rows the cursor can't rest on.
 func (m *Model) Step(n int) tea.Cmd {
 	c := m.count()
 	if c == 0 || n == 0 {
@@ -707,8 +748,9 @@ func (m *Model) Step(n int) tea.Cmd {
 		}
 	}
 	if n == 1 || n == -1 {
-		// One row on, past those it can't rest on: from an end, around to the
-		// other when it wraps, and otherwise the cursor stays.
+		// A step of one row goes to the next row the cursor can rest on.
+		// Past an end, it goes around to the other end if wrap is set, and
+		// otherwise the cursor stays.
 		j, ok := m.nearestFrom(to, dir)
 		if !ok && m.wrap {
 			from := 0
@@ -725,8 +767,8 @@ func (m *Model) Step(n int) tea.Cmd {
 	return m.MoveTo(to, dir)
 }
 
-// nearestFrom is the first row from j toward dir that the cursor can rest
-// on.
+// nearestFrom returns the first row from j toward dir that the cursor can
+// rest on.
 func (m *Model) nearestFrom(j, dir int) (int, bool) {
 	for i := j; i >= 0 && i < m.count(); i += dir {
 		if !m.skip(i) {
@@ -744,8 +786,9 @@ func (m *Model) End() tea.Cmd { return m.MoveTo(m.count()-1, -1) }
 
 func (m *Model) home() { m.place(0, 1) }
 
-// Page is how far a page goes: a row short of what's in sight, so the last
-// row stays in sight.
+// Page returns how many rows a page key moves. It is one less than the rows
+// in sight, so that the last row stays in sight. Before the rows are first
+// drawn, it is 10.
 func (m *Model) Page() int {
 	if v, _ := m.listView(); v.Visible > 0 {
 		return max(v.Visible-1, 1)
@@ -753,48 +796,50 @@ func (m *Model) Page() int {
 	return 10
 }
 
-// Reveal scrolls back to the cursor, after the wheel or the scrollbar of a
-// free collection scrolled away from it.
+// Reveal scrolls the rows back to the cursor. Use it after the wheel or the
+// scrollbar of a [Model.Free] collection has scrolled away from the cursor.
 func (m *Model) Reveal() { m.loose = false }
 
-// Scrolled reports where the rows are scrolled to, with f the frame on
-// screen, which says: the first shown, how many are shown, and how many
-// there are, for a scrollbar of the program's own, or a count such as
-// "12-20 of 300". It's false before the rows are first drawn.
+// Scrolled reports where the rows are scrolled to, as f, the frame on
+// screen, shows them: the first row shown, how many are shown, and how many
+// there are. Use it for a scrollbar of the program's own, or a count such as
+// "12-20 of 300". It returns false before the rows are first drawn.
 func (m *Model) Scrolled(f *bloom.Frame) (bloom.ListView, bool) {
 	m.sync(f)
 	return m.listView()
 }
 
-// ScrollTo scrolls the rows so row first is at the top, with f the frame on
-// screen, as dragging the scrollbar does: the cursor comes along to stay in
-// sight, unless the collection is [Model.Free].
+// ScrollTo scrolls the rows so that row first is at the top, as dragging the
+// scrollbar does. f is the frame on screen. The cursor comes along to stay
+// in sight, unless the collection is [Model.Free].
 func (m *Model) ScrollTo(first int, f *bloom.Frame) tea.Cmd {
 	m.sync(f)
 	return m.scrollTo(first)
 }
 
-// listView is where the frame on screen shows the rows.
+// listView returns where the frame on screen shows the rows, and false
+// before they're first drawn.
 func (m *Model) listView() (bloom.ListView, bool) {
 	return m.seen, m.seen.Count > 0
 }
 
-// sync notes where f shows the rows.
+// sync stores where f shows the rows.
 func (m *Model) sync(f *bloom.Frame) {
 	if f == nil {
 		return
 	}
 	if v, ok := f.List(m.listID); ok {
 		m.seen = v
-		// Scrolled further than the rows drawn now can go, such as since the
-		// collection grew taller, it's as far as they go.
+		// The rows can be scrolled further than they can go now, for example
+		// because the collection grew taller. Limit off to the furthest they
+		// can go.
 		m.off = min(m.off, max(v.Count-v.Visible, 0))
 	}
 }
 
-// offset is the first row to scroll from: where the rows were scrolled to,
-// or where the frame on screen shows them, so the cursor moving scrolls as
-// little as it can.
+// offset returns the first row to scroll from. This is where the rows were
+// scrolled to, or where the frame on screen shows them, so that a cursor
+// move scrolls as little as it can.
 func (m *Model) offset() int {
 	if m.loose || m.pinned {
 		return m.off
@@ -803,9 +848,10 @@ func (m *Model) offset() int {
 	return v.First
 }
 
-// wheel scrolls the rows, or moves the cursor along them, step rows a step
-// of the wheel, leaving the wheel to what the collection is in once it
-// can't.
+// wheel handles the mouse wheel, with step rows for each step of it. It
+// scrolls the rows of a free collection, and otherwise moves the cursor.
+// When it can go no further, it passes the event on to what the collection
+// is in.
 func (m *Model) wheel(dy, step int) tea.Cmd {
 	if m.free {
 		if m.scroll(m.offset() + dy*step) {
@@ -817,11 +863,11 @@ func (m *Model) wheel(dy, step int) tea.Cmd {
 	if cmd := m.Step(dy * step); cmd != nil || m.cur != was {
 		return cmd
 	}
-	return passCmd // at its end: what it's in scrolls
+	return passCmd // at an end, so what the collection is in scrolls instead
 }
 
-// scroll scrolls a free collection's rows so top is first, reporting
-// whether they moved.
+// scroll scrolls the rows so that row top is first, without moving the
+// cursor. It reports whether they moved.
 func (m *Model) scroll(top int) bool {
 	was := m.offset()
 	v, _ := m.listView()
@@ -829,8 +875,9 @@ func (m *Model) scroll(top int) bool {
 	return m.off != was
 }
 
-// scrollTo scrolls to top for the scrollbar, taking the cursor along to the
-// edge it scrolls toward, or on a free collection, leaving it.
+// scrollTo scrolls to row top for the scrollbar. It takes the cursor along
+// to the edge it scrolls toward, except in a free collection, where the
+// cursor stays.
 func (m *Model) scrollTo(top int) tea.Cmd {
 	if m.free {
 		m.scroll(top)
@@ -845,10 +892,14 @@ func (m *Model) scrollTo(top int) tea.Cmd {
 	if top == v.First {
 		return nil
 	}
-	// The rows go where the scrollbar puts them, with the cursor kept in
-	// sight. Down, the rows from the top to the cursor fit before, so it
-	// stays unless it's above the top. Up, which rows fit isn't known until
-	// they're drawn, but the top's always in sight, so it goes there.
+	// The rows go where the scrollbar puts them, and the cursor must stay in
+	// sight.
+	//
+	// Scrolling down, the rows from top to the cursor were already in sight,
+	// so they still fit. The cursor stays unless it's above top.
+	//
+	// Scrolling up, which rows will fit isn't known until they're drawn.
+	// Only top is sure to be in sight, so the cursor goes there.
 	j := max(m.cur, top)
 	if top < v.First {
 		j = top
@@ -858,8 +909,9 @@ func (m *Model) scrollTo(top int) tea.Cmd {
 	return cmd
 }
 
-// Activate activates the item under the cursor, if it can be: a branch
-// expands or collapses, and in a single selection, the item is selected.
+// Activate activates the item under the cursor, unless it's disabled or
+// inert. A branch expands or collapses instead. In a single selection, the
+// item is also selected.
 func (m *Model) Activate() tea.Cmd {
 	if m.cur < 0 || m.cur >= m.count() {
 		return nil
@@ -871,7 +923,8 @@ func (m *Model) Activate() tea.Cmd {
 	if r.has(rowBranch) {
 		return m.toggleExpand(m.cur)
 	}
-	// The event first: selecting runs OnSelect, which can change the rows.
+	// Make the event first, because selecting runs OnSelect, which can
+	// change the rows.
 	e := m.eventAt(m.cur)
 	var cmds []tea.Cmd
 	if m.mode == SelectSingle {
@@ -885,7 +938,7 @@ func (m *Model) Activate() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// choose selects row j alone, for a single selection.
+// choose selects the item of row j and no other, for a single selection.
 func (m *Model) choose(j int) tea.Cmd {
 	k := m.keyAt(j)
 	if _, ok := m.selected[k]; ok && len(m.selected) == 1 {
@@ -896,10 +949,11 @@ func (m *Model) choose(j int) tea.Cmd {
 	return m.selectionChanged()
 }
 
-// setExpanded stores whether the branch with key k, on row j, or -1 when
-// it isn't shown, is expanded, and reports whether it's shown open after: a
-// filter keeps a branch open while there are matches under it. Collapsing
-// it takes the cursor from inside it onto it.
+// setExpanded stores whether the branch with key k is expanded. j is its
+// row, or -1 when it isn't shown. It reports whether the branch is shown
+// expanded afterwards, because a filter keeps a branch open while there are
+// matches under it. If the cursor is inside a branch being collapsed, it
+// moves onto the branch.
 func (m *Model) setExpanded(k string, j int, open bool) (shown bool) {
 	inside := !open && j >= 0 && m.cur > j && m.inside(m.cur, j)
 	if open {
@@ -920,15 +974,15 @@ func (m *Model) toggleExpand(j int) tea.Cmd {
 	return m.expand(j, !m.rowAt(j).has(rowExpanded))
 }
 
-// expand expands or collapses the branch on row j. Collapsing one with the
-// cursor inside moves the cursor onto it.
+// expand expands or collapses the branch on row j. If the cursor is inside a
+// branch being collapsed, it moves onto the branch.
 func (m *Model) expand(j int, open bool) tea.Cmd {
 	r := m.rowAt(j)
 	if !r.has(rowBranch) || r.has(rowExpanded) == open {
 		return nil
 	}
 	e := m.eventAt(j)
-	// A branch a filter opened to show the matches under it stays open.
+	// A branch that a filter opened to show the matches under it stays open.
 	if open == m.expanded[e.Key] || m.setExpanded(e.Key, j, open) != open {
 		return nil
 	}
@@ -950,8 +1004,9 @@ func (m *Model) inside(j, p int) bool {
 	return false
 }
 
-// Expand expands the branch under the cursor, or moves into the one it is
-// on when it's expanded already.
+// Expand expands the branch under the cursor. If the branch is already
+// expanded, the cursor moves to the first of its children that it can rest
+// on.
 func (m *Model) Expand() tea.Cmd {
 	if m.cur < 0 {
 		return nil
@@ -963,8 +1018,8 @@ func (m *Model) Expand() tea.Cmd {
 	case !r.has(rowExpanded):
 		return m.expand(m.cur, true)
 	}
-	// Into it, onto the first of its children the cursor can rest on,
-	// past the rows of any child that can't take it.
+	// Go to the first direct child the cursor can rest on. A child it can't
+	// rest on may have rows of its own, which are passed over too.
 	for j := m.cur + 1; j < m.count() && m.rowAt(j).depth > r.depth; j++ {
 		if m.rowAt(j).parent == m.cur && !m.skip(j) {
 			return m.MoveTo(j, 1)
@@ -973,15 +1028,15 @@ func (m *Model) Expand() tea.Cmd {
 	return nil
 }
 
-// Collapse collapses the branch under the cursor, or moves to the parent of
-// the item it is on.
+// Collapse collapses the branch under the cursor. If there's nothing to
+// collapse there, the cursor moves to the item's parent.
 func (m *Model) Collapse() tea.Cmd {
 	if m.cur < 0 {
 		return nil
 	}
 	r := m.rowAt(m.cur)
-	// A branch the filter opened to show the matches under it, rather than
-	// one that was expanded, stays open.
+	// Only a branch that was expanded itself is collapsed. One that a filter
+	// opened to show the matches under it stays open.
 	if r.has(rowExpanded) && m.expanded[m.keyAt(m.cur)] {
 		return m.expand(m.cur, false)
 	}
@@ -991,8 +1046,9 @@ func (m *Model) Collapse() tea.Cmd {
 	return nil
 }
 
-// typeAhead moves the cursor to the next item starting with what's been
-// typed, with s typed now, reporting whether it took s.
+// typeAhead adds s to what's been typed, and moves the cursor to the next
+// item that starts with it. It reports whether it used s, which is always
+// true.
 func (m *Model) typeAhead(s string) (tea.Cmd, bool) {
 	prefix, next := m.typed.Type(time.Now(), s)
 	from := m.cur

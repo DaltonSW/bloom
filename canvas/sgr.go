@@ -13,9 +13,10 @@ import (
 )
 
 // appendStyleDiff appends the escape sequence that changes the style from
-// from to to, the same bytes as [uv.StyleDiff], without the allocations it
-// makes for each change, which a frame makes thousands of. to must differ
-// from from and not be zero.
+// from to to. The two must differ, and to must not be the zero style.
+//
+// It appends the same bytes as [uv.StyleDiff], without the allocations that
+// StyleDiff makes for each change. A frame has thousands of changes.
 func appendStyleDiff(b []byte, from, to *uv.Style) []byte {
 	b = append(b, "\x1b["...)
 	start := len(b)
@@ -26,8 +27,8 @@ func appendStyleDiff(b []byte, from, to *uv.Style) []byte {
 	return append(b, 'm')
 }
 
-// param appends p to the parameters of an escape sequence that start at
-// index start of b.
+// param appends the parameter p to b, after a separator if it is not the
+// first. start is the index in b where the sequence's parameters start.
 func param(b []byte, start int, p string) []byte {
 	if len(b) > start {
 		b = append(b, ';')
@@ -35,8 +36,8 @@ func param(b []byte, start int, p string) []byte {
 	return append(b, p...)
 }
 
-// appendColorDiff appends the parameters that change a color for kind from
-// from to to, if they differ.
+// appendColorDiff appends the parameters that change the color of the given
+// kind from from to to. It appends nothing if the colors are equal.
 func appendColorDiff(b []byte, start int, from, to color.Color, kind colorKind) []byte {
 	if colorEqual(from, to) {
 		return b
@@ -48,8 +49,9 @@ func appendColorDiff(b []byte, start int, from, to color.Color, kind colorKind) 
 }
 
 // appendAttrDiff appends the parameters that change the attributes and
-// underline from from to to, in the order uv.StyleDiff writes them: the
-// resets first, where bold and faint share one, and so do the blinks.
+// underline from from to to. It writes them in the same order as
+// uv.StyleDiff, with the resets first. Bold and faint share one reset, and so
+// do the two blinks.
 func appendAttrDiff(b []byte, start int, from, to *uv.Style) []byte {
 	changed := from.Attrs ^ to.Attrs
 	set := func(a uint8) bool { return to.Attrs&a != 0 }
@@ -120,7 +122,8 @@ func appendAttrDiff(b []byte, start int, from, to *uv.Style) []byte {
 }
 
 // styleEqual reports whether a and b are the same style, as [uv.Style.Equal]
-// does, comparing the cheap fields first and blended colors directly.
+// does. To be faster, it compares the cheap fields first, and compares
+// blended colors directly.
 func styleEqual(a, b *uv.Style) bool {
 	if a.Attrs != b.Attrs || a.Underline != b.Underline {
 		return false
@@ -128,9 +131,9 @@ func styleEqual(a, b *uv.Style) bool {
 	return colorEqual(a.Fg, b.Fg) && colorEqual(a.Bg, b.Bg) && colorEqual(a.UnderlineColor, b.UnderlineColor)
 }
 
-// colorEqual reports whether a and b are the same color, as ultraviolet
-// compares them: by their 16-bit channels, with a fast path for the color
-// type blended colors have.
+// colorEqual reports whether a and b are the same color. It compares their
+// 16-bit channels, as ultraviolet does, with a fast path for [color.RGBA],
+// which is the type of blended colors.
 func colorEqual(a, b color.Color) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -145,7 +148,7 @@ func colorEqual(a, b color.Color) bool {
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
-// colorKind is what a color in an escape sequence is for.
+// colorKind is what a color in an escape sequence applies to.
 type colorKind uint8
 
 const (
@@ -154,8 +157,8 @@ const (
 	colorUnderline
 )
 
-// appendColor appends the parameters that set c for kind, as package ansi
-// writes them.
+// appendColor appends the parameters that set the color of the given kind to
+// c, as package ansi writes them. If c is nil, they reset the color.
 func appendColor(b []byte, c color.Color, kind colorKind) []byte {
 	if c == nil {
 		return append(b, [...]string{"39", "49", "59"}[kind]...)
@@ -184,7 +187,7 @@ func appendColor(b []byte, c color.Color, kind colorKind) []byte {
 	return strconv.AppendUint(append(b, ';'), uint64(shift(bl)), 10)
 }
 
-// shift turns a 16-bit color channel into 8 bits, as package ansi does.
+// shift converts a 16-bit color channel to 8 bits, as package ansi does.
 func shift(x uint32) uint32 {
 	if x > 0xff {
 		x >>= 8

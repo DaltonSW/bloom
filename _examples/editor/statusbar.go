@@ -12,13 +12,14 @@ import (
 	"bloomfx.dev/petals/help"
 )
 
-// statusbar is the two lines under the text: what happened last, beside
-// where the caret is, what the last edit cost and whether lines wrap, and
-// then the keys. The model builds one each frame.
+// statusbar is the two lines under the text. The first shows what happened
+// last on the left. On its right are the caret's position, how long the last
+// edit took, and whether lines wrap. The second line shows the keys. The
+// model builds a statusbar for each frame.
 type statusbar struct {
 	st     *styles
 	status string
-	bar    *help.Bar // the keys, as the last line shows them
+	bar    *help.Bar // the key hints, on the last line
 	text   *textarea
 }
 

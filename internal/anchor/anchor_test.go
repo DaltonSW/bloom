@@ -46,8 +46,9 @@ func TestPlace(t *testing.T) {
 		{"bottom right flips both", rect(22, 8, 4, 1), 6, 3, fx.BottomRight, Start, image.Pt(16, 5), fx.TopLeft, image.Pt(22, 8)},
 		{"top left flips both", rect(3, 1, 4, 1), 6, 3, fx.TopLeft, Start, image.Pt(7, 2), fx.BottomRight, image.Pt(23, 8)},
 
-		// Room on neither side: the side with more room, preferring the one
-		// asked for, with the room it has there.
+		// Room on neither side: the box goes on the side with more room,
+		// preferring the one asked for. The room returned is what it has
+		// there.
 		{"bottom fits nowhere", rect(10, 4, 4, 1), 6, 6, fx.Bottom, Start, image.Pt(10, 5), fx.Bottom, image.Pt(30, 5)},
 		{"top fits nowhere", rect(10, 4, 4, 1), 6, 6, fx.Top, Start, image.Pt(10, 5), fx.Bottom, image.Pt(30, 5)},
 		{"top fits nowhere, more room", rect(10, 6, 4, 1), 6, 7, fx.Top, Start, image.Pt(10, 0), fx.Top, image.Pt(30, 6)},
@@ -82,10 +83,10 @@ func TestPlaceMirrorsOffset(t *testing.T) {
 		want   image.Point
 		placed fx.Direction
 	}{
-		// A gap of a row below the node, kept above it once flipped.
+		// A gap of one row below the node is kept above it after a flip.
 		{"below", image.Rect(10, 2, 14, 3), image.Pt(10, 4), fx.Bottom},
 		{"flipped", image.Rect(10, 7, 14, 8), image.Pt(10, 3), fx.Top},
-		// The offset counts toward fitting: the box fits below without it.
+		// The offset counts toward fitting. The box fits below without it.
 		{"offset past the edge", image.Rect(10, 6, 14, 7), image.Pt(10, 2), fx.Top},
 	}
 	for _, tt := range tests {
@@ -93,7 +94,7 @@ func TestPlaceMirrorsOffset(t *testing.T) {
 		if at != tt.want || placed != tt.placed {
 			t.Errorf("%s: at %v on side %d, want %v on side %d", tt.name, at, placed, tt.want, tt.placed)
 		}
-		// On places it the same, on the side Place chose.
+		// On places the box in the same place, given the side Place chose.
 		if got := On(tt.target, area, size, fx.Bottom, placed, gap, Start); got != tt.want {
 			t.Errorf("%s: On placed it at %v, want %v", tt.name, got, tt.want)
 		}

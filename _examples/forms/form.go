@@ -13,7 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// fields are the labels and placeholders of the form's inputs.
+// fields are the labels and placeholders of the form's inputs, by ID.
 var fields = map[bloom.ID]struct { //nolint:exhaustive // Only inputs have labels.
 	label       string
 	placeholder string
@@ -28,18 +28,18 @@ var languages = []string{
 	"Haskell", "OCaml", "Elixir", "Gleam", "Kotlin",
 }
 
-// form is the profile form: its inputs, the language's a combo, which
-// suggests languages in a menu that floats below it, and its buttons.
+// form is the profile form, with its inputs and buttons. The language input
+// is a combo, which suggests languages in a menu that floats below it.
 type form struct {
 	st       styles
-	focus    *bloom.Focus // the model's, which moves between the inputs and buttons
+	focus    *bloom.Focus // the model's focus, which moves between the inputs and buttons
 	inputs   map[bloom.ID]*input.Text
 	language *dropdown.Combo[string]
 	buttons  struct{ reset, save *control.Button }
 }
 
-// newForm returns the form, its inputs and buttons taking focus from focus.
-// Its save button runs save.
+// newForm returns the form. Its inputs and buttons share focus, and its save
+// button runs save.
 func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
 	f := &form{st: st, focus: focus, inputs: map[bloom.ID]*input.Text{}}
 	f.buttons.reset = newButton(style.Neutral, focus, buttonReset, f.reset)
@@ -51,15 +51,16 @@ func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
 	for i, l := range languages {
 		opts[i] = dropdown.Option[string]{Value: l}
 	}
-	// Enter picks the language under the cursor, the ghost text of the one
-	// that starts with what's typed shows after it, and a language that
-	// isn't one of them goes back as the focus leaves.
+	// Enter picks the language under the cursor. The rest of the language
+	// that starts with what is typed shows as ghost text after it. When the
+	// focus leaves, text that isn't one of the languages is replaced by the
+	// last one picked.
 	f.language = dropdown.NewCombo(opts...).SetID(fieldLanguage).FocusFrom(focus).
 		Placeholder(fields[fieldLanguage].placeholder)
 	return f
 }
 
-// value is what was typed into input id.
+// value returns what is typed in the input with ID id.
 func (f *form) value(id bloom.ID) string {
 	if id == fieldLanguage {
 		return f.language.Text()
@@ -67,8 +68,9 @@ func (f *form) value(id bloom.ID) string {
 	return f.inputs[id].Value()
 }
 
-// Update gives the form's inputs every message: the one with focus, for text
-// the terminal pastes, and the language, so it sees the focus leave.
+// Update passes msg to the inputs that need it. The input with focus needs
+// text pasted in the terminal. The language combo needs every message, so
+// that it notices the focus leaving.
 func (f *form) Update(msg tea.Msg, frame *bloom.Frame) tea.Cmd {
 	cmd, _ := f.language.Update(msg, frame)
 	if in, ok := f.inputs[f.focus.Current()]; ok {
@@ -88,7 +90,7 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 	).Gap(1))
 }
 
-// reset empties the form.
+// reset empties the form, and moves the focus to the first input.
 func (f *form) reset() tea.Cmd {
 	for _, in := range f.inputs {
 		in.SetValue("")
@@ -98,7 +100,7 @@ func (f *form) reset() tea.Cmd {
 	return nil
 }
 
-// field is the input with ID id, with its label in a column of their own.
+// field returns input in with its label, which has a column of its own.
 func (f *form) field(id bloom.ID, in bloom.Child) bloom.Child {
 	return bloom.Row(
 		bloom.Fixed(10, bloom.Text(fields[id].label).Style(f.st.label)),

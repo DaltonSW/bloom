@@ -12,15 +12,16 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// rgb is an opaque color in sRGB, each channel from 0 to 1. The deriver
-// works in it, and in OKLab for mixing, so a mix halfway between two colors
-// looks halfway between them.
+// rgb is an opaque color in sRGB, with each channel from 0 to 1. The deriver
+// works in rgb but mixes colors in OKLab, so that a mix halfway between two
+// colors looks halfway between them.
 type rgb struct{ r, g, b float64 }
 
 // black is the dark end of the lightness scale.
 var black = rgb{}
 
-// rgbOf converts c, ignoring its alpha. nil is black.
+// rgbOf converts c, ignoring its alpha. A nil or fully transparent color
+// is black.
 func rgbOf(c color.Color) rgb {
 	if c == nil {
 		return black
@@ -29,7 +30,8 @@ func rgbOf(c color.Color) rgb {
 	if a == 0 {
 		return black
 	}
-	// Undo the premultiplied alpha, so a translucent color keeps its hue.
+	// Undo the premultiplied alpha, so that a translucent color keeps
+	// its hue.
 	return rgb{float64(r) / float64(a), float64(g) / float64(a), float64(b) / float64(a)}
 }
 
@@ -39,8 +41,8 @@ func (c rgb) RGBA() (r, g, b, a uint32) {
 		uint32(math.Round(clamp01(c.b) * 0xffff)), 0xffff
 }
 
-// color is c as a color for a style, 8 bits a channel, as the terminal draws
-// it.
+// color returns c as a color for a style. It has 8 bits per channel, as the
+// terminal draws it.
 func (c rgb) color() color.Color {
 	return color.RGBA{R: to8(c.r), G: to8(c.g), B: to8(c.b), A: 0xff}
 }
@@ -63,7 +65,8 @@ func fromLinear(v float64) float64 {
 	return 1.055*math.Pow(v, 1/2.4) - 0.055
 }
 
-// lab is a color in OKLab: lightness, then two axes of hue.
+// lab is a color in OKLab. l is the lightness, and a and b are the two axes
+// that give the hue.
 type lab struct{ l, a, b float64 }
 
 func (c rgb) lab() lab {
@@ -90,13 +93,13 @@ func (o lab) rgb() rgb {
 	}
 }
 
-// chroma is how colorful c is, in OKLCh: about 0 for a gray.
+// chroma returns how colorful c is, in OKLCh. It is about 0 for a gray.
 func (c rgb) chroma() float64 {
 	o := c.lab()
 	return math.Hypot(o.a, o.b)
 }
 
-// mix is c moved t of the way to o, in OKLab.
+// mix returns c moved t of the way to o, in OKLab.
 func (c rgb) mix(o rgb, t float64) rgb {
 	switch {
 	case t <= 0:
@@ -108,18 +111,18 @@ func (c rgb) mix(o rgb, t float64) rgb {
 	return lab{l: a.l + (b.l-a.l)*t, a: a.a + (b.a-a.a)*t, b: a.b + (b.b-a.b)*t}.rgb()
 }
 
-// distance is how far apart c and o look, in OKLab.
+// distance returns how different c and o look, as their distance in OKLab.
 func (c rgb) distance(o rgb) float64 {
 	a, b := c.lab(), o.lab()
 	return math.Sqrt((a.l-b.l)*(a.l-b.l) + (a.a-b.a)*(a.a-b.a) + (a.b-b.b)*(a.b-b.b))
 }
 
-// luminance is c's relative luminance, as WCAG defines it.
+// luminance returns c's relative luminance, as WCAG defines it.
 func (c rgb) luminance() float64 {
 	return 0.2126*toLinear(c.r) + 0.7152*toLinear(c.g) + 0.0722*toLinear(c.b)
 }
 
-// contrast is the WCAG contrast ratio between c and o, from 1 to 21.
+// contrast returns the WCAG contrast ratio between c and o, from 1 to 21.
 func (c rgb) contrast(o rgb) float64 {
 	x, y := c.luminance(), o.luminance()
 	if x < y {
@@ -128,12 +131,14 @@ func (c rgb) contrast(o rgb) float64 {
 	return (x + 0.05) / (y + 0.05)
 }
 
-// dark reports whether c is a dark color, one that light text reads on.
+// dark reports whether c is a dark color, which light text is readable on.
 func (c rgb) dark() bool { return c.luminance() < 0.18 }
 
-// guard is c moved in lightness, keeping its hue, until it contrasts with
-// under by at least ratio: away from under first, then the other way if that
-// runs out of room. A color that already passes is returned as is.
+// guard returns c with its lightness changed until its contrast with under
+// is at least ratio. The hue is kept. The lightness moves away from under
+// first, and then the other way if there isn't enough room. A color that
+// already passes is returned as is. If neither way reaches ratio, the result
+// is the color with the most contrast.
 func (c rgb) guard(under rgb, ratio float64) rgb {
 	if ratio <= 0 || c.contrast(under) >= ratio {
 		return c
@@ -167,8 +172,9 @@ func (c rgb) walk(under rgb, ratio, dir float64) (rgb, bool) {
 	return out, false
 }
 
-// readable is c mixed toward toward by up to t, as far as text still keeps
-// ratio on it.
+// readable returns c mixed with the color toward, by a share of at most t.
+// It uses a smaller share if text would otherwise fall below a contrast of
+// ratio on the result, and returns c if no share works.
 func (c rgb) readable(toward, text rgb, t, ratio float64) rgb {
 	for ; t > 0.005; t -= 0.01 {
 		if out := c.mix(toward, t); text.contrast(out) >= ratio {
@@ -178,8 +184,8 @@ func (c rgb) readable(toward, text rgb, t, ratio float64) rgb {
 	return c
 }
 
-// same reports whether a and b draw the same: both the terminal's default
-// (nil), or the same color.
+// same reports whether a and b are drawn the same. They are if both are nil,
+// the terminal's default, or if both are the same color.
 func same(a, b color.Color) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -189,11 +195,14 @@ func same(a, b color.Color) bool {
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
-// index256 is c snapped to the nearest of the 256-color palette's own 240
-// colors, as it looks: a dark gray-blue stays a gray rather than turning
-// navy, as it can matched by RGB. The first 16 are left out, as they're
-// whatever the terminal makes them. c is rounded to 8 bits a channel first,
-// as the palette keeps it, so a color snaps the same before and after.
+// index256 returns the color of the 256-color palette that looks closest to
+// c. Only the palette's 240 fixed colors are used, because the first 16 are
+// whatever the terminal makes them.
+//
+// Colors are compared in OKLab. A dark gray-blue then stays a gray, where a
+// match by RGB can turn it navy. c is first rounded to 8 bits per channel,
+// as a palette stores it, so that a color gives the same result before and
+// after it is stored.
 func index256(c rgb) ansi.IndexedColor {
 	want := rgbOf(c.color()).lab()
 	best, bestD := 16, math.Inf(1)
@@ -206,8 +215,8 @@ func index256(c rgb) ansi.IndexedColor {
 	return ansi.IndexedColor(best) //nolint:gosec // 16-255
 }
 
-// lab256 is the 256-color palette's colors 16 to 255, in OKLab: the 6×6×6
-// cube, then the gray ramp.
+// lab256 holds colors 16 to 255 of the 256-color palette, in OKLab. They are
+// the 6×6×6 cube followed by the gray ramp.
 var lab256 = sync.OnceValue(func() (out [240]lab) {
 	for i := range out {
 		out[i] = rgbOf(ansi.IndexedColor(i + 16)).lab() //nolint:gosec // 16-255

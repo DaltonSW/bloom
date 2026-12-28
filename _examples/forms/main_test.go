@@ -26,24 +26,25 @@ func TestForms(t *testing.T) {
 		t.Fatalf("the cursor is not in the email input: %v", c)
 	}
 
-	// The dropdown is anchored below the language input; enter picks.
+	// The language menu is anchored below its input, and enter picks
+	// from it.
 	h.Key("tab").Type("l").Wait("Haskell").Wait("Gleam").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Type("e").Wait("Gleam").WaitNot("Haskell").Sleep(demo.Hold(400 * time.Millisecond))
 	h.Key("enter").WaitNot("start typing").Sleep(demo.Hold(300 * time.Millisecond))
 
-	// Saving asks once; the first save goes through.
+	// The first save asks only once, then goes through.
 	h.Key("tab").Key("tab").Wait("focus: save").Key("enter").Wait("Save profile?").Wait("in the form: false")
 	h.Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("tab").Wait("focus: cancel").Key("tab").Wait("focus: confirm").Key("enter")
 	h.Wait("Profile saved").Wait("focus: save").Sleep(demo.Hold(800 * time.Millisecond))
 	h.WaitNot("Profile saved") // the toast hides itself, which keeps the snapshot below steady
 
-	// The second save asks again, on top.
+	// The second save asks again, in a dialog on top.
 	h.Key("enter").Wait("Save profile?").Sleep(demo.Hold(800 * time.Millisecond))
 	h.Key("enter").Wait("Overwrite the saved profile?").Wait("dialogs open: 2").Sleep(1 * time.Second)
 	h.AssertSnapshot(snapshot.WithSuffix("stacked"))
 
-	// esc closes the top dialog, a click outside the next.
+	// Esc closes the top dialog, and a click outside closes the next one.
 	h.Key("esc").WaitNot("Overwrite the saved profile?").Wait("focus: confirm").Sleep(demo.Hold(1 * time.Second))
 	h.LeftClick(1, 1).WaitNot("Save profile?").Wait("focus: save").Sleep(demo.Hold(600 * time.Millisecond))
 

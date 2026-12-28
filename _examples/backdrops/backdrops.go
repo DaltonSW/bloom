@@ -44,8 +44,8 @@ var screens = []backdrop{
 	},
 }
 
-// dialogs are the backdrops of the dialog, which change the screen beneath
-// it.
+// dialogs are the backdrops of the dialog. Each one changes the screen
+// beneath the dialog.
 var dialogs = []backdrop{
 	{
 		name:  "Dim",

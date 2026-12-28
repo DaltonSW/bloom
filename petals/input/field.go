@@ -18,28 +18,29 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// ErrRequired is the error of a required input left blank.
+// ErrRequired is the error of a required input whose value is blank.
 var ErrRequired = errors.New("required")
 
-// ChangeMsg is the value changed by the user, as an input sends it without
-// an OnChange of its own.
+// ChangeMsg reports that the user changed an input's value. The input sends
+// it when OnChange isn't set.
 type ChangeMsg struct {
-	// ID is the input's.
+	// ID is the input's ID.
 	ID    bloom.ID
 	Value string
 }
 
-// SubmitMsg is a valid value submitted, as an input sends it without an
-// OnSubmit of its own.
+// SubmitMsg reports that a valid value was submitted. The input sends it
+// when OnSubmit isn't set.
 type SubmitMsg struct {
-	// ID is the input's.
+	// ID is the input's ID.
 	ID    bloom.ID
 	Value string
 }
 
-// field is what the inputs share: the text being edited, how it looks, its
-// label, placeholder and counter, its validation, and its focus. [Text] and
-// [Area] embed it, and set it through methods of their own, which chain.
+// field is what [Text] and [Area] share: the text being edited, its look,
+// label, placeholder and counter, its validation, and its focus. Both embed
+// it, and wrap it in methods of their own that return their own type for
+// chaining.
 type field struct {
 	id     bloom.ID
 	ed     *textedit.Model
@@ -52,11 +53,12 @@ type field struct {
 
 	validate func(value string) error
 	err      error
-	errFor   *string // the value SetErr's error is for, kept until it changes
+	errFor   *string // the value that SetErr's error is for, kept until the value changes
 
-	// shown is set once the error shows whatever the focus: the value was
-	// submitted or checked. Before then, it shows once the focus has left
-	// since the value was last edited, during editing.
+	// shown is set once the value was submitted or checked, and the error then
+	// shows whether or not the input has focus. Before that, the error shows
+	// only once the focus has left since the last edit. edited is set after the
+	// first edit, and editing is the focus session of the last edit.
 	shown   bool
 	edited  bool
 	editing bloom.FocusSession
@@ -65,31 +67,33 @@ type field struct {
 	focused bool
 
 	pos   bloom.ViewportPos // where the text is scrolled to
-	wheel int               // rows, or columns, a step of the wheel scrolls; 0 for the Root's
+	wheel int               // rows, or columns in a Text, for each step of the wheel; 0 for the Root's
 
 	onChange func(ChangeMsg) tea.Cmd
 	onSubmit func(SubmitMsg) tea.Cmd
 	extra    []key.Handler
-	first    []key.Handler // run before the input's own, from Intercept
+	first    []key.Handler // run before the input's own; see Intercept
 }
 
 func newField(prefix string, ed *textedit.Model) field {
 	return field{id: bloom.NewID(prefix), ed: ed, focused: true}
 }
 
-// ID returns the input's ID, the ID of its field's node in the frame, which
-// takes focus and which floats, such as completions, anchor to.
+// ID returns the input's ID, which is also the ID of its field's node in the
+// frame. The node takes the focus. Anchor floats to it, for example a list
+// of completions.
 func (m *field) ID() bloom.ID { return m.id }
 
-// TextID returns the ID of the viewport the text is drawn in, inside the
-// field, such as for a [bloom.ScrollbarOf] drawn outside the input.
+// TextID returns the ID of the viewport inside the field that the text is
+// drawn in. Use it, for example, for a [bloom.ScrollbarOf] drawn outside the
+// input.
 func (m *field) TextID() bloom.ID { return m.id.Sub("text") }
 
 // Value returns the text in the input.
 func (m *field) Value() string { return m.ed.Value() }
 
-// Editor returns the text being edited, for moving its caret, selecting,
-// and setting how cutting and pasting reach the clipboard.
+// Editor returns the model of the text being edited. Use it to move the
+// caret, to select, and to set how cutting and pasting reach the clipboard.
 func (m *field) Editor() *textedit.Model { return m.ed }
 
 // IsDisabled reports whether the input is disabled.
@@ -98,7 +102,8 @@ func (m *field) IsDisabled() bool { return m.disabled }
 // IsRequired reports whether the input needs a value.
 func (m *field) IsRequired() bool { return m.required }
 
-// disable sets whether the input is disabled, taking the focus from it.
+// disable sets whether the input is disabled. Disabling it takes its focus
+// away.
 func (m *field) disable(on bool) {
 	m.disabled = on
 	if on {
@@ -106,19 +111,19 @@ func (m *field) disable(on bool) {
 	}
 }
 
-// Check returns the value's error, if any, and shows it from now on, such
-// as when a form is submitted.
+// Check validates the value and returns its error, if any. The error shows
+// from now on. Call it, for example, when a form is submitted.
 func (m *field) Check() error {
 	m.check()
 	m.shown = true
 	return m.err
 }
 
-// Err returns the value's error, whether it shows yet or not.
+// Err returns the value's error, whether or not it shows yet.
 func (m *field) Err() error { return m.err }
 
-// setErr sets the value's error, which lasts until the value changes, and
-// shows it.
+// setErr sets the value's error and shows it. The error lasts until the
+// value changes.
 func (m *field) setErr(err error) {
 	m.err, m.errFor, m.shown = err, nil, err != nil || m.shown
 	if err != nil {
@@ -135,8 +140,8 @@ func (m *field) ShowsErr() bool {
 	return m.shown || m.edited && !m.editingHolds()
 }
 
-// editingHolds reports whether the focus hasn't left since the value was
-// last edited.
+// editingHolds reports whether the input has kept the focus since the value
+// was last edited.
 func (m *field) editingHolds() bool {
 	if m.focus != nil {
 		return m.focus.Holds(m.editing)
@@ -144,8 +149,8 @@ func (m *field) editingHolds() bool {
 	return m.focused
 }
 
-// check runs the validation, keeping its error for Err, unless the error is
-// SetErr's, which lasts until the value changes.
+// check validates the value and keeps the error for Err. It keeps an error
+// from SetErr as it is until the value changes.
 func (m *field) check() {
 	if m.errFor != nil && *m.errFor == m.Value() {
 		return
@@ -179,7 +184,7 @@ func (m *field) Blur() {
 	}
 	m.focused = false
 	m.ed.ClearSelection()
-	// Leaving after an edit shows the error, as the shared focus does.
+	// Show the error after an edit, as when the model's focus moves away.
 	m.shown = m.shown || m.edited
 }
 
@@ -194,8 +199,8 @@ func (m *field) Focused() bool {
 	return m.focused
 }
 
-// scroll keeps the caret in sight, given f, the frame the input was last
-// drawn in.
+// scroll scrolls the text to keep the caret in sight. f is the frame the
+// input was last drawn in.
 func (m *field) scroll(f *bloom.Frame) {
 	if f == nil {
 		return
@@ -205,7 +210,7 @@ func (m *field) scroll(f *bloom.Frame) {
 	}
 }
 
-// submit sends the value, once it's valid.
+// submit checks the value, and sends it if it's valid.
 func (m *field) submit() tea.Cmd {
 	if m.Check() != nil {
 		return nil
@@ -219,7 +224,8 @@ func (m *field) submit() tea.Cmd {
 
 // changed runs after the user changes the value.
 func (m *field) changed() tea.Cmd {
-	// An edit after the focus came back shows the error the leaving did.
+	// If the focus left and came back since the last edit, the error has
+	// already shown. Keep showing it during this edit.
 	if m.edited && !m.editingHolds() {
 		m.shown = true
 	}
@@ -235,8 +241,8 @@ func (m *field) changed() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// count is the counter, how many characters the value holds, of its
-// limit, and its style.
+// count returns the counter's text and style. The text is how many
+// characters the value has, and the limit if there is one.
 func (m *field) count(st *Styles) (string, lipgloss.Style) {
 	n, limit := m.ed.Count(), m.ed.MaxLen()
 	s, cs := strconv.Itoa(n), st.Counter
@@ -249,19 +255,20 @@ func (m *field) count(st *Styles) (string, lipgloss.Style) {
 	return s, cs
 }
 
-// keyed gives node the handlers hs, and with the model's focus, makes it
-// take focus, as the input is now: a disabled input takes neither keys nor
-// focus.
+// keyed puts the handlers hs on node, and with the model's focus, lets node
+// be focused. A disabled input gets neither.
 func (m *field) keyed(node bloom.BoxNode, hs func() []key.Handler) bloom.BoxNode {
 	switch {
 	case m.disabled:
 	case m.focus != nil:
-		// A click on it focuses it, with the model's focus: the Root moves
-		// that as the button goes down, and gives it keys while it has it.
+		// With the model's focus, a click focuses the node. The Root moves the
+		// focus when the button goes down, and gives the node keys while it has
+		// the focus.
 		return node.Keys(hs()...).Focusable()
 	case m.focused:
-		// Without the model's focus, the node can't take it, so it takes
-		// keys wherever the focus is: only while the input is focused.
+		// Without the model's focus, the node can't be focused, so it would get
+		// keys wherever the focus is. Give it keys only while the input is
+		// focused.
 		return node.Keys(hs()...)
 	}
 	return node

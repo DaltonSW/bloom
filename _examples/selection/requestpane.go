@@ -26,8 +26,9 @@ var request = []field{
 const failure = "payments did not answer within 1000ms while refunding order 1042 " +
 	"(attempt 1 of 3); the refund will be retried in 2s with the same idempotency key rfnd_7Hc2Lq9xVb"
 
-// requestPane is the request, as one selectable column of fields, a value
-// beside its label, and the error it failed with under them.
+// requestPane shows the request as one selectable column. Each field has its
+// value beside its label, and the error the request failed with is under the
+// fields.
 type requestPane struct{ st styles }
 
 func (r *requestPane) Layout(bloom.Context) bloom.Child {
@@ -42,9 +43,10 @@ func (r *requestPane) Layout(bloom.Context) bloom.Child {
 	rows = append(rows,
 		bloom.Fixed(1, nil),
 		bloom.Text("error").Style(r.st.label),
-		// Wrapped to the pane's width, but copied as the one line it is.
+		// Wrapped to the pane's width, but copied as one line.
 		bloom.Fill(bloom.Text(failure).Style(r.st.value)),
 	)
-	// The fields are selectable together, and the pane's border is not.
+	// Only the column is selectable, so a selection runs across the fields
+	// and leaves out the pane's border.
 	return r.st.pane("request", bloom.Column(rows...).ID("request").Selectable())
 }

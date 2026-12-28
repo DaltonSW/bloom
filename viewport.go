@@ -21,13 +21,13 @@ import (
 )
 
 // DefaultWheelStep is how many rows, or columns, a step of the mouse wheel
-// scrolls by default: a viewport given [ViewportNode.OnScroll], and what a
-// component scrolls by [Context.WheelStep]. [WithWheelStep] sets it for a
-// Root.
+// scrolls by default. It applies to a viewport given
+// [ViewportNode.OnScroll], and to a component that scrolls by
+// [Context.WheelStep]. [WithWheelStep] changes it for a Root.
 const DefaultWheelStep = 3
 
-// ViewportNode shows the lines of a [Buffer], as many as fit, from a
-// position kept in the model. Build one with [Viewport].
+// ViewportNode shows as many lines of a [Buffer] as fit, from a position
+// kept in the model. Build one with [Viewport].
 type ViewportNode struct {
 	meta
 
@@ -44,47 +44,52 @@ type ViewportNode struct {
 	caret     *Range
 	onCaret   func(sel Range) tea.Cmd
 	cursor    *tea.Cursor
-	wheel     int // rows, or columns, a step of the wheel scrolls; 0 for the Root's
+	wheel     int // rows, or columns, per step of the wheel; 0 uses the Root's step
 }
 
-// Viewport returns a viewport showing the lines of buf, from the start
-// until it is given a position with [ViewportNode.At]. It lays out and draws
-// only the lines in sight, however many the buffer holds, so a log of a
-// million lines costs no more to draw than one of a screenful, and costs
-// little more to append to.
+// Viewport returns a viewport showing the lines of buf. It starts at the
+// first line until it is given a position with [ViewportNode.At].
 //
-// It is as wide as its widest line and as tall as its lines, wrapped, and
-// is usually placed where it fills the space it is given, such as in a
-// [Fill] slot or a [Box]. [Frame.Viewport] tells where a frame showed it
-// scrolled to, and moves it from there, [ScrollbarOf] its ID makes a
+// It lays out and draws only the lines in sight, however many the buffer
+// holds. A log of a million lines costs no more to draw than one that fills
+// the screen, and little more to append to.
+//
+// Its natural size is as wide as its widest line and as tall as its lines,
+// wrapped. It is usually placed where it fills the space it is given, for
+// example in a [Fill] slot or a [Box].
+//
+// [Frame.Viewport] reports where a frame showed it scrolled to, and gives
+// the positions to move it to from there. [ScrollbarOf] its ID makes a
 // scrollbar for it, and [ViewportNode.OnScroll] scrolls it with the mouse.
 func Viewport(buf *Buffer) ViewportNode {
 	return ViewportNode{buf: buf}
 }
 
-// ViewportPos is where a [Viewport] is scrolled to: the line at its top,
-// and with wrapping, how many of that line's rows are above the top, so
-// that the same text stays at the top as its width changes. Keep it in the
-// model, and set it from what [Frame.Viewport] and [ViewportNode.OnScroll]
-// give, which have it clamped to the lines there are.
+// ViewportPos is where a [Viewport] is scrolled to. It holds the line at the
+// top and, when lines wrap, how many of that line's rows are above the top.
+// The same text therefore stays at the top when the width changes.
+//
+// Keep it in the model, and set it from what [Frame.Viewport] and
+// [ViewportNode.OnScroll] give. Those positions are already clamped to the
+// lines there are.
 type ViewportPos struct {
-	// Line is the line at the top. One past the last line or more, as with
-	// [ViewportEnd], shows the last of them.
+	// Line is the line at the top. A line past the last one, as in
+	// [ViewportEnd], shows the last lines.
 	Line int
-	// Row is how many rows of Line are above the top, while it wraps.
+	// Row is how many rows of Line are above the top, when it wraps.
 	Row int
-	// X is how many columns the lines are scrolled sideways, while they do
+	// X is how many columns the lines are scrolled sideways, when they do
 	// not wrap.
 	X int
 }
 
-// ViewportEnd is the position of a [Viewport] scrolled to its end, showing
-// its last line at its bottom, which stays at the end as lines are
-// appended. See [ViewportNode.Follow].
+// ViewportEnd is the position of a [Viewport] scrolled to its end, with its
+// last line at the bottom. A viewport at this position stays at the end as
+// lines are appended. See [ViewportNode.Follow].
 var ViewportEnd = ViewportPos{Line: math.MaxInt}
 
-// String returns "end" for [ViewportEnd], and otherwise the position's Line,
-// Row and X, all counted from 0, such as "120:0:0".
+// String returns "end" for [ViewportEnd]. Otherwise it returns the
+// position's Line, Row and X, all counted from 0, for example "120:0:0".
 func (p ViewportPos) String() string {
 	if p.AtEnd() {
 		return "end"
@@ -92,27 +97,27 @@ func (p ViewportPos) String() string {
 	return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Row) + ":" + strconv.Itoa(p.X)
 }
 
-// AtEnd reports whether p is the end of a viewport, as [ViewportEnd] is,
-// rather than a line of it.
+// AtEnd reports whether p is the end of a viewport, like [ViewportEnd],
+// rather than one of its lines.
 func (p ViewportPos) AtEnd() bool { return p.Line == math.MaxInt }
 
 // At sets where the viewport is scrolled to. A position past the end shows
-// the last of the lines, and the viewport never leaves space below its last
-// line while there are lines above its top to fill it.
+// the last lines. The viewport never leaves space below its last line while
+// there are lines above its top to fill it.
 func (n ViewportNode) At(pos ViewportPos) ViewportNode { n.pos = pos; return n }
 
 // WrapMode is how a [Viewport] fits lines wider than it is.
 type WrapMode uint8
 
 const (
-	// WrapNone shows lines whole, cut off at the viewport's right edge,
-	// and scrolled sideways with [ViewportPos.X]. It is the default.
+	// WrapNone does not wrap lines. They are cut off at the viewport's right
+	// edge, and scrolled sideways with [ViewportPos.X]. It is the default.
 	WrapNone = WrapMode(linebuf.None)
-	// WrapWords wraps lines at the spaces between words, and after
-	// hyphens, as a [Text] wraps, breaking a word only when it is
-	// wider than the viewport.
+	// WrapWords wraps lines at the spaces between words, and after hyphens,
+	// like a [Text]. It breaks a word only when the word is wider than the
+	// viewport.
 	WrapWords = WrapMode(linebuf.Words)
-	// WrapChars wraps lines at the viewport's width, wherever it falls.
+	// WrapChars wraps lines at the viewport's width, even inside a word.
 	WrapChars = WrapMode(linebuf.Chars)
 )
 
@@ -127,7 +132,8 @@ func (m WrapMode) String() string {
 }
 
 // styleSGR returns the escape sequence that sets the colors and attributes
-// of style, kept in c when it is not nil, or "" for a style that sets none.
+// of style, or "" for a style that sets none. The sequence is cached in c
+// when c is not nil.
 func styleSGR(c *linebuf.SGRs, style lipgloss.Style) string {
 	s := cellStyle(style)
 	if linebuf.ZeroStyle(&s) {
@@ -140,22 +146,24 @@ func styleSGR(c *linebuf.SGRs, style lipgloss.Style) string {
 // is [WrapNone].
 func (n ViewportNode) Wrap(mode WrapMode) ViewportNode { n.wrap = mode; return n }
 
-// Follow keeps the viewport at its end while it is there, as a terminal or
-// tail -f does: a position scrolled to its end, by the wheel or with the
-// methods of [ViewportView], is given as [ViewportEnd], which stays at the
-// end as lines are appended. Scrolled away from the end, it stays where it
-// is. Start it at ViewportEnd to follow from the start.
+// Follow keeps the viewport at its end as lines are appended, for as long as
+// it is at its end, as a terminal or tail -f does.
+//
+// When the wheel or a method of [ViewportView] scrolls to the end, the
+// position given is [ViewportEnd], which stays at the end as lines are
+// appended. Once scrolled away from the end, the viewport stays where it is.
+// Start it at ViewportEnd to follow from the start.
 func (n ViewportNode) Follow() ViewportNode { n.follow = true; return n }
 
 // GutterRow is a row of a [Viewport] that a gutter is drawn beside.
 type GutterRow struct {
-	// Line is the line the row shows, or -1 for a row below the last line,
-	// which shows none.
+	// Line is the line the row shows. It is -1 for a row below the last
+	// line, which shows no line.
 	Line int
 	// Continued is set for a row after the first of a line that wraps.
 	Continued bool
-	// Lines is how many lines the buffer has, such as to size line numbers
-	// by.
+	// Lines is how many lines the buffer has, for example to size line
+	// numbers.
 	Lines int
 }
 
@@ -163,17 +171,20 @@ type GutterRow struct {
 type gutter struct {
 	width   int
 	fn      func(GutterRow) string
-	numbers string // the style of line numbers, as escape sequences, when lines is set
+	numbers string // the style of the line numbers, as an escape sequence; used when lines is set
 	lines   bool
 }
 
-// Gutter draws a column width cells wide on the left of the lines, beside
-// them, with what fn returns for each row in sight, such as a marker for a
-// changed line or a breakpoint. Text wider than the gutter is cut off.
-// The column runs the viewport's full height: fn is also called for the
-// rows below the last line, with a Line of -1, such as to carry the
-// gutter's background down, or draw a "~". Gutters are drawn left to right
-// in the order given, and take their space from the lines.
+// Gutter draws a column width cells wide on the left of the lines. fn
+// returns what to show in it beside each row in sight, for example a marker
+// for a changed line or a breakpoint. Text wider than the gutter is cut off.
+//
+// The column runs the viewport's full height. fn is also called for the rows
+// below the last line, with a Line of -1, so that it can continue the
+// gutter's background or draw a "~".
+//
+// Gutters are drawn left to right in the order given, and take their space
+// from the lines.
 func (n ViewportNode) Gutter(width int, fn func(row GutterRow) string) ViewportNode {
 	if width <= 0 || fn == nil {
 		return n
@@ -182,31 +193,34 @@ func (n ViewportNode) Gutter(width int, fn func(row GutterRow) string) ViewportN
 	return n
 }
 
-// LineNumbers draws the number of each line, from 1, in a gutter on the
-// left as wide as the largest number and a space, drawn in style's colors
-// and attributes. Rows that continue a wrapped line, and those below the
-// last line, have none, but are drawn in style.
+// LineNumbers draws the number of each line, counted from 1, in a gutter on
+// the left. The gutter is as wide as the largest number plus a space, and is
+// drawn in style's colors and attributes. Rows that continue a wrapped line,
+// and rows below the last line, show no number but are still drawn in style.
 func (n ViewportNode) LineNumbers(style lipgloss.Style) ViewportNode {
 	n.gutters = append(slices.Clip(n.gutters), gutter{numbers: styleSGR(nil, style), lines: true})
 	return n
 }
 
-// Mark is part of a line drawn in a style of its own, such as a match of a
-// search, as a function given to [ViewportNode.Marks] returns it.
+// Mark is part of a line drawn in a style of its own, for example a match of
+// a search. The function given to [ViewportNode.Marks] returns the marks of
+// a line.
 type Mark struct {
-	// Start and End are the bytes of the line's text that are marked, End
-	// exclusive, as [regexp.Regexp.FindAllStringIndex] gives them for the
-	// text the function is given.
+	// Start and End are the bytes of the line's text to mark, with End
+	// exclusive. [regexp.Regexp.FindAllStringIndex] gives them in this form
+	// for the text the function is given.
 	Start, End int
-	// Style's colors and attributes are drawn over the text marked.
+	// Style holds the colors and attributes drawn over the marked text.
 	Style lipgloss.Style
 }
 
-// Marks draws parts of lines in styles of their own, such as the matches of
-// a search, as fn returns them. It is given each line in sight as it is
-// drawn, with the line's text without styles, as [Buffer.Text] gives it,
-// so that it costs nothing for lines out of sight. A mark that overlaps
-// one before it is not drawn.
+// Marks draws parts of lines in styles of their own, for example the matches
+// of a search. fn returns the marks of a line. A mark that overlaps one
+// before it is not drawn.
+//
+// fn is called for each line in sight as it is drawn, so lines out of sight
+// cost nothing. It is given the line's text without styles, as [Buffer.Text]
+// returns it.
 func (n ViewportNode) Marks(fn func(line int, text string) []Mark) ViewportNode {
 	n.marks = fn
 	return n
@@ -231,105 +245,126 @@ func MarkMatches(re *regexp.Regexp, style lipgloss.Style) func(line int, text st
 	}
 }
 
-// Style draws the viewport's lines, and its rows below them, in the colors
-// and attributes of style, under their own styles, those of
-// [ViewportNode.LineStyle], and their marks. Its padding, borders, and
-// margins are not drawn: put the viewport in a [Box] for those.
+// Style draws the viewport's lines, and the rows below them, in the colors
+// and attributes of style. The lines' own styles, those of
+// [ViewportNode.LineStyle], and marks are drawn over it. Its padding,
+// borders, and margins are not drawn. Put the viewport in a [Box] for those.
 func (n ViewportNode) Style(style lipgloss.Style) ViewportNode {
 	n.style = styleSGR(nil, style)
 	return n
 }
 
 // LineStyle draws each line in sight in the colors and attributes of the
-// style fn returns for it, under the line's own and its marks, across the
-// whole width of the viewport, such as to show the line under a cursor. It
-// is called only for lines in sight.
+// style fn returns for it, for example to show the line under a cursor. The
+// style covers the whole width of the viewport, and the line's own styles
+// and marks are drawn over it. fn is called only for lines in sight.
 func (n ViewportNode) LineStyle(fn func(line int) lipgloss.Style) ViewportNode {
 	n.lineStyle = fn
 	return n
 }
 
-// Trusted keeps the escape sequences in the buffer's lines, and in the
-// text of its gutters, that are written to the terminal as they are rather
-// than drawn, as [TextNode.Trusted] does for a [Text]: APC, DCS, SOS and PM
-// commands, such as images. Each is drawn with the row holding the glyph
-// after it, or the last glyph of its line. Mark the viewport trusted only
-// when the program made all of what it shows.
+// Trusted keeps the escape sequences in the buffer's lines, and in the text
+// of its gutters, that are written to the terminal as they are rather than
+// drawn. These are APC, DCS, SOS and PM commands, for example images.
+// [TextNode.Trusted] does the same for a [Text]. Each sequence is drawn with
+// the row that holds the glyph after it, or the last glyph of its line.
+//
+// Mark the viewport trusted only when the program made all of what it shows.
 func (n ViewportNode) Trusted() ViewportNode { n.trusted = true; return n }
 
-// OnScroll scrolls the viewport with the mouse wheel, by the Root's
-// [WithWheelStep] rows a step, three by default, or as many columns
-// sideways, or by [ViewportNode.WheelStep], running fn with the position
-// to scroll to, to keep in the model for [ViewportNode.At]. A step that
-// doesn't move it, at its edge or with all of its text in sight, isn't run
-// through fn, and goes to the [on.Scroll] handler of the node around it
-// instead, such as the form a one-line input is in. A [ScrollbarOf] the
-// viewport without an OnScroll of its own drags it with fn too, and
-// selecting text in it scrolls it while the pointer is held past its edge.
+// OnScroll scrolls the viewport with the mouse wheel. It runs fn with the
+// position to scroll to, for the model to keep and give to
+// [ViewportNode.At].
+//
+// A step of the wheel scrolls by the Root's [WithWheelStep], which is three
+// rows by default, or as many columns sideways. [ViewportNode.WheelStep]
+// replaces that for this viewport.
+//
+// A step that doesn't move the viewport, because it is at its edge or all of
+// its text is in sight, doesn't run fn. The step goes to the [on.Scroll]
+// handler of the node around the viewport instead, for example the form that
+// a one-line input is in.
+//
+// A [ScrollbarOf] the viewport also runs fn when it is dragged, unless it
+// has an OnScroll of its own. Selecting text runs fn too, to scroll the
+// viewport while the pointer is held past its edge.
 func (n ViewportNode) OnScroll(fn func(pos ViewportPos) tea.Cmd) ViewportNode {
 	n.onScroll = fn
 	return n
 }
 
 // WheelStep sets how many rows, or columns sideways, a step of the mouse
-// wheel scrolls the viewport, given [ViewportNode.OnScroll], in place of
-// the Root's [WithWheelStep]. Zero or less uses the Root's.
+// wheel scrolls the viewport. It replaces the Root's [WithWheelStep], and
+// applies only with [ViewportNode.OnScroll]. Zero or less uses the Root's.
 func (n ViewportNode) WheelStep(rows int) ViewportNode { n.wheel = max(rows, 0); return n }
 
-// Caret makes the viewport an editing surface: sel is what is selected in
-// its buffer, the caret at its Head, kept in the model. The viewport reads
-// it whenever it is drawn, and [Root.Selection] whenever it is asked, so a
-// range the program changes with the keyboard is seen in the same Update,
-// and the mouse writes it, as it does the range of an [Editable]: a press
-// puts the caret under the pointer, before the character there, and with
-// shift held moves the Head there and keeps the Anchor; a drag moves the
-// Head; a double click selects the word, found in the buffer's text as
-// [WithWordChars] tells, and a triple click the line. A press past the end of a row its line wraps after
-// leaves the caret at the end of that row, with [Range.EndOfRow] set, rather
-// than at the start of the next. A range that holds text is drawn as the
-// selection is, and is the one selection on the screen: [Root.CopySelection]
-// copies it and leaves it, [Root.ClearSelection] collapses it to its Head,
-// and [Root.SelectAll], given the viewport's ID, selects all of the buffer.
-// The viewport is selectable without [ViewportNode.Selectable], and dragging
-// past its edge scrolls it through [ViewportNode.OnScroll].
+// Caret makes the viewport an editing surface. sel is the range selected in
+// its buffer, with the caret at its Head, and is kept in the model.
 //
-// So that the caret has a cell at the end of a line as wide as the
-// viewport, the lines are laid out one column narrower than it, the last
-// column kept for the caret, whether they wrap or scroll sideways. An empty
-// buffer has the caret at its top-left, and takes edits as one empty line.
+// The mouse writes sel, as it does the range of an [Editable]:
 //
-// Following the range through the edits to the buffer is the program's to
-// do, with the [Change] each edit returns, such as to put the caret at
+//   - A press puts the caret before the character under the pointer. With
+//     shift held, it moves the Head there and keeps the Anchor.
+//   - A drag moves the Head.
+//   - A double click selects the word, found in the buffer's text as
+//     [WithWordChars] describes.
+//   - A triple click selects the line.
+//
+// The viewport reads sel whenever it is drawn, and [Root.Selection] reads it
+// whenever it is called. A range that the program changes with the keyboard
+// is therefore seen in the same Update.
+//
+// A press past the end of a row that its line wraps after leaves the caret
+// at the end of that row, with [Range.EndOfRow] set, rather than at the
+// start of the next row.
+//
+// A range that holds text is drawn as the selection, and is the only
+// selection on the screen. [Root.CopySelection] copies it and leaves it,
+// [Root.ClearSelection] collapses it to its Head, and [Root.SelectAll],
+// given the viewport's ID, selects all of the buffer. The viewport is
+// selectable without [ViewportNode.Selectable], and dragging past its edge
+// scrolls it through [ViewportNode.OnScroll].
+//
+// The lines are laid out one column narrower than the viewport, whether they
+// wrap or scroll sideways. The last column is kept for the caret, so that
+// the caret has a cell at the end of a full line. An empty buffer has the
+// caret at its top-left, and takes edits as one empty line.
+//
+// The program must keep the range up to date as it edits the buffer, with
+// the [Change] each edit returns. For example, it can put the caret at
 // [Change.End] after typing. A range out of the buffer's bounds is clamped
 // where it is drawn and read. The methods of [ViewportView] move the caret
-// by the rows the lines wrap to, to the ends of rows, and by pages, and
-// keep it in sight.
+// by the rows the lines wrap to, to the ends of rows, and by pages, and keep
+// it in sight.
 //
-// As the viewport changes size, such as with the terminal, a caret that was
-// in sight is kept in sight, the viewport scrolled as little as it takes,
-// and it stays there while the model asks for the position it asked for
-// before; [ViewportView.Pos] in [Frame.Viewport] has where it went, to
+// When the viewport changes size, for example with the terminal, a caret
+// that was in sight is kept in sight, by scrolling as little as possible.
+// The viewport then stays there while the model asks for the same position
+// as before. [ViewportView.Pos] in [Frame.Viewport] holds where it went, to
 // scroll from.
 func (n ViewportNode) Caret(sel *Range) ViewportNode { n.caret = sel; return n }
 
-// OnCaret calls fn when the mouse moves the caret or changes what is
-// selected, after the range given to [ViewportNode.Caret] is written, such
-// as to forget the column kept while moving up and down. Its command is
-// run as the mouse event's.
+// OnCaret runs fn when the mouse moves the caret or changes what is
+// selected, after the range given to [ViewportNode.Caret] is written. Use
+// it, for example, to forget the column kept while moving up and down. fn's
+// command is run as the mouse event's.
 func (n ViewportNode) OnCaret(fn func(sel Range) tea.Cmd) ViewportNode {
 	n.onCaret = fn
 	return n
 }
 
-// Cursor shows the terminal cursor at the caret, the Head of the range given
-// to [ViewportNode.Caret], drawn on the side of a wrap its EndOfRow tells,
-// as [ViewportView.CaretCell] has it, while it is in sight, in c's shape and
-// color, as [TextNode.Cursor] does at a cell, by its rules for which cursor
-// is shown. The position of c is not used. It does nothing without a caret.
+// Cursor shows the terminal cursor at the caret while the caret is in sight,
+// in c's shape and color. The caret is the Head of the range given to
+// [ViewportNode.Caret]. The position of c is not used. Cursor does nothing
+// without a caret.
+//
+// Where a line wraps, the range's EndOfRow decides which side of the wrap
+// the cursor is drawn on, as in [ViewportView.CaretCell]. Which cursor is
+// shown when there are several follows the rules of [TextNode.Cursor].
 func (n ViewportNode) Cursor(c *tea.Cursor) ViewportNode { n.cursor = c; return n }
 
-// gutterWidth returns how many cells gutters take, beside a buffer of lines
-// lines.
+// gutterWidth returns how many cells gutters take in total, beside a buffer
+// with the given number of lines.
 func gutterWidth(gutters []gutter, lines int) int {
 	w := 0
 	for i := range gutters {
@@ -345,7 +380,7 @@ func (g *gutter) size(lines int) int {
 	return g.width
 }
 
-// text returns what gutter g shows beside row, w cells wide.
+// text returns what gutter g, which is w cells wide, shows beside row.
 func (g *gutter) text(row GutterRow, w int) string {
 	if !g.lines {
 		return g.fn(row)
@@ -367,26 +402,27 @@ func (g *gutter) text(row GutterRow, w int) string {
 	return b.String()
 }
 
-// ViewportView is where a [Viewport] was scrolled to in a frame, as
-// [Frame.Viewport] reports it, and how big it was. Its methods return the
-// positions to scroll to from there, to give to [ViewportNode.At]:
+// ViewportView is where a [Viewport] was scrolled to in a frame, and how big
+// it was. [Frame.Viewport] returns it. Its methods return the positions to
+// scroll to from there, to give to [ViewportNode.At]:
 //
 //	case "pgdown":
 //		v, _ := m.ui.Frame().Viewport(paneLog)
 //		m.pos = v.PageDown()
 //
-// They work out the rows of the buffer as it is when they are called, so a
-// view kept from before lines were appended still scrolls through them.
+// The methods use the rows of the buffer as it is when they are called. A
+// view kept from before lines were appended still scrolls through the new
+// lines.
 type ViewportView struct {
-	// Pos is where the viewport was, once clamped to its lines, or
+	// Pos is where the viewport was scrolled to, clamped to its lines, or
 	// [ViewportEnd] while it followed its end. Keep it as the position to
 	// scroll from.
 	Pos ViewportPos
-	// First is the line at the top, which Pos does not tell while it is
-	// ViewportEnd.
+	// First is the line at the top. It is set even when Pos is ViewportEnd,
+	// which does not say which line that is.
 	First int
-	// Row is how many rows were above the top: the offset of the
-	// viewport, in rows.
+	// Row is how many rows were above the top, which is the viewport's
+	// scroll offset in rows.
 	Row int
 	// Rows is how many rows tall the viewport was.
 	Rows int
@@ -394,9 +430,9 @@ type ViewportView struct {
 	TotalRows int
 	// Lines is how many lines the buffer had.
 	Lines int
-	// Width is how many columns wide the lines were shown in, besides the
-	// gutters, and besides the column kept for the caret of a viewport
-	// given [ViewportNode.Caret].
+	// Width is how many columns wide the lines were shown in. It leaves out
+	// the gutters, and the column kept for the caret of a viewport given
+	// [ViewportNode.Caret].
 	Width int
 	// Widest is how many columns the widest line took.
 	Widest int
@@ -408,21 +444,22 @@ type ViewportView struct {
 	gutter int  // how many columns the gutters took
 	caret  bool // a column past Width is kept for the caret
 
-	// For keeping a caret in sight as the viewport changes size: the
-	// position the model asked for, the buffer's revision, and whether Pos
-	// was moved from what was asked to keep the caret in sight.
+	// These keep a caret in sight as the viewport changes size. asked is the
+	// position the model asked for, and rev is the buffer's revision. kept
+	// is set when Pos was moved from asked to keep the caret in sight.
 	asked ViewportPos
 	rev   uint64
 	kept  bool
 }
 
-// index returns the rows of the view's buffer at its width.
+// index returns the index of the rows that the buffer's lines take at the
+// view's width.
 func (v ViewportView) index() linebuf.Index {
 	return v.buf.s.Index(v.method, linebuf.Mode(v.wrap), v.Width)
 }
 
-// AtRow returns the position with row at the top, counting the rows of all
-// of the lines, wrapped, from 0, as a [Scrollbar] gives its offset.
+// AtRow returns the position with row at the top. Rows are counted from 0
+// over all of the lines, wrapped, like the offset a [Scrollbar] gives.
 func (v ViewportView) AtRow(row int) ViewportPos {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return ViewportPos{}
@@ -475,8 +512,9 @@ func (v ViewportView) Right(n int) ViewportPos {
 // Left returns the position scrolled n columns further left.
 func (v ViewportView) Left(n int) ViewportPos { return v.Right(-n) }
 
-// Reveal returns the position that scrolls as little as it can for line to
-// be in sight, whole if it fits, or from its start if it does not.
+// Reveal returns the position that brings line into sight with as little
+// scrolling as possible. The whole line is in sight if it fits, or its start
+// if it does not.
 func (v ViewportView) Reveal(line int) ViewportPos {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return v.Pos
@@ -509,15 +547,18 @@ func (v ViewportView) Percent() float64 {
 }
 
 // The methods below find positions in the buffer, and move the caret of a
-// range, by the rows its lines are laid out in, as the keys of an editor
-// move it, and take and give cells relative to the viewport's top-left, its
-// gutters included, as the mouse does. Those that move a caret find the row
-// it is on with its side, [Range.EndOfRow], and give it the side it needs
-// where they move it to; the Anchor is left as it is, for the program to
-// collapse the range to the caret unless shift is held.
+// range as the keys of an editor do. They work by the rows the lines are
+// laid out in. The cells they take and return are relative to the viewport's
+// top-left, with its gutters included, as they are for the mouse.
+//
+// The methods that move a caret use [Range.EndOfRow] to find the row it is
+// on, and set it as needed for the row they move it to. They leave the
+// Anchor as it is. The program collapses the range to the caret unless shift
+// is held.
 
-// top returns the row at the top of the viewport, with x the index of the
-// rows of its buffer as it is now, as a frame would lay it out from Pos.
+// top returns the row that would be at the top of the viewport if a frame
+// laid it out from Pos now. x is the index of the rows of its buffer as it
+// is now.
 func (v ViewportView) top(x linebuf.Index) int {
 	bottom := max(x.Total()-v.Rows, 0)
 	switch p := v.Pos; {
@@ -529,8 +570,8 @@ func (v ViewportView) top(x linebuf.Index) int {
 	return 0
 }
 
-// cols returns how many columns of text the viewport shows: its width, and
-// the caret's column.
+// cols returns how many columns of text the viewport shows: its width, plus
+// the column kept for the caret, if any.
 func (v ViewportView) cols() int {
 	if v.caret {
 		return v.Width + 1
@@ -539,20 +580,24 @@ func (v ViewportView) cols() int {
 }
 
 // PosAt returns the position in the buffer of the character drawn at cell,
-// relative to the viewport's top-left, as the mouse finds it to put a caret
-// there: before the character, the end of the row for a cell past its
-// text, the start of the buffer for a cell above its first row, and its end
-// for one below its last. A row a line wraps after ends where the next row
-// starts, past the spaces that hang off a row wrapped at words. The cells
-// of the gutters are columns before the first in sight.
+// relative to the viewport's top-left. This is where a mouse press at cell
+// puts the caret, before the character.
+//
+// A cell past a row's text gives the end of the row. A cell above the first
+// row gives the start of the buffer, and one below the last row gives its
+// end. A cell of a gutter counts as a column before the first one in sight.
+//
+// The end of a row that its line wraps after is where the next row starts.
+// That is past any spaces that don't fit at the end of a row wrapped at
+// words.
 func (v ViewportView) PosAt(cell image.Point) Pos {
 	return v.CaretAt(cell).Head
 }
 
-// CaretAt returns the empty range at cell, relative to the viewport's
-// top-left, as a click puts the caret there: at the position
-// [ViewportView.PosAt] gives, with EndOfRow set when the cell is past the
-// text of a row its line wraps after, so that the caret stays on that row
+// CaretAt returns the empty range that a click at cell puts the caret at.
+// cell is relative to the viewport's top-left, and the position is the one
+// [ViewportView.PosAt] gives. EndOfRow is set when the cell is past the text
+// of a row that its line wraps after, so that the caret stays on that row
 // rather than going to the start of the next.
 func (v ViewportView) CaretAt(cell image.Point) Range {
 	if v.buf == nil || v.buf.Len() == 0 {
@@ -565,24 +610,28 @@ func (v ViewportView) CaretAt(cell image.Point) Range {
 	return Range{Anchor: Pos(p), Head: Pos(p), EndOfRow: rs.EndsRow(p, row, &scratch)}
 }
 
-// CellOf returns the cell, relative to the viewport's top-left, that p,
-// clamped to the buffer, is drawn at, and whether that is in sight. A
-// position where a line wraps is drawn at the start of the row after, and
-// one among the spaces that hang off the end of a row wrapped at words, at
-// the column past its text. [ViewportView.CaretCell] finds where a caret
-// is drawn, which may be at the end of the row before.
+// CellOf returns the cell that p is drawn at, relative to the viewport's
+// top-left, and whether that cell is in sight. p is clamped to the buffer.
+//
+// A position where a line wraps is drawn at the start of the next row. A
+// position among the spaces that don't fit at the end of a row wrapped at
+// words is drawn at the column past the row's text. [ViewportView.CaretCell]
+// finds where a caret is drawn, which may be at the end of the row before.
 func (v ViewportView) CellOf(p Pos) (image.Point, bool) { return v.cellAt(p, false) }
 
-// CaretCell returns the cell, relative to the viewport's top-left, that the
-// caret of sel, at its Head, is drawn at, and whether that is in sight: as
-// [ViewportView.CellOf] has it, but at a place its line wraps with
-// EndOfRow set, past the cells of the row before, in the caret's column at
-// the latest.
+// CaretCell returns the cell that the caret of sel, at its Head, is drawn
+// at, relative to the viewport's top-left, and whether that cell is in
+// sight.
+//
+// It is the cell [ViewportView.CellOf] gives, except where the line wraps
+// and EndOfRow is set. There, the caret is drawn past the cells of the row
+// before, at the latest in the column kept for the caret.
 func (v ViewportView) CaretCell(sel Range) (image.Point, bool) {
 	return v.cellAt(sel.Head, sel.EndOfRow)
 }
 
-// cellAt is CellOf, and with end, CaretCell.
+// cellAt implements CellOf and CaretCell. With end set, a position where a
+// line wraps is at the end of the row before.
 func (v ViewportView) cellAt(p Pos, end bool) (image.Point, bool) {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return image.Pt(v.gutter, 0), v.Rows > 0 && v.cols() > 0
@@ -595,9 +644,9 @@ func (v ViewportView) cellAt(p Pos, end bool) (image.Point, bool) {
 	return at, in
 }
 
-// Column returns the column of its row that the caret of sel is drawn at,
-// counting from the start of the row rather than from where the viewport
-// is scrolled to, to keep while moving up and down with
+// Column returns the column of its row that the caret of sel is drawn at. It
+// is counted from the start of the row, not from where the viewport is
+// scrolled to. Keep it while moving up and down with
 // [ViewportView.MoveRows].
 func (v ViewportView) Column(sel Range) int {
 	if v.buf == nil || v.buf.Len() == 0 {
@@ -608,15 +657,17 @@ func (v ViewportView) Column(sel Range) int {
 	return cell
 }
 
-// MoveRows returns sel with its Head moved n rows down from the row its
-// caret is drawn on, or up for a negative n, counting the rows the lines
-// wrap to, to column of that row, as an arrow key moves a caret: to the
-// character boundary nearest the column, never inside a wide character or
-// a tab, and to the end of the row, as [ViewportView.RowEnd] has it, for a
-// column at or past the row's cells. A move above the first row goes to the
-// start of the text, and one below the last row to its end. The Anchor is
-// kept, and EndOfRow is set for the Head at the end of a row its line wraps
-// after.
+// MoveRows returns sel with its Head moved n rows down, or up for a negative
+// n, to the given column, as an arrow key moves a caret. It counts the rows
+// the lines wrap to, from the row the caret is drawn on. The Anchor is kept.
+//
+// The Head goes to the character boundary nearest the column, never inside a
+// wide character or a tab. For a column at or past the row's cells, it goes
+// to the end of the row, as in [ViewportView.RowEnd]. EndOfRow is set when
+// that is the end of a row its line wraps after.
+//
+// A move above the first row goes to the start of the text, and one below
+// the last row goes to its end.
 func (v ViewportView) MoveRows(sel Range, n, column int) Range {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return sel.WithHead(Pos{})
@@ -636,13 +687,15 @@ func (v ViewportView) MoveRows(sel Range, n, column int) Range {
 	return sel
 }
 
-// ScrollRows returns sel with its Head moved n rows as [ViewportView.MoveRows]
-// moves it, and the position scrolled n rows the same way, so that the
-// caret stays on the row of the viewport it was on, as page up and page
-// down move it. Near the top or the bottom, the viewport scrolls as far as
-// it can, and the caret still moves. The position has the caret in sight,
-// scrolled as [ViewportView.Show] scrolls it when it would not be, such as
-// for a caret that was out of sight.
+// ScrollRows moves the Head of sel n rows and scrolls n rows the same way,
+// as page up and page down do, so that the caret stays on the same row of
+// the viewport. It returns the range that [ViewportView.MoveRows] gives, and
+// the position to scroll to.
+//
+// Near the top or the bottom, the viewport scrolls as far as it can, and the
+// caret still moves. The caret is always in sight at the position returned.
+// If it would not be, for example because it was out of sight before, the
+// position is scrolled to show it, as [ViewportView.Show] does.
 func (v ViewportView) ScrollRows(sel Range, n, column int) (Range, ViewportPos) {
 	sel = v.MoveRows(sel, n, column)
 	if v.buf == nil || v.buf.Len() == 0 {
@@ -655,8 +708,8 @@ func (v ViewportView) ScrollRows(sel Range, n, column int) (Range, ViewportPos) 
 	return sel, v.show(rs, v.AtRow(top), top, row, cell)
 }
 
-// RowStart returns sel with its Head moved to the start of the row its
-// caret is drawn on, as the home key moves a caret, its Anchor kept.
+// RowStart returns sel with its Head moved to the start of the row its caret
+// is drawn on, as the home key moves a caret. The Anchor is kept.
 func (v ViewportView) RowStart(sel Range) Range {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return sel.WithHead(Pos{})
@@ -667,12 +720,14 @@ func (v ViewportView) RowStart(sel Range) Range {
 	return sel.WithHead(Pos(rs.PosAt(row, 0, &scratch)))
 }
 
-// RowEnd returns sel with its Head moved to the end of the row its caret
-// is drawn on, as the end key moves a caret, its Anchor kept: the end of
-// the line on its last row, and on a row the line wraps after, the place
-// it wraps, where the next row starts, after any spaces that hang off a
-// row wrapped at words, with EndOfRow set so that the caret is drawn at
-// the end of the row rather than at the start of the next.
+// RowEnd returns sel with its Head moved to the end of the row its caret is
+// drawn on, as the end key moves a caret. The Anchor is kept.
+//
+// On the last row of a line, that is the end of the line. On a row the line
+// wraps after, it is the place where the line wraps, past any spaces that
+// don't fit at the end of a row wrapped at words. The next row starts at
+// that same position, so EndOfRow is set to draw the caret at the end of
+// this row.
 func (v ViewportView) RowEnd(sel Range) Range {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return sel.WithHead(Pos{})
@@ -686,10 +741,11 @@ func (v ViewportView) RowEnd(sel Range) Range {
 	return sel
 }
 
-// Show returns the position scrolled as little as it takes for the caret
-// of sel to be in sight, at the cell [ViewportView.CaretCell] gives, down
-// or up, and while the lines do not wrap, sideways, such as to keep a caret
-// in sight as it moves. It is Pos when the caret is in sight.
+// Show returns the position that brings the caret of sel into sight with as
+// little scrolling as possible, for example to follow a caret as it moves.
+// It scrolls up or down, and also sideways while the lines do not wrap. The
+// caret is at the cell [ViewportView.CaretCell] gives. When it is already in
+// sight, Show returns Pos.
 func (v ViewportView) Show(sel Range) ViewportPos {
 	if v.buf == nil || v.buf.Len() == 0 {
 		return v.Pos
@@ -700,8 +756,8 @@ func (v ViewportView) Show(sel Range) ViewportPos {
 	return v.show(rs, v.Pos, v.top(rs), row, cell)
 }
 
-// show returns pos, with top the row at its top, scrolled as little as it
-// takes for cell of row to be in sight.
+// show returns pos, which has row top at its top, scrolled as little as
+// possible for cell of row to be in sight.
 func (v ViewportView) show(x linebuf.Index, pos ViewportPos, top, row, cell int) ViewportPos {
 	switch {
 	case row < top:
@@ -720,8 +776,9 @@ func (v ViewportView) show(x linebuf.Index, pos ViewportPos, top, row, cell int)
 	return pos
 }
 
-// vpLayout is a viewport as laid out in a frame: where it was scrolled to,
-// where its lines go, and the rows in sight, a span of the engine's vpRows.
+// vpLayout is a viewport as laid out in a frame. It holds where the viewport
+// was scrolled to, where its lines go, and the rows in sight, as a span of
+// the engine's vpRows.
 type vpLayout struct {
 	view    ViewportView
 	content image.Rectangle
@@ -729,9 +786,9 @@ type vpLayout struct {
 	past    int // how many rows at the bottom are below the last line
 }
 
-// measureViewport returns the natural size of viewport n within avail: as
-// wide as its widest line, besides its gutters, and as tall as its lines,
-// wrapped to that width, no more than avail.
+// measureViewport returns the natural size of viewport n within avail. It is
+// as wide as its widest line plus its gutters, and as tall as its lines.
+// Lines that wrap are wrapped to that width, or to avail's if that is less.
 func (e *engine) measureViewport(n ViewportNode, avail Size) Size {
 	// A caret has a column of its own, past the lines.
 	caret := 0
@@ -752,7 +809,8 @@ func (e *engine) measureViewport(n ViewportNode, avail Size) Size {
 		w = min(w, max(avail.W-g, 0))
 	}
 	if w <= 0 {
-		// Empty lines, or no room to wrap in: a row a line.
+		// The lines are empty, or there is no room to wrap them in. Each
+		// takes one row.
 		return Size{W: g, H: lines}
 	}
 	if n.wrap == WrapNone || m.Widest <= w {
@@ -761,13 +819,13 @@ func (e *engine) measureViewport(n ViewportNode, avail Size) Size {
 	if avail.H >= unbounded {
 		return Size{W: w + g, H: n.buf.s.Index(e.method, linebuf.Mode(n.wrap), w).Total()}
 	}
-	// Only whether the lines fill avail matters, so they are counted until
-	// they do.
+	// It only matters whether the lines fill avail, so rows are counted only
+	// until they do.
 	return Size{W: w + g, H: n.buf.s.CountRows(e.method, linebuf.Mode(n.wrap), w, avail.H)}
 }
 
-// layoutViewport works out where viewport n, box i, laid out in r, is
-// scrolled to and which rows are in sight.
+// layoutViewport works out where viewport n is scrolled to, and which rows
+// are in sight. n is box i, laid out in r.
 func (e *engine) layoutViewport(i int, n ViewportNode, r image.Rectangle) {
 	l := vpLayout{content: r}
 	l.rows[0] = len(e.vpRows)
@@ -783,9 +841,9 @@ func (e *engine) layoutViewport(i int, n ViewportNode, r image.Rectangle) {
 	e.boxes[i].vp = len(e.vps)
 }
 
-// lastView returns how viewport n, box i, was laid out in the frame drawn
-// last, when it has a caret to keep in sight and that frame showed it, with
-// the same buffer.
+// lastView returns how viewport n, box i, was laid out in the last frame
+// drawn. It returns nil unless the viewport has a caret to keep in sight,
+// and that frame showed it with the same buffer.
 func (e *engine) lastView(i int, n ViewportNode) *ViewportView {
 	if n.caret == nil || e.lastFrame == nil {
 		return nil
@@ -800,16 +858,18 @@ func (e *engine) lastView(i int, n ViewportNode) *ViewportView {
 	return nil
 }
 
-// viewportRows clamps the position of viewport n, laid out as l, and notes
-// the rows in sight. With prev, how it was laid out in the frame before,
-// a caret in sight there is kept in sight as the viewport changes size, and
-// from then on, until the model scrolls it.
+// viewportRows clamps the position of viewport n, laid out as l, and records
+// the rows in sight.
+//
+// prev is how the viewport was laid out in the frame before, or nil. With
+// it, a caret that was in sight is kept in sight when the viewport changes
+// size, and from then on until the model scrolls the viewport.
 func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int, prev *ViewportView) {
 	v := &l.view
 	w, h := l.content.Dx(), l.content.Dy()
 	if n.caret != nil {
-		// The last column is the caret's, past the end of a line as wide as
-		// the lines are laid out.
+		// The last column is kept for the caret, which goes there at the end
+		// of a line that fills the others.
 		w = max(w-1, 0)
 	}
 	m := n.buf.s.Measure(e.method)
@@ -820,7 +880,8 @@ func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int, prev *View
 		l.past = h
 		return
 	case w <= 0:
-		// No room for the lines, so which rows have one is not worked out.
+		// There is no room for the lines, so the rows in sight are not
+		// worked out.
 		return
 	}
 
@@ -849,7 +910,8 @@ func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int, prev *View
 	v.asked, v.rev = n.pos, n.buf.Rev()
 	place(n.pos)
 	if prev != nil {
-		// Where the caret is is worked out only when one of these needs it.
+		// The caret's cell is worked out only when one of the cases below
+		// needs it.
 		sel := clampRange(n.buf, *n.caret)
 		crow, cell := -1, 0
 		shows := func() bool {
@@ -862,16 +924,17 @@ func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int, prev *View
 		if prev.kept && n.pos == prev.asked {
 			// The model hasn't asked for another position since the caret
 			// was last kept in sight, so the viewport stays where that left
-			// it, while that still shows the caret: a request equal to the
-			// old one that moves to the caret is the model's own.
+			// it, while that still shows the caret. If it doesn't, the model
+			// is asking for the same position anew, to show the caret where
+			// it moved to.
 			place(prev.Pos)
 			if v.kept = shows(); !v.kept {
 				place(n.pos)
 			}
 		}
 		if prev.rev == v.rev && (prev.Rows != h || prev.Width != w) {
-			// The viewport changed size: a caret in sight before is kept in
-			// sight, scrolled to as little as it takes.
+			// The viewport changed size. If the caret was in sight before,
+			// it is kept in sight, with as little scrolling as possible.
 			if _, seen := prev.CaretCell(sel); seen && !shows() {
 				place(v.show(x, v.Pos, v.Row, crow, cell))
 				v.kept = true
@@ -883,7 +946,8 @@ func (e *engine) viewportRows(l *vpLayout, n ViewportNode, lines int, prev *View
 	l.past = h - (len(e.vpRows) - l.rows[0])
 }
 
-// viewportOf returns how box i, a viewport, was laid out.
+// viewportOf returns how box i was laid out as a viewport, or nil if it is
+// not one.
 func (e *engine) viewportOf(i int) *vpLayout {
 	if k := e.boxes[i].vp; k > 0 {
 		return &e.vps[k-1]
@@ -891,11 +955,13 @@ func (e *engine) viewportOf(i int) *vpLayout {
 	return nil
 }
 
-// viewportScroll returns the wheel handler of viewport n, the box at path
-// with key, which finds where it was scrolled to in the frame the event is
-// in, or in the frame drawn last when that still shows the same buffer. A
-// step that doesn't move it, at its edge or with all of it in sight, is
-// left to the node around it.
+// viewportScroll returns the wheel handler of viewport n, which is found in
+// a frame by key.
+//
+// The handler scrolls from where the viewport was in the frame the event is
+// in, or in the last frame drawn if that still shows the same buffer. A step
+// that doesn't move the viewport, because it is at its edge or all of it is
+// in sight, is left to the node around it.
 func (e *engine) viewportScroll(n ViewportNode, key nodeKey) on.Handler {
 	screen, lastFrame, fn := e.screen, e.lastFrame, n.onScroll
 	step := cmp.Or(n.wheel, e.wheel, DefaultWheelStep)
@@ -909,19 +975,20 @@ func (e *engine) viewportScroll(n ViewportNode, key nodeKey) on.Handler {
 			return on.Pass
 		}
 		v := f.entries[k].vp
-		// A step goes from the frame drawn last, which has what the model made
-		// of the events before this one: a terminal can send several wheel
-		// events before the screen is redrawn, and each would otherwise step
-		// from the same place. The buffer must match, as a node without an ID
-		// is found by where it is, which another viewport may have taken.
+		// A step goes from the last frame drawn, which has what the model
+		// made of the events before this one. A terminal can send several
+		// wheel events before the screen is redrawn, and each would
+		// otherwise step from the same place. The buffer must match, because
+		// a node without an ID is found by its place in the tree, which
+		// another viewport may have taken.
 		if l := lastFrame(); l != nil && l != f {
 			if j := l.find(key); j >= 0 && l.entries[j].isVP && l.entries[j].vp.buf == v.buf {
 				v = l.entries[j].vp
 			}
 		}
 		if v.Width <= 0 {
-			// No column for text, beside the caret's: the layout scrolls it
-			// neither way.
+			// There is no column for text besides the caret's, so the
+			// viewport can't be scrolled either way.
 			return on.Pass
 		}
 		p := v.Pos
@@ -938,19 +1005,19 @@ func (e *engine) viewportScroll(n ViewportNode, key nodeKey) on.Handler {
 	})
 }
 
-// paintViewport adds the ops that draw the rows of viewport n, box i, in
-// sight inside vis.
+// paintViewport adds the ops that draw the rows in sight of viewport n, box
+// i, clipped to vis.
 func (r *renderer) paintViewport(i int, n ViewportNode, vis image.Rectangle) {
 	l := r.viewportOf(i)
 	if l == nil || !r.parse {
 		return
 	}
 	if r.rooted && n.buf != nil {
-		// A buffer with no word characters of its own finds words as a
-		// double click here does.
+		// A buffer with no word characters of its own takes the Root's, so
+		// that it finds the same words as a double click here.
 		n.buf.shownWith(r.words.Chars)
 	}
-	// Rows are only laid out for a buffer.
+	// There are rows only when there is a buffer, so the loop can use buf.
 	buf, rows := n.buf, r.vpRows[l.rows[0]:l.rows[1]]
 	content := l.content
 	lineSGR, marks, markLine := "", r.vpMarks[:0], -1
@@ -994,7 +1061,7 @@ func (r *renderer) paintViewport(i int, n ViewportNode, vis image.Rectangle) {
 }
 
 // paintGutters adds the ops that draw the gutters of viewport n, box i,
-// beside row, at y, inside vis.
+// beside row, which is drawn at y, clipped to vis.
 func (r *renderer) paintGutters(i int, n ViewportNode, y int, row GutterRow, vis image.Rectangle) {
 	end := r.viewportOf(i).content.Min.X
 	gx := r.boxes[i].rect.Min.X
@@ -1006,9 +1073,10 @@ func (r *renderer) paintGutters(i int, n ViewportNode, y int, row GutterRow, vis
 	}
 }
 
-// paintCaret notes box i, viewport n given a caret, drawn at vis inside
-// entry parent, whose range is kept in the model, adds the op that draws the
-// range over it, and shows the cursor at its Head.
+// paintCaret records the range of viewport n, box i, for the mouse and the
+// selection to use. n was given a caret, and is drawn at vis inside entry
+// parent. paintCaret also adds the op that draws the range over the
+// viewport, and shows the cursor at the range's Head.
 func (r *renderer) paintCaret(i int, n ViewportNode, vis image.Rectangle, parent int) {
 	l := r.viewportOf(i)
 	if l == nil {
@@ -1055,9 +1123,10 @@ func clampRange(buf *Buffer, rg Range) Range {
 	return Range{Anchor: buf.Clamp(rg.Anchor), Head: buf.Clamp(rg.Head), EndOfRow: rg.EndOfRow}
 }
 
-// viewportLeaf returns the text leaf of viewport box i laid out as l,
-// inside clip: all of its lines, as laid out from where it was scrolled to,
-// of which those in sight are inside clip.
+// viewportLeaf returns the area of the text of a viewport laid out as l, for
+// selecting in it. rect covers all of its lines, including those out of
+// sight, placed by where it was scrolled to. vis is the part of them in
+// sight inside clip.
 func viewportLeaf(l *vpLayout, clip image.Rectangle) (rect, vis image.Rectangle) {
 	v := &l.view
 	w := v.Width
@@ -1070,15 +1139,16 @@ func viewportLeaf(l *vpLayout, clip image.Rectangle) (rect, vis image.Rectangle)
 }
 
 // vpRowCells returns the cells of row y of the lines of the viewport laid
-// out as l, all of it from its first cell, kept for the next call, as
-// reading the cells of a selection asks for each cell of a row in turn.
+// out as l, from the row's first cell. They are cached for the next call,
+// because reading the cells of a selection asks for each cell of a row in
+// turn.
 func (r *renderer) vpRowCells(l *vpLayout, y int) (cells string) {
 	v := &l.view
 	if y < 0 || v.buf == nil {
 		return ""
 	}
-	// The rows are those the lines take now, which an edit since the frame
-	// may have left fewer of.
+	// These are the rows the lines take now. An edit since the frame may
+	// have left fewer of them.
 	rows := v.index()
 	if y >= rows.Total() {
 		return ""
@@ -1086,12 +1156,14 @@ func (r *renderer) vpRowCells(l *vpLayout, y int) (cells string) {
 	return rows.RowCells(y, &r.vpCell)
 }
 
-// vpWord returns the word of the buffer of the viewport laid out as l that
-// the character at cell at of its lines is in, and whether there is one:
-// none for a cell with no character, past the text of its row. It is found
-// in the buffer's text, rather than in the cells of the row, so that a word
-// wrapped across rows is found whole, with the buffer's word characters, or
-// the Root's when it was given none.
+// vpWord returns the word that the character at cell at is in, and whether
+// there is one. at is relative to the lines of the viewport laid out as l. A
+// cell past the text of its row has no character, and so no word.
+//
+// The word is found in the buffer's text, rather than in the cells of the
+// row, so that a word wrapped across rows is found whole. It is found with
+// the buffer's word characters, or the Root's when the buffer was given
+// none.
 func (r *renderer) vpWord(l *vpLayout, at image.Point) (from, to Pos, ok bool) {
 	v := &l.view
 	if v.buf == nil || v.buf.Len() == 0 || at.X < 0 {
@@ -1104,10 +1176,10 @@ func (r *renderer) vpWord(l *vpLayout, at image.Point) (from, to Pos, ok bool) {
 	return v.buf.wordAt(Pos(p), v.buf.chars(r.words.Chars), false)
 }
 
-// vpCells calls fn with each cell on screen inside clip, of the rows in
-// sight of the viewport laid out as l, that the text from from up to to
-// takes. A row the selection runs on past is taken to the viewport's right
-// edge, for the line break or the wrap after it.
+// vpCells calls fn with each cell on screen inside clip that shows the text
+// from from up to to. It looks at the rows in sight of the viewport laid out
+// as l. Where the selection runs on past a row, the cells go to the
+// viewport's right edge, to show the line break or the wrap after the row.
 func (r *renderer) vpCells(l *vpLayout, from, to Pos, clip image.Rectangle, fn func(p image.Point)) {
 	v := &l.view
 	if v.buf == nil {
@@ -1133,9 +1205,9 @@ func (r *renderer) vpCells(l *vpLayout, from, to Pos, clip image.Rectangle, fn f
 	}
 }
 
-// vpBlockText returns the text of the cells of the lines of the viewport
-// laid out as l in the rectangle with corners from and to, inclusive, as
-// laid out, a line to a row.
+// vpBlockText returns the text in the rectangle of cells with corners from
+// and to, inclusive. The cells are those of the lines of the viewport laid
+// out as l. The text has a line for each row, as laid out.
 func vpBlockText(l *vpLayout, from, to image.Point) string {
 	v := &l.view
 	if v.buf == nil || v.buf.Len() == 0 {

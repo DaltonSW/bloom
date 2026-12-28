@@ -15,9 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// shown returns the labels of the options the menu shows, in order, with
-// "+" for the row that creates one, and "…" for the one that says more are
-// on their way.
+// shown returns the labels of the options the menu shows, in order. The row
+// that creates an option starts with "+", the row that says options are
+// loading is "…", and an error starts with "!".
 func shown(c *Combo[string]) []string {
 	var out []string
 	src := c.list.Source()
@@ -53,12 +53,14 @@ func TestComboMatches(t *testing.T) {
 	if got := shown(c); !slices.Equal(got, []string{"k8s-bundle-ctl", "kube-bench"}) {
 		t.Fatalf("kbn shows %v", got)
 	}
-	// The letters that matched are lit up, as byte offsets into the label.
+	// The letters that matched are highlighted, given as byte offsets into
+	// the label.
 	if got := c.lit("kube-bench"); !slices.Equal(got, []int{0, 2, 7}) {
 		t.Fatalf("kube-bench matched at %v", got)
 	}
 
-	// Contains matches the words as they are.
+	// Contains needs each word typed to appear whole in the label, unlike
+	// the fuzzy matcher.
 	c.Matcher(containsMatcher)
 	if got := shown(c); len(got) != 0 {
 		t.Fatalf("contains kbn shows %v", got)
@@ -81,7 +83,7 @@ func TestComboStrict(t *testing.T) {
 		t.Fatalf("enter sent %v", got)
 	}
 
-	// Text that isn't an option is put back as the focus leaves.
+	// Text that isn't an option is replaced when the focus leaves.
 	r.key("end").typing("zzz")
 	r.focus.Clear()
 	r.update(nil)
@@ -92,7 +94,7 @@ func TestComboStrict(t *testing.T) {
 		t.Fatalf("putting the value back sent %v", got)
 	}
 
-	// Emptied with none picked, nothing changes.
+	// Emptying the text with nothing picked changes nothing.
 	c.Clear().Focus()
 	r.typing("k").key("backspace")
 	r.focus.Clear()
@@ -101,14 +103,14 @@ func TestComboStrict(t *testing.T) {
 		t.Fatalf("emptying, with none picked, sent %v", got)
 	}
 
-	// An option's label typed in any case picks it.
+	// An option's label picks it, whatever its case.
 	c.Focus()
 	r.key("ctrl+u").typing("SEARCH-INDEXER").key("esc").key("enter")
 	if v, _ := c.Value(); v != "search-indexer" || c.Text() != "search-indexer" {
 		t.Fatalf("the label typed picked %q, text %q", v, c.Text())
 	}
 
-	// Nothing typed picks none.
+	// Empty text clears the value.
 	r.key("ctrl+u").key("esc").key("enter")
 	if _, ok := c.Value(); ok {
 		t.Fatal("nothing typed kept a value")
@@ -123,8 +125,8 @@ func TestComboFreeText(t *testing.T) {
 
 	c := NewCombo(services()...).Strict(false)
 	r := newComboRig(c, 50, 16, 1)
-	// Enter takes the text as it is, though an option matches, until the
-	// cursor moves.
+	// Enter takes the text as it is until the cursor moves, even though an
+	// option matches.
 	r.typing("check").key("enter")
 	if _, ok := c.Value(); ok || c.Text() != "check" || c.IsOpen() {
 		t.Fatalf("free text picked an option, text %q, open %v", c.Text(), c.IsOpen())
@@ -136,7 +138,8 @@ func TestComboFreeText(t *testing.T) {
 	if v, _ := c.Value(); v != "checkout-api" {
 		t.Fatalf("the cursor moved, enter picked %q", v)
 	}
-	// Leaving with text, the text is the value, and the option is none.
+	// When the focus leaves with other text typed, the text becomes the
+	// value and no option is picked.
 	r.key("ctrl+u").typing("my-new-thing")
 	r.focus.Clear()
 	r.update(nil)
@@ -157,12 +160,13 @@ func TestComboGhost(t *testing.T) {
 	if g := c.Input().Ghost(); g != "ckout-api" {
 		t.Fatalf("ghost %q", g)
 	}
-	// A match that doesn't start with what's typed has no ghost.
+	// An option that matches but doesn't start with what's typed has no
+	// ghost text.
 	r.key("ctrl+u").typing("api")
 	if g := c.Input().Ghost(); g != "" {
 		t.Fatalf("ghost %q for a match inside a label", g)
 	}
-	// It follows the cursor, and tab picks it.
+	// The ghost text follows the cursor, and tab picks its option.
 	r.key("ctrl+u").typing("b")
 	if g := c.Input().Ghost(); g != "illing-worker" {
 		t.Fatalf("ghost %q", g)
@@ -171,7 +175,8 @@ func TestComboGhost(t *testing.T) {
 	if v, _ := c.Value(); v != "billing-worker" || c.Text() != "billing-worker" || c.IsOpen() {
 		t.Fatalf("tab picked %q, text %q, open %v", v, c.Text(), c.IsOpen())
 	}
-	// Closed, the menu suggests nothing, and right moves the caret.
+	// With the menu closed there is no ghost text, and right moves
+	// the caret.
 	r.key("ctrl+u").typing("k").key("esc")
 	if g := c.Input().Ghost(); g != "" {
 		t.Fatalf("ghost %q with the menu closed", g)
@@ -195,7 +200,7 @@ func TestComboGhostOnly(t *testing.T) {
 	if c.IsOpen() || c.Input().Ghost() != "ube-bench" {
 		t.Fatalf("open %v, ghost %q", c.IsOpen(), c.Input().Ghost())
 	}
-	// Down and up go through what completes what's typed.
+	// Down and up go through the options that complete what's typed.
 	r.key("down")
 	if g := c.Input().Ghost(); g != "8s-bundle-ctl" {
 		t.Fatalf("down: ghost %q", g)
@@ -204,7 +209,7 @@ func TestComboGhostOnly(t *testing.T) {
 	if v, _ := c.Value(); v != "k8s-bundle-ctl" {
 		t.Fatalf("right picked %q", v)
 	}
-	// Enter picks the ghost's option, as it's strict.
+	// Enter picks the option of the ghost text, because the combo is strict.
 	r.key("ctrl+u").typing("se").key("enter")
 	if v, _ := c.Value(); v != "search-indexer" {
 		t.Fatalf("enter picked %q", v)
@@ -220,7 +225,7 @@ func TestComboClose(t *testing.T) {
 	if c.IsOpen() {
 		t.Fatal("esc left the menu open")
 	}
-	// Typing opens it again, as does down.
+	// Typing opens the menu again, and so does down.
 	r.typing("r")
 	if !c.IsOpen() {
 		t.Fatal("typing didn't open the menu again")
@@ -272,13 +277,14 @@ func TestComboCreate(t *testing.T) {
 	if v, _ := c.Value(); v != "kbn" {
 		t.Fatalf("the option created isn't picked: %q", v)
 	}
-	// What an option is, it doesn't offer to create.
+	// It doesn't offer to create text that is already an option's label.
 	r.key("ctrl+u").typing("KBN")
 	if got := shown(c); slices.Contains(got, "+KBN") {
 		t.Fatalf("KBN shows %v", got)
 	}
 
-	// Without OnCreate, a CreateMsg is sent; free text takes the text too.
+	// Without OnCreate, it sends a CreateMsg. A free text combo also takes
+	// the text.
 	f := NewCombo(services()...).Strict(false).Creatable(true)
 	r = newComboRig(f, 50, 16, 1)
 	r.typing("new").key("down").key("enter")
@@ -306,8 +312,9 @@ func TestComboRecent(t *testing.T) {
 	if got := recent(); !slices.Equal(got, []string{"search-indexer", "checkout-api"}) {
 		t.Fatalf("recent %v", got)
 	}
-	// Shown first while nothing is typed, under their heading, the cursor
-	// on the value picked, and not again after.
+	// While nothing is typed, the recent options come first under their
+	// heading, with the cursor on the value picked. They aren't repeated
+	// among the options after them.
 	r.key("ctrl+u")
 	src := c.list.Source()
 	if src.Item(0).Title != "Recent" || !slices.Equal(shown(c)[:3], []string{"search-indexer", "checkout-api", "billing-worker"}) {
@@ -316,7 +323,7 @@ func TestComboRecent(t *testing.T) {
 	if strings.Count(strings.Join(shown(c), ","), "checkout-api") != 1 {
 		t.Fatalf("a recent option shows twice: %v", shown(c))
 	}
-	// A recent option needn't be one of the options.
+	// A recent option doesn't have to be one of the options.
 	c.Clear().SetRecent(Option[string]{Value: "gone", Label: "gone-service"})
 	r.key("enter")
 	if v, _ := c.Value(); v != "gone" {
@@ -357,14 +364,15 @@ func TestComboLoad(t *testing.T) {
 		t.Fatalf("loaded, shows %v", shown(c))
 	}
 
-	// While more are on their way, those it has are matched to what's
-	// typed, and only the answer to the last request counts.
+	// While options load, the ones the combo has are matched to what's
+	// typed. Only the answer to the last request counts.
 	r.hold = true
 	r.typing("ch")
 	if got := shown(c); !slices.Equal(got, []string{"checkout-api", "kube-bench", "search-indexer", "…"}) {
 		t.Fatalf("loading ch shows %v", got)
 	}
-	// The request for c, superseded, is canceled; the one for ch isn't.
+	// The request for "c" was replaced, so it's canceled. The one for
+	// "ch" isn't.
 	if len(ctxs) != 3 || ctxs[1].Err() == nil || ctxs[2].Err() != nil {
 		t.Fatalf("contexts %v", ctxs)
 	}
@@ -394,8 +402,8 @@ func TestComboLoad(t *testing.T) {
 		t.Fatalf("after the pick, value %q, open %v", v, c.IsOpen())
 	}
 
-	// Another function, set while options are on their way, drops the
-	// loading row, and what the last one gives.
+	// Setting another function while options load removes the loading row,
+	// and drops what the previous function returns.
 	r.hold = true
 	r.key("ctrl+u").typing("x")
 	held := ctxs[len(ctxs)-1]
@@ -412,7 +420,7 @@ func TestComboLoad(t *testing.T) {
 func TestComboOwnKeys(t *testing.T) {
 	t.Parallel()
 
-	// A program that routes keys itself passes them to Update.
+	// A program that routes keys itself passes them to HandleKey.
 	c := NewCombo(services()...)
 	newComboRig(c, 50, 16, 1)
 	for _, k := range []string{"k", "u", "b", "e"} {
@@ -472,7 +480,7 @@ func TestComboCallbacks(t *testing.T) {
 	if got := r.take(); len(got) != 0 {
 		t.Fatalf("with a callback, the combo sent %v", got)
 	}
-	// Set by the program, it sends nothing.
+	// Setting the value from the program sends nothing.
 	c.SetValue("kube-bench")
 	c.SetText("search-indexer")
 	if v, _ := c.Value(); v != "search-indexer" || len(changed) != 1 {

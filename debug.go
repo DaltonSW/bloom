@@ -16,20 +16,29 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Debug lays out c in a w×h frame, as [Solve] does, and returns its tree of
-// nodes as text, one node per line: what it is, how it is sized, its ID,
-// where it was laid out as x,y and width x height, and anything else that
-// affects it. A node its container collapsed, or a layer whose anchor is not
-// on screen, is marked hidden; one partly on screen is marked with the part
-// that is, and one not on screen at all is marked offscreen. Components are
-// shown by their type, with the tree they built, and a [View] by the type
-// of what it draws. A node with the same ID as one
-// before it is marked duplicate: IDs should be unique in a frame, and the
-// nodes in two with the same ID, which are known by where they are in them,
-// are not told apart either.
+// Debug lays out c in a w×h frame, like [Solve], and returns its tree of
+// nodes as text, with one node per line. Use it to find out why a layout
+// looks the way it does, for example by writing it to a log from View. Its
+// format may change between versions.
 //
-// Debug is meant for finding out why a layout looks the way it does, such as
-// by writing it to a log from View. Its format may change between versions.
+// Each line shows what the node is, how it is sized, its ID, where it was
+// laid out as x,y and width x height, and anything else that affects it.
+// Components are shown by their type, with the tree they built. A [View] is
+// shown by the type of what it draws.
+//
+// Some nodes are marked:
+//
+//   - hidden, for a node that its container collapsed, or a layer whose
+//     anchor is not on screen
+//   - visible, with the part on screen, for a node partly on screen
+//   - offscreen, for a node not on screen at all
+//   - duplicate, for a node with the same ID as a node before it
+//
+// IDs must be unique in a frame. Two nodes with the same ID can't be told
+// apart, and neither can the nodes inside them, because those are identified
+// by where they are inside the node with the ID.
+//
+// The result looks like this:
 //
 //	Column 0,0 30x5
 //	├─ Row 0,0 30x3
@@ -53,10 +62,10 @@ func Debug(w, h int, c Child) string {
 	return sb.String()
 }
 
-// debugTree writes box i and the boxes in it, clipped to clip. lead is drawn
-// before the box, and indent before the boxes in it. hidden is set inside a
-// hidden box, as boxes in one are not laid out. ids are the IDs written so
-// far.
+// debugTree writes box i and the boxes inside it, clipped to clip. lead is
+// written before the box, and indent before the boxes inside it. hidden is
+// set inside a hidden box, whose boxes are not laid out. ids holds the IDs
+// written so far.
 func (e *engine) debugTree(sb *strings.Builder, i int, clip image.Rectangle, lead, indent string, hidden bool, ids map[ID]bool) {
 	b := &e.boxes[i]
 	kind, attrs := debugNode(b.child)
@@ -71,7 +80,7 @@ func (e *engine) debugTree(sb *strings.Builder, i int, clip image.Rectangle, lea
 
 	hidden = hidden || b.hidden
 	if b.float {
-		// A layer that floats is clipped to the screen, not to what it is in.
+		// A layer that floats is clipped to the screen, not to its overlay.
 		clip = e.area
 	}
 	if hidden {
@@ -125,8 +134,8 @@ func (e *engine) debugTree(sb *strings.Builder, i int, clip image.Rectangle, lea
 	}
 }
 
-// debugNode returns what c is, and the settings of it that are not their
-// defaults.
+// debugNode returns what kind of node c is, and those of its settings that
+// are not the defaults.
 func debugNode(c Child) (kind string, attrs []string) {
 	switch n := c.(type) {
 	case TextNode:
@@ -262,7 +271,8 @@ func debugLayer(n LayerNode) (attrs []string) {
 	return debugMotion(attrs, n.animation, n.moves)
 }
 
-// debugMotion appends how a slot or layer animates when layout changes.
+// debugMotion appends to attrs how a slot or layer animates when layout
+// changes.
 func debugMotion(attrs []string, animation *layoutAnimation, moves []fx.Effect) []string {
 	if animation != nil {
 		attrs = append(attrs, "animate")
@@ -292,10 +302,10 @@ func debugRect(r image.Rectangle) string {
 	return fmt.Sprintf("%d,%d %dx%d", r.Min.X, r.Min.Y, r.Dx(), r.Dy())
 }
 
-// debugID returns id quoted, kept to one line.
+// debugID returns id quoted, which keeps it to one line.
 func debugID(id ID) string { return strconv.Quote(string(id)) }
 
-// debugText returns the start of s as one quoted line, without its styles.
+// debugText returns the start of s as one quoted line, without styles.
 func debugText(s string) string {
 	s = textfit.OneLine(ansi.Strip(s))
 	return strconv.Quote(ansi.Truncate(s, 24, "…"))

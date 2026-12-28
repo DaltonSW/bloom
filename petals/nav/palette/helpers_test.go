@@ -19,7 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// appKeys are the bindings of the tests' app, on its root.
+// appKeys are the bindings of the app that the tests put under the palette.
 type appKeys struct {
 	Save, Quit, Sidebar, Delete, Move key.Binding
 }
@@ -34,32 +34,33 @@ func defaultAppKeys() appKeys {
 	}
 }
 
-// still is st opening and closing at once, as a Root rendered without a
-// program's frames draws it.
+// still returns st with the palette opening and closing at once, because the
+// tests don't draw the frames of an animation.
 func still(st Styles) Styles {
 	st.Open, st.Close = style.Transition{}, style.Transition{}
 	return st
 }
 
 // rig is a palette over an app with a few bindings of its own, in a Root
-// of a w×h screen, with what ran.
+// with a w×h screen. It records what ran.
 type rig struct {
 	ui   *bloom.Root
 	p    *Model
 	keys appKeys
 	w, h int
 	ran  []string
-	// hold keeps the commands streamed in held, rather than giving them to
-	// the palette, until release, as though they're still on their way.
+	// hold keeps messages with loaded commands in held, instead of giving
+	// them to the palette, as though they haven't arrived yet. release
+	// delivers them.
 	hold bool
 	held []tea.Msg
-	// readOnly blocks delete, as the app's annotation says.
+	// readOnly makes the app's annotation block delete.
 	readOnly bool
 }
 
 func newRig(w, h int) *rig { return newRigWith(w, h, DefaultStyles(style.Default().Scope)) }
 
-// newRigWith is a rig of a palette in st, made still.
+// newRigWith returns a rig with a palette in the styles st, made still.
 func newRigWith(w, h int, st Styles) *rig {
 	r := &rig{ui: bloom.New(), keys: defaultAppKeys(), w: w, h: h}
 	r.p = New(r.ui).Styles(still(st)).LoadDelay(0).
@@ -68,7 +69,8 @@ func newRigWith(w, h int, st Styles) *rig {
 				h.Status, h.Why = feedback.ReadOnly, "read-only mode is on"
 			}
 		})
-	// The spinner's beats wait for frames the rig doesn't draw.
+	// The spinner would wait for frames that the rig doesn't draw, so
+	// drop them.
 	r.p.spin = func() tea.Cmd { r.p.spinner.Start(); return nil }
 	r.draw()
 	return r
@@ -104,7 +106,7 @@ func (r *rig) key(k string) *rig {
 	return r
 }
 
-// typing types s, a key a letter.
+// typing types s, with one key press for each letter.
 func (r *rig) typing(s string) *rig {
 	for _, c := range s {
 		r.key(string(c))
@@ -112,8 +114,8 @@ func (r *rig) typing(s string) *rig {
 	return r
 }
 
-// run runs cmd and what it leads to, giving the Root and the palette each
-// message, as a program passes them every message.
+// run runs cmd and the commands that follow from it. It gives each message
+// to the Root and the palette, as a program does.
 func (r *rig) run(cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -135,9 +137,9 @@ func (r *rig) run(cmd tea.Cmd) {
 	}
 }
 
-// update gives msg to the Root and the palette, as a program does, and
-// draws the screen. What the Root returns, its frames' ticks, is left:
-// the bindings the tests run return nothing.
+// update gives msg to the Root and the palette, as a program does, and draws
+// the screen. It ignores the command the Root returns, which only asks for
+// frames, because the bindings the tests run return no commands.
 func (r *rig) update(msg tea.Msg) {
 	r.ui.Update(msg)
 	cmd, _ := r.p.Update(msg, r.ui.Frame())
@@ -145,7 +147,7 @@ func (r *rig) update(msg tea.Msg) {
 	r.draw()
 }
 
-// release gives the palette the commands held, as they arrive.
+// release gives the palette the held messages, in the order they arrived.
 func (r *rig) release() {
 	held := r.held
 	r.held, r.hold = nil, false
@@ -154,8 +156,8 @@ func (r *rig) release() {
 	}
 }
 
-// click presses and releases the left button at x, y, running the
-// handlers' commands, and draws the screen.
+// click presses and releases the left button at x, y, runs the commands the
+// handlers return, and draws the screen.
 func (r *rig) click(x, y int) {
 	for _, msg := range []tea.Msg{
 		tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft},
@@ -168,8 +170,8 @@ func (r *rig) click(x, y int) {
 	r.draw()
 }
 
-// clickOn clicks the first cell of the first s on the screen, failing t
-// if there's none.
+// clickOn clicks the first cell of the first s on the screen. It fails t if
+// s isn't there.
 func (r *rig) clickOn(t *testing.T, s string) {
 	t.Helper()
 	for y, line := range strings.Split(r.draw(), "\n") {
@@ -181,8 +183,8 @@ func (r *rig) clickOn(t *testing.T, s string) {
 	t.Fatalf("no %q on the screen:\n%s", s, r.draw())
 }
 
-// screen is s without its styles, the spaces at the ends of its lines
-// trimmed.
+// screen returns s without its styles or the spaces at the ends of
+// its lines.
 func screen(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -191,7 +193,7 @@ func screen(s string) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// press is the key k pressed, such as "enter", "down" or a letter.
+// press returns a press of the key k, such as "enter", "down" or a letter.
 func press(k string) tea.KeyPressMsg {
 	switch k {
 	case "enter":
@@ -213,13 +215,14 @@ func press(k string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: k}
 }
 
-// noColor is a scope with no color, where only attributes mark state.
+// noColor returns a scope with no color, where only text attributes
+// mark state.
 func noColor() style.Scope {
 	return style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
 }
 
-// depths are the color depths frames are drawn in: a true color theme of
-// its own, the terminal's 16 colors, and none.
+// depths returns the color depths that frames are drawn in: a true color
+// theme with its own colors, the terminal's 16 colors, and no color.
 func depths() map[string]style.Scope {
 	return map[string]style.Scope{
 		"truecolor": style.New(style.Derive(style.Colors{

@@ -14,10 +14,10 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// bars draws a bar of each kind, a row each, after a label of its own:
-// blocks with a rate and the time left, a gradient, the percent inside,
-// segments, a thin line, a sweep while the total isn't known, a gradient
-// across the bar, and colored by thresholds.
+// bars draws one bar of each kind, each in its own row after a label. The
+// kinds are blocks with a rate and the time left, a gradient, the percent
+// inside, segments, a thin line, a sweep while the total isn't known, a
+// gradient across the whole bar, and colors by threshold.
 func bars(sc style.Scope) bloom.Child {
 	at := func(st ProgressStyles) *Progress {
 		p, _ := clockedBar(st)
@@ -66,7 +66,8 @@ func TestProgressVariants(t *testing.T) {
 		for _, w := range []int{48, 24} {
 			t.Run(name+"/"+strconv.Itoa(w), func(t *testing.T) {
 				t.Parallel()
-				// The bars are drawn of glyphs it would take for a spinner's.
+				// WithSpinners keeps the bars' glyphs, which the snapshot
+				// would otherwise take for a spinner's.
 				snapshot.RequireEqual(t, bloom.New().Render(w, 10, bars(sc)), snapshot.WithSpinners(true))
 			})
 		}

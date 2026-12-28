@@ -70,7 +70,8 @@ func TestStagger(t *testing.T) {
 
 	t.Run("spread", func(t *testing.T) {
 		t.Parallel()
-		// With the whole of t spent on starting parts, each one is a step.
+		// When all of t is spent starting the parts, each part appears in
+		// one step.
 		s := textLayerAt(gridText(10, 5), image.Pt(2, 2), 20, 10)
 		Stagger{Effect: Wipe{From: Left}, From: Top, Spread: 1}.Apply(s, 0.5)
 		for y, n := range rowsShown(s) {
@@ -94,8 +95,8 @@ func TestStagger(t *testing.T) {
 
 	t.Run("slide", func(t *testing.T) {
 		t.Parallel()
-		// A list at x=10 in a viewport 30 wide; each row has its own letter,
-		// so a row's cells can be told from the others'.
+		// The list is at x=10 in a viewport 30 wide. Each row has its own
+		// letter, so its cells can be told from those of other rows.
 		e := Stagger{Effect: Slide{From: Left}, From: Top}
 		want := make([]int, 6)
 		for i, at := range []float64{0, 0.25, 0.5, 0.75, 0.95} {
@@ -106,13 +107,14 @@ func TestStagger(t *testing.T) {
 			}
 			shown := rowsShown(s)
 			if at == 0.25 && shown[0] != 10 {
-				// The first row is halfway: slides start at the node's edge,
-				// not the viewport's.
+				// The first row is halfway, because slides start at the
+				// node's edge rather than the viewport's.
 				t.Fatalf("t=0.25: the first row shows %d cells, want 10", shown[0])
 			}
 			for y := range s.Height() {
-				// A row's own cells, slid in from the left and clipped to the
-				// node, then the cells not reached yet, without holes.
+				// The row shows its own cells, slid in from the left and
+				// clipped to the node. After them come the cells not reached
+				// yet, without holes.
 				row := rowText(s, y)
 				if want := strings.Repeat(string(rune('a'+y)), shown[y]) + strings.Repeat("~", s.Width()-shown[y]); row != want {
 					t.Fatalf("t=%.2f: row %d is %q, want %q", at, y, row, want)
@@ -122,7 +124,8 @@ func TestStagger(t *testing.T) {
 				}
 				want[y] = shown[y]
 			}
-			// Rows go in from the top: an earlier row is never further behind.
+			// Rows start from the top, so no row is further along than the
+			// one above it.
 			for y := 1; y < len(shown); y++ {
 				if shown[y] > shown[y-1] {
 					t.Fatalf("t=%.2f: row %d shows %d cells, more than the row above (%d)", at, y, shown[y], shown[y-1])
@@ -213,8 +216,8 @@ func TestDelay(t *testing.T) {
 
 	t.Run("in sequence", func(t *testing.T) {
 		t.Parallel()
-		// A wipe over the first half, then a typewriter over the second,
-		// which hides what the wipe showed until it gets its turn.
+		// A wipe runs over the first half, and a typewriter over the second.
+		// The typewriter hides what the wipe showed until its own turn comes.
 		first, second := Delay{Effect: Wipe{From: Left}, To: 0.5}, Delay{Effect: Typewriter{}, From: 0.5}
 		for at, want := range map[float64]int{0.25: 40, 0.5: 40, 0.75: 20, 1: 0} {
 			s := boxLayer(10, 4)
@@ -281,8 +284,8 @@ func TestCombinatorsComparable(t *testing.T) {
 		Wave{From: Left},
 		Braille{Amount: 0.5, Seed: 2},
 	}
-	// Comparing the values, rather than their types, catches one that holds
-	// an effect that is not comparable.
+	// Check the values rather than their types, to catch one that holds an
+	// effect that is not comparable.
 	for _, e := range same {
 		if !reflect.ValueOf(e).Comparable() {
 			t.Errorf("%T is not comparable", e)

@@ -2,25 +2,28 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command tree is a tour of the tree petal, in four trees: a project's
-// files, drawn with square guides, whose directories are read only once
-// they're opened, one of them failing the first time and read again with r;
-// the same with rounded guides, files marked at any depth, with how many
-// are marked inside each collapsed directory, and moved by a drag or alt
-// and an arrow; servers by region, under arrows only, with a status icon in
-// a tone beside each; and an API's files with only the indent, filtered by
-// what's typed after /, the ancestors of what matches kept open.
+// Command tree is a tour of the tree petal, in four trees:
 //
-// Each tree takes the model's focus, so tab and a click move between them,
-// and Root.Update routes keys to the focused one. The line at the bottom says
-// what the trees last did, beside the keys that work now, from the help
-// petal.
+//   - A project's files, with square guides. Some of the directories are
+//     read only once they're opened. One of them fails the first time, and r
+//     reads it again.
+//   - The same files, with rounded guides. Files can be marked at any depth,
+//     and a collapsed directory shows how many are marked inside it. A drag,
+//     or alt and an arrow, moves files.
+//   - Servers by region, with arrows only. Each has a status icon in a tone.
+//   - An API's files, with only the indent. Typing after / filters them, and
+//     keeps the ancestors of each match open.
 //
-// Keys: tab and shift+tab move the focus, the arrows (or h, j, k and l)
-// move, expand and collapse, space marks, alt and an arrow moves a file, /
-// filters, enter applies the filter, esc clears it, r reads a directory
-// again, z changes the density, and q quits. A click on an arrow expands,
-// a drag moves, and the wheel scrolls.
+// Every tree shares the model's focus, so tab and a click move between them,
+// and Root.Update routes keys to the focused one. The line at the bottom
+// shows what the trees did last and the keys that work now, listed by the
+// help petal.
+//
+// Keys: tab and shift+tab move the focus. The arrows (or h, j, k, and l)
+// move, expand, and collapse, space marks, and alt and an arrow moves a
+// file. / filters, enter applies the filter, and esc clears it. r reads a
+// directory again, z changes the density, and q quits. A click on an arrow
+// expands, a drag moves, and the wheel scrolls.
 package main
 
 import (
@@ -59,7 +62,8 @@ var _ = key.Register(defaultKeys())
 // readDelay is how long reading a directory takes.
 const readDelay = 900 * time.Millisecond
 
-// readMsg is a directory of a tree read, after readDelay.
+// readMsg says that a directory of a tree has been read. It arrives
+// after readDelay.
 type readMsg struct {
 	tree *tree.Model
 	key  string
@@ -73,10 +77,10 @@ type model struct {
 
 	files, marks, servers, api *tree.Model
 	trees                      []*tree.Model
-	// roots are each tree's nodes, which the program owns: it reads
-	// directories into them, and moves what's dropped.
+	// roots holds the root node of each tree. The program owns the nodes: it
+	// reads directories into them, and moves the nodes that are dropped.
 	roots map[*tree.Model]*node
-	tries map[string]int // reads of each directory, by tree
+	tries map[string]int // how many times each directory was read, by tree and key
 	bar   *help.Bar
 	last  string
 
@@ -108,7 +112,8 @@ func newModel() *model {
 		OnDrop(func(msg tree.DropMsg) tea.Cmd {
 			m.roots[m.marks].move(msg.Keys, msg.Parent, msg.Before)
 			m.marks.SetSource(m.roots[m.marks].items())
-			// The cursor goes with what moved, into a branch closed or not.
+			// Reveal moves the cursor to what was moved, even if it went
+			// into a collapsed branch.
 			m.marks.Reveal(msg.Keys[0])
 			to := msg.Parent
 			if to == "" {
@@ -132,8 +137,8 @@ func newModel() *model {
 	return m
 }
 
-// newTree returns a tree of root named name, with guides, in look, which
-// takes the model's focus and says what it did.
+// newTree returns a tree of root's nodes with ID name, drawn with guides in
+// look. It shares the model's focus, and the status line shows what it did.
 func (m *model) newTree(name string, root *node, guides tree.Guides, look tree.Look) *tree.Model {
 	t := tree.New(root.items()).SetID(bloom.ID(name)).FocusFrom(&m.focus).
 		Guides(guides).Look(look).Boxed(true).
@@ -150,8 +155,8 @@ func (m *model) newTree(name string, root *node, guides tree.Guides, look tree.L
 	return t
 }
 
-// read reads the directory with key k of t, which takes readDelay (see
-// Update, which fails the first read of vendor/).
+// read reads the directory with key k of t, which takes readDelay. Update
+// handles the result, and makes the first read of vendor/ fail.
 func (m *model) read(t *tree.Model, k string) tea.Cmd {
 	return tea.Tick(readDelay, func(time.Time) tea.Msg { return readMsg{tree: t, key: k} })
 }
@@ -174,7 +179,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		msg.tree.SetSource(root.items()).Loaded(msg.key, nil)
 		return m, cmd
 	}
-	// The spinners' frames, and text the terminal pastes into a filter.
+	// Pass everything else to the trees, for the frames of their spinners
+	// and text pasted into a filter.
 	for _, t := range m.trees {
 		if tcmd, used := t.Update(msg, m.ui.Frame()); used {
 			cmd = tea.Batch(cmd, tcmd)
@@ -189,7 +195,8 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// toggleDensity packs the rows, or gives them room.
+// toggleDensity switches between packed rows and rows with space
+// between them.
 func (m *model) toggleDensity() tea.Cmd {
 	m.comfortable = !m.comfortable
 	density := tree.Compact
@@ -227,16 +234,17 @@ func main() {
 	}
 }
 
-// node is a node of a tree the program owns: a file, a directory whose
-// children are known, or one still to read, or a group of servers.
+// node is a node of a tree that the program owns. It is a file, a directory
+// whose children are known, a directory that hasn't been read yet, or a
+// group of servers.
 type node struct {
 	key, text, detail, hint, icon string
 	tone                          style.Tone
 	kids                          []*node
-	unread                        []*node // what reading the directory finds
+	unread                        []*node // what a read will find, or nil if there is nothing to read
 }
 
-// items are n's children, as the tree reads them.
+// items returns n's children as items for the tree petal.
 func (n *node) items() tree.Items {
 	out := make(tree.Items, len(n.kids))
 	for i, k := range n.kids {
@@ -251,7 +259,8 @@ func (n *node) items() tree.Items {
 	return out
 }
 
-// readDir reads a directory: what it holds is now its children.
+// readDir reads a directory, which makes what it holds its children. It does
+// nothing if n is nil or was already read.
 func (n *node) readDir() {
 	if n != nil && n.unread != nil {
 		n.kids, n.unread = n.unread, nil
@@ -271,7 +280,8 @@ func (n *node) find(k string) *node {
 	return nil
 }
 
-// take removes the nodes with keys ks from under n, returning them.
+// take removes the nodes with keys ks from anywhere under n, and
+// returns them.
 func (n *node) take(ks []string) []*node {
 	var out []*node
 	n.kids = slices.DeleteFunc(n.kids, func(c *node) bool {
@@ -287,8 +297,9 @@ func (n *node) take(ks []string) []*node {
 	return out
 }
 
-// move moves the nodes with keys ks into the one with key parent, or the
-// top for none, before the one with key before, or last for none.
+// move moves the nodes with keys ks into the node with key parent, or to the
+// top level if parent is empty. They go before the node with key before, or
+// last if there is no such node.
 func (n *node) move(ks []string, parent, before string) {
 	moved := n.take(ks)
 	to := n
@@ -296,7 +307,7 @@ func (n *node) move(ks []string, parent, before string) {
 		if to = n.find(parent); to == nil {
 			return
 		}
-		to.readDir() // a directory dropped into is read
+		to.readDir() // read the directory first, so that its other files aren't lost
 	}
 	at := len(to.kids)
 	if i := slices.IndexFunc(to.kids, func(c *node) bool { return c.key == before }); i >= 0 {
@@ -305,8 +316,8 @@ func (n *node) move(ks []string, parent, before string) {
 	to.kids = slices.Insert(to.kids, at, moved...)
 }
 
-// dir returns a directory of kids, read only once it's opened when later
-// is set.
+// dir returns a directory that holds kids. If later is set, it is read only
+// once it's opened.
 func dir(name string, later bool, kids ...*node) *node {
 	n := &node{key: name, text: name + "/"}
 	if later {
@@ -317,7 +328,8 @@ func dir(name string, later bool, kids ...*node) *node {
 	return n
 }
 
-// keyed gives every node under n its path, after prefix, as its key.
+// keyed sets the key of every node under n to prefix followed by the
+// node's path.
 func (n *node) keyed(prefix string) *node {
 	for _, k := range slices.Concat(n.kids, n.unread) {
 		k.key = prefix + k.key
@@ -328,8 +340,8 @@ func (n *node) keyed(prefix string) *node {
 
 func file(name, size string) *node { return &node{key: name, text: name, hint: size} }
 
-// project is a Go project's files, some directories read only once
-// they're opened.
+// project returns a Go project's files. Some of the directories are read
+// only once they're opened.
 func project() *node {
 	return (&node{kids: []*node{
 		dir("bloom", false,
@@ -343,7 +355,8 @@ func project() *node {
 	}}).keyed("")
 }
 
-// servers are servers by environment and region, each with its status.
+// servers returns servers grouped by environment and region, each with
+// its status.
 func servers() *node {
 	type status struct {
 		icon string
@@ -367,7 +380,7 @@ func servers() *node {
 	}}).keyed("")
 }
 
-// api is an API's files, which the filter matches.
+// api returns an API's files, used to show the filter.
 func api() *node {
 	return (&node{kids: []*node{
 		dir("api", false, file("gen.go", "1.2K"),

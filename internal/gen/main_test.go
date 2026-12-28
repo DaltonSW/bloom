@@ -12,7 +12,7 @@ import (
 )
 
 // TestGenerated fails when nodes.gen.go is not what the generator writes,
-// such as after a change to builders.go without running go generate.
+// for example because builders.go was changed without running go generate.
 func TestGenerated(t *testing.T) {
 	dir := filepath.Join("..", "..")
 	want, err := generate(dir)

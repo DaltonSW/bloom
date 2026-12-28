@@ -13,7 +13,7 @@ import (
 	"bloomfx.dev/petals/input"
 )
 
-// lots returns n options, of services named in a few ways.
+// lots returns n options, which are services with a few kinds of names.
 func lots(n int) []Option[string] {
 	kinds := []string{"api", "worker", "indexer", "proxy", "bench"}
 	out := make([]Option[string], n)
@@ -24,8 +24,8 @@ func lots(n int) []Option[string] {
 	return out
 }
 
-// BenchmarkComboType matches ever more options to what's typed, as each
-// key typed does, and draws the menu.
+// BenchmarkComboType measures a typed key: matching the options to what's
+// typed, and drawing the menu. It runs with more and more options.
 func BenchmarkComboType(b *testing.B) {
 	for _, n := range []int{100, 10_000, 100_000} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {

@@ -20,15 +20,15 @@ import (
 type Shape uint8
 
 const (
-	// Dialog is a box near the top of the screen, in the middle, no wider
-	// than [Styles] Width, with a title, the modes as tabs, and its keys
+	// Dialog is a box near the top of the screen, centered, and no wider
+	// than [Styles] Width. It has a title, the modes as tabs, and its keys
 	// along the bottom.
 	Dialog Shape = iota
-	// Sheet runs across the top edge of the screen, as wide as it, with a
-	// line under it.
+	// Sheet runs across the top edge of the screen, over its full width,
+	// with a line under it.
 	Sheet
-	// Inline runs across the bottom edge of the screen, the query on its
-	// last line and the commands above it, as vim's ":" does.
+	// Inline runs across the bottom edge of the screen. The query is on its
+	// last line and the commands are above it, like vim's ":".
 	Inline
 )
 
@@ -42,97 +42,103 @@ func (s Shape) String() string {
 	return "shape(" + strconv.Itoa(int(s)) + ")"
 }
 
-// Styles is how a palette looks, and where it goes. Build them from a
-// scope with [DefaultStyles] or [StylesFor].
+// Styles is how a palette looks and where it goes. Make them from a scope
+// with [DefaultStyles] or [StylesFor].
 type Styles struct {
 	// Shape is where the palette goes.
 	Shape Shape
-	// Width is how wide a [Dialog] is at most, and Top how many rows down
-	// from the top of the screen it is.
+	// Width is the largest width of a [Dialog], and Top is how many rows
+	// below the top of the screen it starts.
 	Width, Top int
-	// Rows is how many rows of commands the palette shows at most, past
-	// which they scroll, and fewer where the screen is short.
+	// Rows is the most rows of commands the palette shows. More commands
+	// than that scroll. A short screen shows fewer.
 	Rows int
 
-	// Box is the box around the palette. A [Sheet] has the modes or its
-	// keys on the bottom edge, and [Inline] on the top one. Lines of
-	// RuleChar, in Rule, set the commands apart from what's around them.
+	// Box is the box around the palette. A [Sheet] has the modes or its keys
+	// on the bottom edge, and an [Inline] palette has them on the top edge.
+	// Rule is the style of the lines that separate the commands from the
+	// parts around them, and RuleChar is the character of those lines.
 	Box      lipgloss.Style
 	Rule     lipgloss.Style
 	RuleChar string
 
-	// Title is what a [Dialog]'s first page is called, at its top, in
-	// TitleStyle, as the title of a page over it is. The pages under that
-	// one go before it, in TitleUnder, with TitleSep after each.
+	// Title is the name of a [Dialog]'s first page, shown at the top. The
+	// title of the top page is in TitleStyle. The titles of the pages under
+	// it go before it in TitleUnder, each followed by TitleSep.
 	Title                  string
 	TitleStyle, TitleUnder lipgloss.Style
 	TitleSep               string
 
 	// Prompt goes before the query, in PromptStyle, such as "›". In a
-	// [Dialog], a mode's prefix goes in its place. In the other shapes, the
-	// title of each page open, or a mode's prefix, goes after it, in Crumb,
-	// with CrumbSep after each, in PromptStyle.
+	// [Dialog], a mode's prefix takes its place. In the other shapes, a
+	// crumb for each open page follows it, in Crumb. The crumb is the
+	// page's title, or a mode's prefix. CrumbSep goes after each crumb,
+	// in PromptStyle.
 	Prompt      string
 	PromptStyle lipgloss.Style
 	Crumb       lipgloss.Style
 	CrumbSep    string
 
-	// Input is the query, with Placeholder in it while it's empty on the
-	// first page, and PagePlaceholder on a page without one of its own.
+	// Input is the style of the query. Placeholder shows while the query is
+	// empty on the first page, and PagePlaceholder on a page that has no
+	// placeholder of its own.
 	Input                        input.Styles
 	Placeholder, PagePlaceholder string
 
-	// List is how the commands look: the cursor's row, the headings of
-	// groups, the letters that matched the query, in Match, the check of
-	// the command in effect on a page of choices, and the scrollbar. A
-	// command's title is drawn in its Text styles, and its detail in
-	// Muted.
+	// List is how the commands look. It styles the cursor's row, the
+	// headings of groups, the scrollbar, the matched letters (in Match), and
+	// the check of the command in effect on a page of choices. A command's
+	// title is drawn in the Text styles, and its detail in Muted.
 	List list.Styles
-	// Marks draws each command's key, at the right edge of its row, and
-	// the mark of a [feedback.Status] that can't run, or may not, before
-	// its title.
+	// Marks draws each command's key at the right edge of its row. It also
+	// draws the mark of a [feedback.Status] before the title, for a command
+	// that can't run or might not.
 	Marks feedback.Styles
-	// PageMark goes at the right edge of a command that opens a page, in
+	// PageMark is shown at the right edge of a command that opens a page, in
 	// PageMarkStyle, such as "›".
 	PageMark      string
 	PageMarkStyle lipgloss.Style
-	// RecentTitle heads the commands run lately, and Actions is the group
-	// of the keymap's actions.
+	// RecentTitle is the heading of the recent commands, and Actions is the
+	// name of the group of the keymap's actions.
 	RecentTitle, Actions string
 
-	// Loading is what says more commands are on their way, at the end of
-	// the query's row, its spinner and its text, Empty what shows in place
-	// of the commands when none match the query, and Failed why they
-	// didn't load, on a row after them.
+	// Loading is the spinner and text at the end of the query's row that say
+	// more commands are loading. Empty is the style of the text shown in
+	// place of the commands when none match the query. Failed is the style
+	// of the row after the commands that says why loading failed.
 	Loading       feedback.SpinnerStyles
 	Empty, Failed lipgloss.Style
 
-	// ModePrefix is each mode's prefix, and ModeName its name. A [Dialog]
-	// lists them as tabs, after one for its first page, ModeAll, the one
-	// open in ModeOpen. The other shapes list them on Box's edge while the
-	// first page's query is empty, ModeSep between them, in ModeName.
+	// ModePrefix is the style of each mode's prefix, and ModeName of
+	// its name.
+	//
+	// A [Dialog] lists the modes as tabs, after a tab named ModeAll for its
+	// first page, with the open tab in ModeOpen. The other shapes list them
+	// on the edge of Box while the first page's query is empty, with ModeSep
+	// between them, in ModeName.
 	ModePrefix, ModeName, ModeOpen lipgloss.Style
 	ModeSep, ModeAll               string
 
-	// Bar is the palette's keys: along the bottom of a [Dialog], and on
-	// Box's edge in the other shapes, while the modes aren't.
+	// Bar is the style of the palette's keys. They are along the bottom of a
+	// [Dialog], and on the edge of Box in the other shapes, unless the modes
+	// are shown there.
 	Bar help.BarStyles
 
-	// Backdrop is drawn over what's under the palette, with its transition
-	// as its strength, such as [fx.Dim].
+	// Backdrop is the effects drawn over what's under the palette, such as
+	// [fx.Dim]. Their strength follows the palette's transition.
 	Backdrop []fx.Effect
-	// Open is how the palette comes in, and Close how it goes: fading, or
-	// where the transition moves cells, sliding in from its edge of the
-	// screen, for a [Sheet] or [Inline]. The zero value of either is at
-	// once.
+	// Open is how the palette appears, and Close is how it goes. It
+	// fades. If the transition moves cells, a [Sheet] or [Inline] palette
+	// slides in from its edge of the screen instead. The zero value of
+	// either is instant.
 	Open, Close style.Transition
 }
 
 // DefaultStyles returns the styles for a [Dialog] over sc.
 func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Dialog) }
 
-// StylesFor returns the styles for a palette of shape over sc, drawn on
-// its theme's [style.Overlay] layer.
+// StylesFor returns the styles for a palette of the given shape over sc,
+// drawn on the [style.Overlay] layer of its theme.
 func StylesFor(sc style.Scope, shape Shape) Styles {
 	t := sc.Theme()
 	sc = t.On(style.Overlay)
@@ -193,13 +199,14 @@ func StylesFor(sc style.Scope, shape Shape) Styles {
 		Close:           t.Motion(style.MotionClose),
 	}
 	if !sc.SoftShaded(style.Primary, style.Idle) {
-		// Where the shade can't show, as with 16 colors or none, the crumb
-		// is bold text in the primary tone.
+		// If the shade can't show, as with 16 colors or none, draw the crumb
+		// as bold text in the primary tone.
 		s.Crumb = sc.ToneText(style.Primary).Bold(true)
 	}
 	switch shape {
 	case Dialog:
-		// Set apart by its shade, with a line only where that can't show.
+		// The dialog is set apart by its shade, with a line only if the
+		// shade can't show.
 		s.Box = sc.Box(style.Idle).Padding(0, 1)
 		s.List.Rows.Lead, s.List.Rows.LeadTail = "›", " "
 		s.ModeName = sc.Muted()
@@ -208,7 +215,7 @@ func StylesFor(sc style.Scope, shape Shape) Styles {
 		s.Bar.Hints.Kbd.Key = sc.ToneText(style.Primary).Bold(true)
 		s.Backdrop = []fx.Effect{fx.Dim{Amount: 0.4}}
 	case Sheet:
-		// Only a line under it, as it runs from edge to edge.
+		// A sheet runs from edge to edge, so it needs only a line under it.
 		s.Box = s.Box.BorderTop(false).BorderLeft(false).BorderRight(false)
 		s.Backdrop = []fx.Effect{fx.Dim{Amount: 0.3}}
 	case Inline:

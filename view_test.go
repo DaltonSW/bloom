@@ -16,8 +16,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// screen is what the models of TestByHand have in common: two nodes to move
-// the focus between, and a key in the layout.
+// screen is the part that the models of TestByHand share: two nodes to move
+// the focus between, and a key bound in the layout.
 type screen struct {
 	ui    *Root
 	focus Focus
@@ -40,8 +40,9 @@ func (m *screen) layout() Child {
 	).Keys(key.Do(key.New("add", "add", "+"), func() tea.Cmd { m.count++; return nil }))
 }
 
-// short leaves everything to bloom, and byHand does it as the doc comment of
-// Root says, taking a key before bloom and one after it.
+// short leaves everything to bloom. byHand handles the size and the keys
+// itself, as the doc comment of Root shows. It takes one key before bloom
+// sees it, and records the keys that bloom does not use.
 type (
 	short  struct{ *screen }
 	byHand struct {
@@ -81,8 +82,8 @@ func (m *byHand) View() tea.View {
 	return v
 }
 
-// paintedTheme is a theme that paints its background, rather than leaving the
-// terminal's.
+// paintedTheme returns a theme that paints its own background, instead of
+// leaving the terminal's.
 func paintedTheme() *style.Theme {
 	c := style.Colors{Bg: lipgloss.Color("#101020"), Fg: lipgloss.Color("#e0e0f0")}
 	p := style.Derive(c, style.DepthTrue)
@@ -91,7 +92,7 @@ func paintedTheme() *style.Theme {
 }
 
 // A model that handles the window's size and the keys itself, as the doc
-// comment of Root shows, does what one that leaves them to bloom does.
+// comment of Root shows, must behave like a model that leaves them to bloom.
 func TestByHand(t *testing.T) {
 	t.Parallel()
 
@@ -126,8 +127,9 @@ func TestByHand(t *testing.T) {
 	}
 }
 
-// View is ViewSize at the window's size, in the alternate screen, and in the
-// theme's colors, and leaves the terminal's where the theme has none.
+// View draws what ViewSize does at the window's size, but in the alternate
+// screen and in the theme's colors. Where the theme has no color, View
+// leaves the terminal's.
 func TestView(t *testing.T) {
 	t.Parallel()
 
@@ -158,8 +160,9 @@ func TestView(t *testing.T) {
 	}
 }
 
-// Components take their styles from the root's theme, for the layer the
-// nearest box says it is, and the default theme's outside of a root.
+// Components take their styles from the root's theme, for the layer that the
+// nearest box says it is. Outside a root, they take them from the default
+// theme.
 func TestContextTheme(t *testing.T) {
 	t.Parallel()
 

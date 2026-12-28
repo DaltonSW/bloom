@@ -17,11 +17,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// noColor is a scope without colors, so what's drawn is the glyphs alone.
+// noColor returns a scope without colors, so that a bar is drawn with its
+// glyphs only.
 func noColor() style.Scope { return style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope }
 
-// clockedBar returns a bar in st, on a clock that stands still until the
-// returned func moves it on, from onEveryPace.
+// clockedBar returns a bar in st whose clock starts at onEveryPace and
+// stands still. The returned func moves the clock on.
 func clockedBar(st ProgressStyles) (p *Progress, tick func(time.Duration)) {
 	at := onEveryPace
 	p = NewProgress().Styles(st)
@@ -29,19 +30,20 @@ func clockedBar(st ProgressStyles) (p *Progress, tick func(time.Duration)) {
 	return p, func(d time.Duration) { at = at.Add(d) }
 }
 
-// ticks reports whether p moves on beats, in its own styles.
+// ticks reports whether p asks for beats, with its own styles.
 func (p *Progress) ticks() bool {
 	st := p.st()
 	return p.ticking(&st)
 }
 
-// barOf draws just p's bar, w cells wide, without its styles.
+// barOf draws only p's bar, w cells wide, without its styles.
 func barOf(p *Progress, w int) string {
 	return line(p.Readouts(0).Width(w), w)
 }
 
-// The edge of a bar moves in steps as fine as its partial glyphs: eighths
-// of a cell for blocks, halves for a line, and whole cells without any.
+// The end of the fill moves in steps as fine as the bar's partial glyphs:
+// eighths of a cell for blocks, halves for a line, and whole cells if there
+// are none.
 func TestProgressEdge(t *testing.T) {
 	t.Parallel()
 
@@ -72,9 +74,9 @@ func TestProgressEdge(t *testing.T) {
 	}
 }
 
-// A segmented bar has a segment for each step of a whole total, and is no
-// wider than they are, or as many as fit, for a total that isn't whole, or
-// doesn't fit.
+// If its total is a whole number, a segmented bar has a segment for each
+// step and is only as wide as they need. If the total isn't whole, or its
+// segments don't fit, the bar has as many segments as fit.
 func TestProgressSegments(t *testing.T) {
 	t.Parallel()
 
@@ -94,8 +96,8 @@ func TestProgressSegments(t *testing.T) {
 	}
 }
 
-// The percent reads 100% only once all of it is done, and is padded, as
-// the count is, so what follows holds still.
+// The percent reads 100% only once everything is done. The percent and the
+// count are padded, so what follows them doesn't move.
 func TestProgressReadouts(t *testing.T) {
 	t.Parallel()
 
@@ -114,20 +116,21 @@ func TestProgressReadouts(t *testing.T) {
 			t.Errorf("at %v = %q, want it to end %q", tc.v, got, tc.want)
 		}
 	}
-	// Whole, even where the fraction, times 100, falls just short.
+	// The percent is exact even where the fraction times 100 falls just
+	// short of a whole number.
 	for _, v := range []float64{29, 57, 58} {
 		if got, want := p.Total(100).Set(v).percent(), fmt.Sprintf("%4s", fmt.Sprintf("%.f%%", v)); got != want {
 			t.Errorf("%v of 100 = %q", v, got)
 		}
 	}
-	// A smaller total holds no more than it.
+	// Setting a total smaller than the value lowers the value to it.
 	p.Set(80).Total(10)
 	if p.Value() != 10 {
 		t.Errorf("a total under the value leaves %v", p.Value())
 	}
 	p.Total(10)
 
-	// The rate and the times, once it's started.
+	// The rate and the times show once the bar has started.
 	p.Set(0).Total(100).Readouts(Rate | Elapsed | ETA).Width(4)
 	p.Start()
 	if got := line(p, 40); got != "░░░░ –/s 0s eta –" {
@@ -137,13 +140,13 @@ func TestProgressReadouts(t *testing.T) {
 		tick(time.Second)
 		p.Add(10)
 	}
-	p.fill.Set(p.Fraction()) // as it springs
+	p.fill.Set(p.Fraction()) // finish the spring
 	if got := line(p, 40); got != "█▌░░ 10/s 4s eta 6s" {
 		t.Errorf("with a rate = %q", got)
 	}
 	tick(time.Second)
 	p.To(100)
-	p.fill.Set(1) // as it springs
+	p.fill.Set(1) // finish the spring
 	if got := line(p, 40); !strings.HasPrefix(got, "████ ") || !strings.HasSuffix(got, " 5s eta 0s") {
 		t.Errorf("done = %q", got)
 	}
@@ -153,7 +156,7 @@ func TestProgressReadouts(t *testing.T) {
 	}
 }
 
-// Drawn inside, the percent sits over the bar's middle, and isn't drawn
+// A percent drawn inside sits over the middle of the bar, and isn't drawn
 // again after it.
 func TestProgressInside(t *testing.T) {
 	t.Parallel()
@@ -164,18 +167,18 @@ func TestProgressInside(t *testing.T) {
 	if got := line(p.Set(0.5), 20); got != "████████50%░░░░░░░░░" {
 		t.Errorf("inside = %q", got)
 	}
-	// Too narrow for it, it's drawn after the bar.
+	// If the bar is too narrow for the percent, it's drawn after the bar.
 	if got := line(p.Width(2), 20); got != "█░  50%" {
 		t.Errorf("too narrow = %q", got)
 	}
-	// A total set after the value moves the fill to match, at once.
+	// Setting a total after the value moves the fill to match at once.
 	if got := line(p.Width(4).Total(2), 20); got != "25%░" || p.shown() != 0.25 {
 		t.Errorf("with a total = %q, shown %v", got, p.shown())
 	}
 }
 
-// As room runs short, the bar gives way, then the rate and the times, and
-// the bar keeps a few cells.
+// As room runs short, the bar shrinks to a few cells first. After that, the
+// rate and the times are dropped.
 func TestProgressNarrow(t *testing.T) {
 	t.Parallel()
 
@@ -197,7 +200,7 @@ func TestProgressNarrow(t *testing.T) {
 }
 
 // The fill springs to a new value with full motion, and jumps to it
-// without.
+// otherwise.
 func TestProgressSpring(t *testing.T) {
 	st := DefaultProgressStyles(noColor())
 	p, tick := clockedBar(st)
@@ -235,7 +238,8 @@ func TestProgressSpring(t *testing.T) {
 	}
 }
 
-// Its value stays within its total, and a total that isn't known sweeps.
+// The value stays within the total. While the total isn't known, there's no
+// fraction or time left, and only the count shows.
 func TestProgressValue(t *testing.T) {
 	t.Parallel()
 
@@ -269,7 +273,8 @@ func TestRateMeter(t *testing.T) {
 		t.Fatal("a rate of nothing")
 	}
 	m.add(at, 0)
-	// Steady, a second at a time, then a tenth of a second: the same.
+	// At a steady pace, updates a second apart and then a tenth of a second
+	// apart give the same rate.
 	for i := range 5 {
 		at = at.Add(time.Second)
 		m.add(at, float64(10*(i+1)))
@@ -281,19 +286,20 @@ func TestRateMeter(t *testing.T) {
 	if r, ok := m.at(at); !ok || math.Abs(r-10) > 1e-6 {
 		t.Errorf("steady rate = %v, want 10", r)
 	}
-	// Updates too close together are taken together.
+	// An update too soon after the last one is left for the next to count.
 	m.add(at.Add(time.Millisecond), 1000)
 	if r, _ := m.at(at); math.Abs(r-10) > 1e-6 {
 		t.Errorf("rate = %v, after an update too soon", r)
 	}
-	// It fades, once there are no updates for longer than its window.
+	// The rate fades once there have been no updates for longer than
+	// rateWindow.
 	if r, _ := m.at(at.Add(rateWindow)); math.Abs(r-10) > 1e-6 {
 		t.Errorf("faded too soon: %v", r)
 	}
 	if r, _ := m.at(at.Add(4 * rateWindow)); r > 1 {
 		t.Errorf("didn't fade: %v", r)
 	}
-	// Going back starts it over.
+	// A lower value starts the meter over.
 	m.add(at.Add(time.Second), 0)
 	if _, ok := m.at(at); ok {
 		t.Error("a rate after starting over")
@@ -348,12 +354,13 @@ func TestColorFuncs(t *testing.T) {
 	}
 
 	a, b := sc.ToneText(style.Primary).GetForeground(), sc.ToneText(style.Secondary).GetForeground()
-	// Across what's done, the last color is at its edge, however much is.
+	// With [Gradient], the last color is at the end of the fill, however
+	// much is done.
 	g := Gradient(a, b)
 	if !sameColor(g(0.4, 0), a) || !sameColor(g(0.4, 0.4), b) || !sameColor(g(0, 0), a) {
 		t.Error("a gradient across what's done doesn't end at its edge")
 	}
-	// Across the bar, each place keeps its color.
+	// With [GradientAcross], each place keeps its color.
 	across := GradientAcross(a, b)
 	if !sameColor(across(0.4, 0.4), across(0.9, 0.4)) || sameColor(across(0.4, 0.4), b) || !sameColor(across(1, 1), b) {
 		t.Error("a gradient across the bar moves with how much is done")
@@ -367,9 +374,9 @@ func TestColorFuncs(t *testing.T) {
 }
 
 // Where colors can be mixed, a fill whose color changes along the bar is
-// drawn in halves, two colors a cell, and one of one color in full blocks.
-// A block bar's track is a fill, which the partial cell at the edge is
-// drawn on.
+// drawn with two colors in each cell. A fill of one color is drawn in full
+// blocks. The track of a block bar is drawn as a fill, which is also the
+// background of the partial cell at the end of the bar's fill.
 func TestProgressHalves(t *testing.T) {
 	t.Parallel()
 
@@ -390,7 +397,7 @@ func TestProgressHalves(t *testing.T) {
 	if !strings.Contains(out, "48;2") {
 		t.Errorf("the track isn't filled: %q", out)
 	}
-	// Without it, the track is drawn of its glyph.
+	// Without TrackFill, the track is drawn with its glyph.
 	st.TrackFill = false
 	r, _ := clockedBar(st)
 	if got := barOf(r.Set(0.5), 8); got != "████░░░░" {
@@ -398,7 +405,7 @@ func TestProgressHalves(t *testing.T) {
 	}
 }
 
-// TintPercent draws the percent in the fill's color at its edge.
+// TintPercent draws the percent in the color at the end of the fill.
 func TestProgressTintPercent(t *testing.T) {
 	t.Parallel()
 
@@ -418,8 +425,8 @@ func TestProgressTintPercent(t *testing.T) {
 	}
 }
 
-// A glint passes over the fill, from the left, while there's more to do,
-// and with full motion only.
+// A glint passes over the fill from the left until everything is done, and
+// only with full motion.
 func TestProgressGlint(t *testing.T) {
 	t.Parallel()
 
@@ -449,7 +456,7 @@ func TestProgressGlint(t *testing.T) {
 	if p.ticks() {
 		t.Error("a bar that's done glints")
 	}
-	// Started with nothing done, it glints once it moves on.
+	// A bar started with nothing done glints once something is.
 	r, _ := clockedBar(st)
 	if r.Readouts(0).Start() != nil {
 		t.Error("it asks for beats with nothing to glint over")
@@ -468,8 +475,8 @@ func TestProgressGlint(t *testing.T) {
 	}
 }
 
-// While the total isn't known, a band sweeps across the bar from the left,
-// once it's started; before, or with motion that isn't full, it stands in
+// While the total isn't known, a band sweeps across a started bar from the
+// left. Before the bar starts, or if motion isn't full, the band stands in
 // the middle.
 func TestProgressSweep(t *testing.T) {
 	t.Parallel()
@@ -506,7 +513,7 @@ func TestProgressSweep(t *testing.T) {
 	}
 }
 
-// It asks for beats only while what it draws moves with time.
+// A bar asks for beats only while something it draws moves with time.
 func TestProgressBeats(t *testing.T) {
 	t.Parallel()
 
@@ -528,14 +535,14 @@ func TestProgressBeats(t *testing.T) {
 		t.Error("a bar that's done used its beat")
 	}
 
-	// A frame of its fill, as it springs.
+	// A bar doesn't use a frame that belongs to another animation.
 	q, _ := clockedBar(DefaultProgressStyles(noColor()))
 	if _, used = q.Update(anim.FrameMsg{}); used {
 		t.Error("used a frame that isn't its own")
 	}
 }
 
-// Laid out, it draws one line, as wide as it's given.
+// A bar is laid out as one line, as wide as the room it's given.
 func TestProgressRender(t *testing.T) {
 	t.Parallel()
 

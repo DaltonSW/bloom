@@ -19,7 +19,7 @@ import (
 
 const service = "payments"
 
-// formKeys are the form's bindings, besides its input's.
+// formKeys are the form's bindings, apart from its input's.
 type formKeys struct {
 	Reset key.Binding
 }
@@ -32,12 +32,13 @@ func defaultFormKeys() formKeys {
 
 var _ = key.Register(defaultFormKeys())
 
-// form is the deploy form, where the service's name is typed in to confirm,
-// and what deploying sets off: the confetti, and the LIVE badge.
+// form is the deploy form, where typing the service's name confirms the
+// deploy. It also holds what a deploy sets off: the confetti, and the LIVE
+// badge.
 type form struct {
 	st    styles
 	keys  formKeys
-	focus *bloom.Focus // the model's, which moves between the input and the button
+	focus *bloom.Focus // the model's focus, which moves between the input and the button
 
 	in     *input.Text     // where the name is typed; enter in it deploys
 	button *control.Button // deploys too
@@ -49,21 +50,21 @@ type form struct {
 	bursts   uint32
 }
 
-// newConfirm returns the input the service's name is typed into, which
-// deploys once enter is pressed in it.
+// newConfirm returns the input that the service's name is typed into.
+// Pressing enter in it deploys.
 func (f *form) newConfirm() *input.Text {
 	return input.NewText().SetID(inputConfirm).FocusFrom(f.focus).
 		Placeholder(service).
 		OnSubmit(func(input.SubmitMsg) tea.Cmd { return f.deploy() })
 }
 
-// newButton returns the deploy button, which confetti bursts from.
+// newButton returns the deploy button, which the confetti bursts from.
 func (f *form) newButton() *control.Button {
 	return control.NewButton("deploy").FocusFrom(f.focus).
 		Tone(style.Primary).OnPress(f.deploy)
 }
 
-// reset starts over: an empty input, focused, and nothing deployed.
+// reset starts over, with nothing deployed and an empty, focused input.
 func (f *form) reset() tea.Cmd {
 	f.deployed = false
 	f.in.Disabled(false).SetValue("")
@@ -73,8 +74,8 @@ func (f *form) reset() tea.Cmd {
 	return nil
 }
 
-// deploy deploys the service if its name was typed in, and shakes the input,
-// showing why, if not. The error lasts until the name is next edited.
+// deploy deploys the service if its name was typed in. If not, it shakes the
+// input and shows an error, which lasts until the name is next edited.
 func (f *form) deploy() tea.Cmd {
 	if f.deployed {
 		return nil
@@ -90,8 +91,8 @@ func (f *form) deploy() tea.Cmd {
 }
 
 func (f *form) Layout(bloom.Context) bloom.Child {
-	// The input captures text, so typing types it, while chords, such as
-	// the app's ctrl+t, still go around it.
+	// The input captures text, so letters are typed into it. Chords, for
+	// example the app's ctrl+t, still reach the nodes around it.
 	field := bloom.Child(f.in)
 	if f.shake.Animating() {
 		field = bloom.Transition(f.shake.Float(), field, fx.Shake{Amount: 3, Times: 3})
@@ -106,14 +107,15 @@ func (f *form) Layout(bloom.Context) bloom.Child {
 		bloom.Text("Deploy "+service+" to production").Style(f.st.heading),
 		bloom.Text("Type the service name to confirm.").Style(f.st.label),
 		bloom.Fixed(1, nil),
-		// The button keeps its own height beside the error under the input.
+		// The column keeps the button at its own height when an error makes
+		// the input taller.
 		bloom.Row(bloom.Fill(field), bloom.Auto(bloom.Column(f.button))).Gap(2),
 		msg,
 	).Keys(key.Do(f.keys.Reset, f.reset))
 }
 
-// badgeNode is the badge in the header: STAGED, then LIVE once deployed,
-// which glitches into place.
+// badgeNode returns the badge in the header. It says STAGED, and then LIVE
+// once deployed, which glitches into place.
 func (f *form) badgeNode() bloom.Child {
 	if !f.deployed {
 		return bloom.Text("STAGED").Style(f.st.staged)

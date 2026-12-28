@@ -10,37 +10,37 @@ import (
 	"bloomfx.dev/bloom/key"
 )
 
-// TabsKeyMap is the keys of [Tabs]. Prev, Next, Jump and Close work
-// wherever the focus is, from the node around the tabs, unless something
-// takes the key first, such as a text input typing a digit. The rest work
-// only while the tabs have focus, for tabs given the model's focus with
-// [Tabs.FocusFrom].
+// TabsKeyMap is the keys of [Tabs]. Prev, Next, Jump and Close are bound on
+// the node around the tabs, so they work wherever the focus is, unless
+// something else takes the key first, such as a text input typing a digit.
+// The other keys work only while the tabs have focus. For the tabs to take
+// the model's focus, use [Tabs.FocusFrom].
 type TabsKeyMap struct {
-	// Prev and Next switch to the tab before or after the active one,
-	// passing over those that are disabled, and going round from the last
-	// to the first.
+	// Prev and Next switch to the tab before or after the active one. They
+	// skip disabled tabs, and wrap around at either end.
 	Prev, Next key.Binding
-	// Jump switches to the first nine tabs, one binding each, such as 1 for
-	// the first. Help shows them as one, by the first.
+	// Jump switches to one of the first nine tabs, with a binding for each,
+	// such as 1 for the first. Help lists them as a single entry, in place
+	// of the first binding.
 	Jump [9]key.Binding
 	// Close asks to close the active tab, while it's closable (see
 	// [Tab.Closable]).
 	Close key.Binding
 
-	// Left and Right switch to the tab before or after, while the tabs
-	// have focus, laid out across; Up and Down do, laid out down, as
-	// [Vertical] tabs are. At the first or last tab, they leave the key to
-	// the nodes around the tabs.
+	// Left and Right switch to the tab before or after while the tabs have
+	// focus and are laid out across. Up and Down do the same for tabs laid
+	// out down, as [Vertical] tabs are. At the first or last tab, they leave
+	// the key to the nodes around the tabs.
 	Left, Right, Up, Down key.Binding
 	// First and Last switch to the first or last tab that isn't disabled,
 	// while the tabs have focus.
 	First, Last key.Binding
 }
 
-// DefaultTabsKeyMap returns [ and ] to switch to the tab before or after,
-// 1 to 9 to switch to one of the first nine, and ctrl+w to close the active
-// one, wherever the focus is; and with focus, the arrows, h, j, k and l,
-// and home and end.
+// DefaultTabsKeyMap returns the default keys of [Tabs]. Wherever the focus
+// is, [ and ] switch to the tab before or after, 1 to 9 switch to one of the
+// first nine, and ctrl+w closes the active one. While the tabs have focus,
+// the arrows, h, j, k, l, home and end switch tabs too.
 func DefaultTabsKeyMap() TabsKeyMap {
 	km := TabsKeyMap{
 		Prev:  key.New("tabs.prev", "previous tab", "[").WithGroup("switch tab"),
@@ -61,11 +61,13 @@ func DefaultTabsKeyMap() TabsKeyMap {
 	return km
 }
 
-// FocusedOnly returns km with the keys that work wherever the focus is
-// turned off: Prev, Next, Jump and Close. It's for tabs that leave those
-// keys to others, such as a page's own tabs, and are switched by the arrows
-// while they have focus, and the mouse. Turn one back on with its Disabled
-// field, such as Next on another key, to go round them:
+// FocusedOnly returns km with Prev, Next, Jump and Close turned off, which
+// are the keys that work wherever the focus is. Use it for tabs that should
+// leave those keys to others, such as the tabs within a page. The tabs are
+// then switched with the mouse, and with the arrows while they have focus.
+//
+// To turn a key back on, clear its Disabled field. For example, this binds
+// Next to another key, to cycle through the tabs:
 //
 //	km := nav.DefaultTabsKeyMap().FocusedOnly()
 //	km.Next = km.Next.WithKeys("tab").WithDisabled(false)
@@ -77,5 +79,5 @@ func (km TabsKeyMap) FocusedOnly() TabsKeyMap {
 	return km
 }
 
-// Registered, so a [key.Map] knows the tabs' IDs.
+// Registered so that a [key.Map] knows the tabs' IDs.
 var _ = key.Register(DefaultTabsKeyMap())

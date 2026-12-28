@@ -14,8 +14,8 @@ import (
 
 func (s *Sequence) frameMsg() FrameMsg { return FrameMsg{id: s.v.id, gen: s.v.gen} }
 
-// tick advances the clock by d and delivers the sequence's frame, returning
-// the command Update asked for.
+// tick advances the clock by d and delivers the sequence's frame. It reports
+// whether Update returned a command for another frame.
 func tick(c *clock, s *Sequence, d time.Duration) bool {
 	c.advance(d)
 	return s.Update(s.frameMsg()) != nil
@@ -70,8 +70,9 @@ func TestSequenceNoDrift(t *testing.T) {
 	c := &clock{now: time.Unix(0, 0)}
 	s := newTestSequence(c, To(1), Hold(100*ms), To(0))
 	s.Play()
-	// Frames arrive 30ms late every time. The steps still end at 100, 200, and
-	// 300ms, so the value is where the schedule says, not where the frames do.
+	// Frames arrive every 75ms, so most of them miss the time a step ends.
+	// The steps still end at 100, 200, and 300ms, so the value is where the
+	// schedule says, not where the frames do.
 	for range 4 {
 		tick(c, &s, 75*ms)
 	}
@@ -199,8 +200,8 @@ func TestSequenceReplayMidRun(t *testing.T) {
 	if s.Update(old) != nil {
 		t.Fatal("a frame from before the replay was accepted")
 	}
-	// The replay tweens from where the value was: 10 to 10 ends at once,
-	// but over its full duration.
+	// The replay animates from where the value was, which is already 10. It
+	// still takes its full duration.
 	tick(c, &s, 50*ms)
 	if s.Step() != 0 {
 		t.Fatalf("step %d half way through the replayed tween, want 0", s.Step())
@@ -214,8 +215,8 @@ func TestSequenceReplayMidRun(t *testing.T) {
 func TestSequenceHoldWaitsOnce(t *testing.T) {
 	t.Parallel()
 
-	// A hold waits for its end with one tick, and a frame before it, for
-	// the rest of it, rather than ticking at the frame rate.
+	// A hold waits for its end with a single tick, rather than ticking at the
+	// frame rate. A frame that arrives early waits for the rest of the hold.
 	synctest.Test(t, func(t *testing.T) {
 		c := &clock{now: time.Unix(0, 0)}
 		s := newTestSequence(c, Hold(time.Second), Jump(1))
@@ -252,7 +253,7 @@ func TestSequenceStepOptions(t *testing.T) {
 		t.Fatalf("a step with its own duration: %v, want 0.5", s.Float())
 	}
 	tick(c, &s, 200*ms) // ends the first, starts the second
-	tick(c, &s, 50*ms)  // the second goes by the sequence's 100ms
+	tick(c, &s, 50*ms)  // the second takes the sequence's 100ms
 	if !near(s.Float(), 0.5) {
 		t.Fatalf("a step without options: %v, want 0.5", s.Float())
 	}

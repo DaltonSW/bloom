@@ -45,22 +45,23 @@ func (m *meter) samples(dst []time.Duration) []time.Duration {
 	return dst
 }
 
-// perf is what the sidebar shows of how long things take: a step of the
-// simulation, the world's Draw, and a whole frame, which is laying out,
-// drawing, and compositing the tree, and encoding it for the terminal.
+// perf holds the timings the sidebar shows: a step of the simulation, the
+// world's Draw, and a whole frame. A whole frame is laying out, drawing, and
+// compositing the tree, and encoding it for the terminal.
 type perf struct {
 	sim, draw, frame meter
 
-	drew   time.Duration // the last Draw, which the world's view sets
-	second time.Time     // when the current second of frames began
-	count  int           // frames in it so far
-	// views is the frames made in the last whole second. Bubble Tea calls
-	// View after every message, such as each move of the mouse, and writes
-	// at most fps of them a second to the terminal, so it can be more.
+	drew   time.Duration // how long the last Draw took, set by worldView
+	second time.Time     // when the current second began
+	count  int           // frames made so far in the current second
+	// views is how many frames were made in the last whole second. It can be
+	// higher than fps. Bubble Tea calls View after every message, for example
+	// each move of the mouse, but writes at most fps frames a second to the
+	// terminal.
 	views int
 }
 
-// framed notes a frame that took d.
+// framed records a frame that took d.
 func (p *perf) framed(d time.Duration) {
 	p.frame.add(d)
 	p.draw.add(p.drew)

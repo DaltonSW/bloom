@@ -13,13 +13,13 @@ import (
 	"bloomfx.dev/bloom/fx"
 )
 
-// stage is a line of text in the font shown, drawn with the paint in use,
-// centered in a frame that says what the font is and who made it.
+// stage shows a line of text in the current font and paint, centered in a
+// frame. The frame's border names the font and says who made it.
 type stage struct {
 	st     *styles
-	font   int     // index into gallery, the font shown
+	font   int     // the font shown, as an index into gallery
 	paint  paint   // the paint in use
-	reveal float64 // 0 to 1, the glyphs of a new font appearing
+	reveal float64 // how much of a new font's glyphs is revealed, from 0 to 1
 }
 
 func (s stage) Layout(bloom.Context) bloom.Child {
@@ -39,7 +39,7 @@ func (s stage) Layout(bloom.Context) bloom.Child {
 		Edge(bloom.Bottom, bloom.Center, bloom.Text(" "+credit(info.Comments)+" ").Style(s.st.dim).Truncate())
 }
 
-// layoutName describes how a font's glyphs are put side by side.
+// layoutName describes how a font places its glyphs side by side.
 func layoutName(m fig.Mode) string {
 	switch m { //nolint:exhaustive // A font's own layout is never Default.
 	case fig.Smushed, fig.Universal:
@@ -50,7 +50,8 @@ func layoutName(m fig.Mode) string {
 	return "full width"
 }
 
-// credit returns the first line of a font's comments that says who made it.
+// credit returns the first line of a font's comments that contains a letter
+// and isn't an SPDX line. That line usually says who made the font.
 func credit(comments []string) string {
 	for _, c := range comments {
 		c = strings.TrimSpace(c)

@@ -16,42 +16,48 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the filter's line while it shows, the
-// rows in sight, or what to do when there are none, the title and the count
-// of what's selected, and the scrollbar, in the tree's frame.
+// Layout implements [bloom.Child]. In the tree's frame, it lays out the
+// title and the count of selected items, the filter's line while it shows,
+// the rows in sight, and the scrollbar. When there are no rows, text that
+// says so goes in their place, with what to do about it.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
-	// The rows draw with the styles of this layout, built once for it.
+	// The rows are drawn with the styles of this layout, which are built
+	// once for it.
 	m.drawn = m.styles.In(ctx)
 	st, k := m.drawn.shell(), m.keys.Get().shell()
 	return m.sh.Layout(ctx, &st, &k, m.handlers(), shell.Around{})
 }
 
 // Scrollbar returns the tree's scrollbar, for placing somewhere other than
-// where the tree puts it, with [Model.HideScrollbar], such as on the edge of
-// a box of the program's around it; ctx is the context of the layout it's
-// placed in. Dragging it takes the cursor along, unless [Model.Free].
+// where the tree puts it. For example, it can go on the edge of a box that
+// the program draws around the tree. Use it with [Model.HideScrollbar]. ctx
+// is the context of the layout the scrollbar is placed in.
+//
+// Dragging the scrollbar takes the cursor along, unless the tree is
+// [Model.Free].
 func (m *Model) Scrollbar(ctx bloom.Context) bloom.ScrollbarNode {
 	return m.sh.Scrollbar(ctx, m.styles.Beside(ctx).Rows.Scrollbar)
 }
 
-// Row is a row of a tree as it's drawn, for [Model.Render]: its item, and
-// the collection's row, with where it is (Depth, and for guides,
-// [collection.Row.Continues]), whether it's a branch and expanded, what's
-// happening to it, where the filter matched its text (Matches, for
-// [collection.Highlight]), and the styles its text is drawn in (Ink).
+// Row is a row of a tree as it's drawn, for [Model.Render]. It adds the
+// tree's item to the collection's row. The collection's row has the row's
+// position (Depth, and [collection.Row.Continues] for guides) and state, and
+// whether it's a branch and expanded. It also has where the filter matched
+// the text (Matches, for [collection.Highlight]), and the styles for the
+// row's text (Ink).
 type Row struct {
 	collection.Row
 
-	// Item is the row's item, as the tree's source has it.
+	// Item is the row's item, from the tree's source.
 	Item Item
-	// Loading is set while a branch's children are read, and Failed is why
-	// they couldn't be.
+	// Loading is set while a branch's children are being read. Failed is why
+	// they couldn't be read, or empty.
 	Loading bool
 	Failed  string
 }
 
-// content is the content of a row of the collection: the program's, or
-// the tree's own.
+// content returns the content of the collection's row cr, drawn by the
+// program's Render function if it's set, and otherwise by the tree.
 func (m *Model) content(cr collection.Row) bloom.Child {
 	r := Row{Row: cr, Item: item(cr.Source, cr.Index), Loading: m.Loading(cr.Key), Failed: m.Failed(cr.Key)}
 	if m.render != nil {
@@ -60,11 +66,17 @@ func (m *Model) content(cr collection.Row) bloom.Child {
 	return m.Content(r)
 }
 
-// Content is the content the tree draws in row r without [Model.Render]:
-// the item's icon, its text, the letters the filter matched highlighted,
-// its detail, or why it's disabled, why its children couldn't be read, or
-// that they're loading, how many are marked inside it, and its hint at the
-// right edge. A row of the program's own can draw it with more around it.
+// Content returns the content that the tree draws in row r without
+// [Model.Render]. From left to right, that is:
+//
+//   - the item's icon
+//   - its text, with the matched letters highlighted
+//   - its detail, or in place of it, why the item is disabled, that its
+//     children are loading, or why they couldn't be read
+//   - how many items are marked inside it, if it's a collapsed branch
+//   - its hint, at the right edge
+//
+// Use it in [Model.Render] to draw the tree's content with more around it.
 func (m *Model) Content(r Row) bloom.Child {
 	it := r.Item
 	st := &m.drawn
@@ -88,7 +100,7 @@ func (m *Model) Content(r Row) bloom.Child {
 		ic := lipgloss.NewStyle()
 		switch {
 		case reversed(r.Row):
-			// In reverse video, a glyph's color would fill its cell.
+			// In reverse video, a glyph's own color would fill its cell.
 			ic = r.Ink.Text.Bold(true)
 		case is != nil:
 			ic = is(it.Tone)
@@ -96,7 +108,8 @@ func (m *Model) Content(r Row) bloom.Child {
 		g := it.Icon + " "
 		line = append(line, bloom.Fixed(ansi.StringWidth(g), bloom.Text(g).Style(style.Onto(ic, fillOf(r.Row))).NoWrap()))
 	}
-	// The text keeps some of its room as the rest gives way.
+	// The text keeps at least 12 cells, or its full width if that's less,
+	// while the other parts give way.
 	text := bloom.Text(collection.Highlight(it.Text, r.Matches, base, r.Ink.Match)).Style(base).Truncate()
 	line = append(line, bloom.Auto(text).Min(min(ansi.StringWidth(it.Text), 12)))
 
@@ -131,6 +144,7 @@ func (m *Model) Content(r Row) bloom.Child {
 }
 
 // reversed reports whether row r is drawn in reverse video, as the cursor's
-// row is with 16 colors, where a glyph's own color fills its cell: its
-// glyphs are drawn in its text, by weight.
+// row can be with 16 colors. A glyph's own color would then fill its cell,
+// so glyphs are drawn in the row's text style instead, and stand out by
+// weight.
 func reversed(r collection.Row) bool { return r.Cursor && r.Ink.Text.GetReverse() }

@@ -6,11 +6,11 @@ package control
 
 import "bloomfx.dev/bloom/key"
 
-// ButtonKeyMap is the keys a [Button] handles while it has focus. The key
-// that presses it from anywhere, shown on it, is its own: see [Button.Key].
+// ButtonKeyMap holds the keys a [Button] handles while it has focus. The key
+// that presses the button from anywhere is separate: see [Button.Key].
 type ButtonKeyMap struct {
-	// Press presses the button, or holds it, for one that's held to
-	// confirm.
+	// Press presses the button. For a button with [Button.Hold] set, it
+	// holds the button instead.
 	Press key.Binding
 }
 
@@ -21,22 +21,25 @@ func DefaultButtonKeyMap() ButtonKeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the button's IDs.
+// Registered so that a [key.Map] knows the button's IDs.
 var _ = key.Register(DefaultButtonKeyMap())
 
-// ChoiceKeyMap is the keys a [Choice] handles while it has focus. Each
-// option's own key, its mnemonic, is set on the option: see [Option.Key].
-// An option's key is taken from these, so a "Logs" option keyed "l" takes
-// l from Right.
+// ChoiceKeyMap holds the keys a [Choice] handles while it has focus. Each
+// option's own key is set on the option instead: see [Option.Key]. An
+// option's key wins over these, so a "Logs" option with the key "l" takes l
+// away from Right.
 type ChoiceKeyMap struct {
-	// Up and Left choose the option before the one chosen, and Down and
-	// Right the one after, passing over those that are disabled. Radios and
-	// cards take the arrows of either direction, however they're laid out,
-	// as radio buttons do; at the first or last option, they leave the key
-	// to the nodes around the choice, such as a form that moves on with it.
-	// [Cycle] takes only Left and Right, which go round from the last
-	// option to the first, and leaves Up and Down to the nodes around it,
-	// such as a list of settings.
+	// Up and Left choose the option before the chosen one, and Down and
+	// Right choose the option after it. They pass over disabled options.
+	//
+	// Radios and cards take the arrows of both directions, however they are
+	// laid out, as radio buttons do. At the first or last option, they leave
+	// the key to the nodes around the choice, for example a form that moves
+	// to its next field.
+	//
+	// [Cycle] takes only Left and Right, which wrap around from the last
+	// option to the first. It leaves Up and Down to the nodes around it, for
+	// example a list of settings.
 	Up, Down, Left, Right key.Binding
 	// First and Last choose the first or last option that can be chosen.
 	First, Last key.Binding
@@ -56,22 +59,22 @@ func DefaultChoiceKeyMap() ChoiceKeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the choice's IDs.
+// Registered so that a [key.Map] knows the choice's IDs.
 var _ = key.Register(DefaultChoiceKeyMap())
 
-// ToggleKeyMap is the keys a [Toggle] handles while it has focus.
+// ToggleKeyMap holds the keys a [Toggle] handles while it has focus.
 type ToggleKeyMap struct {
-	// Flip checks the toggle, or unchecks it, or turns a switch on or off.
+	// Flip checks or unchecks the toggle, or turns a switch on or off.
 	Flip key.Binding
 }
 
 // DefaultToggleKeyMap returns space to flip. Enter is left to the nodes
-// around the toggle, such as a form that submits on it.
+// around the toggle, for example a form that submits on it.
 func DefaultToggleKeyMap() ToggleKeyMap {
 	return ToggleKeyMap{
 		Flip: key.New("toggle.flip", "toggle", "space"),
 	}
 }
 
-// Registered, so a [key.Map] knows the toggle's IDs.
+// Registered so that a [key.Map] knows the toggle's IDs.
 var _ = key.Register(DefaultToggleKeyMap())

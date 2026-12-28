@@ -14,18 +14,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Stroke is one key press of a key or sequence, in parts: the modifiers
-// held, and the key pressed, as "ctrl+shift+p" is [tea.ModCtrl] and
-// [tea.ModShift] with "p".
+// Stroke is one key press, split into the modifiers held and the key
+// pressed. For example, "ctrl+shift+p" is [tea.ModCtrl] and [tea.ModShift]
+// with "p".
 type Stroke struct {
-	// Mod is the modifiers held.
+	// Mod holds the modifiers that are held down.
 	Mod tea.KeyMod
-	// Key is the key pressed, a single character or a key's name, such as
-	// "p", "G", "enter" or "space".
+	// Key is the key pressed. It is a single character or a key's name, such
+	// as "p", "G", "enter" or "space".
 	Key string
 }
 
-// String writes s as [Valid] takes it, such as "ctrl+shift+p".
+// String writes s in the form that [Valid] accepts, such as "ctrl+shift+p".
 func (s Stroke) String() string {
 	var sb strings.Builder
 	for _, m := range modifiers {
@@ -37,9 +37,9 @@ func (s Stroke) String() string {
 	return sb.String()
 }
 
-// Msg returns the key press s is, as a terminal sends it, such as to press
-// a key from a click: its String is s's, and [Binding.Matches] takes it as
-// s.
+// Msg returns s as the key press message that a terminal would send. Use it,
+// for example, to press a key in response to a click. The message's String
+// is the same as s's, and [Binding.Matches] treats it as a press of s.
 func (s Stroke) Msg() tea.KeyPressMsg {
 	k := tea.KeyPressMsg{Mod: s.Mod}
 	text := s.Mod&^tea.ModShift == 0
@@ -69,8 +69,9 @@ func (s Stroke) Msg() tea.KeyPressMsg {
 	return k
 }
 
-// Parse splits the key or sequence k, as [Valid] takes it, into its key
-// presses, in the order they are pressed: "ctrl+shift+p" is one, "g g" two.
+// Parse splits the key or sequence k into its key presses, in the order they
+// are pressed. "ctrl+shift+p" is one key press, and "g g" is two. It returns
+// an error if k isn't [Valid].
 func Parse(k string) ([]Stroke, error) {
 	if err := Valid(k); err != nil {
 		return nil, err
@@ -82,8 +83,8 @@ func Parse(k string) ([]Stroke, error) {
 	return out, nil
 }
 
-// parseStroke splits one key press into its modifiers and key, taking
-// modifiers in any order, so a key that isn't [Valid] still reads.
+// parseStroke splits one key press into its modifiers and key. It accepts
+// modifiers in any order, so it can also read a key that isn't [Valid].
 func parseStroke(s string) Stroke {
 	var st Stroke
 	for {
@@ -98,44 +99,47 @@ func parseStroke(s string) Stroke {
 	return st
 }
 
-// GlyphSet is how keys are written for people to read: the modifiers and
-// named keys as words, as symbols, or in caret notation. [Text], [Symbols]
-// and [Compact] are the sets bloom has; an app can make its own, such as to
-// write "cmd" for super on macOS.
+// GlyphSet sets how keys are written for people to read. Modifiers and named
+// keys can be words, symbols, or caret notation. The package provides
+// [Text], [Symbols] and [Compact]. An app can also make its own set, for
+// example to write "cmd" for super on macOS.
 //
-// The program writes keys in one set, from [SetGlyphs], so every widget
-// that shows a key changes with it.
+// The program writes all keys in one set, chosen with [SetGlyphs], so every
+// widget that shows a key changes with it.
 type GlyphSet struct {
-	// Ctrl, Alt, Shift, Meta, Hyper and Super are written before a key
-	// for each modifier held, in that order, such as "ctrl+" or "⌃".
+	// Ctrl, Alt, Shift, Meta, Hyper and Super are the text for each
+	// modifier, such as "ctrl+" or "⌃". The modifiers that are held are
+	// written before the key, in that order.
 	Ctrl, Alt, Shift, Meta, Hyper, Super string
-	// Names are keys written another way, by the name [Valid] takes, such
-	// as "enter": "↵". Keys not in it are written as they are.
+	// Names holds other ways to write keys, by the name that [Valid]
+	// accepts, such as "enter": "↵". Any other key is written as is.
 	Names map[string]string
-	// Upper is the modifiers after which a single letter is written in
-	// upper case, as in ⌃S and ^S.
+	// Upper is the set of modifiers that cause a single letter to be written
+	// in upper case, as in ⌃S and ^S.
 	Upper tea.KeyMod
 }
 
 //nolint:gochecknoglobals,goconst // the sets are values to pick from; keys are named as tea names them, once per set.
 var (
-	// Text writes keys as they are written: "ctrl+s", "shift+tab",
-	// "enter". It needs nothing of the terminal's font, and is the default.
+	// Text writes keys as bindings do: "ctrl+s", "shift+tab", "enter". It
+	// works with any terminal font, and is the default.
 	Text = GlyphSet{
 		Ctrl: "ctrl+", Alt: "alt+", Shift: "shift+",
 		Meta: "meta+", Hyper: "hyper+", Super: "super+",
 	}
 
-	// Symbols writes keys with the symbols printed on keyboards and in
-	// macOS menus: "⌃S", "⇧⇥", "↵". Keys with no symbol common fonts have,
-	// such as home and end, and the meta and hyper modifiers, which have no
-	// symbol most keyboards share, are written as words.
+	// Symbols writes keys with the symbols printed on keyboards and in macOS
+	// menus: "⌃S", "⇧⇥", "↵". A key is written as a word if common fonts
+	// have no symbol for it, such as home and end. So are the meta and hyper
+	// modifiers, because keyboards don't agree on a symbol for them.
 	//
-	// It's for an app to choose, as a terminal can't be asked what its font
-	// has: most monospace fonts have these, and most terminals borrow the
-	// rest from another font. ⇧ and the arrows are ambiguous in width: a
-	// terminal set to draw them two cells wide, as for CJK text, draws them
-	// wider than bloom lays them out, which misaligns what follows.
+	// The app has to choose this set, because a terminal can't be asked what
+	// its font has. Most monospace fonts have these symbols, and most
+	// terminals borrow missing ones from another font.
+	//
+	// The width of ⇧ and the arrows is ambiguous. A terminal set to draw
+	// them two cells wide, as for CJK text, draws them wider than bloom lays
+	// them out. The text after them is then misaligned.
 	Symbols = GlyphSet{
 		Ctrl: "⌃", Alt: "⌥", Shift: "⇧", Meta: Text.Meta, Hyper: Text.Hyper, Super: "⌘",
 		Names: map[string]string{
@@ -146,8 +150,8 @@ var (
 		Upper: tea.ModCtrl | tea.ModAlt | tea.ModShift | tea.ModSuper,
 	}
 
-	// Compact writes keys short, in the caret notation of emacs and nano:
-	// "^S", "M-x", "S-tab", "ret".
+	// Compact writes keys in short forms, in the caret notation of emacs and
+	// nano: "^S", "M-x", "S-tab", "ret".
 	Compact = GlyphSet{
 		Ctrl: "^", Alt: "M-", Shift: "S-", Meta: "m-", Hyper: "H-", Super: "s-",
 		Names: map[string]string{
@@ -161,29 +165,31 @@ var (
 
 var (
 	current atomic.Pointer[GlyphSet]
-	// textGlyphs is [Text] as the program writes keys until [SetGlyphs],
-	// kept apart so a change to the exported Text doesn't reach it.
+	// textGlyphs is the set the program uses until [SetGlyphs] is called. It
+	// is a copy of [Text], so assigning to the exported variable doesn't
+	// change it.
 	textGlyphs = Text
 )
 
-// SetGlyphs sets the glyphs the whole program writes keys in, which every
-// widget that shows a key follows from its next frame. It is [Text] by
-// default. Pick it for the app, or for the terminal: [Symbols] needs a font
-// that has them.
+// SetGlyphs sets the glyphs that the whole program writes keys in. Every
+// widget that shows a key follows from its next frame. The default is
+// [Text]. Choose a set that suits the app and the terminal: [Symbols] needs
+// a font that has them.
 func SetGlyphs(g GlyphSet) {
 	g.Names = maps.Clone(g.Names)
 	current.Store(&g)
 }
 
-// Glyphs returns the glyphs the program writes keys in. See [SetGlyphs].
+// Glyphs returns the glyphs that the program writes keys in, set
+// by [SetGlyphs].
 func Glyphs() GlyphSet {
 	g := *glyphs()
 	g.Names = maps.Clone(g.Names)
 	return g
 }
 
-// glyphs is the program's glyphs, to write keys with: unlike [Glyphs], it
-// shares their names, which nothing changes once they're set.
+// glyphs returns the program's glyphs for writing keys. Unlike [Glyphs], it
+// doesn't copy the Names map, which must not be changed.
 func glyphs() *GlyphSet {
 	if g := current.Load(); g != nil {
 		return g
@@ -191,13 +197,13 @@ func glyphs() *GlyphSet {
 	return &textGlyphs
 }
 
-// Format writes the key or sequence k, as [Valid] takes it, in the glyphs
-// the program writes keys in. See [GlyphSet.Format].
+// Format writes the key or sequence k in the program's glyphs. k is in the
+// form that [Valid] accepts. See [GlyphSet.Format].
 func Format(k string) string { return glyphs().Format(k) }
 
-// Format writes the key or sequence k, as [Valid] takes it, in glyphs g.
-// The keys of a sequence are split by spaces, as k splits them. Draw keys
-// as keycaps or in brackets with [Kbd].
+// Format writes the key or sequence k in the glyphs of s. k is in the form
+// that [Valid] accepts. The keys of a sequence are separated by spaces. To
+// draw keys as keycaps or in brackets, use [Kbd].
 func (s GlyphSet) Format(k string) string {
 	var sb strings.Builder
 	first := true
@@ -211,7 +217,7 @@ func (s GlyphSet) Format(k string) string {
 	return sb.String()
 }
 
-// Stroke writes the key press st in glyphs s.
+// Stroke writes the key press st in the glyphs of s.
 func (s GlyphSet) Stroke(st Stroke) string {
 	var sb strings.Builder
 	s.stroke(&sb, st)

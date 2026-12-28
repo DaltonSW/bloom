@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-// TestStrings checks the names of the first and last value of each type, and
-// what one past the last is written as.
+// TestStrings checks the name of the first and last value of each type, and
+// the string for the value one past the last.
 func TestStrings(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

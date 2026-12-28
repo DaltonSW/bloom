@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// msgs runs cmd and the commands it batches, returning their messages.
+// msgs runs cmd and any commands it batches, and returns their messages.
 func msgs(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
@@ -74,7 +74,7 @@ func press(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-// ui is a tree on screen in a Root, which routes its keys.
+// ui is a tree drawn on screen in a Root, which routes its keys.
 type ui struct {
 	t    *testing.T
 	root *bloom.Root
@@ -90,11 +90,11 @@ func newUI(t *testing.T, m *Model) *ui {
 
 func (u *ui) draw() string { return u.root.Render(50, 12, u.m) }
 
-// view is what's on screen, without styles.
+// view draws the tree and returns the text on screen, without styles.
 func (u *ui) view() string { return ansi.Strip(u.draw()) }
 
-// keys presses each key in turn, through the Root, drawing the tree after
-// each, and returns the messages of what they ran.
+// keys presses each key in turn through the Root, and draws the tree after
+// each. It returns the messages that result.
 func (u *ui) keys(ks ...string) []tea.Msg {
 	u.t.Helper()
 	var out []tea.Msg
@@ -111,8 +111,8 @@ func cursorKey(m *Model) string {
 	return k
 }
 
-// files is a tree of a project's files: src has its children, and vendor's
-// are still to read.
+// files returns the items of a project's files. src has its children, and
+// those of vendor haven't been read.
 func files() Items {
 	return Items{
 		{Key: "src", Text: "src/", Children: Items{
@@ -127,7 +127,8 @@ func files() Items {
 	}
 }
 
-// shown is the keys of the rows shown, a dot before each for its depth.
+// shown returns the keys of the rows shown, each after one dot per level of
+// depth.
 func shown(m *Model) []string {
 	c := m.Collection()
 	out := make([]string, 0, c.Len())
@@ -147,8 +148,8 @@ func TestExpandAndCollapse(t *testing.T) {
 	if e, ok := find[ExpandMsg](ms); !ok || e.Key != "src" || !e.Expanded || e.ID != m.ID() {
 		t.Fatalf("right: %#v", ms)
 	}
-	// Right on an open branch steps into it, left goes back to the parent,
-	// and left again collapses it.
+	// Right on an expanded branch steps into it. Left goes back to the
+	// parent, and left again collapses the parent.
 	u.keys("right", "down", "right", "right")
 	if got := cursorKey(m); got != "src/gen/generate.go" {
 		t.Fatalf("into gen: on %q", got)
@@ -203,7 +204,7 @@ func TestLazyLoad(t *testing.T) {
 		t.Fatal("asked again while loading")
 	}
 
-	// The program gives the children, and says they're read.
+	// The program gives the children, and says they were read.
 	src[1].Children = Items{{Key: "vendor/x", Text: "x/"}, {Key: "vendor/y", Text: "y.go"}}
 	m.SetSource(src).Loaded("vendor", nil)
 	if m.Loading("vendor") || strings.Contains(u.view(), "loading…") {
@@ -217,7 +218,7 @@ func TestLazyLoad(t *testing.T) {
 func TestLoadedBySource(t *testing.T) {
 	t.Parallel()
 
-	// Giving the children is enough to stop it loading.
+	// Giving the children is enough to stop the branch from loading.
 	src := files()
 	m := New(src)
 	m.SetCursor("vendor")
@@ -248,7 +249,7 @@ func TestLoadFailsAndRetries(t *testing.T) {
 	if !ok || ld.Key != "vendor" || !m.Loading("vendor") || m.Failed("vendor") != "" || !m.Expanded("vendor") {
 		t.Fatalf("r: load %v, loading %v, failed %q", ok, m.Loading("vendor"), m.Failed("vendor"))
 	}
-	// And so does expanding it, after another failure.
+	// Expanding the branch tries again too, after another failure.
 	m.Loaded("vendor", errors.New("timeout"))
 	if _, asked := find[LoadMsg](u.keys("right")); !asked || !m.Loading("vendor") {
 		t.Fatal("right on a failed branch didn't try again")
@@ -276,7 +277,8 @@ func TestFilterKeepsAncestors(t *testing.T) {
 	if m.Query() != "genr" {
 		t.Fatalf("query %q", m.Query())
 	}
-	// Esc clears it, and puts back what was expanded: nothing.
+	// Esc clears the filter and puts back what was expanded, which was
+	// nothing.
 	u.keys("esc")
 	if all := []string{"src", "vendor", "go.mod"}; !slices.Equal(shown(m), all) {
 		t.Fatalf("after esc, shown %v", shown(m))
@@ -286,8 +288,8 @@ func TestFilterKeepsAncestors(t *testing.T) {
 func TestStableKeys(t *testing.T) {
 	t.Parallel()
 
-	// What's expanded and selected, and the cursor, follow the keys as the
-	// items are read again, in another order, with more.
+	// What's expanded, what's selected and the cursor follow their keys when
+	// the items are read again in another order, with more of them.
 	m := New(files()).Selection(SelectMultiple)
 	m.SetExpanded("src", true).SetExpanded("src/gen", true).SetSelected("src/gen/types.go", "go.mod")
 	m.SetCursor("src/gen/types.go")
@@ -381,7 +383,7 @@ func TestRebind(t *testing.T) {
 func TestOwnRouting(t *testing.T) {
 	t.Parallel()
 
-	// Without Root.Key, Update takes the keys.
+	// Without Root.Key, HandleKey takes the keys.
 	m := New(files())
 	if _, used := m.HandleKey(press("right"), nil); !used || !m.Expanded("src") {
 		t.Fatal("right wasn't used")
@@ -394,7 +396,8 @@ func TestOwnRouting(t *testing.T) {
 func TestMarkUnread(t *testing.T) {
 	t.Parallel()
 
-	// A directory marked before it's read marks what it holds once it is.
+	// If a directory is marked before it's read, what it holds is marked
+	// once it's read.
 	src := files()
 	m := New(src).Selection(SelectMultiple)
 	u := newUI(t, m)
@@ -406,7 +409,8 @@ func TestMarkUnread(t *testing.T) {
 		t.Fatalf("selected %q, want %q", got, want)
 	}
 
-	// Taking one's mark off leaves the directory partly marked.
+	// Taking the mark off one of its children leaves the directory partly
+	// marked.
 	m.SetCursor("vendor/y")
 	u.keys("space")
 	if !strings.Contains(u.view(), "▣ vendor/") {

@@ -17,10 +17,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layer returns the palette's layer, for an app that places it itself,
-// where [Model.Attach] doesn't fit, while it's open, with its key to open
-// from [Model.Handlers]. It's modal, so keys and clicks stop at it, but for
-// [key.Binding.Priority] bindings, and a click outside it closes it.
+// Layer returns the palette's layer, for an app that places the layer itself
+// because [Model.Attach] doesn't fit. Use it only while the palette is open,
+// and bind the key that opens the palette with [Model.Handlers].
+//
+// The layer is modal: it stops keys and clicks from reaching what's under
+// it, except for [key.Binding.Priority] bindings. A click outside it closes
+// the palette.
 //
 //	var layers []bloom.LayerNode
 //	if m.palette.IsOpen() {
@@ -28,8 +31,8 @@ import (
 //	}
 //	return bloom.Overlay(page, layers...).Keys(m.palette.Handlers()...)
 func (m *Model) Layer() bloom.LayerNode {
-	// The rows and the query draw with the styles of this layout, built
-	// once for it.
+	// Make the styles once for this layout. The rows and the query are drawn
+	// with them too.
 	m.drawn = m.st()
 	st := &m.drawn
 	km := m.km()
@@ -63,26 +66,26 @@ func (m *Model) Layer() bloom.LayerNode {
 	return l
 }
 
-// body is the palette in its box: the query, the commands, or what says
-// none match, and what's around them. It measures to the rows it shows, so
-// the palette is no taller than they need.
+// body is the palette's box and everything in it: the query, the commands or
+// the text that says none match, and the parts around them. It measures to
+// the rows it shows, so the palette is no taller than they need.
 type body struct{ m *Model }
 
-// Measure implements [bloom.Measurer]: as wide as the styles' Width, for a
-// dialog, or the screen, and as tall as the rows, up to the styles' Rows,
-// and what's around them.
+// Measure implements [bloom.Measurer]. A dialog is as wide as the styles'
+// Width, and the other shapes are as wide as the screen. The height is that
+// of the rows, up to the styles' Rows, plus the parts around them.
 func (b body) Measure(avail bloom.Size) bloom.Size {
 	m := b.m
 	st := &m.drawn
 	w, tall := avail.W, avail.H
 	around := 2 // the query, and the line beside it
 	if st.Shape == Dialog {
-		// A cell from either edge of the screen, at least.
+		// Leave at least a cell at either edge of the screen.
 		w = max(w-2, 1)
 		if st.Width > 0 {
 			w = min(w, st.Width)
 		}
-		// All of it on the screen, below where it starts.
+		// Keep all of it on the screen, below where it starts.
 		tall = max(tall-st.Top, 1)
 		around = dialogAround
 		if m.tabbed() {
@@ -93,8 +96,8 @@ func (b body) Measure(avail bloom.Size) bloom.Size {
 	return bloom.Size{W: w, H: min(h, tall)}
 }
 
-// rows is how many lines the commands take, up to the styles' Rows, or
-// what says there are none.
+// rows returns how many lines the commands take, up to the styles' Rows. The
+// text that says there are none takes one line.
 func (m *Model) rows() int {
 	st := &m.drawn
 	rows := max(m.list.Len(), 1)
@@ -108,7 +111,7 @@ func (m *Model) rows() int {
 func (b body) Layout(ctx bloom.Context) bloom.Child {
 	m := b.m
 	st := &m.drawn
-	// What tab would type.
+	// Show what the complete key would type.
 	m.in.SetSuggestion(m.ghost())
 	if st.Shape == Dialog {
 		return bloom.Box(st.Box, m.dialog(ctx))
@@ -127,15 +130,16 @@ func (b body) Layout(ctx bloom.Context) bloom.Child {
 	return box.Edge(side, bloom.End, m.bar)
 }
 
-// dialogAround is how many lines a dialog has around its commands, but for
-// the modes' tabs and the blank line over them: the title, the line under
-// it, the query, the line over the keys, the keys, and a blank line on
-// either side of the commands.
+// dialogAround is how many lines a dialog has around its commands. They are
+// the title, the line under it, the query, the line over the keys, the keys,
+// and a blank line on either side of the commands. The modes' tabs and the
+// blank line over them aren't counted.
 const dialogAround = 7
 
-// dialog is what's in a [Dialog]'s box. On a screen too short for it all,
-// the blank lines go first, then the title, the keys, and the tabs, so
-// some of the commands stay in sight, with the query.
+// dialog returns the contents of a [Dialog]'s box. If the screen is too
+// short for all of it, parts are dropped so that the query and some of the
+// commands stay in sight. The blank lines go first, then the title, the
+// keys, and the tabs.
 func (m *Model) dialog(ctx bloom.Context) bloom.Child {
 	blank := func() bloom.Child { return bloom.Fixed(1, nil).Collapsible(1) }
 	parts := []bloom.Child{bloom.Fixed(1, m.titleRow()).Collapsible(2)}
@@ -154,12 +158,13 @@ func (m *Model) dialog(ctx bloom.Context) bloom.Child {
 	)...)
 }
 
-// commands is the rows, with their scrollbar, or what says there are none.
+// commands returns the rows with their scrollbar, or the text that says
+// there are none.
 func (m *Model) commands(ctx bloom.Context) bloom.Child {
 	st := &m.drawn
 	switch {
 	case m.list.Len() == 0 && m.loading:
-		// The query's row says they're on their way.
+		// The query's row says that they are loading.
 		return nil
 	case m.list.Len() == 0:
 		lead := st.List.Rows.Pad + ansi.StringWidth(st.List.Rows.Lead)
@@ -168,7 +173,7 @@ func (m *Model) commands(ctx bloom.Context) bloom.Child {
 	return bloom.Row(bloom.Fill(m.list), bloom.Fixed(1, m.list.Scrollbar(ctx)))
 }
 
-// rule is a line across the palette.
+// rule returns a line across the palette.
 func (m *Model) rule() bloom.Child {
 	st := &m.drawn
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
@@ -176,9 +181,9 @@ func (m *Model) rule() bloom.Child {
 	})
 }
 
-// titleRow is the title of the page on top of a [Dialog], after those
-// under it, each a click away. A mode is marked by its tab instead, while
-// it's on top.
+// titleRow returns the title of a [Dialog]'s top page, after the titles of
+// the pages under it. A click on a title goes back to its page. If the top
+// page is a mode, it is left out, because its tab marks it.
 func (m *Model) titleRow() bloom.Child {
 	st := &m.drawn
 	stack := m.stack
@@ -213,8 +218,9 @@ func (m *Model) tabbed() bool {
 	return lv != nil && len(m.modes) > 0 && (lv.first || lv.prefix != "" && len(m.stack) == 2)
 }
 
-// tabs lists the first page and the modes, each a click away, the one open
-// marked. Where they don't fit, the others are their prefixes alone.
+// tabs returns a tab for the first page and for each mode, with the open one
+// marked. A click on a tab opens it. If the tabs don't all fit, the modes
+// that aren't open show only their prefixes.
 func (m *Model) tabs() bloom.Child {
 	st := &m.drawn
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
@@ -248,7 +254,7 @@ func (m *Model) tabs() bloom.Child {
 	})
 }
 
-// empty is what the page lv says when no command matches the query.
+// empty returns what the page lv says when no command matches the query.
 func (m *Model) empty(lv *level) string {
 	if lv != nil && lv.page.Empty != "" {
 		return lv.page.Empty
@@ -256,8 +262,8 @@ func (m *Model) empty(lv *level) string {
 	return "No matches"
 }
 
-// queryRow is the prompt, the crumbs of the pages open, but in a [Dialog],
-// and the query.
+// queryRow returns the row with the prompt, the crumbs of the open pages,
+// and the query. A [Dialog] has no crumbs.
 func (m *Model) queryRow() bloom.Child {
 	st := &m.drawn
 	fill := lipgloss.NewStyle()
@@ -270,7 +276,7 @@ func (m *Model) queryRow() bloom.Child {
 	}
 	prompt, crumbs := st.Prompt, m.stack
 	if st.Shape == Dialog {
-		// Its title and tabs say which page this is.
+		// The title and the tabs say which page this is.
 		crumbs = nil
 		if lv := m.top(); lv != nil && lv.prefix != "" {
 			prompt = lv.prefix
@@ -297,15 +303,15 @@ func (m *Model) queryRow() bloom.Child {
 	}
 	parts = append(parts, bloom.Fill(m.in))
 	if m.loading {
-		// More are on their way.
+		// More commands are loading.
 		parts = append(parts, text(" ", fill), bloom.Auto(m.spinner).Collapsible(2))
 	}
 	parts = append(parts, text(" ", fill))
 	return bloom.Row(parts...)
 }
 
-// modeHints lists the modes on the edge of a [Sheet] or [Inline], each a
-// click away from opening.
+// modeHints returns the modes listed on the edge of a [Sheet] or [Inline]. A
+// click on a mode opens it.
 func (m *Model) modeHints() bloom.Child {
 	st := &m.drawn
 	edge := lipgloss.NewStyle()

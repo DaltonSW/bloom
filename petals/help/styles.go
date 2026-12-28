@@ -16,71 +16,74 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// BarStyles is how a [Bar] looks. Build them from a scope with
+// BarStyles is how a [Bar] looks. Make them from a scope with
 // [DefaultBarStyles] or [BarStylesFor].
 type BarStyles struct {
-	// Hints is how the bar draws each hint: its key, its label, and the
-	// mark of a [feedback.Status] that can't run, or may not.
+	// Hints is the style of each hint: its key, its label, and the mark of a
+	// [feedback.Status] that can't run or might not.
 	Hints feedback.Styles
 	// Bar is the box around the bar's hints, such as a status bar's fill.
 	Bar lipgloss.Style
-	// Hover is a hint under the pointer, drawn under its key and label.
+	// Hover is the style of a hint under the pointer, drawn behind its key
+	// and label.
 	Hover lipgloss.Style
-	// Sep goes between hints, in SepStyle, such as " · ". Set it to a
-	// narrower one, such as " ", for a tighter bar.
+	// Sep goes between hints, in SepStyle, such as " · ". For a tighter bar,
+	// set a narrower one, such as " ".
 	Sep      string
 	SepStyle lipgloss.Style
-	// KeyJoin goes between the keys of a hint of a [key.Binding.Group], in
-	// SepStyle, such as "/" in "n/N match", but where each key is an arrow,
-	// as in "↑↓ select".
+	// KeyJoin goes between the keys of a [key.Binding.Group]'s hint, in
+	// SepStyle, such as "/" in "n/N match". It isn't used if every key is an
+	// arrow, as in "↑↓ select".
 	KeyJoin string
 
-	// Segment, when it sets a background, draws each hint as a segment of
-	// that fill, padded by a cell each side, ended by Arrow in the fill's
-	// color, as a powerline does. Sep then goes between segments as it
-	// does between hints.
+	// Segment draws each hint as a segment, as in a powerline, if it sets
+	// a background. The segment is that fill, with a cell of padding on
+	// each side, and ends with Arrow in the fill's color. Sep still goes
+	// between segments.
 	Segment lipgloss.Style
 	Arrow   string
 
-	// More is the label of the hint the bar ends with (see [Bar.More])
-	// while some hints don't fit, in place of its own. Without that hint,
-	// MoreMark is shown instead, in SepStyle. Either has a tooltip listing
-	// the hints left out.
+	// More replaces the label of the hint the bar ends with (see [Bar.More])
+	// while some hints don't fit. If the bar has no such hint, MoreMark is
+	// shown instead, in SepStyle. Either has a tooltip that lists the hints
+	// left out.
 	More, MoreMark string
 }
 
-// OverlayStyles is how an [Overlay] looks. Build them from a scope with
+// OverlayStyles is how an [Overlay] looks. Make them from a scope with
 // [DefaultOverlayStyles].
 type OverlayStyles struct {
-	// Box is the box around the overlay, with Title on its top edge, in
-	// TitleStyle, and the filter on the same edge at its end.
+	// Box is the box around the overlay. Title is at the start of its top
+	// edge, in TitleStyle, and the filter is at the end of the same edge.
 	Box        lipgloss.Style
 	Title      string
 	TitleStyle lipgloss.Style
-	// Hints draws each row's key and label, and the mark of its status.
+	// Hints is the style of each row's key and label, and of the mark of
+	// its status.
 	Hints feedback.Styles
-	// Header is the name of each scope, above its keys.
+	// Header is the style of each scope's name, above its keys.
 	Header lipgloss.Style
-	// Match is the letters of a label that the filter matched.
+	// Match is the style of the letters in a label that the filter matched.
 	Match lipgloss.Style
-	// Hover is a row under the pointer, which a click runs, and Target the
-	// row [KeyMap] Run runs, while the filter has text.
+	// Hover is the style of a row under the pointer, which a click runs.
+	// Target is the style of the row that [KeyMap] Run runs while the filter
+	// has text.
 	Hover, Target lipgloss.Style
-	// Scrollbar is how the scrollbar looks, on Box's right edge while the
-	// keys don't all fit, and ScrollbarHover how it looks under the
-	// pointer.
+	// Scrollbar is the style of the scrollbar, and ScrollbarHover is its
+	// style under the pointer. The scrollbar is on Box's right edge while
+	// the keys don't all fit.
 	Scrollbar, ScrollbarHover bloom.ScrollbarStyle
-	// Empty is the note shown when the filter matches nothing.
+	// Empty is the style of the note shown when the filter matches nothing.
 	Empty lipgloss.Style
-	// Filter is the filter's input, on Box's top edge, with Placeholder in
-	// it while it's empty.
+	// Filter is the style of the filter's input, on Box's top edge.
+	// Placeholder is shown in it while it's empty.
 	Filter      input.Styles
 	Placeholder string
-	// Backdrop is drawn over what's under the overlay, with its transition
-	// as its strength, such as [fx.Dim].
+	// Backdrop is the effects drawn over what's under the overlay, such as
+	// [fx.Dim]. Their strength follows the overlay's transition.
 	Backdrop []fx.Effect
-	// Open is how the overlay comes in, and Close how it goes. The zero
-	// value of either is at once.
+	// Open is how the overlay appears, and Close is how it goes. The zero
+	// value of either is instant.
 	Open, Close style.Transition
 }
 
@@ -88,18 +91,18 @@ type OverlayStyles struct {
 type Look uint8
 
 const (
-	// Dots splits hints with dimmed dots: "↑/k up · enter open".
+	// Dots separates hints with dimmed dots: "↑/k up · enter open".
 	Dots Look = iota
-	// Plain splits hints with spaces alone: "↑/k up  enter open".
+	// Plain separates hints with only spaces: "↑/k up  enter open".
 	Plain
-	// Chips draws each key as a keycap (see [key.Chips]), split by spaces.
+	// Chips draws each key as a keycap (see [key.Chips]), and separates
+	// hints with spaces.
 	Chips
-	// Powerline draws each hint as a segment ending in an arrow. The arrow
-	// is the powerline glyph U+E0B0, which needs a font that has it, such
-	// as a Nerd Font: pick this look where the app knows the font has it,
-	// or set [BarStyles.Arrow] to "▌" or "". Where the segment's shade
-	// can't show, as with no color, its hints are split as [Plain] ones
-	// are.
+	// Powerline draws each hint as a segment that ends in an arrow. The
+	// arrow is the powerline glyph U+E0B0, which needs a font that has it,
+	// such as a Nerd Font. Use this look if the app knows that the font has
+	// the glyph, or set [BarStyles.Arrow] to "▌" or "". If the segment's
+	// shade can't show, as with no color, hints are separated as in [Plain].
 	Powerline
 )
 
@@ -113,11 +116,12 @@ func (l Look) String() string {
 	return "look(" + strconv.Itoa(int(l)) + ")"
 }
 
-// DefaultBarStyles returns the styles for a bar drawn on sc, in the [Dots]
+// DefaultBarStyles returns the styles for a bar drawn on sc, with the [Dots]
 // look.
 func DefaultBarStyles(sc style.Scope) BarStyles { return BarStylesFor(sc, Dots) }
 
-// BarStylesFor returns the styles for a bar drawn on sc in look.
+// BarStylesFor returns the styles for a bar drawn on sc, with the
+// given look.
 func BarStylesFor(sc style.Scope, look Look) BarStyles {
 	s := BarStyles{
 		Hints:    feedback.DefaultStyles(sc),
@@ -146,8 +150,8 @@ func BarStylesFor(sc style.Scope, look Look) BarStyles {
 			break
 		}
 		s.Segment, s.Arrow = seg, "\ue0b0"
-		// The keys and labels take the segment's own text, which reads on
-		// its fill, as the bare keys of a footer do.
+		// Draw the keys and labels in the segment's own text color, which is
+		// readable on its fill.
 		fg := seg.GetForeground()
 		s.Hints.Kbd.Key = s.Hints.Kbd.Key.Foreground(fg)
 		s.Hints.Label = s.Hints.Label.Foreground(fg)
@@ -194,16 +198,16 @@ func DefaultOverlayStyles(sc style.Scope) OverlayStyles {
 type Shape uint8
 
 const (
-	// Sheet is a sheet across the bottom edge, as wide as the screen, its
-	// keys in a grid of as many columns as fit: neovim's which-key, or
+	// Sheet runs across the bottom edge, as wide as the screen. Its keys are
+	// in a grid with as many columns as fit, as in neovim's which-key or
 	// spacemacs.
 	Sheet Shape = iota
-	// Popup is a small box of one column, below the node [WhichKey.Near]
-	// names, or above it where there's no room, or in the bottom right
-	// corner: helix's infobox.
+	// Popup is a small box with one column, like helix's infobox. It goes
+	// below the node that [WhichKey.Near] names, or above it if there's no
+	// room below. Without such a node, it goes in the bottom right corner.
 	Popup
-	// Columns is a box in the bottom right corner, its keys in short
-	// columns, groups first, each marked with an icon: zellij's modes.
+	// Columns is a box in the bottom right corner, like zellij's modes. Its
+	// keys are in short columns, with groups first, each marked by an icon.
 	Columns
 )
 
@@ -217,58 +221,60 @@ func (s Shape) String() string {
 	return "shape(" + strconv.Itoa(int(s)) + ")"
 }
 
-// WhichKeyStyles is how a [WhichKey] looks, and where it goes. Build them
-// from a scope with [DefaultWhichKeyStyles] or [WhichKeyStylesFor].
+// WhichKeyStyles is how a [WhichKey] looks and where it goes. Make them from
+// a scope with [DefaultWhichKeyStyles] or [WhichKeyStylesFor].
 type WhichKeyStyles struct {
 	// Shape is where the popup goes, and how it lays out its keys.
 	Shape Shape
-	// Box is the box around the popup, with the keys pressed so far on its
-	// top edge, and the sequence keys, such as back, at the end of its
-	// bottom edge, or of its top edge where it has no bottom border.
+	// Box is the box around the popup. The keys pressed so far are on its
+	// top edge. The sequence keys, such as back, are at the end of its
+	// bottom edge, or of its top edge if it has no bottom border.
 	Box lipgloss.Style
-	// Crumb is each key pressed so far, on Box's top edge, with CrumbSep
-	// between them, such as " › ", in CrumbSepStyle.
+	// Crumb is the style of each key pressed so far, on Box's top edge.
+	// CrumbSep goes between them, such as " › ", in CrumbSepStyle.
 	Crumb         lipgloss.Style
 	CrumbSep      string
 	CrumbSepStyle lipgloss.Style
-	// Hints draws each key and its label, and the mark of a
-	// [feedback.Status] that can't run, or may not.
+	// Hints is the style of each key and its label, and of the mark of a
+	// [feedback.Status] that can't run or might not.
 	Hints feedback.Styles
 	// Arrow goes between a key and its label, in ArrowStyle, such as
 	// " → ".
 	Arrow      string
 	ArrowStyle lipgloss.Style
-	// Group is the label of a key that more keys go on from, after
-	// GroupMark, such as "+" in "+git".
+	// Group is the style of the label of a key that more keys can follow.
+	// GroupMark goes before the label, such as "+" in "+git".
 	Group     lipgloss.Style
 	GroupMark string
-	// GroupIcon is the icon of a group without one of its own from
-	// [WhichKey.Icon], such as "▸", in IconStyle, in a cell before each
-	// key. With neither, there is no such cell.
+	// GroupIcon is the icon of a group that [WhichKey.Icon] gives none, such
+	// as "▸". Icons are drawn in IconStyle, in a cell before each key. If no
+	// entry has an icon, there is no such cell.
 	GroupIcon string
 	IconStyle lipgloss.Style
 	// GroupsFirst lists groups before the keys that run something.
 	GroupsFirst bool
-	// Hover is an entry under the pointer, which a click presses.
+	// Hover is the style of an entry under the pointer, which a
+	// click presses.
 	Hover lipgloss.Style
 	// Sep goes between the sequence keys' hints, such as " · ", in
 	// SepStyle.
 	Sep      string
 	SepStyle lipgloss.Style
-	// More is the note of how many keys didn't fit, such as "+3 more".
+	// More is the style of the note that says how many keys didn't fit, such
+	// as "+3 more".
 	More lipgloss.Style
-	// Gap is the cells between columns of keys.
+	// Gap is the number of cells between columns of keys.
 	Gap int
-	// Open is how the popup comes in, and Close how it goes. The zero
-	// value of either is at once.
+	// Open is how the popup appears, and Close is how it goes. The zero
+	// value of either is instant.
 	Open, Close style.Transition
 }
 
 // DefaultWhichKeyStyles returns the styles for a [Sheet] over sc.
 func DefaultWhichKeyStyles(sc style.Scope) WhichKeyStyles { return WhichKeyStylesFor(sc, Sheet) }
 
-// WhichKeyStylesFor returns the styles for a which-key of shape over sc,
-// drawn on its theme's [style.Overlay] layer.
+// WhichKeyStylesFor returns the styles for a which-key of the given shape
+// over sc, drawn on the [style.Overlay] layer of its theme.
 func WhichKeyStylesFor(sc style.Scope, shape Shape) WhichKeyStyles {
 	t := sc.Theme()
 	sc = t.On(style.Overlay)
@@ -292,11 +298,12 @@ func WhichKeyStylesFor(sc style.Scope, shape Shape) WhichKeyStyles {
 		Open:          t.Motion(style.MotionPopup),
 		Close:         t.Motion(style.MotionClose),
 	}
-	// The labels read in the text's own color, as they're what's read.
+	// Draw labels in the normal text color, because they are what people
+	// read here.
 	s.Hints.Label = sc.Text()
 	switch shape {
 	case Sheet:
-		// Only a line above it, as it runs from edge to edge.
+		// A sheet runs from edge to edge, so it needs only a line above it.
 		s.Box = s.Box.BorderLeft(false).BorderRight(false).BorderBottom(false)
 	case Popup:
 		s.Arrow, s.Gap = "  ", 2

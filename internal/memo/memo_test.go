@@ -46,8 +46,8 @@ func TestMapRetire(t *testing.T) {
 	}
 	m.Retire()
 
-	// The next frame uses only 1, which keeps its value, and the map, far
-	// emptier than it was, is made again.
+	// The next frame uses only key 1, which keeps its value. The map now
+	// holds far fewer keys than its peak, so it is replaced.
 	before := fmt.Sprintf("%p", m.slots)
 	if s := m.At(1); !s.OK || s.V != 1 {
 		t.Fatalf("1 is %+v after a frame that used it", *s)

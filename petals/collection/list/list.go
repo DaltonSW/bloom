@@ -23,11 +23,11 @@ type SelectionMode = collection.SelectionMode
 const (
 	// SelectNone selects nothing: the cursor moves, and items are activated.
 	SelectNone = collection.SelectNone
-	// SelectSingle selects one item: the one activated, or the one space
-	// selects.
+	// SelectSingle selects one item: the item activated, or the item under
+	// the cursor when space is pressed.
 	SelectSingle = collection.SelectSingle
 	// SelectMultiple marks any number of items, with space, a click, shift
-	// and a move or a click, or a drag, and the list shows how many.
+	// with a move or a click, or a drag. The list shows how many are marked.
 	SelectMultiple = collection.SelectMultiple
 )
 
@@ -35,8 +35,8 @@ const (
 // selection, and a filter typed into a line above them. It lays out only the
 // rows in sight. Make one with [New].
 type Model struct {
-	// sh is the filter, the focus and the frame around the rows; rows is
-	// its Rows, for short.
+	// sh handles the filter, the focus and the frame around the rows. rows
+	// is the same collection as sh.Rows, for short.
 	sh   *shell.Model
 	rows *collection.Model
 	src  Source
@@ -45,22 +45,22 @@ type Model struct {
 	look    Look
 	density Density
 	boxed   bool
-	drawn   Styles // the styles of the layout drawn last, for its rows
+	drawn   Styles // the styles of the last layout, which its rows are drawn with
 	keys    key.Keys[KeyMap]
 
 	detailLines int
 	render      func(r Row) bloom.Child
 
-	// total is how many items there are, headings and separators not
-	// counted, or -1 until it's needed, as counting reads every item.
+	// total is how many items there are, without headings and separators. It
+	// is -1 until it's needed, because counting reads every item.
 	total int
 
 	onMove, onActivate func(Event) tea.Cmd
 	onSelect           func(SelectMsg) tea.Cmd
 }
 
-// New returns a list of src, focused, with the cursor on its first item,
-// nothing selected, and a filter that / opens.
+// New returns a list of src. It starts focused, with the cursor on the first
+// item, nothing selected, and a filter that / opens.
 func New(src Source) *Model {
 	m := &Model{keys: key.NewKeys(DefaultKeyMap())}
 	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.look, m.density) }).
@@ -71,7 +71,8 @@ func New(src Source) *Model {
 			return s
 		})
 	m.drawn = m.st()
-	// The list places the rows' scrollbar itself, on its frame's border.
+	// The list places the rows' scrollbar itself, on the border of its frame
+	// if it has one.
 	m.rows = collection.New(nil).HideScrollbar(true).
 		Render(m.content).
 		StylesFunc(func(style.Scope) collection.Styles { return m.drawn.Rows }).
@@ -82,22 +83,25 @@ func New(src Source) *Model {
 	return m.SetID(bloom.NewID("list")).SetSource(src)
 }
 
-// ID is the list's ID, the ID of its node in the frame.
+// ID returns the list's ID, which is the ID of its node in the frame.
 func (m *Model) ID() bloom.ID { return m.sh.ID }
 
-// SetID sets the list's ID, such as one of the program's for [bloom.Focus]
-// to focus, in place of the one [New] made.
+// SetID sets the list's ID, in place of the one [New] made. Use it to give
+// the list an ID the program knows, for example to focus it with
+// [bloom.Focus].
 func (m *Model) SetID(id bloom.ID) *Model {
 	m.sh.SetID(id)
 	return m
 }
 
-// ListID is the ID of the [bloom.List] of its rows, for [bloom.Frame.List].
+// ListID returns the ID of the [bloom.List] that holds the rows, for use
+// with [bloom.Frame.List].
 func (m *Model) ListID() bloom.ID { return m.rows.ListID() }
 
-// SetSource replaces the items. The cursor and the selection stay with
-// their keys; the cursor on an item that's gone stays where it was, on the
-// item now there. Selected items that are gone are no longer selected.
+// SetSource replaces the items. The cursor and the selection stay with their
+// keys. If the item under the cursor is gone, the cursor stays at the same
+// row, on the item now there. Selected items that are gone are no longer
+// selected.
 func (m *Model) SetSource(src Source) *Model {
 	m.src = src
 	m.rows.SetSource(rows{src})
@@ -116,29 +120,32 @@ func (m *Model) Selection(mode SelectionMode) *Model {
 	return m
 }
 
-// Title sets the list's title: on the top border of a [Styles] Frame with
-// one, or on a line above the rows, with the count of what's selected.
+// Title sets the list's title. It goes on the top border of the [Styles]
+// Frame if that has one, and otherwise on a line above the rows. The count
+// of selected items goes beside it.
 func (m *Model) Title(s string) *Model { m.sh.Title = s; return m }
 
-// DetailLines sets where each item's detail, or why it's disabled, goes:
-// with zero, the default, beside its title, cut with "…" as it runs out of
-// room; with n, under its title, wrapped at words to at most n lines, the
-// last cut with "…", and the whole of it shown as its tooltip. A row with no
-// detail is a line tall either way.
+// DetailLines sets where each item's detail goes, or the reason if the item
+// is disabled. With zero, the default, it goes beside the title, and is cut
+// with "…" when it runs out of room.
+//
+// With n lines, it goes under the title, wrapped at words to at most n
+// lines. If it needs more, the last line is cut with "…", and the whole
+// detail shows as its tooltip. A row with no detail is always one line tall.
 func (m *Model) DetailLines(n int) *Model { m.detailLines = max(n, 0); return m }
 
 // Render sets fn to draw each row's content, in place of the list's own
-// ([Model.Content]): what goes right of the cursor's lead and the
-// selection's check, which stay the list's, as does the row's fill. A row
-// can be any number of lines tall, and only those in sight are drawn. Nil
-// draws the list's own again.
+// ([Model.Content]). The content goes to the right of the cursor's lead and
+// the selection's check. The list still draws those and the row's fill. A
+// row can be any number of lines tall, and only the rows in sight are drawn.
+// A nil fn draws the list's own content again.
 func (m *Model) Render(fn func(r Row) bloom.Child) *Model { m.render = fn; return m }
 
-// Look sets how the list marks the row under its cursor: [Bar] unless it's
-// set.
+// Look sets how the list marks the row under its cursor. The default is
+// [Bar].
 func (m *Model) Look(l Look) *Model { m.look = l; return m.restyle() }
 
-// Density sets how much room the rows take: [Compact] unless it's set.
+// Density sets how much room the rows take. The default is [Compact].
 func (m *Model) Density(d Density) *Model { m.density = d; return m.restyle() }
 
 func (m *Model) restyle() *Model {
@@ -146,27 +153,28 @@ func (m *Model) restyle() *Model {
 	return m
 }
 
-// Boxed sets whether the list is in a box, its line brighter while the list
-// has the focus, with its title and the count of what's selected on the top
-// border, and its scrollbar on the right one. It goes for the styles of
-// [Model.Styles] and [Model.StylesFunc] too.
+// Boxed sets whether the list is in a box. The box has the title and the
+// count of selected items on its top border, and the scrollbar on its right
+// border. Its border is brighter while the list has the focus. The box also
+// applies to styles set with [Model.Styles] and [Model.StylesFunc].
 func (m *Model) Boxed(enabled bool) *Model {
 	m.boxed = enabled
 	m.styles.Refresh()
 	return m
 }
 
-// Styles sets how the list looks, whatever the theme, in place of those of its
-// [Model.Look] and [Model.Density].
+// Styles sets how the list looks, in place of the styles of its [Model.Look]
+// and [Model.Density]. The styles stay the same whatever the theme is.
 func (m *Model) Styles(s Styles) *Model {
 	m.styles.Set(s)
 	return m
 }
 
-// StylesFunc sets fn to give the styles each time the list is drawn, for the
-// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
-// those of its [Model.Look] and [Model.Density]. It runs each time, so styles
-// that are slow to make are best kept until what they're made from changes.
+// StylesFunc sets fn to return the list's styles, in place of those of its
+// [Model.Look] and [Model.Density]. It is called each time the list is
+// drawn, with the theme and the layer it's drawn on (see
+// [bloom.Context.Theme]). If the styles are slow to build, fn should keep
+// them until what they're built from changes.
 func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
 	m.styles.Func(fn)
 	return m
@@ -174,36 +182,37 @@ func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
 
 func (m *Model) st() Styles { return m.styles.Get() }
 
-// KeyMap sets the list's own keys, those of its filter.
+// KeyMap sets the list's own keys, which are those of its filter.
 func (m *Model) KeyMap(km KeyMap) *Model { m.keys.Set(km); return m }
 
-// RowKeyMap sets the keys that move through the rows, and select and
-// activate them, as the collection under the list takes them.
+// RowKeyMap sets the keys of the collection under the list. They move
+// through the rows, and select and activate items.
 func (m *Model) RowKeyMap(km collection.KeyMap) *Model { m.sh.RowKeyMap(km); return m }
 
-// Rebind has the list take its keys from lk, such as the user's keymap,
-// by their IDs: its own, the rows', and the filter's.
+// Rebind has the list look its keys up in lk by their IDs. That covers its
+// own keys, the rows' and the filter's. Use it to apply the user's keymap.
 func (m *Model) Rebind(lk key.Lookup) *Model {
 	m.keys.Use(lk)
 	m.sh.Rebind(lk)
 	return m
 }
 
-// Keys adds the program's own bindings to the list's node, after its own,
-// such as a key that deletes the item under the cursor, so they work while
-// it has focus, and help lists them with its own. While the filter is
-// open, it types the letters they're bound to.
+// Keys adds the program's own bindings to the list's node, after the list's
+// own. An example is a key that deletes the item under the cursor. The
+// bindings work while the list has focus, and help lists them with the
+// list's own. While the filter is open, the letters they're bound to are
+// typed into it instead.
 func (m *Model) Keys(hs ...key.Handler) *Model { m.sh.Extra = append(m.sh.Extra, hs...); return m }
 
-// Filterable sets whether / opens the filter, a line above the rows that
-// shows only the items whose titles match what's typed into it. It's on by
-// default. Turning it off clears the filter.
+// Filterable sets whether / opens the filter. The filter is a line above the
+// rows, and shows only the items whose titles match what's typed into it.
+// It's on by default. Turning it off clears the filter.
 func (m *Model) Filterable(on bool) *Model { m.sh.SetFilterable(on); return m }
 
-// Filter shows only the items whose titles match query, best first, the
-// letters matched highlighted, and the headings of their groups above them,
-// as [collection.Model.Filter] does, with the filter's line showing query.
-// It doesn't open the filter for typing.
+// Filter shows only the items whose titles match query, best first, with the
+// matched letters highlighted. The headings of their groups stay above them
+// (see [collection.Model.Filter]). The filter's line shows query, but isn't
+// opened for typing.
 func (m *Model) Filter(query string) *Model { m.sh.SetFilter(query); return m }
 
 // Query returns the filter's query.
@@ -215,90 +224,101 @@ func (m *Model) Filtering() bool { return m.sh.Filtering() }
 // OpenFilter opens the filter for typing, as / does.
 func (m *Model) OpenFilter() *Model { m.sh.OpenFilter(); return m }
 
-// ApplyFilter closes the filter for typing, keeping what it shows, as
-// enter does in it, so the keys move through the rows again.
+// ApplyFilter closes the filter for typing and keeps what it shows, as enter
+// does while typing. The keys then move through the rows again.
 func (m *Model) ApplyFilter() *Model { m.sh.ApplyFilter(); return m }
 
 // ClearFilter clears the filter and closes it, as esc does.
 func (m *Model) ClearFilter() *Model { m.sh.ClearFilter(); return m }
 
-// Matcher sets how the filter matches titles: [collection.Fuzzy], the
-// default, or [collection.Contains], or one of the program's own.
+// Matcher sets how the filter matches titles. Use [collection.Fuzzy], the
+// default, [collection.Contains], or a matcher of the program's own.
 func (m *Model) Matcher(fn collection.Matcher) *Model {
 	m.rows.Matcher(fn)
 	m.sh.Counted()
 	return m
 }
 
-// KeepOrder sets whether the items the filter matches keep the order of
-// the source, rather than the best matches going first.
+// KeepOrder sets whether the items the filter matches keep the order of the
+// source. By default, the best matches go first.
 func (m *Model) KeepOrder(on bool) *Model { m.rows.KeepOrder(on); return m }
 
-// FilterHeadings sets whether the filter keeps each heading above the
-// items it matches in its group, which go best first among themselves. It's
-// on by default; off, the filter shows no headings, and ranks the matches
-// across the groups.
+// FilterHeadings sets whether the filter keeps each heading above the items
+// that match in its group, sorted best first within the group. It's on by
+// default. When it's off, the filter shows no headings, and sorts the
+// matches across the groups.
 func (m *Model) FilterHeadings(on bool) *Model { m.rows.FilterHeadings(on); return m }
 
-// Wrap sets whether a step of one row from either end goes around to the
-// other.
+// Wrap sets whether moving one row past either end goes around to the other
+// end.
 func (m *Model) Wrap(on bool) *Model { m.rows.Wrap(on); return m }
 
-// Free sets whether the wheel and the scrollbar scroll the rows, leaving
-// the cursor where it is until it next moves, rather than take it along.
+// Free sets whether the wheel and the scrollbar scroll the rows without
+// moving the cursor. The cursor then stays where it is until it next moves.
+// By default, they take the cursor along.
 func (m *Model) Free(on bool) *Model { m.rows.Free(on); return m }
 
-// Drag sets whether dragging across the rows takes the cursor along, and in
-// a multiple selection, marks the rows dragged over. It's on by default.
+// Drag sets whether dragging across the rows takes the cursor along. In a
+// multiple selection, it also marks the rows dragged over. It's on by
+// default.
 func (m *Model) Drag(on bool) *Model { m.rows.Drag(on); return m }
 
-// Typeahead sets whether typing a letter that no key is bound to moves the
-// cursor to the next item whose title starts with the letters typed in the
-// last second, while the filter isn't open. It takes the letters the
-// program's [Model.Keys] are bound to, and the filter's /, so turn
-// [Model.Filterable] off with it.
+// Typeahead sets whether typing a letter that none of the rows' keys use
+// moves the cursor to an item by its title. The cursor goes to the next item
+// whose title starts with the letters typed in quick succession, less than a
+// second apart. It does nothing while the filter is open.
+//
+// The rows take letters before the bindings of [Model.Keys] and before the
+// filter's /. Turn [Model.Filterable] off when using it.
 func (m *Model) Typeahead(on bool) *Model { m.sh.SetTypeahead(on); return m }
 
 // SkipDisabled sets whether the cursor passes over disabled items, as it
-// does headings. By default it rests on them, so their reasons can be read.
+// does headings. By default it can rest on them, so that their reasons can
+// be read.
 func (m *Model) SkipDisabled(on bool) *Model { m.rows.SkipDisabled(on); return m }
 
-// ActivateOnDoubleClick sets whether a click only moves the cursor, and
-// selects in a single selection, and a double click activates.
+// ActivateOnDoubleClick sets whether activating an item with the mouse takes
+// a double click. A single click then only moves the cursor, and in a single
+// selection it also selects the item. In a multiple selection it changes
+// nothing: a click marks an item, and a double click activates it.
 func (m *Model) ActivateOnDoubleClick(on bool) *Model { m.rows.ActivateOnDoubleClick(on); return m }
 
 // WheelStep sets how many rows a step of the mouse wheel goes. Zero or
 // less, the default, uses the Root's [bloom.WithWheelStep].
 func (m *Model) WheelStep(rows int) *Model { m.rows.WheelStep(rows); return m }
 
-// HideScrollbar sets whether the scrollbar is left out of the list's
-// layout, such as to place [Model.Scrollbar] somewhere of the program's.
-// Shown, it's on the right border of the list's frame, if it has one (see
+// HideScrollbar sets whether the scrollbar is left out of the list's layout.
+// Use it to place [Model.Scrollbar] somewhere else. By default, the
+// scrollbar is on the right border of the list's frame if it has one (see
 // [Styles] Frame), and otherwise in a column beside the rows.
 func (m *Model) HideScrollbar(hide bool) *Model { m.sh.NoScrollbar = hide; return m }
 
 // Scrollbar returns the list's scrollbar, for placing somewhere other than
-// where the list puts it, with [Model.HideScrollbar], such as on the edge of
-// a box of the program's around it; ctx is the context of the layout it's
-// placed in. Dragging it takes the cursor along, unless [Model.Free].
+// where the list puts it. For example, it can go on the edge of a box that
+// the program draws around the list. Use it with [Model.HideScrollbar]. ctx
+// is the context of the layout the scrollbar is placed in.
+//
+// Dragging the scrollbar takes the cursor along, unless the list is
+// [Model.Free].
 func (m *Model) Scrollbar(ctx bloom.Context) bloom.ScrollbarNode {
 	return m.sh.Scrollbar(ctx, m.styles.Beside(ctx).Rows.Scrollbar)
 }
 
-// Empty sets what shows when there are no items, and hint, under it, what
-// to do about it, such as "a adds one". An empty hint shows none.
+// Empty sets the text that shows when there are no items. hint shows under
+// it, and says what to do about it, for example "a adds one". An empty hint
+// shows nothing.
 func (m *Model) Empty(text, hint string) *Model { m.sh.Empty, m.sh.EmptyHint = text, hint; return m }
 
-// NoMatch sets what shows before the query when the filter matches
-// nothing, such as "No services match". Under it, the list says how to
-// clear the filter.
+// NoMatch sets the text that shows when the filter matches nothing, for
+// example "No services match". The query goes after it. Under it, the list
+// says how to clear the filter.
 func (m *Model) NoMatch(text string) *Model { m.sh.NoMatch = text; return m }
 
 // OnMove sets fn to run when the cursor moves onto another item. Without
 // it, the list sends a [MoveMsg].
 func (m *Model) OnMove(fn func(e Event) tea.Cmd) *Model { m.onMove = fn; return m }
 
-// OnActivate sets fn to run when an item is activated: enter, or a click.
+// OnActivate sets fn to run when an item is activated, by enter or a click.
 // Without it, the list sends an [ActivateMsg].
 func (m *Model) OnActivate(fn func(e Event) tea.Cmd) *Model { m.onActivate = fn; return m }
 
@@ -306,13 +326,15 @@ func (m *Model) OnActivate(fn func(e Event) tea.Cmd) *Model { m.onActivate = fn;
 // sends a [SelectMsg].
 func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = fn; return m }
 
-// FocusFrom has the list take focus from f, the model's focus: it's focused
-// while f has its ID, and its node can be focused, so [bloom.Root] routes
-// keys to it only then, and a click focuses it, with [bloom.WithFocus].
-// Without it, the list keeps its own, which only [Model.Focus] and
-// [Model.Blur] move. Keeping its own, it's drawn focused only while the focus
-// reaches it too: while the nearest node around it that can take the focus
-// has it, if there's one (see [bloom.Context.Focus]).
+// FocusFrom has the list take its focus from f, the model's focus. The list
+// is focused while f has its ID. This also makes its node focusable, so
+// [bloom.Root] routes keys to it only while it's focused, and a click
+// focuses it if the Root has [bloom.WithFocus].
+//
+// Without it, the list keeps its own focus, which only [Model.Focus] and
+// [Model.Blur] change. It is then drawn focused only while the focus reaches
+// it as well. That means the nearest node around it that can take the focus
+// has it, or there is no such node (see [bloom.Context.Focus]).
 func (m *Model) FocusFrom(f *bloom.Focus) *Model { m.sh.FocusFrom(f); return m }
 
 // Focus focuses the list.
@@ -324,11 +346,11 @@ func (m *Model) Blur() { m.sh.Blur() }
 // Focused reports whether the list has focus.
 func (m *Model) Focused() bool { return m.sh.Focused() }
 
-// Len returns how many rows are shown, headings and separators included.
+// Len returns how many rows are shown, including headings and separators.
 func (m *Model) Len() int { return m.rows.Len() }
 
-// Matched returns how many items the filter shows, and how many there are,
-// headings and separators not counted.
+// Matched returns how many items the filter shows, and how many there are.
+// Headings and separators aren't counted.
 func (m *Model) Matched() (shown, total int) {
 	if m.Query() == "" {
 		n := m.items()
@@ -337,8 +359,8 @@ func (m *Model) Matched() (shown, total int) {
 	return m.rows.Matches(), m.items()
 }
 
-// items is how many items there are, headings and separators not counted,
-// read from the source the first time it's asked for after it changes.
+// items returns how many items there are, without headings and separators.
+// It counts them the first time it's called after the source changes.
 func (m *Model) items() int {
 	if m.total < 0 {
 		m.total = 0
@@ -361,71 +383,74 @@ func (m *Model) Cursor() (Item, string, bool) {
 	return m.src.Item(r.Index), r.Key, true
 }
 
-// SetCursor moves the cursor to the item with key k, if it's shown,
-// reporting whether it is. It doesn't run OnMove.
+// SetCursor moves the cursor to the item with key k, and reports whether
+// that item is shown. If it isn't, the cursor stays. It doesn't run OnMove.
 func (m *Model) SetCursor(k string) bool { return m.rows.SetCursor(k) }
 
 // Selected returns the keys of the selected items, in the order of the
-// source, including those the filter hides.
+// source. It includes items that the filter hides.
 func (m *Model) Selected() []string { return m.rows.Selected() }
 
 // IsSelected reports whether the item with key k is selected.
 func (m *Model) IsSelected(k string) bool { return m.rows.IsSelected(k) }
 
-// SetSelected selects the items with keys ks, and no others: in a single
-// selection, the first of them. It doesn't run OnSelect.
+// SetSelected selects the items with keys ks, and no others. A single
+// selection takes only the first key. It doesn't run OnSelect.
 func (m *Model) SetSelected(ks ...string) *Model {
 	m.rows.SetSelected(ks...)
 	return m
 }
 
-// Collection returns the collection under the list, for what the list
-// doesn't say itself, such as moving its cursor with [collection.Model.Step].
-// Set its keys, styles, source, rendering and hooks through the list.
+// Collection returns the collection under the list. Use it for what the list
+// has no method for, for example to move the cursor with
+// [collection.Model.Step]. Set the collection's keys, styles, source,
+// rendering and hooks through the list instead.
 func (m *Model) Collection() *collection.Model { return m.rows }
 
-// Update handles a message given f, the frame on screen, and reports
-// whether it used it: text the terminal pastes into the open filter. Pass
-// it every message: it leaves key
-// presses, which reach the list's node with [bloom.Root.Update], or
+// Update handles a message, and reports whether it used it. f is the frame
+// on screen. The only messages it uses are text that the terminal pastes
+// into the open filter, so pass it every message. It ignores key presses,
+// which reach the list's node through [bloom.Root.Update], or
 // [Model.HandleKey].
 func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	return m.sh.Update(msg, f)
 }
 
-// HandleKey handles the list's keys, given f, the frame on screen, as
-// [key.Run] does. It's for a program that routes keys itself rather than
-// with [bloom.Root.Update].
+// HandleKey handles key press k with the list's keys, as [key.Run] does, and
+// reports whether it used it. f is the frame on screen. It's for a program
+// that routes keys itself rather than with [bloom.Root.Update].
 func (m *Model) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
 	return m.sh.HandleKey(k, f, m.handlers)
 }
 
-// matchSuffix is how many items the filter matched, of how many there are,
-// for the filter's line to say.
+// matchSuffix returns the text at the end of the filter's line: how many
+// items matched, of how many there are.
 func (m *Model) matchSuffix() string {
 	shown, total := m.Matched()
 	return strconv.Itoa(shown) + " of " + strconv.Itoa(total)
 }
 
-// Event is an item of a list that something happened to.
+// Event identifies an item of a list that something happened to.
 type Event struct {
-	// ID is the list's.
+	// ID is the list's ID.
 	ID bloom.ID
 	// Key is the item's key, and Item the item.
 	Key  string
 	Item Item
-	// Index is where the item is in the list's source.
+	// Index is the item's position in the list's source.
 	Index int
 }
 
-// MoveMsg is the cursor moved onto an item, as sent without
-// [Model.OnMove].
+// MoveMsg is sent when the cursor moves onto another item, unless
+// [Model.OnMove] is set.
 type MoveMsg struct{ Event }
 
-// ActivateMsg is an item activated, as sent without [Model.OnActivate].
+// ActivateMsg is sent when an item is activated, unless [Model.OnActivate]
+// is set.
 type ActivateMsg struct{ Event }
 
-// SelectMsg is the selection changed, as sent without [Model.OnSelect].
+// SelectMsg is sent when the selection changes, unless [Model.OnSelect] is
+// set.
 type SelectMsg struct {
 	ID bloom.ID
 	// Keys are the selected items' keys, in the order of the source.
@@ -435,7 +460,8 @@ type SelectMsg struct {
 func moveMsg(e Event) tea.Msg     { return MoveMsg{e} }
 func activateMsg(e Event) tea.Msg { return ActivateMsg{e} }
 
-// emit runs fn with the list's event of e, or sends msg of it.
+// emit turns the collection's event e into the list's, and runs fn with it.
+// If fn is nil, it sends the message that msg makes from the event.
 func (m *Model) emit(e collection.Event, fn func(Event) tea.Cmd, msg func(Event) tea.Msg) tea.Cmd {
 	ev := Event{ID: m.sh.ID, Key: e.Key, Item: m.src.Item(e.Index), Index: e.Index}
 	if fn != nil {
@@ -444,7 +470,8 @@ func (m *Model) emit(e collection.Event, fn func(Event) tea.Cmd, msg func(Event)
 	return func() tea.Msg { return msg(ev) }
 }
 
-// selected runs OnSelect, with the list's ID.
+// selected runs OnSelect with msg, or sends it, with the list's ID in place
+// of the collection's.
 func (m *Model) selected(msg collection.SelectMsg) tea.Cmd {
 	out := SelectMsg{ID: m.sh.ID, Keys: msg.Keys}
 	if m.onSelect != nil {

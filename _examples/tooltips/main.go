@@ -2,32 +2,34 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command tooltips is a deployments view whose tooltips come from bloom.
-// The toolbar's icon buttons say what they do: the pointer resting on one
-// shows its tooltip after a moment, and the next one along shows at once.
-// Most place themselves where they hide the least, and the settings button
-// asks for its right side. Images too long for their column are cut with
-// "…", and unfold in place while the pointer is over them: moving on along
-// the row, onto the status the unfold covers, closes it. A status that
-// needs explaining has a tooltip of its own, which finds empty space to go
-// in, and a failed one is drawn in red. The secret column is cut too, but is
-// marked NoTooltip, so it never shows in full.
+// Command tooltips shows bloom's tooltips on a view of deployments.
 //
-// Tooltips can go to the status line instead, which holds a TooltipSink.
-// The selected row's image is pinned open, so it shows in full as the
-// selection moves with the keyboard, and tab moves the focus along the
-// toolbar, which shows each button's tooltip.
+// The toolbar's icon buttons say what they do. When the pointer rests on
+// one, its tooltip shows after a moment, and the next button's then shows at
+// once. Most tooltips place themselves where they hide the least. The
+// settings button asks for its right side.
+//
+// Images too long for their column are cut with "…", and unfold in place
+// while the pointer is over them. The unfolded text covers the status beside
+// it, but closes once the pointer moves along the row onto that status. A
+// status that needs explaining has a tooltip of its own, which finds empty
+// space to go in. A failed one is drawn in red. The secret column is cut
+// too, but is marked NoTooltip, so it never shows in full.
+//
+// Tooltips can go to the status line instead, which holds a TooltipSink. The
+// selected row's image is pinned open, so it shows in full as the keyboard
+// moves the selection. Tab moves the focus along the toolbar, which shows
+// each button's tooltip.
 //
 // Keys: tab and shift+tab move the focus along the toolbar, enter and space
 // press the focused button, up and down (or k and j) move the selection, t
 // sends tooltips to the status line and back, esc clears the selection and
-// the focus, q quits.
-// A click on a row selects it.
+// the focus, q quits. A click on a row selects it.
 //
-// Each key is a binding with an ID, on the node it belongs to: the app's in
-// keys.go, on the outermost node, and the table's in table.go, on the
-// table. The table takes no focus, so its keys reach it wherever the focus
-// is. The status line lists the keys from the bindings, and the styles are
+// Each key is a binding with an ID, on the node it belongs to. The app's are
+// in keys.go, and go on the outermost node. The table's are in table.go, and
+// go on the table. The table takes no focus, so its keys work wherever the
+// focus is. The status line lists the keys from the bindings. The styles are
 // made from a bloom/style theme in styles.go.
 package main
 
@@ -55,9 +57,9 @@ type model struct {
 
 	focus bloom.Focus
 	tips  bloom.Tooltips
-	sink  bool // tooltips go to the status line
+	sink  bool // whether tooltips go to the status line
 	note  string
-	bar   *help.Bar // the keys, on the status line
+	bar   *help.Bar // lists the keys, on the status line
 }
 
 func newModel() *model {
@@ -66,7 +68,8 @@ func newModel() *model {
 		keys: defaultKeys(),
 		note: "prod-eu-1 · 6 services",
 	}
-	// Tab moves the focus, after the layout's bindings.
+	// Tab moves the focus only if no binding in the layout takes the
+	// key first.
 	m.ui = bloom.New(
 		bloom.WithTheme(m.st.theme),
 		bloom.WithFocus(&m.focus),
@@ -75,7 +78,8 @@ func newModel() *model {
 	m.table = table{st: m.st, keys: defaultTableKeys(), selected: -1}
 	m.tools = newTools(&m.focus, m.press)
 	m.bar = help.NewBar(m.ui).Styles(m.st.keys).Annotate(func(h *help.Hint) {
-		// The hint beside the keys says tab.
+		// The hint on the status line already mentions tab, so leave the
+		// focus keys out of the help bar.
 		h.Secondary = h.Secondary || h.ID == m.ui.FocusKeys().Next.ID || h.ID == m.ui.FocusKeys().Press.ID
 	})
 	return m
@@ -88,8 +92,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	// The toolbar and the table, with the status line at the bottom. The
-	// app's bindings go on the outermost node.
+	// Place the toolbar above the table, and the status line at the bottom.
+	// The app's bindings go on the outermost node.
 	v := m.ui.View(bloom.Column(
 		bloom.Box(m.st.page, bloom.Column(
 			toolbar{st: &m.st, buttons: m.tools, note: m.note},
@@ -103,8 +107,8 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// handlers are the app's bindings. The tooltips' says where they go, in
-// its label, which the status line shows.
+// handlers returns the handlers of the app's bindings. The label of the
+// tooltips binding says where tooltips go, and the status line shows it.
 func (m *model) handlers() []key.Handler {
 	tips := m.keys.Tips
 	tips.Label = "tips: float"
@@ -131,7 +135,7 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// press runs the toolbar button with ID id.
+// press runs the action of the toolbar button with the given ID.
 func (m *model) press(id bloom.ID) tea.Cmd {
 	name := "every service"
 	if m.table.selected >= 0 {

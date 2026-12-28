@@ -12,26 +12,27 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Mode is how lines wider than a viewport are fitted to it.
+// Mode is how lines wider than a viewport are fit to it.
 type Mode uint8
 
 const (
-	// None shows lines whole, a row each.
+	// None does not wrap. Each line takes one row.
 	None Mode = iota
-	// Words wraps lines at the spaces between words, and after hyphens,
-	// breaking a word only when it is wider than the viewport.
+	// Words wraps lines at the spaces between words, and after hyphens. It
+	// breaks a word only when the word is wider than the viewport.
 	Words
-	// Chars wraps lines at the viewport's width, wherever it falls.
+	// Chars wraps lines at the viewport's width, wherever that falls.
 	Chars
 )
 
-// wrapLine appends to starts the cells line s's rows start at, wrapped to w
-// cells with mode, the first at 0, and returns how many rows it takes.
+// wrapLine wraps line s to w cells with mode. It appends to starts the cell
+// that each row starts at, the first at 0, and returns how many rows the
+// line takes.
 //
-// A row with words mode ends at the start of the last word that fits, or
-// just after the last hyphen that does, and the spaces before that word are
-// its own, hanging past its width, unseen.
-// A glyph wider than w takes a row of its own.
+// With mode [Words], a row ends at the start of the first word that does not
+// fit, or just after the last hyphen that fits. The spaces before that word
+// belong to the row. They hang past its width and are not seen. A glyph
+// wider than w takes a row of its own.
 func wrapLine(s string, method ansi.Method, w int, mode Mode, starts []int) (rows int, out []int) {
 	starts = append(starts, 0)
 	if w <= 0 {
@@ -44,9 +45,10 @@ func wrapLine(s string, method ansi.Method, w int, mode Mode, starts []int) (row
 	return len(starts), starts
 }
 
-// breakable reports whether glyph g is a space a row wrapped at words may
-// start after, which hangs off the row before it: a space, or another
-// Unicode space but those meant not to break a line, as x/ansi wraps text.
+// breakable reports whether glyph g is a space that a row wrapped at words
+// may end with, so that the next row starts after it. Such a space may hang
+// off the end of its row. Any Unicode space counts, except those meant not
+// to break a line. x/ansi wraps text the same way.
 func breakable(g string) bool {
 	if g == " " {
 		return true
@@ -54,16 +56,16 @@ func breakable(g string) bool {
 	if g == "" || g[0] < utf8.RuneSelf {
 		return false
 	}
-	// A space with a mark on it is a glyph to keep.
+	// A space with a mark on it is a glyph that must be kept.
 	r, n := utf8.DecodeRuneInString(g)
 	return n == len(g) && unicode.IsSpace(r) && r != '\u00a0' && r != '\u2007' && r != '\u202f'
 }
 
-// scanWrap is [wrapLine] for any line, a glyph at a time.
+// scanWrap is [wrapLine] for any line. It reads one glyph at a time.
 func scanWrap(s string, method ansi.Method, w int, mode Mode, starts []int) []int {
 	words := mode == Words
-	// open is set where a row may start at the next glyph: after spaces
-	// (see [breakable]), or a hyphen.
+	// open is set when a row may start at the next glyph: after spaces (see
+	// [breakable]) or after a hyphen.
 	start, brk, open := 0, -1, false
 	sc := newScanner(s, method)
 	for sc.next() != glyphEnd {
@@ -96,13 +98,14 @@ func scanWrap(s string, method ansi.Method, w int, mode Mode, starts []int) []in
 	return starts
 }
 
-// asciiWrap is [wrapLine] for a line that [asciiWidth] can measure, a cell
-// a byte, which it wraps a word at a time rather than a glyph at a time. It
-// returns false for any other line, with starts as it was given.
+// asciiWrap is [wrapLine] for a line that [asciiWidth] can measure, in which
+// each printable byte is one cell. It wraps a word at a time rather than a
+// glyph at a time. For any other line it returns false, with starts as it
+// was given.
 func asciiWrap(s string, w int, mode Mode, starts []int) ([]int, bool) {
 	given := len(starts)
 	if mode == Chars {
-		// Every cell is as wide as the next: a row every w cells.
+		// Every glyph is one cell wide, so a row starts every w cells.
 		width, ok := asciiWidth(s)
 		if !ok {
 			return starts, false
@@ -113,8 +116,8 @@ func asciiWrap(s string, w int, mode Mode, starts []int) ([]int, bool) {
 		return starts, true
 	}
 	start := 0
-	// fit breaks the rows of the run of cells from ws up to we, which a
-	// space came before when spaced.
+	// fit breaks the run of cells from ws up to we into rows. spaced is
+	// whether a row may start at ws.
 	fit := func(ws, we int, spaced bool) {
 		if we-start <= w {
 			return
@@ -128,9 +131,9 @@ func asciiWrap(s string, w int, mode Mode, starts []int) ([]int, bool) {
 			starts = append(starts, start)
 		}
 	}
-	// ws is where the run of a word's cells being read starts, spaced is
-	// set once a row may start at a run, and hyphen when the last run
-	// ended with one, after which a row may start.
+	// ws is the cell where the current run of a word starts, or -1 between
+	// runs. spaced is set once a row may start at a run. hyphen is set when
+	// the last run ended with a hyphen, after which a row may start.
 	x, ws, spaced, hyphen := 0, -1, false, false
 	for i := 0; i < len(s); {
 		c := s[i]
@@ -140,7 +143,8 @@ func asciiWrap(s string, w int, mode Mode, starts []int) ([]int, bool) {
 				fit(ws, x, spaced)
 				ws, spaced = -1, true
 			}
-			// A run of a word's characters, a cell each, up to a hyphen.
+			// Read a run of a word's characters, one cell each, up to and
+			// including a hyphen.
 			j := i + 1
 			for j < len(s) && s[j] > ' ' && s[j] < 0x7f && s[j-1] != '-' {
 				j++
@@ -180,16 +184,20 @@ func asciiWrap(s string, w int, mode Mode, starts []int) ([]int, bool) {
 }
 
 // Wrap returns text s with its lines wrapped at words to w cells, measured
-// with method, into the rows a viewport wrapping with [Words] shows them
-// in: a newline starts each row past a line's first, in place of the spaces
-// that would hang off the row before it, and the spaces that end a line
-// past w are dropped. A tab counts as a space a cell wide rather than up to
-// the next stop, as the canvas draws none for it in a text, where a viewport
-// draws spaces. A w of zero or less leaves s as it is, as does a text with
-// no line longer than w in bytes, which is returned without a copy.
+// with method. The rows are those that a viewport wrapping with [Words]
+// shows. A newline starts each row of a line after its first. It replaces
+// the spaces that would hang off the row before. Spaces that end a line past
+// w are dropped.
+//
+// A tab counts as one space, one cell wide, rather than as spaces up to the
+// next stop. A viewport draws spaces for a tab, but the canvas draws none
+// for one in a text.
+//
+// Wrap returns s itself, without a copy, when w is zero or less, or when no
+// line is longer than w in bytes.
 func Wrap(s string, method ansi.Method, w int) string {
 	if w <= 0 || len(s) <= w {
-		return s // a cell takes at least a byte, so every line fits
+		return s // a cell takes at least one byte, so every line fits
 	}
 	var (
 		b       strings.Builder
@@ -211,7 +219,8 @@ func Wrap(s string, method ansi.Method, w int) string {
 				wrapped = true
 			}
 			b.WriteString(s[done:at])
-			// Measured with its tabs as spaces, which are a byte each too.
+			// Measure the line with its tabs as spaces. A space is one byte,
+			// like a tab, so byte offsets stay the same.
 			probe := line
 			if strings.IndexByte(line, '\t') >= 0 {
 				probe = strings.ReplaceAll(line, "\t", " ")
@@ -229,15 +238,17 @@ func Wrap(s string, method ansi.Method, w int) string {
 	return b.String()
 }
 
-// breakLine writes line to b as [Wrap] wraps it, its rows starting at the
-// cells starts gives, the first at 0, measured from probe, which is line
-// with its tabs as spaces. It returns blank, the scratch it was given.
+// breakLine writes line to b, wrapped as [Wrap] wraps it. starts are the
+// cells that its rows start at, the first at 0. They are measured from
+// probe, which is line with its tabs as spaces. blank is scratch, and
+// breakLine returns it for reuse.
 func breakLine(b *strings.Builder, line, probe string, method ansi.Method, w int, starts []int, blank [][2]int) [][2]int {
-	// blank holds the bytes of the spaces since the last glyph that is not
-	// one, which are dropped before a row that starts past them, or at the
-	// end of a line too wide for them. A row starts past the last of them,
-	// or the last glyph, so sequences after them start it as well.
-	from, k, after := 0, 1, 0 // the bytes of line written, the next row, and where it may start
+	// blank holds the byte ranges of the spaces since the last glyph that is
+	// not a space. These spaces are dropped before a row that starts after
+	// them, or at the end of a line too wide for them. A row starts just
+	// past the last of those spaces, or past the last glyph if there are
+	// none. Sequences after that point are therefore part of the new row.
+	from, k, after := 0, 1, 0 // the bytes of line written, the next row, and the byte it may start at
 	cut := func(to int) {
 		for _, sp := range blank {
 			b.WriteString(line[from:sp[0]])
@@ -256,7 +267,8 @@ func breakLine(b *strings.Builder, line, probe string, method ansi.Method, w int
 			after = sc.at + len(sc.g)
 			continue
 		}
-		// Rows start at glyphs that are not spaces, each at its own.
+		// A row starts at a glyph that is not a space. starts holds that
+		// glyph's cell.
 		if k < len(starts) && sc.x == starts[k] {
 			cut(after)
 			b.WriteByte('\n')
@@ -264,7 +276,7 @@ func breakLine(b *strings.Builder, line, probe string, method ansi.Method, w int
 		}
 		blank, after = blank[:0], sc.i
 	}
-	// Past the last glyph, the scanner is at the end of the line.
+	// After the last glyph, sc.x is the end of the line.
 	if len(blank) > 0 && sc.x-starts[len(starts)-1] > w {
 		cut(len(line))
 		return blank

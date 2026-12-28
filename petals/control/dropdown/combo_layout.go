@@ -17,20 +17,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the field, a text input's, with the menu
-// floating from it while it's open. A button going down on the field opens
-// the menu. It doesn't change the combo; the handlers it makes do, when
+// Layout implements [bloom.Child]. It draws the field, which is a text
+// input, with the menu floating from it while it's open. Pressing the mouse
+// button on the field opens the menu.
+//
+// Layout doesn't change the combo's value. The handlers it makes do, when
 // they run.
 func (m *Combo[T]) Layout(ctx bloom.Context) bloom.Child {
-	// The menu and the input draw with the styles of this layout, built
-	// once for it.
+	// The menu and the input draw with the styles of this layout, so that
+	// they are built only once.
 	m.drawn = m.styles.In(ctx)
 	m.in.Intercept(m.handlers()...)
-	// The menu may have closed since the ghost text was set, such as on a
-	// click outside it.
+	// The menu may have closed since the ghost text was set, for example on
+	// a click outside it.
 	m.ghost()
-	// The button goes down before the Root moves the focus to the field,
-	// which the menu gives it back to as it closes.
+	// This runs before the Root moves the focus to the field. The menu gives
+	// the focus back to what had it when the menu opened, so the field takes
+	// the focus first.
 	field := bloom.Box(lipgloss.NewStyle(), m.in).On(on.Down(func() tea.Cmd {
 		if m.in.IsDisabled() {
 			return nil
@@ -40,20 +43,23 @@ func (m *Combo[T]) Layout(ctx bloom.Context) bloom.Child {
 	return m.menu.Attach(field, comboBody[T]{m})
 }
 
-// comboBody is the open menu: the options matching what's typed, and
-// their scrollbar, the hint of the one under the cursor, or what says none
-// match. It measures to the rows it shows, so the menu is no bigger than
-// they need, and its float no bigger than the room it has.
+// comboBody is the content of the open menu: the options that match what's
+// typed, their scrollbar, and the hint of the option under the cursor. If
+// there are no rows, it says that no option matches.
+//
+// comboBody measures to the rows it shows, so the menu is no bigger than
+// they need, and its float is no bigger than the room it has.
 type comboBody[T comparable] struct{ m *Combo[T] }
 
-// Measure implements [bloom.Measurer]: as wide as the widest row, the
-// list's marks, and a scrollbar beside them included, and as tall as the
-// rows, up to the styles' MenuRows, and the hint's lines.
+// Measure implements [bloom.Measurer]. The width fits the widest row, the
+// list's marks, and a scrollbar beside them. The height fits the rows, up to
+// the MenuRows of the styles, and the lines of the hint.
 func (b comboBody[T]) Measure(avail bloom.Size) bloom.Size {
 	m := b.m
 	st := &m.drawn
 	w, h := m.wide.rowWidth(&st.List), 1
-	// What a row has besides its text: its lead, padding, and check.
+	// marks is the width of what a row has besides its text: its lead,
+	// padding and check.
 	marks := (&widths{}).rowWidth(&st.List)
 	if n := m.list.Len(); n > 0 {
 		rows := n
@@ -108,13 +114,13 @@ func (b comboBody[T]) Layout(ctx bloom.Context) bloom.Child {
 }
 
 // barBeside reports whether the scrollbar goes in a column beside the
-// options, in a menu of st, h rows tall.
+// options, in a menu of st that is h rows tall.
 func (m *Combo[T]) barBeside(st *ComboStyles, h int) bool {
 	return barBeside(&st.MenuStyles, m.list.Len(), h, m.wide.hintLines(&st.MenuStyles))
 }
 
-// createText is the text of the row that creates what's typed, or empty
-// without one.
+// createText returns the text of the row that creates what's typed, or empty
+// if there is no such row.
 func (m *Combo[T]) createText() string {
 	if m.creates == "" {
 		return ""
@@ -122,9 +128,10 @@ func (m *Combo[T]) createText() string {
 	return m.drawn.CreateMark + " Create " + strconv.Quote(m.creates)
 }
 
-// row is a row of the menu: an option, its label lit up where it matched
-// what's typed, the row that creates an option of what's typed, or the one
-// that says more are on their way.
+// row returns a row of the menu. It can be an option, with its label
+// highlighted where it matched what's typed, or the row that creates an
+// option for what's typed. It can also be the row that says options are
+// loading, or why they didn't load.
 func (m *Combo[T]) row(r list.Row) bloom.Child {
 	st := &m.drawn
 	switch r.Item.Key {

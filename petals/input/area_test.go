@@ -16,14 +16,14 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// areaHarness draws an area w×h cells with a root, as a program does, and
-// gives it messages through the root, keys routed with Root.Key.
+// areaHarness draws an area at w×h cells with a root, and passes it messages
+// the way a program does.
 type areaHarness struct {
 	t    *testing.T
 	r    *bloom.Root
 	a    *Area
 	w, h int
-	out  string // the frame last drawn, without styles
+	out  string // the last frame drawn, without styles
 }
 
 func newAreaHarness(t *testing.T, a *Area, w, h int) *areaHarness {
@@ -37,8 +37,9 @@ func (hs *areaHarness) draw() {
 	hs.out = screen(hs.r.ViewSize(hs.w, hs.h, hs.a))
 }
 
-// send gives each message to the root, and all but a key to the area's Update, as a program does, drawing after each. It
-// returns the messages the commands send.
+// send gives each message to the root and then to the area's Update, as a
+// program does, and draws after each. The root routes the key presses, which
+// Update ignores. send returns the messages of the commands that ran.
 func (hs *areaHarness) send(msgs ...tea.Msg) []tea.Msg {
 	var out []tea.Msg
 	for _, msg := range msgs {
@@ -50,7 +51,7 @@ func (hs *areaHarness) send(msgs ...tea.Msg) []tea.Msg {
 	return out
 }
 
-// typed types s a key at a time, a newline with enter.
+// typed types s one key at a time, with enter for a newline.
 func (hs *areaHarness) typed(s string) {
 	for _, r := range s {
 		if r == '\n' {
@@ -68,7 +69,7 @@ func (hs *areaHarness) want(want string) {
 	}
 }
 
-// rows returns how many rows the area's field was drawn.
+// rows returns how many rows tall the area's field was drawn.
 func (hs *areaHarness) rows() int {
 	hs.t.Helper()
 	r, ok := hs.r.Frame().Rect(hs.a.ID())
@@ -78,8 +79,8 @@ func (hs *areaHarness) rows() int {
 	return r.Dy()
 }
 
-// The field grows with its lines from its least rows to its most, and then
-// scrolls, keeping the caret in sight.
+// TestAreaGrows checks that the field grows with its lines from its smallest
+// number of rows to its largest, then scrolls to keep the caret in sight.
 func TestAreaGrows(t *testing.T) {
 	hs := newAreaHarness(t, NewArea().Rows(2, 4), 20, 10)
 	if got := hs.rows(); got != 2 {
@@ -96,13 +97,14 @@ func TestAreaGrows(t *testing.T) {
 	// The scrollbar takes the field's last column.
 	hs.want(" b\n c                 ┃\n d                 ┃\n e_                ┃")
 
-	// Back up to the top, which scrolls to it.
+	// Moving back up to the first line scrolls to it.
 	hs.send(up, up, up, up)
 	hs.want(" a_                ┃\n b                 ┃\n c                 ┃\n d")
 }
 
-// Given less room than its least rows, the field shrinks to it, its frame
-// whole, down to a row, and scrolls.
+// TestAreaShrinks checks that a field with less room than its smallest
+// number of rows shrinks to fit, down to one row, and scrolls. Its frame
+// stays whole.
 func TestAreaShrinks(t *testing.T) {
 	st := plain()
 	st.Field = st.Field.Border(lipgloss.NormalBorder())
@@ -125,7 +127,8 @@ func TestAreaShrinks(t *testing.T) {
 	}
 }
 
-// With no most rows, the field grows into the room it's given.
+// TestAreaFills checks that a field without a largest number of rows grows
+// into the room it's given.
 func TestAreaFills(t *testing.T) {
 	a := NewArea().Rows(1, 0)
 	r := bloom.New()
@@ -135,8 +138,8 @@ func TestAreaFills(t *testing.T) {
 	}
 }
 
-// Lines wrap at words, and up and down move by the rows they wrap to,
-// keeping to the caret's column.
+// TestAreaWraps checks that lines wrap at words, and that up and down move
+// by the wrapped rows and keep to the caret's column.
 func TestAreaWraps(t *testing.T) {
 	hs := newAreaHarness(t, NewArea().Rows(1, 5), 14, 6)
 	hs.typed("alpha beta gamma delta")
@@ -149,13 +152,14 @@ func TestAreaWraps(t *testing.T) {
 		t.Fatalf("down from the start of a row: caret at %+v", got)
 	}
 
-	// Without wrapping, a line is a row, scrolled sideways.
+	// Without wrapping, each line is one row and scrolls sideways.
 	hs = newAreaHarness(t, NewArea().Rows(1, 5).Wrap(bloom.WrapNone), 14, 6)
 	hs.typed("alpha beta gamma")
 	hs.want("  beta gamma_")
 }
 
-// Enter starts a line, and alt+enter submits a valid value.
+// TestAreaSubmit checks that enter starts a line, and that alt+enter submits
+// the value only if it's valid.
 func TestAreaSubmit(t *testing.T) {
 	hs := newAreaHarness(t, NewArea().SetID("notes").Required(true), 20, 6)
 	if msgs := hs.send(altEnter); len(msgs) != 0 || !hs.a.ShowsErr() {
@@ -169,8 +173,9 @@ func TestAreaSubmit(t *testing.T) {
 	}
 }
 
-// Submit comes before the editing keys, so bound to enter, enter sends the
-// value, and shift+enter starts a line.
+// TestAreaSubmitOnEnter checks that Submit comes before the editing keys.
+// When it's bound to enter, enter sends the value, and shift+enter starts a
+// line.
 func TestAreaSubmitOnEnter(t *testing.T) {
 	km := DefaultAreaKeyMap()
 	km.Submit = km.Submit.WithKeys("enter")
@@ -187,7 +192,7 @@ func TestAreaSubmitOnEnter(t *testing.T) {
 	}
 }
 
-// Pasted text keeps its lines and tabs.
+// TestAreaPaste checks that pasted text keeps its lines and tabs.
 func TestAreaPaste(t *testing.T) {
 	hs := newAreaHarness(t, NewArea(), 20, 6)
 	hs.send(tea.PasteMsg{Content: "a\r\n\tb\rc"})
@@ -208,7 +213,8 @@ func TestAreaChange(t *testing.T) {
 	}
 }
 
-// The placeholder wraps, with the cursor on its first cell while focused.
+// TestAreaPlaceholder checks that the placeholder wraps, with the cursor on
+// its first cell while the area has focus.
 func TestAreaPlaceholder(t *testing.T) {
 	hs := newAreaHarness(t, NewArea().Rows(2, 4).Placeholder("what the reviewer should know"), 20, 6)
 	hs.want(" _hat the reviewer\n should know")
@@ -216,15 +222,15 @@ func TestAreaPlaceholder(t *testing.T) {
 	hs.want(" x_")
 }
 
-// Line numbers and a prompt are drawn before each row, a number only on
-// a line's first.
+// TestAreaGutters checks that a line number and a prompt are drawn before
+// each row, with the number only on a line's first row.
 func TestAreaGutters(t *testing.T) {
 	a := NewArea().Rows(1, 5).LineNumbers(true).Prompt("> ").SetValue("one\ntwo three four")
 	a.Blur()
 	hs := newAreaHarness(t, a, 16, 6)
 	hs.want(" 1 > one\n 2 > two three\n   > four")
 
-	// A prompt for a line's first row, and another for those it wraps to.
+	// A line's first row and the rows it wraps to can have different prompts.
 	a.PromptFunc(2, func(row bloom.GutterRow) string {
 		if row.Continued {
 			return ". "
@@ -234,13 +240,14 @@ func TestAreaGutters(t *testing.T) {
 	hs.draw()
 	hs.want(" 1 $ one\n 2 $ two three\n   . four")
 
-	// An empty area has a line, numbered and prompted before it's typed in.
+	// An empty area still has one line, with its number and prompt.
 	b := NewArea().Rows(1, 5).LineNumbers(true).Prompt("> ")
 	b.Blur()
 	newAreaHarness(t, b, 16, 6).want(" 1 >")
 }
 
-// A click places the caret on the row under it, and the wheel scrolls.
+// TestAreaMouse checks that a click places the caret in the row clicked, and
+// that the wheel scrolls the text.
 func TestAreaMouse(t *testing.T) {
 	var focus bloom.Focus
 	a := NewArea().SetID("notes").FocusFrom(&focus).Rows(2, 2).SetValue("one\ntwo\nthree\nfour")
@@ -248,7 +255,7 @@ func TestAreaMouse(t *testing.T) {
 	hs.r = bloom.New(bloom.WithClickDelay(false), bloom.WithFocus(&focus))
 	hs.draw()
 	hs.want(" three\n four              ┃")
-	hs.r.ClickAt(3, 0) // the field's padding, then "th"
+	hs.r.ClickAt(3, 0) // over the "r" of three, after one cell of padding and "th"
 	hs.draw()
 	if !a.Focused() {
 		t.Fatal("a click must focus the area")
@@ -258,7 +265,7 @@ func TestAreaMouse(t *testing.T) {
 	hs.send(tea.MouseWheelMsg{X: 3, Y: 0, Button: tea.MouseWheelUp})
 	hs.want(" one               ┃\n two")
 
-	// Up and down keep to the column the click put the caret at.
+	// Up and down keep to the column of the caret that the click placed.
 	hs.send(down)
 	hs.want(" three\n fo_r              ┃")
 }
@@ -299,7 +306,8 @@ func TestAreaDisabled(t *testing.T) {
 	}
 }
 
-// The node's bindings take no key twice.
+// TestAreaHandlersDontConflict checks that no two bindings on the area's
+// node take the same key.
 func TestAreaHandlersDontConflict(t *testing.T) {
 	a := NewArea()
 	if cs := key.HandlerConflicts(a.handlers(func() *bloom.Frame { return nil })...); len(cs) > 0 {
@@ -307,8 +315,9 @@ func TestAreaHandlersDontConflict(t *testing.T) {
 	}
 }
 
-// With its scrollbars off, the area draws none, and one drawn outside it,
-// on a box around it, follows its text.
+// TestAreaOuterScrollbar checks that an area with its scrollbars hidden
+// draws none, and that a scrollbar on a box around the area follows its
+// text.
 func TestAreaOuterScrollbar(t *testing.T) {
 	a := NewArea().Rows(2, 2).HideScrollbar(true).Styles(plain()).SetValue("one\ntwo\nthree\nfour")
 	a.Blur()
@@ -317,7 +326,7 @@ func TestAreaOuterScrollbar(t *testing.T) {
 			Edge(bloom.Right, bloom.Stretch, bloom.ScrollbarOf(a.TextID()))))
 	}
 	r := bloom.New()
-	view(r) // the first frame places the viewport, for the scrollbar to follow
+	view(r) // the scrollbar needs a first frame, which places the viewport it follows
 	if got, want := view(r), "┌──────────┐\n│ three    │\n│ four     ┃\n└──────────┘"; got != want {
 		t.Fatalf("drew\n%s\nwant\n%s", got, want)
 	}

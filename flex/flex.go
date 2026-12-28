@@ -2,8 +2,8 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package flex shares a fixed number of terminal cells between tracks, the
-// rows or columns of a container, using integer arithmetic only.
+// Package flex shares a fixed number of terminal cells between tracks, which
+// are the rows or columns of a container. It uses only integer arithmetic.
 //
 // [Split] decides sizes and [Place] decides positions. Neither allocates when
 // given a destination slice with enough capacity, so both are safe to call on
@@ -22,7 +22,7 @@ import (
 )
 
 // Collapsed is the size [Split] reports for a track it dropped because the
-// minimum sizes of all tracks did not fit the budget.
+// tracks did not fit the budget.
 const Collapsed = -1
 
 // Track describes how one child takes part in sharing the main axis.
@@ -35,26 +35,27 @@ type Track struct {
 	// the other tracks.
 	Grow int
 	// Shrink is this track's share of any deficit, weighted by its basis. A
-	// track with zero Shrink never goes below its basis.
+	// track with a Shrink of zero never goes below its basis.
 	Shrink int
-	// Collapse makes the track collapsible. When even the minimum sizes do
-	// not fit (or the sizes before shrinking, with [ShrinkFromEnd]; see
-	// [Split]), collapsible tracks are dropped lowest Collapse first, and the
-	// last one when tied.
+	// Collapse makes the track collapsible when it is above zero. When even
+	// the minimum sizes do not fit, collapsible tracks are dropped. The one
+	// with the lowest Collapse goes first, and when several are tied, the
+	// last of them. With [ShrinkFromEnd], tracks are dropped earlier, when
+	// the sizes before shrinking do not fit (see [Split]).
 	Collapse int
 }
 
-// Fixed is a track of exactly n cells.
+// Fixed returns a track of exactly n cells.
 func Fixed(n int) Track { return Track{Basis: n, Min: n, Max: n} }
 
-// Fill is a track that starts empty and takes a weighted share of the
-// leftover space.
+// Fill returns a track that starts empty and takes a share of the leftover
+// space in proportion to weight.
 func Fill(weight int) Track { return Track{Grow: weight, Shrink: 1} }
 
-// Auto is a track that starts at its content size n and can shrink.
+// Auto returns a track that starts at its content size n and can shrink.
 func Auto(n int) Track { return Track{Basis: n, Shrink: 1} }
 
-// floor is the smallest size the track can be given.
+// floor returns the smallest size the track can be given.
 func (t Track) floor() int {
 	if t.Shrink <= 0 {
 		return t.clamp(t.Basis)
@@ -62,8 +63,8 @@ func (t Track) floor() int {
 	return max(t.Min, 0)
 }
 
-// least is the size the track counts at when [Split] decides whether to
-// collapse tracks: its floor, or with [ShrinkFromEnd], its basis.
+// least returns the size the track counts as when [Split] decides whether to
+// collapse tracks. This is its floor, or with [ShrinkFromEnd], its basis.
 func (t Track) least(shrink Shrinking) int {
 	if shrink == ShrinkFromEnd {
 		return t.clamp(t.Basis)
@@ -71,16 +72,17 @@ func (t Track) least(shrink Shrinking) int {
 	return t.floor()
 }
 
-// spaced reports whether the track, not empty, takes a gap when [Split]
-// decides whether to collapse tracks: with [ShrinkFromEnd], only when it
-// has cells at its basis, as a track left with none takes no gap (see
-// [Place]).
+// spaced reports whether a gap is counted for the track when [Split] decides
+// whether to collapse tracks. The track must not be empty. With
+// [ShrinkFromEnd], a gap is counted only if the track has cells at its
+// basis, because a track left with no cells takes no gap (see [Place]).
 func (t Track) spaced(shrink Shrinking) bool {
 	return shrink != ShrinkFromEnd || t.least(shrink) > 0
 }
 
-// kept is the smallest size shrinking by basis gives the track while it
-// can: its floor, and for one that can shrink and has a cell, at least that.
+// kept returns the size that shrinking by basis leaves the track for as long
+// as it can. This is its floor, but at least one cell for a track that can
+// shrink and has a cell at its basis.
 func (t Track) kept() int {
 	if t.Shrink <= 0 {
 		return t.floor()
@@ -88,8 +90,8 @@ func (t Track) kept() int {
 	return max(t.floor(), min(t.clamp(t.Basis), 1))
 }
 
-// fit clamps n to the track's Min and Max, and when shrinking, to what it
-// keeps (see [Track.kept]).
+// fit clamps n to the track's Min and Max. When shrinking, it also keeps n
+// from going below the size the track keeps (see [Track.kept]).
 func (t Track) fit(n int, growing bool) int {
 	n = t.clamp(n)
 	if !growing {
@@ -98,8 +100,8 @@ func (t Track) fit(n int, growing bool) int {
 	return n
 }
 
-// Empty reports whether the track can never be given a cell, such as a
-// fixed track of zero. Like a collapsed track, it takes no gap.
+// Empty reports whether the track can never be given a cell, for example a
+// fixed track of zero. Like a collapsed track, an empty track takes no gap.
 func (t Track) Empty() bool { return t.Grow <= 0 && t.clamp(t.Basis) == 0 }
 
 func (t Track) clamp(n int) int {
@@ -113,27 +115,33 @@ func (t Track) clamp(n int) int {
 type Shrinking uint8
 
 const (
-	// ShrinkByBasis takes it from every shrinking track at once, in
-	// proportion to its Shrink weight times its basis, so that each keeps
-	// some of its size for as long as it can: as a row shares its width
-	// between text that is cut short to fit. While it can, it leaves each
-	// track at least one cell, rather than rounding a small one away while
-	// the tracks after it keep theirs; when the tracks cannot each keep one,
-	// each keeps no more than that, and the last give up even that first.
+	// ShrinkByBasis takes the deficit from every shrinking track at once, in
+	// proportion to its Shrink weight times its basis. Each track then keeps
+	// some of its size for as long as it can. Use it, for example, for a row
+	// that shares its width between texts that are cut short to fit.
+	//
+	// Each track keeps at least one cell while that is possible, so a small
+	// track is not rounded away while the tracks after it keep cells. When
+	// there are too few cells for that, each track is left with its Min, or
+	// with one cell if its Min is zero. The last tracks then give up that
+	// one cell first.
 	ShrinkByBasis Shrinking = iota
-	// ShrinkFromEnd takes it from the last shrinking track back, each down
-	// to its Min before the one before it gives up any, so that the tracks
-	// before keep their size and the last are cut off: as a column too short
-	// for its rows shows the first of them. Shrink weights only say which
-	// tracks can shrink. As cutting a track short loses some of it,
-	// collapsible tracks are dropped first, while the tracks at their basis
-	// do not fit, rather than only once their minimum sizes do not.
+	// ShrinkFromEnd takes the deficit from the last shrinking track first,
+	// down to its Min, before the track before it gives up any. The first
+	// tracks keep their size and the last are cut off. Use it, for example,
+	// for a column too short for its rows, which then shows the first rows.
+	// Shrink only says which tracks can shrink, and its weight has no
+	// effect.
+	//
+	// Cutting a track short loses some of its content. Collapsible tracks
+	// are therefore dropped as soon as the tracks do not fit at their basis,
+	// and not only when their minimum sizes do not fit.
 	ShrinkFromEnd
 )
 
 var shrinkingNames = [...]string{"by-basis", "from-end"}
 
-// String returns the name of the way of shrinking, such as "by-basis".
+// String returns the name of the way of shrinking, for example "by-basis".
 func (s Shrinking) String() string {
 	if int(s) < len(shrinkingNames) {
 		return shrinkingNames[s]
@@ -142,22 +150,26 @@ func (s Shrinking) String() string {
 }
 
 // Split writes the size of each track into dst, reusing its storage, and
-// returns it. Sizes add up to budget, minus the gaps between tracks that are
-// neither collapsed nor empty (see [Place]),
-// whenever the tracks allow: leftover space goes to growing tracks in
-// proportion to their weights, and a deficit is taken from shrinking ones
-// as shrink says. Shares are rounded to whole cells so that they add up,
-// which spreads any remainder across the tracks. If the minimum sizes
-// still do not fit (or with [ShrinkFromEnd], the sizes before shrinking),
-// collapsible tracks are dropped and reported as [Collapsed]; if the
-// minimum sizes still do not fit, they overflow the budget.
+// returns it. Whenever the tracks allow it, the sizes add up to budget minus
+// the gaps between tracks that are neither collapsed nor empty (see
+// [Place]).
+//
+// Leftover space goes to growing tracks in proportion to their weights. A
+// deficit is taken from shrinking tracks in the way shrink says. Shares are
+// rounded to whole cells so that they still add up, which spreads any
+// remainder across the tracks.
+//
+// If the minimum sizes do not fit, collapsible tracks are dropped and
+// reported as [Collapsed]. With [ShrinkFromEnd], they are dropped when the
+// sizes before shrinking do not fit. If the minimum sizes still do not fit
+// after that, the sizes overflow the budget.
 func Split(dst []int, budget, gap int, tracks []Track, shrink Shrinking) []int {
 	n := len(tracks)
 	dst = slices.Grow(dst[:0], n)[:n]
 	clear(dst)
 
-	// need is the least the tracks not collapsed take, with the gaps
-	// between those that take one.
+	// need is the least space that the tracks not collapsed take, with the
+	// gaps between those that take a gap.
 	visible, spaced, need := 0, 0, 0
 	for _, t := range tracks {
 		if !t.Empty() {
@@ -169,8 +181,8 @@ func Split(dst []int, budget, gap int, tracks []Track, shrink Shrinking) []int {
 		}
 	}
 	need += gap * max(spaced-1, 0)
-	// Collapsible tracks are dropped until the rest fit: the lowest
-	// priority first, and of those, the last first.
+	// Collapsible tracks are dropped until the others fit. The lowest
+	// priority goes first, and within one priority, the last track.
 	for lowest := 0; need > budget; {
 		next := 0
 		for _, t := range tracks {
@@ -210,14 +222,17 @@ func Split(dst []int, budget, gap int, tracks []Track, shrink Shrinking) []int {
 	return dst
 }
 
-// shrinkByBasis shrinks the tracks, at their [bases] in dst, which add up
-// to sum, to fit budget with gap between them for [ShrinkByBasis]: by basis
-// when each can keep what it keeps (see [Track.kept]), and otherwise from
-// what each keeps, cut from the end, so that sizes do not jump from cut
-// short to shared by basis as the budget grows.
+// shrinkByBasis shrinks the tracks to fit budget with gap between them, for
+// [ShrinkByBasis]. The tracks are at their [bases] in dst, which add up to
+// sum.
+//
+// When there is room for what each track keeps (see [Track.kept]), the
+// deficit is shared by basis. Otherwise each track starts from what it
+// keeps, and the tracks are cut from the end. Sizes therefore do not jump as
+// the budget grows from one case to the other.
 func shrinkByBasis(dst []int, tracks []Track, sum, budget, gap int) {
-	// Shrinking leaves a track that keeps nothing with none, and so without
-	// its gap, which the others share.
+	// A track that keeps nothing may shrink to no cells. It then takes no
+	// gap, and the other tracks share that gap's cells.
 	kept, shown := 0, 0
 	for i, t := range tracks {
 		if k := t.kept(); dst[i] != Collapsed && k > 0 {
@@ -228,7 +243,7 @@ func shrinkByBasis(dst []int, tracks []Track, sum, budget, gap int) {
 	room := budget - gap*max(shown-1, 0)
 	switch {
 	case sum <= room:
-		return // they fit at their bases, without those gaps
+		return // they fit at their bases without the gaps of tracks that have no cells
 	case kept <= room:
 		resolve(dst, tracks, room, false)
 		return
@@ -242,7 +257,7 @@ func shrinkByBasis(dst []int, tracks []Track, sum, budget, gap int) {
 }
 
 // bases sets the size in dst of each track not collapsed to its basis,
-// clamped to its Min and Max, and returns their sum.
+// clamped to its Min and Max. It returns the sum of these sizes.
 func bases(dst []int, tracks []Track) int {
 	sum := 0
 	for i, t := range tracks {
@@ -254,15 +269,18 @@ func bases(dst []int, tracks []Track) int {
 	return sum
 }
 
-// Fit returns the least space in which [Split], given no gap, sizes every
-// track at least as big as its want, which is clamped to the track's Min and
-// Max: how much room growing tracks need for each to fit its content. dst is
-// scratch storage for Split, as for its own dst.
+// Fit returns the least space in which [Split], with no gap, makes every
+// track at least as big as its want. Use it to find how much room growing
+// tracks need for each to fit its content. Each want is clamped to the
+// track's Min and Max. dst is scratch storage, reused as by Split.
 func Fit(dst []int, tracks []Track, wants []int) int {
-	// Shared by weight alone, the most a track wants for each unit of its
-	// weight, times all their weights, is enough. Clamped tracks freeze and
-	// leave the others more, which can make less enough, down to the wants
-	// added up.
+	// The least size is found by binary search between two bounds.
+	//
+	// most is always enough. It shares space by weight alone: the largest
+	// want per unit of weight, times the sum of all weights.
+	//
+	// least is the sum of the wants. Less than most can be enough, because
+	// clamped tracks freeze at their size and leave more for the others.
 	least, most := 0, 0
 	need, per, weights := 0, 1, 0
 	for i, t := range tracks {
@@ -298,16 +316,18 @@ func Fit(dst []int, tracks []Track, wants []int) int {
 	return least
 }
 
-// resolve sizes the visible tracks, at their [bases] in dst, to fill avail,
-// growing them when there is space left or shrinking them when there is a
-// deficit, the way CSS resolves flexible lengths: free space (or a deficit)
-// is shared by weight from each track's basis, then sizes are clamped to
-// Min and Max, and when shrinking, to a cell for each that has one. If
-// clamping moved the total, the tracks that were clamped are frozen and the
-// rest share again.
+// resolve sizes the visible tracks to fill avail, starting from their
+// [bases] in dst. It grows them when there is space left, and shrinks them
+// when there is a deficit.
+//
+// It works the way CSS resolves flexible lengths. Free space or a deficit is
+// shared by weight, starting from each track's basis. The sizes are then
+// clamped to Min and Max, and when shrinking, to at least one cell for each
+// track that has one. If clamping changed the total, the clamped tracks are
+// frozen and the others share again.
 func resolve(dst []int, tracks []Track, avail int, growing bool) {
-	// weight is a track's share of the free space; zero means it keeps its
-	// clamped basis.
+	// weight is a track's share of the free space. A track with a weight of
+	// zero keeps its clamped basis.
 	weight := func(t Track) int {
 		if growing {
 			return t.Grow
@@ -315,8 +335,9 @@ func resolve(dst []int, tracks []Track, avail int, growing bool) {
 		return t.Shrink * t.Basis
 	}
 
-	// state is 0 for a track still sharing, frozen for one that keeps its
-	// size, or the direction a clamp moved it in this round.
+	// state is what each track is doing. It is sharing while it can still
+	// change, and frozen once it keeps its size. raised and lowered are the
+	// direction a clamp moved it in this round.
 	const (
 		sharing int8 = iota
 		frozen
@@ -352,8 +373,9 @@ func resolve(dst []int, tracks []Track, avail int, growing bool) {
 			return
 		}
 
-		// Shares come from rounding cumulative edges, so they add up to
-		// exactly free without a remainder pass.
+		// Shares are the differences between rounded cumulative edges, so
+		// they add up to exactly free without a separate pass for the
+		// remainder.
 		sign := 1
 		if free < 0 {
 			sign, free = -1, -free
@@ -382,8 +404,8 @@ func resolve(dst []int, tracks []Track, avail int, growing bool) {
 			return
 		}
 
-		// Freeze the tracks clamped in the direction of the total violation,
-		// as CSS does, so the others make up the difference.
+		// Like CSS, freeze the tracks that were clamped in the direction of
+		// the total violation, so that the others make up the difference.
 		for i := range state {
 			if (violation > 0 && state[i] == raised) || (violation < 0 && state[i] == lowered) {
 				state[i] = frozen
@@ -392,11 +414,11 @@ func resolve(dst []int, tracks []Track, avail int, growing bool) {
 	}
 }
 
-// cutFromEnd shrinks the tracks that can shrink, at their sizes in dst,
-// from the last back, each down to its floor, until they and the gaps
-// between them fit budget, for [ShrinkFromEnd]. A track cut to nothing
-// gives back its gap too, as [Place] gives it none, so the tracks before it
-// keep that much more.
+// cutFromEnd shrinks the tracks that can shrink, for [ShrinkFromEnd],
+// starting from their sizes in dst. It goes from the last track back, and
+// cuts each down to its floor, until the tracks and the gaps between them
+// fit budget. A track cut to nothing also gives back its gap, because
+// [Place] gives it none. The tracks before it then keep that much more.
 func cutFromEnd(dst []int, tracks []Track, budget, gap int) {
 	shown, used := occupied(dst, gap)
 	for i := len(tracks) - 1; i >= 0 && used > budget; i-- {
@@ -413,8 +435,8 @@ func cutFromEnd(dst []int, tracks []Track, budget, gap int) {
 	}
 }
 
-// occupied returns how many of sizes have cells, and the cells they and the
-// gaps between them take, as [Place] places them.
+// occupied returns how many of sizes have cells, and how many cells they
+// take with the gaps between them, in the way [Place] places them.
 func occupied(sizes []int, gap int) (shown, used int) {
 	for _, s := range sizes {
 		if s > 0 {
@@ -435,10 +457,11 @@ const (
 	Center
 	// End packs tracks at the end.
 	End
-	// SpaceBetween puts the free space between tracks, none at the edges.
+	// SpaceBetween puts the free space between tracks, and none at the
+	// edges.
 	SpaceBetween
-	// SpaceAround puts equal space around each track, so the edges get half
-	// as much as the space between tracks.
+	// SpaceAround puts equal space around each track, so each edge gets half
+	// as much as there is between two tracks.
 	SpaceAround
 	// SpaceEvenly puts equal space between tracks and at both edges.
 	SpaceEvenly
@@ -446,7 +469,7 @@ const (
 
 var justifyNames = [...]string{"start", "center", "end", "space-between", "space-around", "space-evenly"}
 
-// String returns the justification's name, such as "space-between".
+// String returns the justification's name, for example "space-between".
 func (j Justify) String() string {
 	if int(j) < len(justifyNames) {
 		return justifyNames[j]
@@ -455,9 +478,11 @@ func (j Justify) String() string {
 }
 
 // Place writes the offset of each track into dst, reusing its storage, and
-// returns it. sizes are the result of [Split]; tracks that are collapsed or
-// have no cells get the offset of the track after them and take no gap, so
-// a track animating to zero leaves no gap behind.
+// returns it. sizes is the result of [Split].
+//
+// A track that is collapsed or has no cells gets the offset of the track
+// after it and takes no gap. A track that animates to zero therefore leaves
+// no gap behind.
 func Place(dst, sizes []int, budget, gap int, justify Justify) []int {
 	n := len(sizes)
 	dst = slices.Grow(dst[:0], n)[:n]
@@ -469,8 +494,9 @@ func Place(dst, sizes []int, budget, gap int, justify Justify) []int {
 	}
 	free := max(budget-used, 0)
 
-	// lead is the space before the first track, and extra the space between
-	// tracks on top of gap, handed out over the gaps by cumulative edges.
+	// lead is the space before the first track. between is the free space
+	// between tracks, on top of gap. It is shared over the spaces between
+	// tracks by cumulative edges.
 	lead, spaces, between := 0, 0, 0
 	switch justify {
 	case Start:

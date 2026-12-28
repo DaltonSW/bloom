@@ -11,7 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// filterKeys are the filter's bindings, besides the input's own.
+// filterKeys are the bindings the app adds to the filter's own.
 type filterKeys struct {
 	Done key.Binding
 }
@@ -24,16 +24,21 @@ func defaultFilterKeys() filterKeys {
 
 var _ = key.Register(defaultFilterKeys())
 
-// filterDoneMsg is the filter done with, as with esc.
+// filterDoneMsg says that the user is done with the filter, for example
+// after esc.
 type filterDoneMsg struct{}
 
-// newFilter returns the input the files are filtered with, which gives
-// onChange the query each time it changes, as the key that changed it is
-// handled, so what it filters is drawn with it. The input captures text, so
-// typing "q" types it rather than reaching the app's "q", while chords,
-// such as the app's priority ctrl+c, still go around it.
+// newFilter returns the input that filters the files.
+//
+// It calls onChange with the query while it handles the key that changed the
+// query, so the next frame shows the query and the filtered files together.
+//
+// The input captures text, so typing "q" types it instead of running the
+// app's binding for "q". Chords still go to the app's priority bindings
+// first, such as ctrl+c.
 func newFilter(id bloom.ID, focus *bloom.Focus, onChange func(query string)) *input.Text {
-	// ctrl+u clears it, while it holds a query; enter and esc are done's.
+	// ctrl+u clears the filter while it holds a query. Enter and esc belong
+	// to Done.
 	km := input.DefaultTextKeyMap()
 	km.Clear = km.Clear.WithKeys("ctrl+u")
 	km.Submit = km.Submit.WithDisabled(true)

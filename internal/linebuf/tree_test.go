@@ -17,9 +17,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// lineParts are what the lines of the model tests are made of: words,
-// wide glyphs, tabs, and the sequences that set and reset each field of a
-// style, and hyperlinks.
+// lineParts are the parts that the model tests make lines from. They are
+// words, wide glyphs, tabs, hyperlinks, and sequences that set and reset
+// each field of a style.
 var lineParts = []string{
 	"word", "a", "longerword", "日本", "\t", " ", "  ", "x-y", "-", "é",
 	"\x1b[31m", "\x1b[1;4m", "\x1b[m", "\x1b[0m", "\x1b[38;5;196m", "\x1b[48;2;1;2;3m",
@@ -27,8 +27,8 @@ var lineParts = []string{
 	"\x1b]8;;https://x.dev\x1b\\", "\x1b]8;id=1;https://y.dev\x07", "\x1b]8;;\x1b\\",
 }
 
-// randomLine returns a line of parts: plain most of the time, now and then
-// styled, and rarely long enough to be kept as a long line.
+// randomLine returns a line made of lineParts. Most lines are plain, some
+// are styled, and a few are long enough to be kept as a long line.
 func randomLine(rng *rand.Rand) string {
 	parts := lineParts[:10]
 	if rng.IntN(3) == 0 {
@@ -48,9 +48,9 @@ func randomLine(rng *rand.Rand) string {
 	return b.String()
 }
 
-// model is the reference the store is checked against: its lines in a
-// slice, and what is worked out of them from scratch, each line kept from
-// the last time it was asked for.
+// model is the reference that the store is checked against. It holds the
+// lines in a slice, and computes everything from them from scratch. The
+// results for each line are kept for the next time it is asked for.
 type model struct {
 	lines   []string
 	widths  map[string][2]int32
@@ -64,8 +64,8 @@ func newModel() *model {
 
 var modelMethods = [2]ansi.Method{ansi.GraphemeWidth, ansi.WcWidth}
 
-// width returns how wide line s is measured with method, one of
-// modelMethods, as measureLine returns it.
+// width returns the width of line s measured with method, as measureLine
+// returns it. method must be one of modelMethods.
 func (m *model) width(s string, method ansi.Method) int32 {
 	w, ok := m.widths[s]
 	if !ok {
@@ -82,8 +82,8 @@ func (m *model) rowsOf(s string, k rowKey) int {
 	if k.mode == None || k.width <= 0 {
 		return 1
 	}
-	// Keyed by the key and then the line, as a map of strings is quicker to
-	// look in.
+	// The rows are kept by key and then by line, because a map of strings is
+	// faster to look in.
 	rows := m.rows[k]
 	if rows == nil {
 		rows = map[string]int{}
@@ -118,7 +118,8 @@ func (m *model) add(text string) {
 	}
 }
 
-// pens returns the style each line starts in, read line after line.
+// pens returns the style that each line starts in, computed by reading the
+// lines in order.
 func (m *model) pens() []pen {
 	out := make([]pen, len(m.lines))
 	var at pen
@@ -131,7 +132,7 @@ func (m *model) pens() []pen {
 	return out
 }
 
-// modelKeys are the widths and modes the rows are checked at.
+// modelKeys are the widths and modes that rows are checked at.
 var modelKeys = []rowKey{
 	{ansi.GraphemeWidth, Words, 1},
 	{ansi.GraphemeWidth, Words, 7},
@@ -142,15 +143,16 @@ var modelKeys = []rowKey{
 }
 
 // probeLines is how many lines checkStore reads one at a time, of a store
-// of more: checkTree checks what every node keeps of every line, so the
-// lines read through the store's lookups need only be enough to visit
-// each kind of node they pass through.
+// that has more. checkTree checks what every node keeps about every line.
+// The lines read here therefore need only be enough to pass through each
+// kind of node.
 const probeLines = 256
 
-// probeOrder returns the lines of n that checkStore reads, in an order rng
-// picks: in order, backwards, or shuffled. Of more than probeLines, it is a
-// run of them in order or backwards, so that reading the next line is still
-// checked, or a shuffled sample, and the first and last lines.
+// probeOrder returns the lines of n that checkStore reads, in an order that
+// rng picks: in order, backward, or shuffled. When n is more than
+// probeLines, it returns a run of lines, in order or backward, or a shuffled
+// sample. A run still checks reading one line after another. The first and
+// last lines are always included.
 func probeOrder(n int, rng *rand.Rand) []int {
 	all := make([]int, n)
 	for i := range all {
@@ -175,14 +177,14 @@ func probeOrder(n int, rng *rand.Rand) []int {
 	return order
 }
 
-// checkKeys is how many of modelKeys checkStore checks the rows at, each
-// time, picked then: as many as a node keeps rows for, of more keys than
-// that, so that some of the time the rows kept through a change are
-// checked, and some of the time those put out and worked out again.
+// checkKeys is how many of modelKeys checkStore checks the rows at each
+// time, picked at random. A node caches rows for this many keys, and there
+// are more keys than that. Some checks therefore read rows that were kept
+// through a change, and some read rows that were dropped and computed again.
 const checkKeys = 2
 
-// checkStore fails t unless s holds m's lines, and works out of them what
-// m does, reading them in an order rng picks.
+// checkStore fails t unless s holds m's lines, and computes from them what m
+// does. It reads the lines in an order that rng picks.
 func checkStore(t *testing.T, step string, s *Store, m *model, rng *rand.Rand) {
 	t.Helper()
 	n := len(m.lines)
@@ -242,7 +244,8 @@ func checkStore(t *testing.T, step string, s *Store, m *model, rng *rand.Rand) {
 	}
 }
 
-// checkRows fails t unless the rows of s wrapped as k says are m's.
+// checkRows fails t unless s has the same rows as m, wrapped as described by
+// k.
 func checkRows(t *testing.T, step string, s *Store, m *model, k rowKey, order []int) {
 	t.Helper()
 	x := s.Index(k.method, k.mode, k.width)
@@ -302,10 +305,11 @@ func sameChange(a, b *penChange) bool {
 	return a.set == b.set && a.attrs == b.attrs && a.pen.equal(&b.pen)
 }
 
-// checkTree fails t unless the tree under n is balanced, its nodes hold
-// what they may, what they sum up is so, and each of their cache slots in
-// use holds what working it out from scratch, as m does, does. It returns
-// the lines under n, and how deep its leaves are.
+// checkTree fails t unless the tree under n is correct. The tree must be
+// balanced, and each node must hold an allowed number of lines or children.
+// The sums of each node, and its valid cache slots, must match what m
+// computes from scratch. checkTree returns the lines under n, and the depth
+// of its leaves.
 func checkTree(t *testing.T, step string, n *node, root bool, m *model) (lines []string, depth int) {
 	t.Helper()
 	if n == nil {
@@ -319,7 +323,8 @@ func checkTree(t *testing.T, step string, n *node, root bool, m *model) (lines [
 	case root && !n.leaf() && len(n.kids) < 2:
 		t.Fatalf("%s: root of one child", step)
 	}
-	// What each line or child is, worked out from scratch.
+	// parts holds the lines under each child, or each line of a leaf, to
+	// compute from scratch what n keeps.
 	var parts [][]string
 	if n.leaf() {
 		lines = slices.Clone(n.lines)
@@ -431,8 +436,8 @@ func checkTree(t *testing.T, step string, n *node, root bool, m *model) (lines [
 	return lines, depth
 }
 
-// snap is a snapshot taken in a model test, the lines it holds, and how
-// many bytes they are, each with the newline after it.
+// snap is a snapshot taken in a model test. It holds the snapshot's lines,
+// and how many bytes they take with one newline each.
 type snap struct {
 	root  *node
 	lines []string
@@ -447,11 +452,11 @@ func newSnap(root *node, lines []string) snap {
 	return sn
 }
 
-// TestStoreModel drives a store and a slice of lines through long random
-// runs of the changes a store takes, appending, clearing, setting its
-// lines, taking snapshots, and splitting it and joining it back with lines
-// replaced, and checks after each that the store holds the slice's lines
-// and works out of them what is worked out from scratch.
+// TestStoreModel makes long random runs of changes to a store and to a slice
+// of lines. The changes append lines, clear and set the store, take
+// snapshots, and replace lines by splitting and joining the tree. After each
+// change, the test checks that the store holds the slice's lines, and that
+// what it computes from them matches what is computed from scratch.
 func TestStoreModel(t *testing.T) {
 	t.Parallel()
 
@@ -465,8 +470,8 @@ func TestStoreModel(t *testing.T) {
 
 func runModel(t *testing.T, rng *rand.Rand, steps int) {
 	t.Helper()
-	// The checks pick what they read with a source of their own, so that
-	// the changes made are the same however they are checked.
+	// The checks choose what to read with a random source of their own. The
+	// changes made are then the same however they are checked.
 	check := rand.New(rand.NewPCG(rng.Uint64(), rng.Uint64()))
 	s, m := &Store{}, newModel()
 	var snaps []snap
@@ -508,8 +513,8 @@ func runModel(t *testing.T, rng *rand.Rand, steps int) {
 			step = "snapshot"
 			snaps = append(snaps, newSnap(s.snapshot(), m.lines))
 		case op < 16 && len(snaps) > 0:
-			// A store made of a snapshot reads it, and changes it without
-			// changing the snapshot, or the store it was taken of.
+			// A store made from a snapshot can read it. Changing that store
+			// must not change the snapshot, or the store it was taken of.
 			step = "change a snapshot"
 			sn := snaps[rng.IntN(len(snaps))]
 			o := &Store{root: sn.root}
@@ -525,8 +530,9 @@ func runModel(t *testing.T, rng *rand.Rand, steps int) {
 			s.Restore(Snapshot{root: sn.root})
 			m.lines = slices.Clone(sn.lines)
 		case op < 24:
-			// As an edit splices lines: a few, near each other, in place
-			// in a leaf when they are in one, or many.
+			// Splice lines as an edit does. Usually only a few lines near
+			// each other change, in place when they are in one leaf.
+			// Sometimes many do.
 			step = "splice lines"
 			a := rng.IntN(len(m.lines) + 1)
 			b := a + rng.IntN(min(len(m.lines)-a, 3)+1)
@@ -563,8 +569,9 @@ func runModel(t *testing.T, rng *rand.Rand, steps int) {
 		if s.root != nil {
 			height = max(height, s.root.height)
 		}
-		// Each step the sums of each snapshot are checked, and one of them
-		// is checked through, with what it keeps, and at the end each.
+		// After each step, check the sums of every snapshot, and check one
+		// snapshot in full, with what it caches. All of them are checked in
+		// full at the end.
 		for k, sn := range snaps {
 			n, bytes := 0, 0
 			if sn.root != nil {
@@ -588,8 +595,8 @@ func runModel(t *testing.T, rng *rand.Rand, steps int) {
 	}
 }
 
-// checkSnap fails t unless snapshot sn holds its lines, and keeps what
-// working them out from scratch, as m does, does.
+// checkSnap fails t unless snapshot sn holds its lines, and what it caches
+// matches what m computes from scratch.
 func checkSnap(t *testing.T, step string, sn snap, m *model) {
 	t.Helper()
 	got, _ := checkTree(t, step, sn.root, true, m)
@@ -598,9 +605,10 @@ func checkSnap(t *testing.T, step string, sn snap, m *model) {
 	}
 }
 
-// TestSnapshotUnchanged checks that a snapshot is not changed by lines
-// appended after it, one at a time or many, nor by clearing the store,
-// nor by working out what the store keeps of its lines.
+// TestSnapshotUnchanged checks that a snapshot does not change when lines
+// are appended to the store, one at a time or many at once. Clearing the
+// store must not change it either, nor must computing what the store caches
+// about its lines.
 func TestSnapshotUnchanged(t *testing.T) {
 	t.Parallel()
 
@@ -633,7 +641,7 @@ func TestSnapshotUnchanged(t *testing.T) {
 		t.Fatal("the snapshot's sums changed")
 	}
 	checkTree(t, "snapshot", root, true, newModel())
-	// Appending with no snapshot taken changes the nodes in place.
+	// Without a new snapshot, appending changes the nodes in place.
 	before := s.root
 	s.AppendText("in place")
 	if s.root != before {
@@ -641,9 +649,9 @@ func TestSnapshotUnchanged(t *testing.T) {
 	}
 }
 
-// TestPenChanges checks that the changes lines make to the style, composed
-// in any grouping and applied to a pen, give the style penAfter reads from
-// the lines one after another.
+// TestPenChanges checks the changes that lines make to the style. Composed
+// in any grouping and applied to a pen, they must give the style that
+// penAfter reads from the lines one after another.
 func TestPenChanges(t *testing.T) {
 	t.Parallel()
 
@@ -672,7 +680,8 @@ func TestPenChanges(t *testing.T) {
 			for _, s := range lines {
 				want = penAfter(s, want)
 			}
-			// Folded left, folded right, all at once, and split anywhere.
+			// Compose from the left, from the right, all at once, and split
+			// at a random point.
 			var left *penChange
 			for _, c := range changes {
 				left = compose(left, c)
@@ -690,7 +699,7 @@ func TestPenChanges(t *testing.T) {
 					t.Fatalf("lines %q from %+v: composed %+v, read %+v", lines, start, got, want)
 				}
 			}
-			// One line at a time.
+			// Apply the changes one line at a time.
 			got := start
 			for _, c := range changes {
 				c.apply(&got)
@@ -708,11 +717,13 @@ func TestPenChanges(t *testing.T) {
 	}
 }
 
-// TestSpliceSettles checks the edits within one leaf that leave it holding
-// too much or too little, which long random runs come to only now and then:
-// a root leaf split under a new root, a leaf merged with its neighbor and
-// split again, as their sum is too much for one, and merged into the one
-// leaf left, which takes the root's place.
+// TestSpliceSettles checks edits within one leaf that leave it holding too
+// much or too little. Long random runs rarely reach these cases:
+//
+//   - A root leaf is split under a new root.
+//   - A leaf is merged with its neighbor and split again, because together
+//     they are too much for one leaf.
+//   - A leaf is merged into the only other leaf, which becomes the root.
 func TestSpliceSettles(t *testing.T) {
 	t.Parallel()
 
@@ -753,8 +764,8 @@ func TestSpliceSettles(t *testing.T) {
 	}
 	checkStore(t, "merged and split", s, m, rng)
 
-	// Merged into one leaf that holds them, the root of it alone is
-	// replaced by the leaf.
+	// When the two leaves merge into one, the root has a single child and is
+	// replaced by it.
 	s, m = &Store{}, newModel()
 	m.lines = lines(0, leafMax+leafMin)
 	s.AppendLines(m.lines...)
@@ -772,19 +783,22 @@ func TestSpliceSettles(t *testing.T) {
 	checkStore(t, "merged into the root", s, m, rng)
 }
 
-// TestRefreshKeepsSums checks what an inner node of many children keeps of
-// one of them that a change under it leaves the node to work out again,
-// rather than from scratch, which long random runs come to only now and
-// then: lines appended to the last of them, and lines spliced in place in
-// one far along, and then, the node full, what each half of it keeps once
-// it is split.
+// TestRefreshKeepsSums checks what an inner node of many children keeps
+// about a child that changed. The node updates only that child's entries,
+// rather than compute everything from scratch. Long random runs rarely reach
+// these cases.
+//
+// Lines are appended to the last child, and lines are spliced in place in a
+// child far along the node. Then the node is filled until it splits, and
+// what each half keeps is checked.
 func TestRefreshKeepsSums(t *testing.T) {
 	t.Parallel()
 
 	rng := rand.New(rand.NewPCG(17, 18))
 	s, m := &Store{}, newModel()
-	// Few enough that the leaves split by the changes fit under the root,
-	// which keeps its rows, and many enough that they are past the 20th.
+	// There are few enough lines that the leaves split by the changes still
+	// fit under the root, so the root keeps its rows. There are enough that
+	// the changed leaves are past the 20th.
 	for range 26 * leafMax {
 		m.lines = append(m.lines, randomLine(rng))
 	}
@@ -826,7 +840,7 @@ func TestRefreshKeepsSums(t *testing.T) {
 	checkStore(t, "split", s, m, rng)
 }
 
-// randomLines returns n lines randomLine makes.
+// randomLines returns n lines made by randomLine.
 func randomLines(rng *rand.Rand, n int) []string {
 	out := make([]string, n)
 	for i := range out {
@@ -835,10 +849,10 @@ func randomLines(rng *rand.Rand, n int) []string {
 	return out
 }
 
-// TestSplitAtEnds checks the splits and splices that leave a tree as it
-// was, which long random runs come to only now and then: split at or past
-// either end of it, split where one child ends and the next starts, with
-// nothing built and joined in between, and a snapshot of no lines.
+// TestSplitAtEnds checks splits and splices that leave a tree as it was,
+// which long random runs rarely reach. It splits a tree at and past either
+// end, and where one child ends and the next starts, with nothing built and
+// joined in between. It also takes a snapshot of no lines.
 func TestSplitAtEnds(t *testing.T) {
 	t.Parallel()
 
@@ -875,8 +889,8 @@ func TestSplitAtEnds(t *testing.T) {
 	}
 }
 
-// TestDeepTree checks a tree four levels deep: loaded at once, appended
-// to, split and joined, read in order and out of it.
+// TestDeepTree checks a tree four levels deep. The tree is loaded at once,
+// appended to, split and joined, and read both in order and out of order.
 func TestDeepTree(t *testing.T) {
 	t.Parallel()
 
@@ -903,7 +917,7 @@ func TestDeepTree(t *testing.T) {
 		s.root = s.join(l, r)
 		s.changed()
 	}
-	// Cutting out half the lines, in the middle.
+	// Cut out half of the lines, from the middle.
 	a, b := len(m.lines)/4, 3*len(m.lines)/4
 	l, rest := s.split(s.root, a)
 	_, r := s.split(rest, b-a)
@@ -916,8 +930,8 @@ func TestDeepTree(t *testing.T) {
 	}
 	rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
 	pens := m.pens()
-	// The byte each line starts at, found through children far along
-	// nodes of many.
+	// Compute the byte that each line starts at, to check finding a line by
+	// byte through nodes with many children.
 	starts := lineStarts(m.lines)
 	for _, i := range order[:5000] {
 		if s.Line(i) != m.lines[i] {
@@ -949,8 +963,8 @@ func BenchmarkStoreAppend(b *testing.B) {
 	}
 }
 
-// BenchmarkStoreLine looks up lines of a store of a million: each line
-// after the last, and lines anywhere.
+// BenchmarkStoreLine looks up lines in a store of a million, both in order
+// and at random.
 func BenchmarkStoreLine(b *testing.B) {
 	var s Store
 	s.AppendLines(benchStoreLines(1_000_000)...)
@@ -983,7 +997,7 @@ func benchStoreLine(i int) string {
 	return fmt.Sprintf("\x1b[2m%07d\x1b[m GET /api/v1/items/%d served in %dms %s", i, i*7, i%97, strings.Repeat("lorem ipsum ", 3+i%24))
 }
 
-// benchStoreLines returns the first n lines benchStoreLine makes.
+// benchStoreLines returns the first n lines made by benchStoreLine.
 func benchStoreLines(n int) []string {
 	lines := make([]string, n)
 	for i := range lines {
@@ -992,10 +1006,11 @@ func benchStoreLines(n int) []string {
 	return lines
 }
 
-// TestEditKeepsRoot checks that an edit within a leaf keeps what the root
-// keeps of the lines, so that measuring the store after it costs a step,
-// and that one across leaves leaves the root to work out again from the
-// nodes it made, the rest kept.
+// TestEditKeepsRoot checks what the root caches about the lines after an
+// edit. An edit within a leaf keeps it, so that measuring the store again
+// takes constant time. An edit across leaves makes a new root, which must be
+// computed again. Only the nodes that the edit made need computing, and the
+// others keep what they cached.
 func TestEditKeepsRoot(t *testing.T) {
 	t.Parallel()
 
@@ -1017,7 +1032,8 @@ func TestEditKeepsRoot(t *testing.T) {
 	if s.Kept(ansi.GraphemeWidth, Words, 30) {
 		t.Fatal("a root made by joining subtrees keeps rows it did not work out")
 	}
-	// Working them out again visits the nodes the edit made, which are few.
+	// Computing the rows again visits only the nodes that the edit made,
+	// which are few.
 	measured := 0
 	gather(s.root, 0, func(n *node) bool {
 		if n.findM(ansi.GraphemeWidth) == nil {
@@ -1034,8 +1050,8 @@ func TestEditKeepsRoot(t *testing.T) {
 func TestRowsKeptAreThoseUsedLast(t *testing.T) {
 	t.Parallel()
 
-	// Two viewports of a store, one of them changing width: the rows of the
-	// other are asked for between each of its widths, and kept.
+	// Two viewports show one store, and one of them changes width. The rows
+	// of the other are asked for between each change, and must be kept.
 	var s Store
 	s.AppendLines(benchStoreLines(10_000)...)
 	const steady = 30
@@ -1045,7 +1061,7 @@ func TestRowsKeptAreThoseUsedLast(t *testing.T) {
 		if !s.Kept(ansi.GraphemeWidth, Words, steady) {
 			t.Fatalf("width %d: the rows asked for just before were not kept", w)
 		}
-		// Down to the leaves, so that none of it is wrapped again.
+		// A leaf keeps them too, so no line is wrapped again.
 		leaf, _ := s.find(5_000)
 		if leaf.findR(rowKey{ansi.GraphemeWidth, Words, steady}) == nil {
 			t.Fatalf("width %d: a leaf lost the rows asked for just before", w)
@@ -1056,9 +1072,9 @@ func TestRowsKeptAreThoseUsedLast(t *testing.T) {
 func TestCompactAfterMostIsRemoved(t *testing.T) {
 	t.Parallel()
 
-	// Once most of a large text is removed, the tree is copied, with its
-	// lines, so that the storage it was built in, and the text its lines
-	// were split from, are the store's to free.
+	// Once most of a large text is removed, the tree and its lines are
+	// copied. The storage that the tree was built in, and the text that its
+	// lines were split from, can then be freed.
 	lines := benchStoreLines(50_000)
 	text := strings.Join(lines, "\n")
 	var s Store
@@ -1080,13 +1096,13 @@ func TestCompactAfterMostIsRemoved(t *testing.T) {
 	if s.slab != nil || s.most != s.root.bytes {
 		t.Fatalf("the tree was not copied: most %d of %d bytes", s.most, s.root.bytes)
 	}
-	// Its lines are its own, rather than parts of the text.
+	// The lines have memory of their own, and no longer share the text.
 	first := s.Line(1)
 	if at := strings.Index(text, first); at < 0 || unsafe.StringData(first) == unsafe.StringData(text[at:]) {
 		t.Fatal("a line left is still part of the text it was split from")
 	}
-	// The snapshot taken before keeps the text as it was, the store can be
-	// edited on, and set back to it.
+	// The snapshot taken before still holds the text as it was. The store
+	// can be edited further, and restored to the snapshot.
 	if got := before.String(); got != text {
 		t.Fatalf("the snapshot holds %d bytes, want %d", len(got), len(text))
 	}

@@ -15,34 +15,36 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Tab is one of the tabs of [Tabs] of values of type T.
+// Tab is one tab of a [Tabs], with a value of type T.
 type Tab[T comparable] struct {
 	// Value is what the tab stands for, such as the page it shows.
 	Value T
-	// Label names the tab. Empty is the value, as fmt.Sprint prints it,
-	// so tabs of strings need only their values.
+	// Label names the tab. If it's empty, the tab shows its value as
+	// fmt.Sprint prints it, so tabs of strings need only their values.
 	Label string
-	// Badge is after the label, such as a count of what's unread, in
-	// Tone: a neutral badge is muted. Empty is none.
+	// Badge is short text after the label, such as a count of what's
+	// unread. It is drawn in Tone, and a neutral badge is muted. Empty
+	// shows no badge.
 	Badge string
 	Tone  style.Tone
-	// Closable shows a close mark after the label, which a click on asks
+	// Closable shows a close mark after the label. A click on the mark asks
 	// to close the tab, as do a middle click on the tab, and
-	// [TabsKeyMap.Close] while it's active. Closing is the owner's to do:
-	// see [Tabs.OnClose].
+	// [TabsKeyMap.Close] while the tab is active. The owner must remove the
+	// tab: see [Tabs.OnClose].
 	Closable bool
-	// Modified marks a tab with changes, such as an unsaved file, in place
-	// of the close mark, which shows under the pointer.
+	// Modified marks a tab with changes, such as an unsaved file. The mark
+	// takes the place of the close mark, which shows again while the pointer
+	// is over the tab.
 	Modified bool
 	// Tip is the tab's tooltip, such as the full path of a file it shows.
 	Tip string
-	// Disabled shows the tab, but it can't be switched to: the keys pass
-	// it over, and Why is its tooltip, such as "needs admin".
+	// Disabled shows the tab, but it can't be switched to, and the keys skip
+	// it. Why is its tooltip, such as "needs admin".
 	Disabled bool
 	Why      string
 }
 
-// name is the tab's label, or its value without one.
+// name returns the tab's label, or its value if it has no label.
 func (tab *Tab[T]) name() string {
 	if tab.Label != "" {
 		return tab.Label
@@ -50,37 +52,37 @@ func (tab *Tab[T]) name() string {
 	return fmt.Sprint(tab.Value)
 }
 
-// TabMsg is another tab made active by the user, as sent without
-// [Tabs.OnChange].
+// TabMsg says that the user made another tab active. The tabs send it when
+// [Tabs.OnChange] isn't set.
 type TabMsg[T comparable] struct {
-	// ID is the tabs'.
+	// ID is the ID of the [Tabs].
 	ID bloom.ID
-	// Index is the tab's, and Value its value.
+	// Index is the index of the tab, and Value is its value.
 	Index int
 	Value T
 }
 
-// CloseMsg asks to close a tab, as sent without [Tabs.OnClose]: the user
-// clicked its close mark, middle-clicked it, or pressed
-// [TabsKeyMap.Close] while it was active. Remove it with [Tabs.Remove], or
-// ask first, such as whether to save its changes.
+// CloseMsg asks to close a tab. The user clicked its close mark,
+// middle-clicked it, or pressed [TabsKeyMap.Close] while it was active. The
+// tabs send it when [Tabs.OnClose] isn't set. Remove the tab with
+// [Tabs.Remove], or ask first, for example whether to save its changes.
 type CloseMsg[T comparable] struct {
-	// ID is the tabs'.
+	// ID is the ID of the [Tabs].
 	ID bloom.ID
-	// Index is the tab's, and Value its value.
+	// Index is the index of the tab, and Value is its value.
 	Index int
 	Value T
 }
 
-// Tabs switch between views, the active one marked as its styles'
-// [TabsLook] says: underlined, as a pill, a folder's tab, on a powerline,
-// on a box's border, or down a sidebar. What each tab shows is up to the
-// program, which asks [Tabs.Value] or [Tabs.Index]. Make them with
-// [NewTabs].
+// Tabs is a row or column of tabs that switch between views. The program
+// decides what each tab shows, by reading [Tabs.Value] or [Tabs.Index].
+// [TabsLook] lists the ways to mark the active tab: underlined, as a pill,
+// as a folder's tab, on a powerline, on a box's border, or down a sidebar.
+// Make one with [NewTabs].
 type Tabs[T comparable] struct {
 	id     bloom.ID
 	tabs   []Tab[T]
-	active int // -1 for none, with no tabs
+	active int // -1 with no tabs
 	styles styled.Styles[TabsStyles]
 	look   TabsLook
 	tone   style.Tone
@@ -95,8 +97,8 @@ type Tabs[T comparable] struct {
 	hovered, closeHovered int // -1 for none
 }
 
-// NewTabs returns tabs, with the first that isn't disabled active, and the
-// default styles and keys.
+// NewTabs returns tabs with the default styles and keys. The first tab that
+// isn't disabled is active.
 func NewTabs[T comparable](tabs ...Tab[T]) *Tabs[T] {
 	t := &Tabs[T]{
 		id:           bloom.NewID("tabs"),
@@ -111,16 +113,17 @@ func NewTabs[T comparable](tabs ...Tab[T]) *Tabs[T] {
 	return t
 }
 
-// ID returns the tabs' ID, the ID of their node in the frame, which takes
-// focus, and which their tabs' IDs are made from.
+// ID returns the tabs' ID. It is the ID of their node in the frame, which
+// takes focus, and the IDs of the single tabs are made from it.
 func (t *Tabs[T]) ID() bloom.ID { return t.id }
 
-// SetID sets the tabs' ID, such as one of the program's for [bloom.Focus]
-// to focus, in place of the one [NewTabs] made.
+// SetID replaces the ID that [NewTabs] made. Use it to give the tabs an ID
+// that the program knows, for example to focus them through [bloom.Focus].
 func (t *Tabs[T]) SetID(id bloom.ID) *Tabs[T] { t.id = id; return t }
 
-// SetTabs replaces the tabs, keeping the active one where one of them has
-// its value, and making the first that isn't disabled active otherwise.
+// SetTabs replaces the tabs. The active tab stays active if one of the
+// new tabs has its value. Otherwise the first tab that isn't disabled
+// becomes active.
 func (t *Tabs[T]) SetTabs(tabs ...Tab[T]) *Tabs[T] {
 	v, ok := t.Value()
 	t.tabs = tabs
@@ -135,14 +138,14 @@ func (t *Tabs[T]) SetTabs(tabs ...Tab[T]) *Tabs[T] {
 	return t
 }
 
-// Tabs returns the tabs. Change one in place, such as its badge, and it
-// shows the next time the tabs are drawn.
+// Tabs returns the tabs. Change one in place, such as its badge, and the
+// change shows the next time the tabs are drawn.
 func (t *Tabs[T]) Tabs() []Tab[T] { return t.tabs }
 
-// Remove removes tab i, such as one asked to be closed. The active tab
-// stays active; when it's the one removed, the tab after it becomes
-// active, or the one before at the end, passing over those that are
-// disabled. It doesn't run [Tabs.OnChange].
+// Remove removes tab i, for example when asked to close it. The active tab
+// stays active, unless it's the one removed. Then the tab after it becomes
+// active, or the tab before it if there is none after. Both skip disabled
+// tabs. Remove doesn't run [Tabs.OnChange].
 func (t *Tabs[T]) Remove(i int) *Tabs[T] {
 	if i < 0 || i >= len(t.tabs) {
 		return t
@@ -165,23 +168,23 @@ func (t *Tabs[T]) Remove(i int) *Tabs[T] {
 	return t
 }
 
-// Look sets how the active tab is marked, and how the tabs are laid out:
-// [Underline] unless it's set.
+// Look sets how the active tab is marked and how the tabs are laid out. The
+// default is [Underline].
 func (t *Tabs[T]) Look(l TabsLook) *Tabs[T] { t.look = l; return t.restyle() }
 
-// Tone sets the tone of the active tab: [style.Primary] unless it's set.
+// Tone sets the tone of the active tab. The default is [style.Primary].
 func (t *Tabs[T]) Tone(tone style.Tone) *Tabs[T] { t.tone = tone; return t.restyle() }
 
 func (t *Tabs[T]) restyle() *Tabs[T] { t.styles.Reset(); return t }
 
-// Styles sets how the tabs look, whatever the theme, in place of those of
-// their [Tabs.Look] and [Tabs.Tone].
+// Styles sets how the tabs look, whatever the theme. It replaces the styles
+// that [Tabs.Look] and [Tabs.Tone] give.
 func (t *Tabs[T]) Styles(s TabsStyles) *Tabs[T] { t.styles.Set(s); return t }
 
-// StylesFunc sets fn to give the styles each time the tabs are drawn, for the
-// theme and the layer they're drawn on (see [bloom.Context.Theme]), in place
-// of those of their [Tabs.Look] and [Tabs.Tone]. It runs each time, so styles
-// that are slow to make are best kept until what they're made from changes.
+// StylesFunc sets fn to return the styles for the theme and layer the tabs
+// are drawn on (see [bloom.Context.Theme]). It replaces the styles that
+// [Tabs.Look] and [Tabs.Tone] give. fn runs each time the tabs are drawn, so
+// cache styles that are slow to make until what they're made from changes.
 func (t *Tabs[T]) StylesFunc(fn func(sc style.Scope) TabsStyles) *Tabs[T] {
 	t.styles.Func(fn)
 	return t
@@ -192,7 +195,7 @@ func (t *Tabs[T]) st() TabsStyles { return t.styles.Get() }
 // KeyMap sets the keys the tabs handle.
 func (t *Tabs[T]) KeyMap(km TabsKeyMap) *Tabs[T] { t.keys.Set(km); return t }
 
-// Rebind has the tabs take their keys from lk, such as the user's keymap,
+// Rebind makes the tabs take their keys from lk, such as the user's keymap,
 // by the IDs of their [TabsKeyMap].
 func (t *Tabs[T]) Rebind(lk key.Lookup) *Tabs[T] { t.keys.Use(lk); return t }
 
@@ -207,14 +210,16 @@ func (t *Tabs[T]) OnChange(fn func(TabMsg[T]) tea.Cmd) *Tabs[T] { t.onChange = f
 // [Tabs.Remove] or [Tabs.SetTabs].
 func (t *Tabs[T]) OnClose(fn func(CloseMsg[T]) tea.Cmd) *Tabs[T] { t.onClose = fn; return t }
 
-// FocusFrom has the tabs take focus from f, the model's focus: they're
-// focused while f has their ID, and their node can be focused, so tab and a
-// click focus them, with [bloom.WithFocus], and the arrows switch tabs while
-// they have it. Without it, the tabs keep their own, which only [Tabs.Focus]
-// and [Tabs.Blur] move, and are switched by the keys that work wherever the
-// focus is, and the mouse. Keeping their own, they're drawn focused only
-// while the focus reaches them too: while the nearest node around them that
-// can take the focus has it, if there's one (see [bloom.Context.Focus]).
+// FocusFrom makes the tabs take focus from f, the model's focus. The tabs
+// are focused while f has their ID, and the arrows switch tabs then. With
+// [bloom.WithFocus], the tab key and a click focus the tabs.
+//
+// Without FocusFrom, the tabs keep their own focus, which only
+// [Tabs.Focus] and [Tabs.Blur] change. They are switched by the mouse, and
+// by the keys that work wherever the focus is. They are drawn focused only
+// while the model's focus reaches them too. That is when the nearest node
+// around them that can take the focus has it, or when there is no such
+// node (see [bloom.Context.Focus]).
 func (t *Tabs[T]) FocusFrom(f *bloom.Focus) *Tabs[T] { t.focus = f; return t }
 
 // Focus focuses the tabs.
@@ -226,7 +231,7 @@ func (t *Tabs[T]) Focus() tea.Cmd {
 	return nil
 }
 
-// Blur takes the focus from the tabs.
+// Blur removes the focus from the tabs.
 func (t *Tabs[T]) Blur() {
 	if t.focus != nil && t.focus.Is(t.id) {
 		t.focus.Clear()
@@ -254,9 +259,8 @@ func (t *Tabs[T]) Value() (T, bool) {
 	return t.tabs[t.active].Value, true
 }
 
-// SetValue makes the first tab of value v active, whether or not it's
-// disabled, reporting whether there is one. It doesn't run
-// [Tabs.OnChange].
+// SetValue makes the first tab with value v active, even if it's disabled.
+// It reports whether there is such a tab. It doesn't run [Tabs.OnChange].
 func (t *Tabs[T]) SetValue(v T) bool {
 	for i, tab := range t.tabs {
 		if tab.Value == v {
@@ -267,7 +271,8 @@ func (t *Tabs[T]) SetValue(v T) bool {
 	return false
 }
 
-// Select makes tab i active, as [Tabs.SetValue] does.
+// Select makes tab i active, even if it's disabled. It does nothing if i is
+// out of range, and doesn't run [Tabs.OnChange].
 func (t *Tabs[T]) Select(i int) *Tabs[T] {
 	if i >= 0 && i < len(t.tabs) {
 		t.active = i
@@ -275,8 +280,8 @@ func (t *Tabs[T]) Select(i int) *Tabs[T] {
 	return t
 }
 
-// step returns the first tab after from, going by dir, that isn't
-// disabled, or -1 for none.
+// step returns the nearest tab that isn't disabled after from, in direction
+// dir (1 or -1), or -1 if there is none. It doesn't wrap around.
 func (t *Tabs[T]) step(from, dir int) int {
 	for i := from + dir; i >= 0 && i < len(t.tabs); i += dir {
 		if !t.tabs[i].Disabled {
@@ -286,8 +291,8 @@ func (t *Tabs[T]) step(from, dir int) int {
 	return -1
 }
 
-// endOf is where to step from by dir to reach the first tab from the end
-// it starts at: before the first for 1, past the last for -1.
+// endOf returns where to call step from to find the first tab in direction
+// dir: before the first tab for 1, or past the last for -1.
 func (t *Tabs[T]) endOf(dir int) int {
 	if dir < 0 {
 		return len(t.tabs)
@@ -295,8 +300,8 @@ func (t *Tabs[T]) endOf(dir int) int {
 	return -1
 }
 
-// Switch makes tab i active for the user, running [Tabs.OnChange], unless
-// it's disabled or active already.
+// Switch makes tab i active as if the user had, which runs [Tabs.OnChange].
+// It does nothing if the tab is disabled or already active.
 func (t *Tabs[T]) Switch(i int) tea.Cmd {
 	if i < 0 || i >= len(t.tabs) || i == t.active || t.tabs[i].Disabled {
 		return nil
@@ -309,16 +314,16 @@ func (t *Tabs[T]) Switch(i int) tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// Next switches to the next tab that isn't disabled, going round from the
-// last to the first.
+// Next switches to the next tab that isn't disabled, wrapping around from
+// the last to the first.
 func (t *Tabs[T]) Next() tea.Cmd { return t.Switch(t.around(1)) }
 
-// Prev switches to the tab before that isn't disabled, going round from
-// the first to the last.
+// Prev switches to the previous tab that isn't disabled, wrapping around
+// from the first to the last.
 func (t *Tabs[T]) Prev() tea.Cmd { return t.Switch(t.around(-1)) }
 
-// around returns the next tab by dir that isn't disabled, going round, or
-// -1 for none.
+// around returns the next tab in direction dir that isn't disabled, wrapping
+// around at the ends, or -1 if there is none.
 func (t *Tabs[T]) around(dir int) int {
 	if i := t.step(t.active, dir); i >= 0 {
 		return i
@@ -326,9 +331,9 @@ func (t *Tabs[T]) around(dir int) int {
 	return t.step(t.endOf(dir), dir)
 }
 
-// switchOrPass switches to tab i for a key, or leaves the key to the nodes
-// around the tabs where there's no other tab to switch to, as when i is
-// disabled, or the only one that isn't.
+// switchOrPass switches to tab i for a key. If i is disabled, already active
+// or out of range, it leaves the key to the nodes around the tabs. That
+// happens, for example, when i is the only tab that isn't disabled.
 func (t *Tabs[T]) switchOrPass(i int) tea.Cmd {
 	if i < 0 || i >= len(t.tabs) || t.tabs[i].Disabled || i == t.active {
 		return on.Pass
@@ -336,8 +341,8 @@ func (t *Tabs[T]) switchOrPass(i int) tea.Cmd {
 	return t.Switch(i)
 }
 
-// move switches to the next tab by dir that isn't disabled, or leaves the
-// key to the nodes around the tabs at an end.
+// move switches to the next tab in direction dir that isn't disabled. If
+// there is none, it leaves the key to the nodes around the tabs.
 func (t *Tabs[T]) move(dir int) tea.Cmd {
 	i := t.step(t.active, dir)
 	if i < 0 {
@@ -346,12 +351,12 @@ func (t *Tabs[T]) move(dir int) tea.Cmd {
 	return t.Switch(i)
 }
 
-// end switches to the first tab that isn't disabled, from the start for
-// dir 1, or from the end for -1.
+// end switches to the first tab that isn't disabled for dir 1, or to the
+// last for -1.
 func (t *Tabs[T]) end(dir int) tea.Cmd { return t.Switch(t.step(t.endOf(dir), dir)) }
 
-// Close asks to close tab i, as a click on its close mark does, running
-// [Tabs.OnClose], unless it isn't closable, or is disabled.
+// Close asks to close tab i, as a click on its close mark does, which runs
+// [Tabs.OnClose]. It does nothing if the tab is disabled or isn't closable.
 func (t *Tabs[T]) Close(i int) tea.Cmd {
 	if !t.closable(i) {
 		return nil
@@ -363,15 +368,18 @@ func (t *Tabs[T]) Close(i int) tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// closable reports whether tab i can be closed.
+// closable reports whether the user can ask to close tab i.
 func (t *Tabs[T]) closable(i int) bool {
 	return i >= 0 && i < len(t.tabs) && t.tabs[i].Closable && !t.tabs[i].Disabled
 }
 
-// HandleKey handles the tabs' keys, reporting whether it used k: those that
-// work wherever the focus is, and the rest while the tabs have focus, as
-// [key.Run] does. It's for a program that routes keys itself: with
-// [bloom.Root.Update], the tabs' nodes have their keys.
+// HandleKey runs the tabs' binding for k with [key.Run], if there is one,
+// and reports whether it used k. The keys that work only with focus are
+// tried first, while the tabs have it, then the keys that work wherever the
+// focus is.
+//
+// It's for a program that routes keys itself. With [bloom.Root.Update], the
+// Root gives keys to the bindings on the tabs' nodes.
 func (t *Tabs[T]) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if t.Focused() {
 		if cmd, used := key.Run(k, t.focusedKeys(t.st().Look == Vertical)...); used {
@@ -381,7 +389,7 @@ func (t *Tabs[T]) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return key.Run(k, t.anywhereKeys()...)
 }
 
-// anywhereKeys are the tabs' bindings that work wherever the focus is.
+// anywhereKeys returns the tabs' bindings that work wherever the focus is.
 func (t *Tabs[T]) anywhereKeys() []key.Handler {
 	km := t.km()
 	hs := make([]key.Handler, 0, 3+len(km.Jump))
@@ -390,7 +398,7 @@ func (t *Tabs[T]) anywhereKeys() []key.Handler {
 		key.Do(km.Next, func() tea.Cmd { return t.switchOrPass(t.around(1)) }),
 		key.Do(km.Close, func() tea.Cmd { return t.Close(t.active) }).When(func() bool { return t.closable(t.active) }),
 	)
-	// Help lists the jumps as one, by the first, as "1…9".
+	// Help lists the jumps as one entry, in place of the first, as "1…9".
 	first, last := -1, -1
 	for i := range km.Jump {
 		if km.Jump[i].Enabled() {
@@ -400,7 +408,7 @@ func (t *Tabs[T]) anywhereKeys() []key.Handler {
 			last = i
 		}
 	}
-	// Help lists only as far as there are tabs, such as "1…3".
+	// That entry goes only as far as there are tabs, such as "1…3".
 	last = min(last, len(t.tabs)-1)
 	for i := range km.Jump {
 		b := km.Jump[i]
@@ -421,12 +429,13 @@ func (t *Tabs[T]) anywhereKeys() []key.Handler {
 	return hs
 }
 
-// focusedKeys are the tabs' bindings for while they have focus, laid out
-// down for vertical, and across otherwise.
+// focusedKeys returns the tabs' bindings that work while the tabs have
+// focus. vertical is whether the tabs are laid out down rather than across.
 func (t *Tabs[T]) focusedKeys(vertical bool) []key.Handler {
 	km := t.km()
-	// The arrows across the tabs' way, such as up and down for tabs laid
-	// out across, are left to the nodes around them.
+	// Only the arrows in the direction of the layout are bound. The others,
+	// such as up and down for tabs laid out across, are left to the nodes
+	// around the tabs.
 	prev, next := km.Left, km.Right
 	if vertical {
 		prev, next = km.Up, km.Down

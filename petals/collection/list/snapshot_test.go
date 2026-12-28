@@ -14,13 +14,14 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To rewrite them, run
+// the tests with UPDATE_SNAPSHOTS=true.
 
-// draw draws m at w×h in a Root, hovering the row at hoverY, if any.
+// draw draws m at w×h in a Root. The pointer hovers the row at hoverY,
+// unless hoverY is negative.
 func draw(m *Model, w, h, hoverY int) string { return drawOn(style.Default(), m, w, h, hoverY) }
 
-// drawOn is draw, in theme t.
+// drawOn is like draw, with theme t.
 func drawOn(t *style.Theme, m *Model, w, h, hoverY int) string {
 	r := bloom.New(bloom.WithTheme(t))
 	r.Render(w, h, m)
@@ -92,14 +93,14 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("narrow", func(t *testing.T) {
 		t.Parallel()
-		// The detail gives way first, then the title, and the hint keeps
-		// its room.
+		// The detail is cut first, then the title. The hint keeps its space.
 		m := New(services()).Styles(DefaultStyles(sc))
 		snapshot.RequireEqual(t, draw(m, 22, 4, -1))
 	})
 	t.Run("detail-lines", func(t *testing.T) {
 		t.Parallel()
-		// Wrapped under the title, up to two lines, the rest cut.
+		// The detail is wrapped under the title to at most two lines, and
+		// the rest is cut.
 		m := New(Items{
 			{Key: "n", Title: "notifier", Hint: "v2.1.0", Detail: "degraded: three of five replicas ready, two crash looping on a missing secret"},
 			{Key: "s", Title: "search-index", Detail: "ok"},

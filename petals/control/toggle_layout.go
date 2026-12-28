@@ -20,10 +20,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the mark, or the switch, then the label,
-// with the detail under it, wrapped to the room it's given, at its own
-// size otherwise. A click anywhere on it, the label too, flips it. It
-// doesn't change the toggle; the handlers it makes do, when they run.
+// Layout implements [bloom.Child]. It draws the mark or the switch, then the
+// label, with the detail under the label. The detail wraps to the room it's
+// given, and otherwise the toggle keeps its own size. A click anywhere on
+// it, including the label, flips it.
+//
+// Layout doesn't change the toggle. The handlers it makes do, when they run.
 func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
 	st := t.styles.In(ctx)
 	focused := drawfocus.Visible(ctx, t.Focused(), t.focus)
@@ -60,12 +62,12 @@ func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
 	if !t.disabled {
 		node = t.interactive(node.TooltipOpen(t.pinned() && tip != ""))
 	}
-	// At its own size both ways, as rows and columns stretch what's in
-	// them the other way.
+	// Rows and columns stretch their children across, so a row inside a
+	// column keeps the toggle at its own size both ways.
 	return bloom.Column(bloom.Auto(bloom.Row(node)))
 }
 
-// interactive gives the toggle's node its click, its pointer, and its keys.
+// interactive adds the click, pointer and key handlers to the toggle's node.
 func (t *Toggle) interactive(node bloom.SlotNode) bloom.SlotNode {
 	node = node.On(
 		on.Click(t.Flip),
@@ -77,10 +79,11 @@ func (t *Toggle) interactive(node bloom.SlotNode) bloom.SlotNode {
 			return nil
 		}),
 	)
-	// With the model's focus, a click focuses it: the Root moves that as
-	// the button goes down, and gives it keys while it has it. Without it,
-	// the node can't take focus, so it takes keys wherever the focus is:
-	// only while the toggle is focused.
+	// With the model's focus, the Root moves the focus to this node when the
+	// mouse button goes down on it, and gives it keys while it has the
+	// focus. Without the model's focus, the node can't take focus, so it
+	// would get keys wherever the focus is. It's given keys only while the
+	// toggle is focused.
 	if t.focus != nil || t.focused {
 		node = node.Keys(t.handlers()...)
 	}
@@ -90,13 +93,14 @@ func (t *Toggle) interactive(node bloom.SlotNode) bloom.SlotNode {
 	return node
 }
 
-// labelText is the label, after the status's mark, mk, in its style.
+// labelText returns the label in the style for its state, after the mark of
+// the toggle's status, mk.
 func (t *Toggle) labelText(st *ToggleStyles, mk feedback.Mark, dim, focused bool) string {
 	label := st.Label
 	switch {
 	case dim && t.disabled:
-		// Disabled for now, rather than kept from being changed, it isn't
-		// struck through.
+		// Only a label whose status keeps the toggle from being changed is
+		// struck through, so a disabled toggle's isn't.
 		label = st.LabelDisabled.Strikethrough(false)
 	case dim:
 		label = st.LabelDisabled
@@ -111,8 +115,8 @@ func (t *Toggle) labelText(st *ToggleStyles, mk feedback.Mark, dim, focused bool
 	return sb.String()
 }
 
-// markStyle is the style of the mark, or a switch's track, for the
-// toggle's value.
+// markStyle returns the style of a checkbox's mark, or of a switch's rail,
+// for the toggle's value.
 func (t *Toggle) markStyle(st *ToggleStyles, dim bool) lipgloss.Style {
 	switch {
 	case dim:
@@ -127,8 +131,8 @@ func (t *Toggle) markStyle(st *ToggleStyles, dim bool) lipgloss.Style {
 	return st.MarkOff
 }
 
-// box draws a checkbox's mark into sb, padded to the width of the widest,
-// with the focus on it, if focus is set.
+// box draws a checkbox's mark into sb, padded to the width of the widest
+// mark. If focus is set, it shows the focus on the mark.
 func (t *Toggle) box(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 	mark := t.markText(st)
 	ms := t.markStyle(st, dim)
@@ -138,8 +142,9 @@ func (t *Toggle) box(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 	sb.WriteString(ms.Render(padTo(mark, st.markWidth())))
 }
 
-// track draws a switch into sb: its ends, and its knob where it is on the
-// rail between them, with the focus on it, if focus is set.
+// track draws a switch into sb: its two ends, and the rail between them
+// with the knob at its current place. If focus is set, it shows the focus
+// on the switch.
 func (t *Toggle) track(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 	rail := t.markStyle(st, dim)
 	knob := st.KnobOff
@@ -152,8 +157,8 @@ func (t *Toggle) track(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 		knob = st.KnobHover
 	}
 	knob = style.Onto(knob, rail)
-	// Ahead of the knob, the rail is the one it's coming from: quiet, while
-	// it's on.
+	// While the switch is on, the rail ahead of the knob keeps the quiet
+	// style of a switch that's off, because the knob is sliding from there.
 	ahead, ends := rail, st.Bracket
 	if t.state == Checked && !dim {
 		ahead = st.MarkOff
@@ -174,8 +179,8 @@ func (t *Toggle) track(sb *strings.Builder, st *ToggleStyles, dim, focus bool) {
 	}
 }
 
-// markText is what a checkbox's mark, a switch's knob, or the word of
-// [OnOff] shows for the toggle's value.
+// markText returns what is drawn for the toggle's value: a checkbox's mark,
+// a switch's knob, or the word of [OnOff].
 func (t *Toggle) markText(st *ToggleStyles) string {
 	switch t.state {
 	case Checked:
@@ -187,9 +192,10 @@ func (t *Toggle) markText(st *ToggleStyles) string {
 	return st.Off
 }
 
-// rail draws a switch's rail, its knob in the cell it's in now. While it's
-// on, the rail behind the knob is RailOn, in rail, so it fills in behind
-// the knob as it slides there; ahead of it is RailOff, in ahead.
+// rail draws a switch's rail with the knob in its current cell. While the
+// switch is on, the rail behind the knob is RailOn, in the style rail, so
+// the rail fills in as the knob slides. Ahead of the knob it's RailOff, in
+// the style ahead.
 func (t *Toggle) rail(sb *strings.Builder, st *ToggleStyles, rail, ahead, knob lipgloss.Style) {
 	w := max(st.Width, 1)
 	k := int(math.Round(t.knobAt() * float64(w-1)))
@@ -206,8 +212,8 @@ func (t *Toggle) rail(sb *strings.Builder, st *ToggleStyles, rail, ahead, knob l
 	}
 }
 
-// word draws the well of [OnOff], its word where it is now, a cell before
-// it in its fill.
+// word draws the well of [OnOff], the fill its word slides across, with the
+// word at its current place. The word's fill starts a cell before its text.
 func (t *Toggle) word(sb *strings.Builder, st *ToggleStyles, well, word lipgloss.Style) {
 	x := int(math.Round(t.knobAt() * float64(st.Width)))
 	if x > 0 {

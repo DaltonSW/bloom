@@ -6,12 +6,13 @@ package fx
 
 import "image"
 
-// Origin is a spot an effect works out of, such as where a dialog opens
-// from: a cell on screen, such as where a click was, or a side, corner, or
-// the middle of the node. Build one with [At] or [Side], or use [Middle].
+// Origin is a spot an effect works from, for example the spot a dialog opens
+// from. It is either a cell on screen, such as where the user clicked, or a
+// side, a corner, or the middle of the node. Build one with [At] or [Side],
+// or use [Middle].
 //
-// The zero value is no spot, for which each effect given one documents what
-// it does.
+// The zero value is no spot. Each effect that takes an Origin documents what
+// it does then.
 type Origin struct {
 	at   image.Point
 	side Direction
@@ -29,21 +30,24 @@ const (
 // Middle is the middle of a node.
 var Middle = Origin{kind: originSide}
 
-// At is the cell p, in frame coordinates, such as where a click was, or the
-// middle of a button's rectangle from the previous frame.
+// At returns the Origin at cell p, in frame coordinates. Use it, for example,
+// for where a click was, or for the middle of a button's rectangle from the
+// previous frame.
 func At(p image.Point) Origin { return Origin{at: p, kind: originAt} }
 
-// Side is side or corner d of a node, such as its top for a menu dropping
-// down from its top edge. The zero value is the middle, as [Middle].
+// Side returns the Origin at side or corner d of a node. For example, a menu
+// that drops down from its top edge uses [Top]. The zero value of d gives the
+// middle, like [Middle].
 func Side(d Direction) Origin { return Origin{side: d, kind: originSide} }
 
-// IsZero reports whether o is no spot.
+// IsZero reports whether o is the zero value, which is no spot.
 func (o Origin) IsZero() bool { return o.kind == originNone }
 
 // Cell returns the cell of node r nearest to o, relative to r's top-left
-// cell: the cell itself for a point on r, the middle cell of a side, the
-// corner cell for a corner, and the middle cell for [Middle] or no spot. An
-// empty r gives the zero point.
+// cell. For a point on r, that is the cell itself. For a side it is the
+// side's middle cell, and for a corner it is the corner cell. For [Middle] or
+// the zero value, it is the middle cell of r. An empty r gives the
+// zero point.
 func (o Origin) Cell(r image.Rectangle) image.Point {
 	if r.Empty() {
 		return image.Point{}
@@ -55,10 +59,10 @@ func (o Origin) Cell(r image.Rectangle) image.Point {
 	)
 }
 
-// point returns where o is relative to r's top-left corner, each cell
-// spanning one unit: the middle of the cell for a point, which may be off r,
-// and r's own edges for a side or corner, so the middle of a 10×4 node is
-// (5, 2) and its bottom right corner (10, 4).
+// point returns where o is relative to r's top-left corner, with each cell
+// spanning one unit. A point from [At] is the middle of its cell, and may be
+// off r. A side or corner is on r's own edges. For example, the middle of a
+// 10×4 node is (5, 2), and its bottom right corner is (10, 4).
 func (o Origin) point(r image.Rectangle) (x, y float64) {
 	if o.kind == originAt {
 		p := o.at.Sub(r.Min)
@@ -68,8 +72,9 @@ func (o Origin) point(r image.Rectangle) (x, y float64) {
 	return edge(dx, r.Dx()), edge(dy, r.Dy())
 }
 
-// edge is where along n cells a side is that faces the way d: the start
-// going forward, the end going back, or the middle.
+// edge returns the position of a side along n cells. d is the direction from
+// that side toward the opposite one: 1 gives the start, -1 gives the end, and
+// 0 gives the middle.
 func edge(d, n int) float64 {
 	switch {
 	case d > 0:

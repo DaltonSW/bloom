@@ -16,8 +16,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws s, without its styles, trimming the spaces at the ends of its
-// lines.
+// show returns s without its styles, and without the spaces at the ends of
+// its lines.
 func show(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, line := range lines {
@@ -26,7 +26,7 @@ func show(s string) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// A select of a few plans, one picked.
+// A select of a few plans, with one picked.
 func Example() {
 	plan := dropdown.New(
 		dropdown.Option[string]{Value: "free", Label: "Free"},
@@ -40,11 +40,11 @@ func Example() {
 	// Plan  Team            ▾
 }
 
-// The field and the page preview the option under the cursor as it moves,
-// until it's picked, or the menu closes and puts the value back.
+// With previewing on, the field and the page show the option under the
+// cursor as it moves. Closing the menu without picking puts the value back.
 func ExampleSelect_OnPreview() {
-	// A theme with motion off, so the menu opens at once in a frame drawn
-	// without a program's frames to fade it in.
+	// Use a theme with motion off, so that the menu is fully open in the
+	// first frame. No program runs here to draw the frames of a fade.
 	sc := style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off)).Scope
 	page := "Frankfurt"
 	region := dropdown.New(
@@ -75,7 +75,7 @@ func ExampleSelect_OnPreview() {
 	// page: Paris
 }
 
-// A select framed in a line, its label on the line.
+// A select in the Boxed look, with its label on the box's top border.
 func ExampleSelectStylesFor() {
 	sc := style.Default().Scope
 	size := dropdown.New(
@@ -91,14 +91,14 @@ func ExampleSelectStylesFor() {
 	// ╰──────────────────────╯
 }
 
-// still is a theme with motion off, so a menu opens at once in a frame drawn
-// without a program's frames to fade it in.
+// still returns a theme with motion off, so that a menu is fully open in the
+// first frame. No program runs here to draw the frames of a fade.
 func still() style.Scope {
 	return style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off)).Scope
 }
 
-// typeInto types s into c, a key at a time, as a program that routes keys
-// itself passes them on.
+// typeInto types s into c, one key at a time, as a program that routes keys
+// itself does.
 func typeInto(c interface {
 	HandleKey(tea.KeyPressMsg, *bloom.Frame) (tea.Cmd, bool)
 }, s string,
@@ -108,9 +108,9 @@ func typeInto(c interface {
 	}
 }
 
-// A combo narrows its options to those matching what's typed, best first,
-// with a row offering to create what isn't one of them. Enter picks the
-// option under the cursor.
+// A combo narrows its options to those that match what's typed, best match
+// first. A row after them offers to create an option for text that isn't
+// one. Enter picks the option under the cursor.
 func ExampleCombo() {
 	service := dropdown.NewCombo(
 		dropdown.Option[string]{Value: "checkout-api", Detail: "svc"},
@@ -136,7 +136,7 @@ func ExampleCombo() {
 }
 
 // A combo that only completes what's typed with ghost text, which tab
-// takes. Down and up go through the other options that complete it.
+// accepts. Down and up go through the other options that complete the text.
 func ExampleCombo_GhostOnly() {
 	branch := dropdown.NewCombo(
 		dropdown.Option[string]{Value: "main"},
@@ -155,8 +155,8 @@ func ExampleCombo_GhostOnly() {
 	// feat/combo
 }
 
-// A free text combo takes what's typed when it isn't an option, and the
-// option when it is.
+// A free text combo takes what's typed as its value. If the text is an
+// option's label, it picks that option.
 func ExampleCombo_Strict() {
 	tag := dropdown.NewCombo(
 		dropdown.Option[string]{Value: "bug"},

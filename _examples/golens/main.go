@@ -2,33 +2,36 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command golens explores the call graph of a Go project. The project's entry
-// points, its functions that nothing else in it calls, are the first column
-// of a tree that grows to the right: each step in shows what the selected
-// function calls, with the columns before it kept for context, and siblings
-// gliding out of the way as a branch opens. The sidebar shows the selected
-// function's signature and doc comment.
+// Command golens demonstrates a tree that grows sideways, by exploring the
+// call graph of a Go project. The first column holds the project's entry
+// points, which are the functions that nothing else in the project calls.
+// Each step to the right shows what the selected function calls. The columns
+// before it stay for context, and siblings glide out of the way as a branch
+// opens. The sidebar shows the selected function's signature and doc comment.
 //
-// Enter opens the function's code between who calls it and what it calls,
-// with each call site of the selected callee marked; enter again, or a click
-// on a marked name, walks into the callee. / searches every function and
-// jumps to it by the shortest path from an entry point.
+// Enter opens the function's code between the functions that call it and
+// those it calls, with each call site of the selected callee marked. Pressing
+// enter again, or clicking a marked name, walks into the callee. / searches
+// every function, and jumps to the one picked by the shortest path from an
+// entry point.
 //
 //	go run ./golens [dir] [packages]
 //
-// dir defaults to the current directory and packages to ./... from it.
+// dir defaults to the current directory, and packages defaults to ./... from
+// dir.
 //
-// The styles come from a bloom/style theme, in styles.go. The keys are
-// bindings, in keys.go, by scope, each on its own node: the app's on the
-// outermost, the tree's on the tree, and the code view's and search's on
-// their layers, which are modal, so while one is open, only its keys and
-// the app's priority quit reach past it.
+// The styles come from a bloom/style theme, in styles.go. The key bindings
+// are in keys.go, grouped by scope, and each scope is on its own node. The
+// app's bindings are on the outermost node, and the tree's are on the tree.
+// The code view's and search's are on their layers, which are modal. While
+// one of those layers is open, only its own bindings and the app's priority
+// quit binding work.
 //
 // Keys: arrows or hjkl walk the tree, enter opens the code, tab switches
-// between callers and callees there, esc goes back, / searches, and q or
-// ctrl+c quits; ? lists every key. Clicks select, double clicks open, and
-// the wheel scrolls. The footers' keys are the help petal's, made from the
-// bindings in effect.
+// between callers and callees in the code view, esc goes back, / searches,
+// and q or ctrl+c quits. ? lists every key. Clicks select, double clicks
+// open, and the wheel scrolls. The help petal draws the keys in the footers,
+// from the bindings in effect.
 package main
 
 import (
@@ -55,9 +58,9 @@ type loadedMsg struct {
 	err  error
 }
 
-// model is the program: the project once loaded, the function selected in
-// the tree (tree.go), and the state of the code view (code.go) and of search
-// (search.go), which open over the tree.
+// model is the state of the program: the project once it has loaded, the
+// function selected in the tree (tree.go), the code view (code.go), and
+// search (search.go). The code view and search open over the tree.
 type model struct {
 	ui   *bloom.Root
 	st   styles
@@ -70,8 +73,9 @@ type model struct {
 	shimmer  anim.Sequence // the loading skeleton's shimmer
 	intro    anim.Value    // the tree's entrance once loaded
 
-	// path is the selected function: the index of a root, then of a callee
-	// of each function in turn. Every function on it is expanded.
+	// path leads to the selected function. It holds the index of a root, then
+	// the index of a callee of each function in turn. Every function on the
+	// path is expanded.
 	path   []int
 	camX   int        // the graph's scroll across, in cells
 	camY   int        // the graph's scroll down, in cells
@@ -83,13 +87,13 @@ type model struct {
 	callerSel int // the selected caller in the code view
 	codeOff   int // the first line of code shown
 	swap      anim.Value
-	swapFrom  bloom.Direction // where the code slides in from as it changes
+	swapFrom  bloom.Direction // the side new code slides in from
 
 	search  anim.Presence
-	query   *input.Text       // made with the results
-	bars    [2]*help.Bar      // the keys, under the tree and under the code
-	help    *help.Overlay     // every key, on ?
-	results *collection.Model // made once the project has loaded
+	query   *input.Text       // the search input, made with the results
+	bars    [2]*help.Bar      // the footers, under the tree and under the code
+	help    *help.Overlay     // lists every key, opened with ?
+	results *collection.Model // the search results, made when search first opens
 }
 
 func newModel(dir string, patterns ...string) *model {
@@ -139,7 +143,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			cmds = append(cmds, m.intro.Play(0, 1))
 		}
 	case tea.PasteMsg, tea.ClipboardMsg:
-		// Text the terminal pastes goes to the query, while search shows.
+		// Text pasted from the terminal arrives in its own message. While
+		// search shows, it goes to the query.
 		if m.search.Visible() {
 			qcmd, _ := m.query.Update(msg, m.ui.Frame())
 			cmds = append(cmds, qcmd)
@@ -155,8 +160,8 @@ func (m *model) View() tea.View {
 
 func quit() tea.Cmd { return tea.Quit }
 
-// appHandlers are the app's bindings, on the outermost node. Until the
-// project has loaded, or when there is nothing in it, esc quits too.
+// appHandlers returns the app's bindings, for the outermost node. Esc also
+// quits until the project has loaded, or if the project has no functions.
 func (m *model) appHandlers() []key.Handler {
 	k := m.keys.app
 	hs := []key.Handler{key.Do(k.Quit, quit)}
@@ -168,9 +173,11 @@ func (m *model) appHandlers() []key.Handler {
 
 // layout places the bars, the sidebar, and the tree, with the code view and
 // search in layers over them. Until the project has loaded, it shows the
-// loading skeleton, or why there is nothing to show. The app's bindings go
-// on the outermost node, and the tree's on the bars and tree under the
-// layers, so the code view and search, being modal, keep keys from them.
+// loading skeleton. If there is nothing to show, it says why.
+//
+// The app's bindings go on the outermost node. The tree's bindings go on the
+// column that holds the bars and tree, beneath the layers. The code view and
+// search are modal, so while one is open it keeps keys from the tree.
 func (m *model) layout() bloom.Child {
 	switch {
 	case m.err != nil:
@@ -201,7 +208,7 @@ func (m *model) layout() bloom.Child {
 	if m.search.Visible() {
 		search = m.searchView()
 	}
-	// Help's overlay goes over it all, and ? opens it from the tree.
+	// The help overlay goes over everything, and ? opens it from the tree.
 	return m.help.Attach(bloom.Overlay(base,
 		bloom.Layer(code).
 			ID(codeID).

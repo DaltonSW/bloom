@@ -13,12 +13,13 @@ import (
 )
 
 // The effects in this file change only the cells around the edge of their
-// surface, which, given to a box's border effects, are its border. They
-// loop: t is the phase, as from anim.NewLoop, and each looks the same at
-// t=0 and t=1, so the loop is seamless.
+// surface. For a box's border effects, those cells are the box's border. The
+// effects loop, and t is the phase, for example from anim.NewLoop. Each
+// effect looks the same at t=0 and t=1, so the loop has no visible jump.
 
 // perimeter calls fn for each shown cell around the edge of s, clockwise from
-// the top-left corner, with i its index along the edge, of n.
+// the top-left corner. i is the cell's index along the edge, and n is the
+// number of cells in the whole edge.
 func perimeter(s *canvas.Surface, fn func(c *uv.Cell, i, n int)) {
 	w, h := s.Width(), s.Height()
 	if w <= 0 || h <= 0 {
@@ -52,18 +53,19 @@ func perimeter(s *canvas.Surface, fn func(c *uv.Cell, i, n int)) {
 	}
 }
 
-// phase returns where t is in its loop, from 0 up to 1.
+// phase returns how far t is through its loop, from 0 up to but not
+// including 1.
 func phase(t float64) float64 { return t - math.Floor(t) }
 
-// Chase colors the edge with a gradient from From to To and back, which
-// travels clockwise around it as t goes from 0 to 1, such as a border with
-// a rotating gradient.
+// Chase colors a border with a gradient that rotates clockwise. The gradient
+// goes from From to To and back. As t goes from 0 to 1, it travels by its own
+// length, which is once around the edge unless Cycles is more than 1.
 type Chase struct {
-	// From and To are the colors of the gradient; a nil From is each cell's
-	// own color, and a nil To the terminal's foreground.
+	// From and To are the colors of the gradient. A nil From means each
+	// cell's own color, and a nil To means the terminal's foreground.
 	From, To color.Color
-	// Cycles is how many times the gradient repeats around the edge; zero
-	// is 1. More cycles make a ripple of narrower bands.
+	// Cycles is how many times the gradient repeats around the edge. Zero
+	// means 1. More cycles make a ripple of narrower bands.
 	Cycles int
 }
 
@@ -83,11 +85,11 @@ func (e Chase) Apply(s *canvas.Surface, t float64) {
 	})
 }
 
-// Pulse moves the edge's colors toward Color and back as t goes from 0 to 1,
-// all of it at once, such as a border drawing attention to itself.
+// Pulse moves the color of the whole edge toward Color and back as t goes
+// from 0 to 1. Use it, for example, for a border that should draw attention.
 type Pulse struct {
-	// Color is what the edge's colors move toward; nil is the terminal's
-	// foreground. They reach it at t=0.5.
+	// Color is the color the edge moves toward, which it reaches at t=0.5.
+	// Nil means the terminal's foreground.
 	Color color.Color
 }
 
@@ -105,14 +107,14 @@ func (e Pulse) Apply(s *canvas.Surface, t float64) {
 	})
 }
 
-// Comet sends a bright head with a fading tail once around the edge,
-// clockwise from the top-left corner, as t goes from 0 to 1, such as a box
-// that is busy.
+// Comet sends a bright head with a fading tail once around the edge as t goes
+// from 0 to 1. It travels clockwise from the top-left corner. Use it, for
+// example, for a box that is busy.
 type Comet struct {
-	// Color is the color of the head; nil is the terminal's foreground.
+	// Color is the color of the head. Nil means the terminal's foreground.
 	Color color.Color
-	// Length is how many cells the tail fades over, head included; zero
-	// is 8.
+	// Length is how many cells the tail fades over, including the head. Zero
+	// means 8.
 	Length int
 }
 
@@ -133,15 +135,15 @@ func (e Comet) Apply(s *canvas.Surface, t float64) {
 	})
 }
 
-// dashed is the dashed glyph for each line glyph that has one.
+// dashed maps each line glyph that has a dashed form to that form.
 var dashed = map[string]string{"─": "╌", "━": "╍", "│": "╎", "┃": "╏"}
 
 // March draws the edge as marching ants: runs of its line glyphs alternate
-// with dashed ones, and travel clockwise around it by one run of each as t
-// goes from 0 to 1. Corners, and glyphs with no dashed form, such as double
-// lines, are left as they are.
+// with runs of dashed ones. As t goes from 0 to 1, the runs travel clockwise
+// by the length of one plain and one dashed run. Corners are left as they
+// are, and so are glyphs with no dashed form, such as double lines.
 type March struct {
-	// Length is how many cells each run takes; zero is 2.
+	// Length is how many cells each run takes. Zero means 2.
 	Length int
 }
 

@@ -15,14 +15,14 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// activity is a bar chart, its bars rising and falling as the loop runs, in
-// a gradient through the theme's tones.
+// activity is a bar chart whose bars rise and fall in a loop, colored with a
+// gradient through the theme's tones.
 type activity struct {
 	st   styles
-	bars anim.Sequence // loops, moving the activity bars.
+	bars anim.Sequence // the loop that moves the bars
 }
 
-// Update moves the bars along, and takes the new styles of a themeMsg.
+// Update advances the bars, and takes the new styles from a themeMsg.
 func (a *activity) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(themeMsg); ok {
 		a.st = *msg.st
@@ -30,7 +30,7 @@ func (a *activity) Update(msg tea.Msg) tea.Cmd {
 	return a.bars.Update(msg)
 }
 
-// Layout is the chart under its caption.
+// Layout shows the chart under its caption.
 func (a *activity) Layout(bloom.Context) bloom.Child {
 	return bloom.Column(
 		bloom.Text("requests per second").Style(a.st.muted).Truncate(),
@@ -39,8 +39,8 @@ func (a *activity) Layout(bloom.Context) bloom.Child {
 	)
 }
 
-// bars is a component with a Layout, so it draws as many bars as fit the space it
-// is given.
+// bars draws the chart's bars. It is a component of its own so that its
+// Layout learns the size it is given, and draws as many bars as fit.
 type bars struct {
 	phase float64
 	stops []color.Color
@@ -60,11 +60,13 @@ func (b bars) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Row(cols...).Gap(1)
 }
 
-// eighths are the blocks that fill a cell from the bottom, in eighths.
+// eighths holds the blocks that fill a cell from the bottom, in steps of an
+// eighth.
 var eighths = []rune(" ▁▂▃▄▅▆▇█")
 
-// bar is a column h cells tall, filled from the bottom to level, from 0 to
-// 1, in eighths of a cell.
+// bar returns a column two cells wide and h cells tall, filled from the
+// bottom. level is how much is filled, from 0 to 1, rounded to an eighth of a
+// cell.
 func bar(level float64, h int) string {
 	filled := int(math.Round(min(max(level, 0), 1) * float64(h*8)))
 	lines := make([]string, h)

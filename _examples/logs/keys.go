@@ -21,5 +21,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

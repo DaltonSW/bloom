@@ -9,26 +9,29 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// MatchFunc matches text, appending where it matched to pos as byte offsets
-// into it, in order, and reporting whether it matched and how well: higher
-// scores are better matches. Every petal that filters matches with one.
+// MatchFunc matches text against a query. It reports whether the text
+// matched and how well, where a higher score is a better match. It appends
+// where the text matched to pos, as byte offsets into the text, in order.
+// Every petal that filters uses one to match.
 type MatchFunc = match.Func
 
-// Matcher compiles a filter's query to match texts with.
+// Matcher compiles a filter's query into a function that matches texts.
 type Matcher = match.Matcher
 
 // Fuzzy matches text that has the letters of each word of the query in
-// order, ignoring case unless the query has capitals, as fzf does: matches
-// at the start of words, and runs of letters together, score best, so
-// "cfg" finds "config/cfg.go" before "config/fig.go".
+// order, as fzf does. It ignores case unless the query has capitals. Matches
+// at the start of words and runs of adjacent letters score best, so "cfg"
+// finds "config/cfg.go" before "config/fig.go".
 func Fuzzy(query string) MatchFunc { return match.Fuzzy(query) }
 
-// Contains matches text that holds every word of the query, ignoring case
-// unless the query has capitals, those it holds earlier first.
+// Contains matches text that contains every word of the query. It ignores
+// case unless the query has capitals. Text that contains the words nearer
+// its start scores better.
 func Contains(query string) MatchFunc { return match.Contains(query) }
 
-// Highlight returns text with the letters at pos, byte offsets into it as a
-// [MatchFunc] gives them, drawn in matched, and the rest in base.
+// Highlight returns text with the letters at pos drawn in matched, and the
+// others in base. pos holds byte offsets into text, as a [MatchFunc] returns
+// them.
 func Highlight(text string, pos []int, base, matched lipgloss.Style) string {
 	return match.Highlight(text, pos, base, matched)
 }

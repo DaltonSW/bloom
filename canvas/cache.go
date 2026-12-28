@@ -39,8 +39,9 @@ func Parse(s string, method ansi.Method) *Canvas {
 // enough, and returns c.
 func parseInto(c *Canvas, s string, w, h int) *Canvas {
 	c.Resize(w, h)
-	// The parser panics on a sequence with too many parameters, which no
-	// style needs, but text from outside the program could hold.
+	// Drop sequences with more parameters than the parser holds, because it
+	// can't decode them whole (see [escape.Overflows]). No style needs one,
+	// but text from outside the program could hold one.
 	uv.NewStyledString(escape.DropOverflows(s)).Draw(c, c.Bounds())
 	return c
 }
@@ -49,12 +50,12 @@ func parseInto(c *Canvas, s string, w, h int) *Canvas {
 // whose view did not change is not measured or parsed again. Canvases it
 // returns are shared and must not be changed.
 //
-// A canvas it returns is kept for as long as its string is asked for, and
-// until the [Cache.EndFrame] after the last frame it was asked for in; it is
-// then reused for another string, so text that changes every frame, such
-// as a live table, parses into the same storage rather than allocating
-// more. A caller that keeps a canvas longer, without asking for it again,
-// copies it.
+// A returned canvas is kept for as long as its string is asked for on every
+// frame. It is safe to use until the [Cache.EndFrame] of the first frame that
+// does not ask for the string. After that, the canvas may be reused for
+// another string. Text that changes every frame, such as a live table, then
+// parses into the same storage rather than allocating more. A caller that
+// keeps a canvas for longer, without asking for it again, must copy it.
 type Cache struct {
 	method  ansi.Method
 	entries map[string]*cacheEntry
@@ -69,14 +70,14 @@ const maxFree = 16
 
 type cacheEntry struct {
 	w, h   int
-	tab    bool    // it holds a tab
+	tab    bool    // whether the string holds a tab
 	canvas *Canvas // nil until parsed
-	safe   *Canvas // parsed sanitized, nil until then
+	safe   *Canvas // the string sanitized and parsed, nil until then
 	used   uint64
 }
 
-// cacheIdleFrames is how many frames an unused entry is kept for, so content
-// that comes and goes, like a spinner's frames, stays parsed.
+// cacheIdleFrames is how many frames an unused entry is kept for. Content
+// that comes and goes, such as a spinner's frames, then stays parsed.
 const cacheIdleFrames = 64
 
 // NewCache returns an empty cache that measures and parses with method.
@@ -101,9 +102,10 @@ func (c *Cache) Size(s string) (w, h int) {
 	return e.w, e.h
 }
 
-// SizeTab returns the size of s, as [Size] does, and whether it holds a
-// tab, which a Lip Gloss style draws as spaces, so that a caller measuring
-// text it styles need not look for one each time.
+// SizeTab returns the size of s, as [Cache.Size] does, and whether s holds a
+// tab. A Lip Gloss style draws a tab as spaces, so a caller that measures
+// text it styles needs to know. SizeTab saves it from searching the text
+// each time.
 func (c *Cache) SizeTab(s string) (w, h int, tab bool) {
 	e := c.entry(s)
 	return e.w, e.h, e.tab
@@ -119,8 +121,9 @@ func (c *Cache) Get(s string) *Canvas {
 	return e.canvas
 }
 
-// Sanitized returns s parsed after [Sanitize], sized as [Measure] reports
-// for s, for text that the program did not make all of.
+// Sanitized returns s parsed after [Sanitize]. Use it for text that did not
+// all come from the program itself. The canvas has the size [Measure] reports
+// for s.
 func (c *Cache) Sanitized(s string) *Canvas {
 	e := c.entry(s)
 	if e.safe == nil {
@@ -146,14 +149,15 @@ func (e *cacheEntry) cellsOf() int {
 	return n
 }
 
-// take returns a canvas to parse a string of n cells into: the smallest
-// dropped one whose storage holds them without being much bigger, which a
-// larger string would want, or a new one.
+// take returns a canvas to parse a string of n cells into. It picks the
+// smallest dropped canvas whose storage is big enough. A canvas with much
+// more storage than that is left for a larger string. If none is suitable,
+// take returns a new one.
 func (c *Cache) take(n int) *Canvas {
 	best := -1
 	if n == 0 {
-		// Of no cells, but as many rows as it has lines, which a dropped
-		// canvas would keep holding.
+		// A string of no cells still needs as many rows as it has lines. A
+		// dropped canvas used for it would go on holding those rows.
 		return &Canvas{method: c.method}
 	}
 	for i, f := range c.free {
@@ -167,9 +171,10 @@ func (c *Cache) take(n int) *Canvas {
 	return c.unfree(best)
 }
 
-// drop keeps canvas f of a dropped entry to parse into, while the canvases
-// kept hold no more than limit cells and number no more than maxFree,
-// making room by letting go of the smallest.
+// drop keeps f, the canvas of a dropped entry, to parse into later. The
+// canvases kept hold at most limit cells, and there are at most maxFree of
+// them. To make room, drop lets go of the smallest. It does not keep f if f
+// alone is over the limit.
 func (c *Cache) drop(f *Canvas, limit int) {
 	if f == nil || cap(f.cells) == 0 || cap(f.cells) > limit {
 		return
@@ -183,14 +188,14 @@ func (c *Cache) drop(f *Canvas, limit int) {
 		}
 		c.unfree(small)
 	}
-	// What its cells held, such as an image, is not kept for as long as it
-	// waits.
+	// Clear the cells, so that what they held, such as an image, is not kept
+	// in memory while the canvas waits.
 	clear(f.cells[:cap(f.cells)])
 	c.free = append(c.free, f)
 	c.freeLen += cap(f.cells)
 }
 
-// unfree removes canvas i from the dropped canvases, returning it.
+// unfree removes canvas i from the dropped canvases and returns it.
 func (c *Cache) unfree(i int) *Canvas {
 	f := c.free[i]
 	c.freeLen -= cap(f.cells)
@@ -200,13 +205,15 @@ func (c *Cache) unfree(i int) *Canvas {
 	return f
 }
 
-// EndFrame marks the end of a frame of frameCells cells. Entries unused for a
-// while are dropped, and when the cache holds much more than a few frames'
-// worth of cells, such as when a large view changes on every frame, every
-// entry not used in this frame is dropped. The canvases of dropped entries
-// are parsed into again, up to a frame's worth of cells or two.
+// EndFrame marks the end of a frame of frameCells cells. It drops entries
+// that have been unused for a while. If the cache holds much more than a few
+// frames' worth of cells, it drops every entry not used in this frame. That
+// happens, for example, when a large view changes on every frame.
+//
+// The canvases of dropped entries are kept to parse into again, up to about
+// two frames' worth of cells.
 func (c *Cache) EndFrame(frameCells int) {
-	frameCells = max(frameCells, 0) // a natural size given as a negative one
+	frameCells = max(frameCells, 0) // negative for a frame drawn at its natural size
 	limit, free := 4*frameCells+1<<16, 2*frameCells+1<<14
 	if c.cells > limit || c.frame%cacheIdleFrames == 0 {
 		for s, e := range c.entries {
@@ -220,7 +227,8 @@ func (c *Cache) EndFrame(frameCells int) {
 			}
 		}
 	}
-	// Those kept for a larger frame, such as before the terminal shrank.
+	// Let go of canvases kept for a larger frame, for example from before the
+	// terminal shrank.
 	for c.freeLen > free && len(c.free) > 0 {
 		c.unfree(0)
 	}

@@ -19,7 +19,7 @@ import (
 // menuWidth is the width of a menu and its items.
 const menuWidth = 16
 
-// action is an item of a menu, or a rule between items when run is nil.
+// action is an item of a menu. When run is nil, it is a rule between items.
 type action struct {
 	label  string
 	danger bool
@@ -28,8 +28,9 @@ type action struct {
 
 var rule = action{}
 
-// menu is the right click menu, a float that opens where the right button
-// came up, and flips to the left of or above it near the screen's edges.
+// menu is the right click menu. It is a float that opens where the right
+// button was released, and flips to the left of that cell, or above it, near
+// the edges of the screen.
 type menu struct {
 	st    styles
 	float *overlay.Float
@@ -44,8 +45,8 @@ func newMenu(ui *bloom.Root, st styles, screen bloom.ID) menu {
 	return menu{st: st, float: overlay.New(ui, screen).Side(bloom.BottomRight, bloom.Start).Styles(fst)}
 }
 
-// open opens the menu with items, with its top-left corner at the cell at,
-// on screen, where the right button came up.
+// open opens the menu with items. Its top-left corner is at the screen cell
+// at, where the right button was released.
 func (mn *menu) open(at image.Point, items ...action) tea.Cmd {
 	mn.items = items
 	mn.float.At(image.Rectangle{Min: at, Max: at})
@@ -56,7 +57,8 @@ func (mn *menu) isOpen() bool { return mn.float.IsOpen() }
 
 func (mn *menu) close() tea.Cmd { return mn.float.Close() }
 
-// Layer is the open menu. Esc or a click outside it closes it.
+// Layer returns the open menu's layer. Esc, or a click outside the menu,
+// closes it.
 func (mn *menu) Layer() bloom.LayerNode {
 	items := make([]bloom.Child, len(mn.items))
 	for i, a := range mn.items {

@@ -13,11 +13,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, so that no style is a package global.
+//
+// The model keeps a styles value, and gives a copy to each component it
+// keeps. A component built anew each frame instead takes a pointer to the
+// styles of whatever builds it, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -28,24 +29,24 @@ type styles struct {
 	chip    lipgloss.Style // an anagram under the cards
 	chipOn  lipgloss.Style // the anagram shown
 	running lipgloss.Style // the clock's state, while it runs
-	paused  lipgloss.Style // the clock's state, while it is paused
+	paused  lipgloss.Style // the clock's state, while it's paused
 
 	titlePaint fig.Paint
 	clockPaint fig.Paint
 	wordPaint  fig.Paint
-	lit        color.Color // the letter of the anagram under the pointer
+	lit        color.Color // the color of the anagram's letter under the pointer
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
-	// Text styles set no background, and these are drawn on a card's border
-	// too, so they paint the page's fill themselves.
+	// Text styles set no background. These are also drawn on a card's
+	// border, so they fill in the page's background themselves.
 	onBg := t.Fill()
 
-	// The figures are painted in the tones' colors, as text on the page,
-	// which fig blends, so it takes them from the palette.
+	// The figures are painted in the tones' text colors. fig blends colors
+	// rather than styles, so take them from the palette.
 	g := t.Palette().Background
 	c := func(tn style.Tone) color.Color { return g.Tone(tn).Text.Color }
 
@@ -69,7 +70,7 @@ func newStyles(t *style.Theme) styles {
 	}
 }
 
-// card is a panel with a title on its border, 8 rows tall inside.
+// card returns a panel with a title on its border, 8 rows tall inside.
 func (st *styles) card(title string, child bloom.Child) bloom.BoxNode {
 	return bloom.Box(st.panel, bloom.Column(bloom.Fixed(8, child))).
 		Edge(bloom.Top, bloom.Start, bloom.Text(" "+title+" ").Style(st.label))

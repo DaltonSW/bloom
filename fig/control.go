@@ -6,17 +6,18 @@ package fig
 
 import "strings"
 
-// Control is a FIGlet control file (.flc): a mapping applied to text before
-// it is laid out, such as from a keyboard layout to the letters of a Hebrew
-// font. Give one to a layout with [Options.Control].
+// Control is a FIGlet control file (.flc). It maps characters of the text to
+// others before the text is laid out, for example from a keyboard layout to
+// the letters of a Hebrew font. Give it to a layout with [Options.Control].
 //
-// Its "t" (translate) commands, number pairs, and "f" (freeze) commands are
-// followed as figlet follows them. The commands that choose how input bytes
-// are decoded ("b", "u", "h", "j", and "g") are ignored: text is always UTF-8.
+// Control follows the file's "t" (translate) commands, number pairs, and "f"
+// (freeze) commands as figlet does. It ignores the commands that choose how
+// input bytes are decoded ("b", "u", "h", "j", and "g"), because text is
+// always UTF-8.
 type Control struct {
-	// stages are mappings separated by freezes. In each stage, the first
-	// mapping whose range holds a character applies, and its result is what
-	// the next stage sees.
+	// stages are the lists of mappings between freezes. In each stage, only
+	// the first mapping whose range holds the character applies. The next
+	// stage then sees the result.
 	stages [][]mapping
 }
 
@@ -24,8 +25,8 @@ type mapping struct {
 	lo, hi, offset rune
 }
 
-// ParseControl reads a control file. As in figlet, what it does not
-// understand is skipped, so any data is a control file.
+// ParseControl reads a control file. As in figlet, anything it does not
+// understand is skipped, so it never fails.
 func ParseControl(data []byte) *Control {
 	c := &Control{stages: [][]mapping{nil}}
 	in := &cread{s: string(data)}
@@ -63,7 +64,8 @@ func ParseControl(data []byte) *Control {
 	}
 }
 
-// Map returns r as the control file maps it.
+// Map returns the character that the control file maps r to. A nil Control
+// returns r.
 func (c *Control) Map(r rune) rune {
 	if c == nil {
 		return r
@@ -79,7 +81,7 @@ func (c *Control) Map(r rune) rune {
 	return r
 }
 
-// cread reads a control file the way figlet does, a byte at a time.
+// cread reads a control file one byte at a time, as figlet does.
 type cread struct {
 	s string
 	i int
@@ -118,8 +120,9 @@ func (r *cread) skipLine() {
 	}
 }
 
-// num reads a number as figlet's readnum does: "0x" for hexadecimal, "0" for
-// octal, and, as in figlet, any of 0-9 and A-F as a digit in any base.
+// num reads a number as figlet's readnum does. A number after "0x" is
+// hexadecimal, and one after "0" is octal. As in figlet, any of 0-9 and A-F
+// counts as a digit in every base.
 func (r *cread) num() rune {
 	r.skipSpace()
 	sign := rune(1)
@@ -151,8 +154,8 @@ func (r *cread) num() rune {
 	}
 }
 
-// tchar reads a character of a "t" command: a byte, an escape such as \n, or
-// an escaped number such as \0x41.
+// tchar reads a character of a "t" command. It is a byte, an escape such as
+// \n, or an escaped number such as \0x41.
 func (r *cread) tchar() rune {
 	c := r.get()
 	if c == '\n' || c == '\r' {

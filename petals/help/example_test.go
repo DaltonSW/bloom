@@ -20,19 +20,19 @@ import (
 var (
 	open  = key.New("files.open", "open", "enter")
 	del   = key.New("files.delete", "delete", "d")
-	quit  = key.New("app.quit", "quit", "q").WithWeight(1) // kept the longest
+	quit  = key.New("app.quit", "quit", "q").WithWeight(1) // left out last
 	noop  = func() tea.Cmd { return nil }
 	theme = style.Default()
 )
 
-// page is a list of files, with its keys, above bar, inside the app's own
-// keys.
+// page returns a list of files with its keys, above bar, inside a node with
+// the app's own keys.
 func page(bar bloom.Child) bloom.Child {
 	files := bloom.Text("README.md").ID("files").Focusable().Keys(key.Do(open, noop), key.Do(del, noop))
 	return bloom.Column(bloom.Fill(files), bloom.Fixed(1, bar)).ID("app").Keys(key.Do(quit, noop))
 }
 
-// newRoot returns a root with the files focused, and no focus keys, to
+// newRoot returns a root with the files focused. It has no focus keys, to
 // keep the bar short.
 func newRoot() *bloom.Root {
 	focus := &bloom.Focus{}
@@ -40,8 +40,8 @@ func newRoot() *bloom.Root {
 	return bloom.New(bloom.WithFocus(focus), bloom.WithFocusKeys(bloom.FocusKeyMap{}))
 }
 
-// A footer of the keys that work now, made from the bindings on the nodes
-// the focus is in: the list's, then the app's. It needs no overlay.
+// A footer of the keys that work now. They are the bindings on the nodes the
+// focus is in: the list's, then the app's. It needs no overlay.
 func ExampleNewBar() {
 	ui := newRoot()
 	bar := help.NewBar(ui).Styles(help.DefaultBarStyles(theme.Scope))
@@ -51,10 +51,10 @@ func ExampleNewBar() {
 	// enter open · d delete · q quit
 }
 
-// Annotated, a hint that can't run is marked, with why in its tooltip.
-// Where the bar is narrow, quit, of the highest weight, stays the longest,
-// and the dimmed hint goes first. With no overlay to list them, "…" says
-// so.
+// Annotate marks a hint that can't run, and the tooltip says why. In a
+// narrow bar, the dimmed hint is left out first, and quit stays the longest
+// because it has the highest weight. With no overlay to list the missing
+// hints, the bar ends with "…".
 func ExampleBar_Annotate() {
 	ui := newRoot()
 	bar := help.NewBar(ui).Styles(help.DefaultBarStyles(theme.Scope)).Annotate(func(h *help.Hint) {
@@ -70,8 +70,8 @@ func ExampleBar_Annotate() {
 	// enter open · q quit · …
 }
 
-// With an overlay attached, ? opens it from anywhere, and the bar ends with
-// it, reading "more" where hints are left out.
+// With an overlay attached, ? opens it from anywhere. The bar ends with the
+// overlay's hint, which reads "more" while other hints are left out.
 func ExampleOverlay_Attach() {
 	ui := newRoot()
 	bar := help.NewBar(ui).Styles(help.DefaultBarStyles(theme.Scope))
@@ -85,10 +85,10 @@ func ExampleOverlay_Attach() {
 	// enter open · q quit · ? more
 }
 
-// A which-key over the app: once "space" has waited its delay, here none,
-// it lists the keys that can follow, a group of git keys among them, named
-// for their IDs, which "g" opens. Rendering it is all the app does: the
-// root routes the keys.
+// A which-key over the app. It opens once "space" has waited the delay,
+// which is zero here, and lists the keys that can come next. One of them,
+// "g", opens a group of git keys, named for the start of their IDs. The app
+// only has to render the which-key, because the root routes the keys.
 func ExampleWhichKey() {
 	ui := newRoot()
 	which := help.NewWhichKey(ui).Delay(0).Styles(help.WhichKeyStylesFor(theme.Scope, help.Popup))
@@ -125,7 +125,7 @@ func ExampleWhichKey() {
 	//          ╰─ backspace back ─╯
 }
 
-// strip returns s without its styles or the spaces that end its lines.
+// strip returns s without its styles or the spaces at the ends of its lines.
 func strip(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -134,8 +134,8 @@ func strip(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// lastLine returns the last line of s, without its styles or the spaces
-// after it.
+// lastLine returns the last line of s, without its styles or the spaces at
+// its end.
 func lastLine(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	return strings.TrimRight(lines[len(lines)-1], " ")

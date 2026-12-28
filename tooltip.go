@@ -26,98 +26,109 @@ const (
 	defaultTipDelay = 500 * time.Millisecond
 	defaultTipWarm  = 300 * time.Millisecond
 	defaultTipWidth = 60
-	// tipTint is how far the default chip's background is from the
+	// tipTint is how far the default chip's background is mixed from the
 	// terminal's background toward its foreground.
 	tipTint = 0.25
 )
 
-// Tooltips configures the tooltips of a [Root], given with [WithTooltips] or
-// [Root.SetTooltips]. A field left at its zero value takes its default.
+// Tooltips configures the tooltips of a [Root]. Give it with [WithTooltips]
+// or [Root.SetTooltips]. A field left at its zero value takes its default.
 //
-// A tooltip is short text about one node, given with the node's Tooltip
-// method, or the full text of a [TextNode.Truncate] node that was cut to
-// fit, unless the node or one it is inside has NoTooltip. It shows when the
-// pointer rests on the node, or when a key press moves the focus onto it
-// (see [WithFocus]), and goes away on any key press, click, or wheel event,
-// or when the pointer leaves the node, unless onto the tooltip's bubble.
-// Root draws it over everything in the layout. It takes no space in the
-// layout and no mouse events: a click on it reaches what is beneath, and
-// the pointer over it is over what is beneath.
+// A tooltip is short text about one node. There are two kinds: text given
+// with the node's Tooltip method, and the full text of a [TextNode.Truncate]
+// node that was cut to fit. The full text is not shown if the node, or one
+// it is inside, has NoTooltip.
+//
+// A tooltip shows when the pointer rests on the node, or when a key press
+// moves the focus onto it (see [WithFocus]). It goes away on any key press,
+// click, or wheel event. It also goes away when the pointer leaves the node,
+// unless the pointer moves onto the tooltip's bubble. A node's TooltipOpen
+// pins its tooltip open.
+//
+// Root draws tooltips over everything in the layout. They take no space in
+// the layout and no mouse events. A click on a tooltip reaches what is
+// beneath it, and the pointer over a tooltip counts as over what is beneath
+// it.
 //
 // A tooltip given with Tooltip is a bubble beside its node, on the side
-// given with [TipSide], or without one, on whichever side hides the least of
-// what is on screen, preferring above, then below, right, and left. It is
-// never drawn over its node, the cell under the pointer, or the cursor,
-// unless it fits nowhere else, but for the pointer on a node taller than a
-// row, it goes beside the node's cells on the pointer's row, to stay near
-// the pointer, and may cover the node's other rows. Cut text is unfolded:
-// its full text is drawn over it, in place, on its row, and stays while the
-// pointer is over the cut text, not over the rest of it past the node,
-// which covers what is beside the node, such as the next cell of a table's
-// row. Either kind can be shown in a [TooltipSink] instead, such as in a
-// status line, or drawn by the app from [Root.Tooltip].
+// given with [TipSide]. Without one, it goes on whichever side hides the
+// least of what is on screen, preferring above, then below, right, and left.
+// It is drawn over its node, the cell under the pointer, or the cursor only
+// if it fits nowhere else. When the pointer is on a node taller than a row,
+// the bubble goes beside the node's cells on the pointer's row, to stay near
+// the pointer. It may then cover the node's other rows.
 //
-// A node's TooltipOpen pins its tooltip open.
+// Cut text is unfolded: its full text is drawn over it, in place, on its
+// row. It stays while the pointer is over the cut text. The rest of the full
+// text covers what is beside the node, for example the next cell of a
+// table's row, and moving the pointer there closes the tooltip.
+//
+// Either kind can be shown in a [TooltipSink] instead, for example in a
+// status line, or drawn by the app from [Root.Tooltip].
 type Tooltips struct {
-	// Style is the style of the chip a tooltip is drawn in. Without one, the
-	// chip has a cell of padding on either side and a background between the
-	// terminal's default background and foreground.
+	// Style is the style of the chip, which is the box a tooltip's text is
+	// drawn in. Without one, the chip has a cell of padding on either side
+	// and a background between the terminal's default background and
+	// foreground.
 	Style lipgloss.Style
-	// Delay is how long the pointer rests on a node, or the focus stays on
-	// it, before its tooltip shows: 500ms by default. A negative delay shows
-	// it at once. A tooltip's [TipDelay] replaces it.
+	// Delay is how long the pointer must rest on a node, or the focus must
+	// stay on it, before its tooltip shows. The default is 500ms. A negative
+	// delay shows it at once. A tooltip's [TipDelay] replaces it.
 	Delay time.Duration
-	// Warm is how long, after a tooltip closes because the pointer left it,
-	// the next one the pointer moves onto shows at once, without waiting for
-	// its delay: 300ms by default. A negative one never does.
+	// Warm is a period that starts when a tooltip closes because the pointer
+	// left it. The next tooltip the pointer moves onto during that period
+	// shows at once, without waiting for its delay. The default is 300ms.
+	// With a negative value, tooltips always wait for their delay.
 	Warm time.Duration
-	// MaxWidth is the widest a tooltip beside its node gets, its padding and
-	// border included, before its text wraps: 60 cells by default. It is
-	// never wider than the screen.
+	// MaxWidth is the widest a tooltip beside its node gets before its text
+	// wraps, including its padding and border. The default is 60 cells. It
+	// is never wider than the screen.
 	MaxWidth int
 	// Truncated is how the full text of a [TextNode.Truncate] node that was
-	// cut is shown: [TipUnfold] for [TipDefault], [TipBubble], [TipSink],
-	// [TipHidden], or [TipOff] for not at all. Cut text has a tooltip of
-	// its own only while it is not TipOff, which costs a frame with
-	// tooltips on a little for each node that was cut.
+	// cut is shown. [TipDefault] is [TipUnfold]. The other modes are
+	// [TipBubble], [TipSink], [TipHidden], and [TipOff], which does not show
+	// it at all.
+	//
+	// Unless it is TipOff, each node that was cut has a tooltip of its own.
+	// That adds a little to the cost of a frame drawn with tooltips on.
 	Truncated TipMode
-	// Explicit is how the text given with Tooltip is shown: [TipBubble] for
-	// [TipDefault], [TipSink], or [TipHidden]. Other modes are taken as
-	// TipBubble.
+	// Explicit is how the text given with Tooltip is shown. [TipDefault] is
+	// [TipBubble]. The other modes are [TipSink] and [TipHidden]. Any other
+	// mode is taken as TipBubble.
 	Explicit TipMode
 }
 
-// TipMode is how the tooltips of a kind are shown, set for each kind in
-// [Tooltips]. The zero value, [TipDefault], is the kind's default.
+// TipMode is how one kind of tooltip is shown. [Tooltips] has a mode for
+// each kind. The zero value, [TipDefault], is the kind's default.
 type TipMode uint8
 
 const (
-	// TipDefault shows the tooltips of a kind as the kind does by default:
-	// TipUnfold for truncated text, and TipBubble for the text given with
-	// Tooltip.
+	// TipDefault is the kind's default: TipUnfold for truncated text, and
+	// TipBubble for the text given with Tooltip.
 	TipDefault TipMode = iota
-	// TipUnfold draws the full text of text that was cut over it, in place,
-	// as if the rest of it were revealed: the first glyph of the full text
-	// is in the cell of the first glyph of the cut text, and the chip's
-	// padding goes before it, shifted left only to stay on screen. Text
-	// wider than the screen is shown as a bubble instead. The one of the
-	// pointer stays open only while the pointer is over the cut text. It is
-	// the default for truncated text.
+	// TipUnfold draws the full text over the text that was cut, in place, as
+	// if the rest of it were revealed. It is the default for truncated text.
+	//
+	// The first glyph of the full text is in the cell of the first glyph of
+	// the cut text, with the chip's padding before it. The chip is shifted
+	// left only to stay on screen. Text wider than the screen is shown as a
+	// bubble instead. When the pointer opened the tooltip, it stays open
+	// only while the pointer is over the cut text.
 	TipUnfold
 	// TipBubble draws a tooltip in a chip beside its node. It is the default
 	// for the text given with Tooltip.
 	TipBubble
-	// TipSink shows tooltips in a [TooltipSink] that the layout places, such
-	// as in a status line, and none beside their nodes while a sink has a
-	// cell on screen. While none does, they are shown as they are by
-	// default.
+	// TipSink shows tooltips in a [TooltipSink] that the layout places, for
+	// example in a status line. While a sink has a cell on screen, none of
+	// the kind are drawn beside their nodes. While no sink has one, they are
+	// shown in the kind's default way.
 	TipSink
-	// TipHidden draws no tooltips of the kind, but has them open and close
-	// as they otherwise would, for an app that draws the one of the
+	// TipHidden draws no tooltips of the kind, but opens and closes them as
+	// it otherwise would. Use it in an app that draws the tooltip of the
 	// pointer or the focus itself, from [Root.Tooltip].
 	TipHidden
-	// TipOff shows no tooltips of the kind. Unlike TipHidden, the kind has
-	// no tooltips at all: none opens.
+	// TipOff shows no tooltips of the kind. Unlike with TipHidden, none of
+	// the kind ever opens.
 	TipOff
 )
 
@@ -133,20 +144,20 @@ func (m TipMode) String() string {
 
 // WithTooltips turns tooltips on, configured with t. Without it, they are
 // off: a node's Tooltip does nothing, and drawing a frame costs nothing
-// more. [Root.EnableTooltips] turns them on and off again.
+// more. [Root.EnableTooltips] turns them on or off later.
 func WithTooltips(t Tooltips) Option {
 	return func(c *config) { c.tips, c.tipsOn = t, true }
 }
 
-// SetTooltips replaces the configuration of tooltips, such as for a new
-// theme, without turning them on or off.
+// SetTooltips replaces the configuration of tooltips, for example for a new
+// theme. It does not turn them on or off.
 func (r *Root) SetTooltips(t Tooltips) {
 	r.tip.configure(t)
 	r.r.autoTips = r.tip.on && r.tip.cfg.Truncated != TipOff
 }
 
-// EnableTooltips turns tooltips on or off, such as for a setting of the
-// user's. Turning them off closes the one showing.
+// EnableTooltips turns tooltips on or off, for example for a user's setting.
+// Turning them off closes the one showing.
 func (r *Root) EnableTooltips(on bool) {
 	r.tip.on, r.r.tipsOn, r.r.top, r.r.sinkText = on, on, nil, nil
 	r.r.autoTips = on && r.tip.cfg.Truncated != TipOff
@@ -162,16 +173,18 @@ func (r *Root) EnableTooltips(on bool) {
 	s.pins = s.pins[:0]
 }
 
-// Tooltip returns the text of the tooltip of the pointer or the focus
-// showing now, however it is shown, and reports false while none is. It is
-// not one pinned open. It is what the root last drew, or opened
-// since, so read it in View, before the frame is drawn.
+// Tooltip returns the text of the tooltip that is showing for the pointer or
+// the focus, however it is shown. It reports false while there is none. It
+// does not report tooltips that are pinned open.
 //
-// It is for an app that shows the tooltip itself, such as in a status line
-// of its own. To have the root draw nothing for it, set the [Tooltips]
-// mode of its kind to [TipHidden], which still has it open and close as it
-// otherwise would. [TooltipSink] is a node that shows it in the frame it
-// opens in, for an app that only needs it placed.
+// Use it in an app that shows the tooltip itself, for example in a status
+// line of its own. To have the root draw nothing for the tooltip, set the
+// [Tooltips] mode of its kind to [TipHidden], which still opens and closes
+// it as usual. An app that only needs to place the tooltip can use
+// [TooltipSink], a node that shows it in the same frame it opens in.
+//
+// The text is of the tooltip that the root last drew, or has opened since,
+// so read it in View, before the frame is drawn.
 func (r *Root) Tooltip() (string, bool) {
 	s := &r.tip
 	f := r.r.frame
@@ -197,13 +210,15 @@ type tooltip struct {
 // TipOption configures the tooltip given with a node's Tooltip method.
 type TipOption func(*tooltip)
 
-// TipSide puts the tooltip against side of its node: above or below it on
-// the next row, or left or right of it with a blank cell between, shifted
-// along the side to stay on screen, even when it covers what is there. It
-// goes on the opposite side when it does not fit on side, or would cover
-// the cell under the pointer or the cursor, and where it would without
-// TipSide when it fits on neither. Without it, a tooltip goes on whichever
-// side hides the least of what is on screen.
+// TipSide puts the tooltip on the given side of its node, even when it
+// covers what is there. Above or below the node, it goes on the next row. To
+// the left or right, it leaves a blank cell between. It is shifted along the
+// side to stay on screen.
+//
+// It goes on the opposite side when it does not fit on side, or would cover
+// the cell under the pointer or the cursor there. When it fits on neither,
+// it goes where it would without TipSide, which is on whichever side hides
+// the least of what is on screen.
 func TipSide(side Direction) TipOption { return func(t *tooltip) { t.side = side } }
 
 // TipStyle draws the tooltip with style, in place of the [Tooltips] Style.
@@ -211,14 +226,15 @@ func TipStyle(style lipgloss.Style) TipOption {
 	return func(t *tooltip) { t.style, t.styled = style, true }
 }
 
-// TipDelay shows the tooltip once the pointer has rested on its node for d,
-// or the focus has stayed on it for d, in place of the [Tooltips] Delay. A
-// delay of zero or less shows it at once.
+// TipDelay sets how long the pointer must rest on the tooltip's node, or the
+// focus must stay on it, before the tooltip shows. It replaces the
+// [Tooltips] Delay. A delay of zero or less shows the tooltip at once.
 func TipDelay(d time.Duration) TipOption {
 	return func(t *tooltip) { t.delay, t.delayed = max(d, 0), true }
 }
 
-// newTooltip returns the tooltip of text with opts, or nil for no text.
+// newTooltip returns a tooltip showing text, configured by opts, or nil when
+// text is empty.
 func newTooltip(text string, opts []TipOption) *tooltip {
 	if text == "" {
 		return nil
@@ -236,24 +252,24 @@ func (t *tooltip) equal(u *tooltip) bool {
 		t.delay == u.delay && t.delayed == u.delayed && (!t.styled || same.Style(&t.style, &u.style)))
 }
 
-// tipAt is the tooltip of the node of a frame's entry: the one it was given,
-// or for a truncated text node cut to fit without one, its full text.
+// tipAt is the tooltip of the node of one of a frame's entries. It is the
+// tooltip the node was given. For a truncated text node that was cut and
+// given none, it is the node's full text.
 type tipAt struct {
 	entry int
-	tip   *tooltip // nil for the full text of cut text
-	// pinned is set for a node with TooltipOpen, and pinOnly for one whose
-	// tooltip is the full text of cut text inside a node with NoTooltip,
-	// which shows only as it is pinned: the pointer and the focus pass
-	// over it.
+	tip   *tooltip // nil for cut text, which shows full instead
+	// pinned is set for a node with TooltipOpen. pinOnly is set for cut text
+	// with NoTooltip, on itself or on a node around it. Its full text shows
+	// only while it is pinned, and the pointer and the focus pass over it.
 	pinned, pinOnly bool
-	// For cut text, the line it was cut from, and its box in the frame
-	// being drawn, which is only good while it is drawn.
+	// For cut text, full is the line it was cut from, and box is its box in
+	// the frame being drawn. box is only valid while that frame is drawn.
 	full string
 	box  int
 }
 
-// tipIn returns the tooltip of entry i in tips, which are in the order of
-// their entries, or nil.
+// tipIn returns the tooltip of entry i in tips, or nil if it has none. tips
+// must be in the order of their entries.
 func tipIn(tips []tipAt, i int) *tipAt {
 	if i < 0 {
 		return nil
@@ -279,7 +295,8 @@ func (t *tipAt) text() string {
 	return t.full
 }
 
-// side returns the side of its node the tooltip asks to go on, or 0.
+// side returns the side of its node that the tooltip asks to go on, or 0 if
+// it asks for none.
 func (t *tipAt) side() Direction {
 	if t.tip != nil {
 		return t.tip.side
@@ -287,9 +304,10 @@ func (t *tipAt) side() Direction {
 	return 0
 }
 
-// tipTarget returns the entry of chain, innermost first, whose tooltip the
-// pointer shows: the innermost with one. A node without a tooltip of its own
-// shows that of the nearest node it is inside that has one.
+// tipTarget returns the entry in chain whose tooltip the pointer shows, or
+// -1. chain is ordered innermost first, and the innermost entry with a
+// tooltip is used. A node without a tooltip of its own therefore shows that
+// of the nearest node it is inside that has one.
 func (f *Frame) tipTarget(chain []int) int {
 	for _, i := range chain {
 		if t := tipIn(f.tips, i); t != nil && !t.pinOnly {
@@ -299,7 +317,7 @@ func (f *Frame) tipTarget(chain []int) int {
 	return -1
 }
 
-// tipSource is what showed a tooltip.
+// tipSource is what caused a tooltip to show.
 type tipSource uint8
 
 const (
@@ -307,34 +325,40 @@ const (
 	tipFocus                        // a key press moving the focus onto it
 )
 
-// tipMsg is the tick of the wait before a tooltip shows, the seq'th armed.
+// tipMsg is the tick that ends the wait before a tooltip shows. seq is the
+// count of the wait it was sent for.
 type tipMsg struct {
 	root *Root
 	seq  int
 }
 
-// tipState is what a Root keeps of tooltips: the one waiting to show, the
-// one showing, and how it was configured.
+// tipState is what a Root keeps about tooltips: the one waiting to show, the
+// one showing, and the configuration.
 type tipState struct {
 	on     bool
 	cfg    Tooltips // with the defaults filled in
 	styled bool     // cfg.Style was given
-	seq    int      // counts tooltips armed, for the tick of one to know it
+	seq    int      // counts waits started, to match a tick to its wait
 
-	// The tooltip waiting to show, from src: for the pointer, that of the
-	// node with key; for the focus, that of the node the focus goes to, once
-	// keyOK, which was not focused when the key was pressed: prev.
+	// The tooltip waiting to show, while armed. src is what started the
+	// wait. For the pointer, key is the node it rests on. For the focus, key
+	// is the node the focus went to, and is known only once keyOK is set.
+	// prev is the node that was focused when the key was pressed. The wait
+	// ends if the focus is still there.
 	armed bool
 	src   tipSource
 	key   nodeKey
 	keyOK bool
 	prev  ID
 
-	// The tooltip showing, of the node with shownKey, from shownSrc, which
-	// was on screen at vis, and is shown while it stays there, or for the
-	// focus, while the node with ID shownKey.id is focused. For the pointer, it
-	// is placed beside the cells of the node on row, where the pointer was.
-	// It was drawn last at chip, unfolded over its node if unfolded.
+	// The tooltip showing, while shown is set. shownSrc is what showed it,
+	// and shownKey is its node. vis is where that node was on screen, and
+	// the tooltip closes if the node does not stay there. For the focus, it
+	// also closes when the node with ID shownKey.id is no longer focused.
+	//
+	// For the pointer, the bubble is placed beside the node's cells on row,
+	// where the pointer was. chip is where the tooltip was last drawn, and
+	// unfolded is set if it was unfolded over its node.
 	shown    bool
 	shownSrc tipSource
 	shownKey nodeKey
@@ -343,40 +367,43 @@ type tipState struct {
 	chip     image.Rectangle
 	unfolded bool
 
-	// Where the bubble showing went, once placed, where it stays rather
-	// than move as what is under it changes.
+	// Where the bubble showing was placed. It stays there, rather than move
+	// as what is under it changes.
 	place  placement
 	busy   []image.Rectangle // scratch for placing tooltips; see busyAreas
 	busyOK bool
 	avoid  []image.Rectangle
 
 	// sunkActive is set while the sinks of the frame being drawn show the
-	// tooltip showing.
+	// tooltip of the pointer or the focus.
 	sunkActive bool
 
-	// The tooltips pinned open in the frame drawn last, and those placed
-	// in the frame being drawn: what the bubbles of tooltips shown with
-	// others avoid.
+	// pins are the tooltips pinned open in the last frame drawn. taken is
+	// where pinned tooltips were placed in the frame being drawn, which the
+	// bubbles placed after them avoid.
 	pins   []pin
 	taken  []image.Rectangle
 	others []image.Rectangle // scratch
 
-	// The node under the pointer when a key, click, or wheel event closed a
-	// tooltip, whose tooltip does not show until the pointer has left it.
+	// The node that was under the pointer when a key, click, or wheel event
+	// last closed tooltips. Its tooltip does not show until the pointer has
+	// left it.
 	blocked   nodeKey
 	blockedOK bool
-	// Until when the next tooltip the pointer moves onto shows at once.
+	// The next tooltip the pointer moves onto before this time shows at
+	// once.
 	warmUntil time.Time
 
-	// The focus in the frame drawn last, before a key press moves it.
+	// The focused node in the last frame drawn, from before a key press
+	// moves the focus.
 	lastFocus ID
 
 	memo tipChips
 }
 
-// pin is a tooltip pinned open, found in the frame by the key of its node:
-// where it goes while what it is placed against stays the same, and its
-// chip.
+// pin is a tooltip pinned open, found in the frame by the key of its node.
+// It keeps the tooltip's chip, and its place while what it is placed against
+// stays the same.
 type pin struct {
 	key      nodeKey
 	seen     bool // in the frame being drawn
@@ -386,8 +413,10 @@ type pin struct {
 	memo     tipChips
 }
 
-// placement is where a bubble of size went, beside anchor on a screen of
-// screen, asked to go on side, if it fit.
+// placement is where a bubble was placed, and what the place depended on.
+// The bubble was of the given size, beside anchor, on a screen of size
+// screen, and asked to go on side. at is where it went. ok is false when no
+// bubble was placed.
 type placement struct {
 	ok     bool
 	anchor image.Rectangle
@@ -397,21 +426,22 @@ type placement struct {
 	at     image.Rectangle
 }
 
-// keeps reports whether the bubble p placed, if any, stays where it is,
-// being of size beside target on screen and asked to go on side as it was,
-// and covering none of avoid.
+// keeps reports whether the bubble that p placed can stay where it is. The
+// size, target, screen, and side must be the same as when it was placed, and
+// it must cover none of avoid. It reports false if p placed no bubble.
 func (p *placement) keeps(target, screen image.Rectangle, size image.Point, side Direction, avoid []image.Rectangle) bool {
 	return p.ok && p.anchor == target && p.size == size && p.screen == screen.Size() && p.side == side &&
 		!slices.ContainsFunc(avoid, p.at.Overlaps)
 }
 
-// tipChips are the chips of a tooltip drawn last, unfolded and as a bubble,
-// each kept apart, so cut text too wide to unfold, tried unfolded and then
-// shown as a bubble in every frame, draws neither again.
+// tipChips caches the chips last drawn for a tooltip, unfolded and as a
+// bubble. They are kept apart because cut text too wide to unfold is tried
+// unfolded, and then shown as a bubble, in every frame. Neither is then
+// drawn again.
 type tipChips struct{ fold, bubble chipMemo }
 
-// chipMemo is the chip drawn last, kept as rendering with Lip Gloss is slow,
-// wrapped to limit, or not at all for 0.
+// chipMemo caches the chip last drawn, because rendering with Lip Gloss is
+// slow. limit is the width it was wrapped to, or 0 if it was not wrapped.
 type chipMemo struct {
 	ok    bool
 	text  string
@@ -440,7 +470,7 @@ func (s *tipState) configure(t Tooltips) {
 	s.cfg, s.styled = t, !reflect.ValueOf(t.Style).IsZero()
 }
 
-// modeOf returns how tooltip t is shown: as its kind is.
+// modeOf returns how tooltip t is shown, which is the mode of its kind.
 func (s *tipState) modeOf(t *tipAt) TipMode {
 	if t.tip != nil {
 		return s.cfg.Explicit
@@ -449,8 +479,8 @@ func (s *tipState) modeOf(t *tipAt) TipMode {
 }
 
 // floats reports whether tooltip t is drawn over the frame, beside its node
-// or unfolded, rather than not at all or in a sink, which is on screen when
-// sinkOn.
+// or unfolded, rather than hidden or shown in a sink. sinkOn is whether a
+// sink is on screen.
 func (s *tipState) floats(t *tipAt, sinkOn bool) bool {
 	m := s.modeOf(t)
 	return m != TipHidden && (m != TipSink || !sinkOn)
@@ -459,8 +489,8 @@ func (s *tipState) floats(t *tipAt, sinkOn bool) bool {
 // disarm stops the tooltip waiting to show, if any.
 func (s *tipState) disarm() { s.armed, s.keyOK = false, false }
 
-// close closes the tooltip showing, if any, starting the warm window when
-// warm, as the pointer left it.
+// close closes the tooltip showing, if any. With warm set, because the
+// pointer left the tooltip, it also starts the warm window.
 func (s *tipState) close(now time.Time, warm bool) {
 	if s.shown && warm && s.shownSrc == tipPointer && s.cfg.Warm > 0 {
 		s.warmUntil = now.Add(s.cfg.Warm)
@@ -468,7 +498,7 @@ func (s *tipState) close(now time.Time, warm bool) {
 	s.shown, s.chip, s.unfolded, s.place = false, image.Rectangle{}, false, placement{}
 }
 
-// delayOf returns how long t waits to show.
+// delayOf returns how long t waits before it shows.
 func (s *tipState) delayOf(t *tipAt) time.Duration {
 	if t.tip != nil && t.tip.delayed {
 		return t.tip.delay
@@ -476,10 +506,10 @@ func (s *tipState) delayOf(t *tipAt) time.Duration {
 	return s.cfg.Delay
 }
 
-// tipUpdate follows the messages [Root.Update] gets, besides the mouse's,
-// for tooltips: a key press closes the one showing and may show the one of
-// the node it focuses, the terminal losing focus closes it, and the tick of
-// the one waiting may show it.
+// tipUpdate updates tooltips for the messages that [Root.Update] gets, other
+// than mouse messages. A key press closes the tooltip showing, and may show
+// the one of the node it focuses. The terminal losing focus closes the
+// tooltip showing. The tick of a waiting tooltip may show it.
 func (r *Root) tipUpdate(msg tea.Msg) tea.Cmd {
 	s := &r.tip
 	if !s.on {
@@ -501,7 +531,7 @@ func (r *Root) tipUpdate(msg tea.Msg) tea.Cmd {
 }
 
 // pointerChain returns the entries of f under the pointer, innermost first,
-// or nil when where the pointer is is not known.
+// or nil when the pointer's position is not known.
 func (r *Root) pointerChain(f *Frame) []int {
 	if f == nil || !r.mouse.atOK {
 		return nil
@@ -511,13 +541,15 @@ func (r *Root) pointerChain(f *Frame) []int {
 	return chain
 }
 
-// tipMouse follows mouse event msg at p in frame f, where the entries under
-// the pointer are chain, for tooltips: motion with no button down arms the
-// tooltip of the node it moves onto, or keeps the one showing, and any
-// click or wheel event closes it. The one of the pointer showing stays open
-// while the pointer is over its node, or over its bubble: an unfold covers
-// the cells past the cut text, such as the next cell of a table row, which
-// the pointer moving onto closes it for, as leaving its node does.
+// tipMouse updates tooltips for mouse event msg at p in frame f. chain holds
+// the entries under the pointer. Motion with no button down arms the tooltip
+// of the node it moves onto, or keeps the one showing. Any click or wheel
+// event closes the one showing.
+//
+// The tooltip of the pointer stays open while the pointer is over its node
+// or its bubble. Unfolded text is not a bubble. It covers cells past the cut
+// text, for example the next cell of a table row, and moving onto those
+// cells closes it, as leaving its node does.
 func (r *Root) tipMouse(f *Frame, msg tea.MouseMsg, p image.Point, chain []int) tea.Cmd {
 	s := &r.tip
 	if !s.on {
@@ -561,8 +593,8 @@ func (r *Root) tipMouse(f *Frame, msg tea.MouseMsg, p image.Point, chain []int) 
 		// Motion inside the node does not start the wait again.
 		return nil
 	case s.shown && s.shownKey == k:
-		// Its tooltip shows already, for the focus. The pointer has left
-		// the node it was waiting on.
+		// The node's tooltip already shows, for the focus. If the pointer
+		// was waiting on another node, it has left that node.
 		if s.armed && s.src == tipPointer {
 			s.disarm()
 		}
@@ -571,17 +603,17 @@ func (r *Root) tipMouse(f *Frame, msg tea.MouseMsg, p image.Point, chain []int) 
 	return r.armPointer(f, i)
 }
 
-// canPoint reports whether the pointer can arm a tooltip: it is somewhere
-// known in a focused terminal, with no button down, and nothing being
+// canPoint reports whether the pointer can arm a tooltip. Its position must
+// be known, in a focused terminal, with no button down, and nothing being
 // dragged or selected.
 func (r *Root) canPoint() bool {
 	m := &r.mouse
 	return !r.blurred && m.atOK && m.press.button == tea.MouseNone && m.drag == nil && !r.sel.dragging
 }
 
-// armPointer arms the tooltip of entry i of f, which the pointer moved
-// onto, returning the command for the tick of its wait. Inside the warm
-// window it shows at once.
+// armPointer arms the tooltip of entry i of f, which the pointer moved onto.
+// It returns the command for the tick that ends the wait. A tooltip without
+// a delay, or armed inside the warm window, shows at once.
 func (r *Root) armPointer(f *Frame, i int) tea.Cmd {
 	s := &r.tip
 	t := tipIn(f.tips, i)
@@ -595,8 +627,8 @@ func (r *Root) armPointer(f *Frame, i int) tea.Cmd {
 	return r.tipTick(d)
 }
 
-// armFocus arms the tooltip of the node a key press focuses, if the root
-// has a focus, returning the command for the tick that finds out which
+// armFocus arms the tooltip of the node that a key press focuses, if the
+// root has a focus. It returns the command for a tick that finds out which
 // node that is, once the model has moved the focus.
 func (r *Root) armFocus() tea.Cmd {
 	if r.r.focus == nil {
@@ -609,18 +641,22 @@ func (r *Root) armFocus() tea.Cmd {
 	return r.tipTick(0)
 }
 
-// tipTick returns the command for the tick of the tooltip armed last, after
-// d.
+// tipTick returns the command that waits for d, and then sends the tick of
+// the tooltip armed last.
 func (r *Root) tipTick(d time.Duration) tea.Cmd {
 	seq := r.tip.seq
 	return r.after(d, func(time.Time) tea.Msg { return tipMsg{root: r, seq: seq} })
 }
 
-// fireTip handles the tick of the tooltip armed, checked against the frame
-// on screen: the tooltip of the node the pointer rested on shows if the
-// pointer is still on it, as the last motion may not have been reported.
-// For the focus, the first tick finds the node the key press focused, which
-// shows its tooltip after its delay if the focus is still on it then.
+// fireTip handles the tick of the armed tooltip, which it checks against the
+// frame on screen.
+//
+// For the pointer, the tooltip shows if the pointer is still on the node it
+// rested on. The motion that left the node may not have been reported.
+//
+// For the focus, the first tick finds the node the key press focused. A
+// second tick, after that node's delay, shows its tooltip if the focus is
+// still on it. Without a delay, the first tick shows it.
 func (r *Root) fireTip() tea.Cmd {
 	s := &r.tip
 	f := r.r.frame
@@ -647,8 +683,8 @@ func (r *Root) fireTip() tea.Cmd {
 		r.showTip(f, i, tipFocus)
 		return nil
 	}
-	// The focus stayed where it was, such as while typing in a field,
-	// which does not bring its tooltip back.
+	// The focus did not move, for example because the key typed into a
+	// field. Its tooltip does not come back.
 	if id := f.entries[i].id; id == s.prev {
 		s.disarm()
 		return nil
@@ -662,8 +698,8 @@ func (r *Root) fireTip() tea.Cmd {
 	return nil
 }
 
-// focusedTip returns the entry of f of the focused node, if it has a
-// tooltip and is on screen, or -1.
+// focusedTip returns the entry of the focused node in f, or -1 if it has no
+// tooltip or is not on screen.
 func (r *Root) focusedTip(f *Frame) int {
 	id := r.r.focus.Current()
 	if id.IsZero() {
@@ -677,8 +713,8 @@ func (r *Root) focusedTip(f *Frame) int {
 	return -1
 }
 
-// showTip shows the tooltip of entry i of f, from src, in place of any
-// other.
+// showTip shows the tooltip of entry i of f, in place of any other. src is
+// what caused it to show.
 func (r *Root) showTip(f *Frame, i int, src tipSource) {
 	s := &r.tip
 	e := &f.entries[i]
@@ -687,10 +723,10 @@ func (r *Root) showTip(f *Frame, i int, src tipSource) {
 	s.row, s.chip, s.unfolded, s.place = r.mouse.at.Y, image.Rectangle{}, false, placement{}
 }
 
-// dismissTip closes the tooltip showing and stops the one waiting, for a key,
-// click, or wheel event, while the entries of f under the pointer are
-// chain. The tooltip of the node under the pointer does not show again
-// until the pointer has left it.
+// dismissTip closes the tooltip showing and stops the one waiting, for a
+// key, click, or wheel event. chain holds the entries of f under the
+// pointer. The tooltip of the node under the pointer does not show again
+// until the pointer has left that node.
 func (r *Root) dismissTip(f *Frame, chain []int) {
 	s := &r.tip
 	s.disarm()
@@ -703,19 +739,21 @@ func (r *Root) dismissTip(f *Frame, chain []int) {
 	}
 }
 
-// noteFocus notes the focus of the frame being drawn, for a key press to
-// tell whether it moved the focus.
+// noteFocus records the focus of the frame being drawn, so that a key press
+// can tell whether it moved the focus.
 func (r *Root) noteFocus() {
 	if r.tip.on && r.r.focus != nil {
 		r.tip.lastFocus = r.r.focus.Current()
 	}
 }
 
-// paintTips draws the tooltips over the frame just painted, which is w×h,
-// as the renderer's top layer: those pinned open, and then the one of the
-// pointer or the focus, if any, over them. It closes that one if its node
-// has left the frame, moved, lost its tooltip, or been covered by a modal
-// layer, or for the focus, if the focus has left it.
+// paintTips draws the tooltips over the frame just painted, which is w×h, as
+// the renderer's top layer. It draws the pinned tooltips first, and then the
+// one of the pointer or the focus, if any, over them.
+//
+// It closes the tooltip of the pointer or the focus if its node has left the
+// frame, moved, lost its tooltip, or been covered by a modal layer. For the
+// focus, it also closes it if the focus has left the node.
 func (r *Root) paintTips(w, h int) {
 	s, rr := &r.tip, r.r
 	s.busyOK = false
@@ -724,7 +762,7 @@ func (r *Root) paintTips(w, h int) {
 		s.close(r.now(), false)
 		t = nil
 		if s.sunkActive {
-			// The sinks were given its text before it was found gone.
+			// The sinks were given its text before it was found to be gone.
 			rr.refillSinks()
 		}
 	}
@@ -740,11 +778,13 @@ func (r *Root) paintTips(w, h int) {
 	}
 }
 
-// activeTip returns the entry of the frame being drawn of the tooltip of the
-// pointer or the focus showing, and the tooltip, or -1 and nil when none
-// shows: when its node is gone, has no tooltip, is covered by a modal
-// layer, or for the focus, is no longer focused. [Root.paintTips] closes it
-// too when its node moved.
+// activeTip returns the tooltip of the pointer or the focus that is showing,
+// and its entry in the frame being drawn. It returns -1 and nil when none
+// shows.
+//
+// One whose node is gone, has no tooltip, or is covered by a modal layer
+// does not count as showing. Neither does one of the focus whose node is no
+// longer focused. [Root.paintTips] also closes one whose node moved.
 func (r *Root) activeTip() (int, *tipAt) {
 	s, rr := &r.tip, r.r
 	if !s.shown {
@@ -758,10 +798,11 @@ func (r *Root) activeTip() (int, *tipAt) {
 	return i, t
 }
 
-// paintActive draws tooltip t of the pointer or the focus on screen,
-// unless it shows some other way: pinned open, in a sink, which is on
-// screen when sinkOn, or by the app. Shown some other way, it has no cells
-// of its own to keep it open.
+// paintActive draws t, the tooltip of the pointer or the focus, on screen.
+// It draws nothing when t is shown some other way: pinned open, in a sink,
+// or by the app. sinkOn is whether a sink is on screen. A tooltip shown some
+// other way has no cells of its own to keep it open when the pointer moves
+// onto them.
 func (r *Root) paintActive(t *tipAt, screen image.Rectangle, sinkOn bool) {
 	s, rr := &r.tip, r.r
 	s.chip, s.unfolded = image.Rectangle{}, false
@@ -782,18 +823,21 @@ func (r *Root) paintActive(t *tipAt, screen image.Rectangle, sinkOn bool) {
 	rr.topOps = append(rr.topOps, op{kind: opBlit, src: src, rect: rect, clip: screen})
 }
 
-// unfold returns the full text of cut text t drawn as a chip over it, in
-// place, with the first glyph of the text in the cell where the first
-// glyph of what was drawn of it is, and where the chip goes on screen: its
-// padding goes before that cell, and it is shifted left to stay on screen.
-// The chip is kept in m. It reports false for a tooltip shown as a bubble
-// instead: one given with Tooltip, one of text wider than screen, or any
-// with [Tooltips] Truncated set to TipBubble.
+// unfold returns the full text of cut text t drawn as a chip, and where the
+// chip goes on screen, over the cut text. The first glyph of the full text
+// goes in the cell of the first glyph drawn of the cut text, with the chip's
+// padding before it. The chip is shifted left to stay on screen. It is
+// cached in m.
+//
+// It reports false for a tooltip shown as a bubble instead. That is one
+// given with Tooltip, one of text wider than screen, or any with [Tooltips]
+// Truncated set to TipBubble.
 func (r *Root) unfold(t *tipAt, screen image.Rectangle, m *chipMemo) (*canvas.Canvas, image.Rectangle, bool) {
 	if t.tip != nil || r.tip.cfg.Truncated == TipBubble {
 		return nil, image.Rectangle{}, false
 	}
-	// A line too wide to unfold is not drawn to find that out.
+	// Measure the text first, so that a line too wide to unfold is not
+	// drawn.
 	if w, _ := r.r.cache.Size(t.text()); w > screen.Dx() {
 		return nil, image.Rectangle{}, false
 	}
@@ -804,17 +848,18 @@ func (r *Root) unfold(t *tipAt, screen image.Rectangle, m *chipMemo) (*canvas.Ca
 	}
 	lead := st.GetMarginLeft() + st.GetBorderLeftSize() + st.GetPaddingLeft()
 	top := st.GetMarginTop() + st.GetBorderTopSize() + st.GetPaddingTop()
-	// Shifted left just enough to stay on screen, but never so far that the
-	// text starts off it, which only its padding may.
+	// Shift left just enough to stay on screen, but never so far that the
+	// text itself starts off screen. Only the chip's padding may.
 	glyph := r.r.firstGlyph(t)
 	x := max(min(glyph.X-lead, screen.Max.X-src.Width()), screen.Min.X-lead)
 	at := image.Pt(x, glyph.Y-top)
 	return src, image.Rectangle{Min: at, Max: at.Add(image.Pt(src.Width(), src.Height()))}, true
 }
 
-// anchorOf returns what the bubble of the tooltip showing goes beside: the
-// cells of its node on screen, or for the pointer, those on the row the
-// pointer was on, so that on a large node it is near the pointer.
+// anchorOf returns the cells that the bubble of the tooltip showing goes
+// beside. They are the cells of its node on screen. For the pointer, they
+// are only those on the row the pointer was on, so that the bubble is near
+// the pointer on a large node.
 func (s *tipState) anchorOf() image.Rectangle {
 	target := s.vis
 	if s.shownSrc == tipPointer && s.row >= target.Min.Y && s.row < target.Max.Y {
@@ -823,15 +868,19 @@ func (s *tipState) anchorOf() image.Rectangle {
 	return target
 }
 
-// placeBubble returns where the bubble of tooltip t showing, a chip of size,
-// goes on screen: against the side it asks for, as [placeSide] puts it, and
-// where it hides the least of the frame, as [Root.fitTip] finds, without
-// one or when it fits on neither that side nor the opposite one. Either
-// way, it does not cover the cell under the pointer, the cursor's, or the
-// tooltips pinned open. It is placed once, and again only once what it
-// goes beside, its size, its side, or the screen's size changes, or a
-// tooltip pinned open is over it, so it does not move as what is beneath it
-// changes.
+// placeBubble returns where the bubble of t, the tooltip showing, goes on
+// screen. size is the size of its chip.
+//
+// It goes against the side it asks for, as [placeSide] puts it. If it asks
+// for none, or fits on neither that side nor the opposite one, it goes where
+// it hides the least of the frame, as [Root.fitTip] finds. Either way, it
+// avoids the cell under the pointer, the cursor, and the tooltips pinned
+// open.
+//
+// It then stays there, so that it does not move as what is beneath it
+// changes. It is placed again only when what it goes beside, its size, its
+// side, or the screen's size changes, or when a tooltip pinned open is over
+// it.
 func (r *Root) placeBubble(t *tipAt, screen image.Rectangle, size image.Point) image.Rectangle {
 	s := &r.tip
 	target, side := s.anchorOf(), t.side()
@@ -851,8 +900,8 @@ func (r *Root) placeBubble(t *tipAt, screen image.Rectangle, size image.Point) i
 	return rect
 }
 
-// pointerCells appends to cells those that no tooltip covers when placed:
-// the cell under the pointer and the cursor's.
+// pointerCells appends to cells the ones that no tooltip may cover when it
+// is placed: the cell under the pointer, and the cursor's.
 func (r *Root) pointerCells(cells []image.Rectangle) []image.Rectangle {
 	if r.mouse.atOK {
 		cells = append(cells, image.Rectangle{Min: r.mouse.at, Max: r.mouse.at.Add(image.Pt(1, 1))})
@@ -863,10 +912,10 @@ func (r *Root) pointerCells(cells []image.Rectangle) []image.Rectangle {
 	return cells
 }
 
-// fitTip returns where the bubble of the tooltip showing, of size, goes
-// beside target on screen, as [Root.fit] finds, never over the areas it
-// avoids unless it fits nowhere else. Ties go to the place nearest the
-// pointer, for a tooltip of the pointer, and to the middle of target
+// fitTip returns where the bubble of the tooltip showing, of the given size,
+// goes beside target on screen, as [Root.fit] finds. It covers one of the
+// areas to avoid only if it fits nowhere else. Ties go to the place nearest
+// the pointer for a tooltip of the pointer, and nearest the middle of target
 // otherwise.
 func (r *Root) fitTip(target, screen image.Rectangle, size image.Point) image.Rectangle {
 	s := &r.tip
@@ -879,17 +928,19 @@ func (r *Root) fitTip(target, screen image.Rectangle, size image.Point) image.Re
 	return rect
 }
 
-// middle returns the cell in the middle of rect, the upper left of the
-// middle ones.
+// middle returns the cell in the middle of rect. When there is more than
+// one, it returns the upper left one.
 func middle(rect image.Rectangle) image.Point {
 	return image.Pt(rect.Min.X+(rect.Dx()-1)/2, rect.Min.Y+(rect.Dy()-1)/2)
 }
 
-// fit returns where a bubble of size goes beside target on screen, as
-// [anchor.Scene.Fit] finds: where it hides the least of the frame drawn
-// beneath it, counting the nodes that take clicks, focus, or the pointer
-// double, never over an area of avoid, with ties going to the place nearest
-// near. It reports false when it covers one of avoid wherever it goes.
+// fit returns where a bubble of the given size goes beside target on screen,
+// as [anchor.Scene.Fit] finds. That is where it hides the least of the frame
+// drawn beneath it. Nodes that take clicks, focus, or the pointer count
+// double. Ties go to the place nearest near.
+//
+// It never covers an area of avoid unless it would do so wherever it goes.
+// fit then reports false.
 func (r *Root) fit(target, screen image.Rectangle, size, near image.Point, avoid []image.Rectangle) (image.Rectangle, bool) {
 	cells := r.r.contentCanvas()
 	scene := anchor.Scene{
@@ -899,8 +950,8 @@ func (r *Root) fit(target, screen image.Rectangle, size, near image.Point, avoid
 	return scene.Fit(target, size, near)
 }
 
-// busyAreas returns where the nodes of the frame being drawn that take
-// clicks, focus, or the pointer are, found once for the frame.
+// busyAreas returns where the nodes that take clicks, focus, or the pointer
+// are in the frame being drawn. The result is kept while busyOK is set.
 func (r *Root) busyAreas() []image.Rectangle {
 	s, rr := &r.tip, r.r
 	if s.busyOK {
@@ -916,17 +967,20 @@ func (r *Root) busyAreas() []image.Rectangle {
 	return s.busy
 }
 
-// placeAmong returns where the bubble of tooltip t, of size, goes beside
-// target on screen, shown with other tooltips, which it must not cover:
-// none of avoid, the cell under the pointer, or the cursor's. That is on
-// the side it asks for, as [placeSide] puts it, or where it hides the least
-// of the frame, as [Root.fit] finds, or nowhere, reporting false. It is
-// kept where p holds it while target, size, its side, and the screen stay
-// the same and it covers none of avoid, even once the pointer or the cursor
-// is over it, so it does not move, and p notes where it goes. Whether it
-// fits anywhere is found before what is on screen is read, which takes
-// drawing the frame again when a tooltip was drawn over it, so one that
-// fits nowhere costs little.
+// placeAmong returns where the bubble of tooltip t, of the given size, goes
+// beside target on screen when it is shown with other tooltips. It must
+// cover none of avoid, the cell under the pointer, or the cursor. It goes on
+// the side it asks for, as [placeSide] puts it, or else where it hides the
+// least of the frame, as [Root.fit] finds. If it fits nowhere, placeAmong
+// reports false.
+//
+// p records where the bubble goes, so that it does not move. It stays there
+// while target, size, its side, and the screen stay the same and it covers
+// none of avoid, even once the pointer or the cursor is over it.
+//
+// Reading what is on screen means drawing the frame again when a tooltip was
+// drawn over it. placeAmong therefore first checks whether the bubble fits
+// anywhere, so one that fits nowhere costs little.
 func (r *Root) placeAmong(p *placement, t *tipAt, target, screen image.Rectangle, size image.Point, avoid []image.Rectangle) (image.Rectangle, bool) {
 	side := t.side()
 	if p.keeps(target, screen, size, side, avoid) {
@@ -950,20 +1004,22 @@ func (r *Root) placeAmong(p *placement, t *tipAt, target, screen image.Rectangle
 }
 
 // paintPins draws the tooltips pinned open in the frame being drawn on
-// screen, other than those under a modal layer, and those of a kind shown
-// in a sink, which is on screen when sinkOn, or by the app. Cut text is
-// unfolded over itself, wherever it is. Bubbles go in the order of the
-// tree, each where it covers none of the unfolds, the other bubbles, or
-// the nodes of the others; one that fits nowhere is left out of the frame.
-// A bubble still where it was placed keeps its place before any other is
-// placed, so none moves for another.
+// screen. It leaves out those under a modal layer, and those of a kind shown
+// in a sink or by the app. sinkOn is whether a sink is on screen.
+//
+// Cut text is unfolded over itself, wherever it is. Bubbles are placed in
+// the order of the tree. Each goes where it covers none of the unfolded
+// text, the other bubbles, or the nodes of the other pinned tooltips. One
+// that fits nowhere is left out of the frame. Bubbles that can stay where
+// they were are placed before any other, so that none moves to make room for
+// another.
 func (r *Root) paintPins(screen image.Rectangle, sinkOn bool) {
 	s, rr := &r.tip, r.r
 	for k := range s.pins {
 		s.pins[k].seen = false
 	}
-	// The unfolds first, and the nodes of all of them, which the bubbles
-	// then avoid.
+	// Draw the unfolded text first. Collect the nodes of all the pinned
+	// tooltips too, because the bubbles then avoid them.
 	s.avoid = s.avoid[:0]
 	bubbles := false
 	for j := range rr.tips {
@@ -992,7 +1048,7 @@ func (r *Root) paintPins(screen image.Rectangle, sinkOn bool) {
 				p.keep = !p.unfolded && p.place.keeps(rr.entries[t.entry].vis, screen, image.Pt(src.Width(), src.Height()), t.side(), s.avoid)
 			}
 		}
-		// Those that keep their place first, then the others.
+		// Place the bubbles that keep their place first, then the others.
 		for _, kept := range [...]bool{true, false} {
 			for j := range rr.tips {
 				t := &rr.tips[j]
@@ -1021,15 +1077,16 @@ func (r *Root) paintPins(screen image.Rectangle, sinkOn bool) {
 	s.pins = slices.DeleteFunc(s.pins, func(p pin) bool { return !p.seen })
 }
 
-// pinShown reports whether tooltip t of the frame being drawn is pinned
-// open and drawn over the frame, as [Root.paintPins] has it. One whose
-// node an effect moved off screen is not.
+// pinShown reports whether tooltip t of the frame being drawn is pinned open
+// and drawn over the frame by [Root.paintPins]. It is not when an effect
+// moved its node off screen.
 func (r *Root) pinShown(t *tipAt, sinkOn bool) bool {
 	return t.pinned && r.tip.floats(t, sinkOn) && !r.r.entries[t.entry].vis.Empty() && !covered(r.r.entries, t.entry, true)
 }
 
-// pinOf returns what is kept of the tooltip pinned open of the node with
-// key k, noting that it is in the frame being drawn.
+// pinOf returns what is kept about the pinned tooltip of the node with key
+// k, adding it if it is new. It also marks it as seen in the frame being
+// drawn.
 func (s *tipState) pinOf(k nodeKey) *pin {
 	for i := range s.pins {
 		if s.pins[i].key == k {
@@ -1041,12 +1098,14 @@ func (s *tipState) pinOf(k nodeKey) *pin {
 	return &s.pins[len(s.pins)-1]
 }
 
-// sinkText returns the text the tooltip sinks of the frame being drawn
-// show, as the renderer's sinkText: that of the tooltip of the pointer or
-// the focus, or else of the first pinned open, in the order of the tree,
-// that is of a kind shown in a sink, or "" for none. It is called once the
-// tree is painted, before the frame is drawn, so that a sink shows a
-// tooltip in the frame it opens in.
+// sinkText returns the text that the tooltip sinks of the frame being drawn
+// show, or "" for none. Only tooltips of a kind shown in a sink count. The
+// one of the pointer or the focus comes first, and then the first one pinned
+// open, in the order of the tree.
+//
+// It is the renderer's sinkText, which is called once the tree is painted,
+// before the frame is drawn. A sink therefore shows a tooltip in the frame
+// it opens in.
 func (r *Root) sinkText() string {
 	s, rr := &r.tip, r.r
 	s.sunkActive = false
@@ -1071,15 +1130,16 @@ func cellKind(c *uv.Cell) anchor.Cell {
 	case c.Width == 1 && (c.Content == " " || c.Content == ""):
 		return anchor.Painted
 	}
-	// A glyph, or the cells a wide one covers past its first.
+	// This is a glyph, or a cell that a wide glyph covers past its first.
 	return anchor.Glyph
 }
 
-// chip returns tooltip t drawn as a chip, wrapped to limit cells, its
-// padding and border included, or kept on one line for a limit of 0, kept
-// in m.
+// chip returns tooltip t drawn as a chip, cached in m. It is wrapped to
+// limit cells, with its padding and border included. With a limit of 0, it
+// is kept on one line.
 func (r *Root) chip(m *chipMemo, t *tipAt, limit int) *canvas.Canvas {
-	// Compared in place, as a style of its own would be allocated for it.
+	// The style is compared in the renderer, because a local copy would be
+	// allocated.
 	r.r.style = r.tipStyle(t.tip)
 	text := t.text()
 	if m.ok && m.limit == limit && m.text == text && same.Style(&m.style, &r.r.style) {
@@ -1093,8 +1153,8 @@ func (r *Root) chip(m *chipMemo, t *tipAt, limit int) *canvas.Canvas {
 	parsed := r.r.cache.Sanitized(textfit.Render(out, text))
 	src := fillChip(parsed, st, r.r.method)
 	if src == parsed {
-		// Kept past the frames the cache keeps it for, which then parses
-		// other text into it.
+		// The chip is kept for longer than the cache keeps parsed, which it
+		// then reuses to parse other text into, so make a copy.
 		src = canvas.New(parsed.Width(), parsed.Height(), r.r.method)
 		src.Blit(parsed, src.Bounds(), src.Bounds())
 	}
@@ -1102,13 +1162,14 @@ func (r *Root) chip(m *chipMemo, t *tipAt, limit int) *canvas.Canvas {
 	return src
 }
 
-// fillChip returns chip src, drawn with style st, with the colors of st
-// given to the cells inside its border that the text left without them, as
-// a reset inside styled text does, so the chip has one background across
-// and it is clear where it ends. The text's own colors are kept. src itself
-// is returned when no cell needs them. The cells a wide glyph covers past
-// its first are left as they are: they draw nothing, and setting one would
-// blank the glyph.
+// fillChip returns chip src, drawn with style st, with st's colors given to
+// the cells inside its border that have none. A reset inside styled text
+// leaves such cells. Filling them gives the chip one background across, so
+// that it is clear where it ends. The text's own colors are kept.
+//
+// src itself is returned when no cell needs a color. The cells that a wide
+// glyph covers past its first are left as they are. They draw nothing, and
+// setting one would blank the glyph.
 func fillChip(src *canvas.Canvas, st lipgloss.Style, method ansi.Method) *canvas.Canvas {
 	fg, bg := st.GetForeground(), st.GetBackground()
 	_, noFg := fg.(lipgloss.NoColor)
@@ -1148,9 +1209,10 @@ func fillChip(src *canvas.Canvas, st lipgloss.Style, method ansi.Method) *canvas
 	return out
 }
 
-// tipStyle returns the style tooltip t is drawn with: its own, the root's,
-// or the default, which is worked out from the screen's colors. A nil t is
-// the full text of cut text, which has no style of its own.
+// tipStyle returns the style tooltip t is drawn with. It is the tooltip's
+// own, or else the root's, or else the default, which is worked out from the
+// screen's colors. A nil t is the full text of cut text, which has no style
+// of its own.
 func (r *Root) tipStyle(t *tooltip) lipgloss.Style {
 	switch {
 	case t != nil && t.styled:
@@ -1165,11 +1227,13 @@ func (r *Root) tipStyle(t *tooltip) lipgloss.Style {
 	return st
 }
 
-// placeSide returns where a chip of size goes against side of target inside
-// screen: on the next row above or below it, or a cell away to its left or
-// right, shifted along the side to stay inside screen, or on the opposite
-// side when it does not fit on side or would cover an area of avoid. It
-// reports false when it fits on neither side.
+// placeSide returns where a chip of the given size goes against side of
+// target inside screen. Above or below target, it goes on the next row. To
+// the left or right, it leaves a cell between. It is shifted along the side
+// to stay inside screen.
+//
+// It goes on the opposite side when it does not fit on side, or would cover
+// an area of avoid there. When it fits on neither, placeSide reports false.
 func placeSide(target, screen image.Rectangle, size image.Point, side Direction, avoid []image.Rectangle) (image.Rectangle, bool) {
 	var gap image.Point
 	if dx, dy := side.Vector(); dy == 0 {
@@ -1190,8 +1254,8 @@ func placeSide(target, screen image.Rectangle, size image.Point, side Direction,
 }
 
 // firstGlyph returns the cell where the first glyph of cut text t is drawn
-// in the frame being drawn: in its entry's rectangle, which is where its
-// box was laid out, moved as the effects it is inside move its cells.
+// in the frame being drawn. It is inside the entry's rectangle, which is
+// where the text's box was laid out, moved by the effects the box is inside.
 func (r *renderer) firstGlyph(t *tipAt) image.Point {
 	b := &r.boxes[t.box]
 	n, _ := b.child.(TextNode)
@@ -1201,12 +1265,13 @@ func (r *renderer) firstGlyph(t *tipAt) image.Point {
 	return glyphAt(n.style, r.entries[t.entry].rect)
 }
 
-// glyphAt returns the cell where the first glyph of a truncated line cut to
-// fit is drawn, for a text node with style at rect: inside the style's
-// margin, border, and padding, where its alignment puts the line, which is
-// as wide as the room [textfit.LineWidth] gives it.
+// glyphAt returns the cell where the first glyph of a truncated line that
+// was cut is drawn, for a text node with style st at rect. It is inside the
+// style's margin, border, and padding, where the style's alignment puts the
+// line. The line is as wide as the room [textfit.LineWidth] gives it.
 func glyphAt(st lipgloss.Style, rect image.Rectangle) image.Point {
-	// As textOf renders it, at the node's size unless the style sets one.
+	// Use the size that textOf renders at, which is the node's unless the
+	// style sets one.
 	w, h := st.GetWidth(), st.GetHeight()
 	if w == 0 {
 		w = max(rect.Dx()-st.GetHorizontalMargins(), 0)
@@ -1223,9 +1288,9 @@ func glyphAt(st lipgloss.Style, rect image.Rectangle) image.Point {
 	)
 }
 
-// alignedAt returns where Lip Gloss puts a line short of the room it is
-// aligned in at pos by gap cells, from the start of that room: it aligns
-// only to the start, middle, and end.
+// alignedAt returns where Lip Gloss starts a line that is aligned at pos and
+// is gap cells shorter than its room, counted from the start of the room.
+// Lip Gloss aligns only to the start, middle, and end.
 func alignedAt(pos lipgloss.Position, gap int) int {
 	switch {
 	case gap <= 0:
@@ -1238,8 +1303,8 @@ func alignedAt(pos lipgloss.Position, gap int) int {
 	return 0
 }
 
-// TooltipSinkNode shows the text of a tooltip in the layout, such as in a
-// status line. Build one with [TooltipSink].
+// TooltipSinkNode shows the text of a tooltip in the layout, for example in
+// a status line. Build one with [TooltipSink].
 type TooltipSinkNode struct {
 	meta
 
@@ -1247,23 +1312,29 @@ type TooltipSinkNode struct {
 	styled bool
 }
 
-// TooltipSink returns a node that shows the text of the tooltip of the
-// pointer or the focus, or else of the first one pinned open in the order of
-// the tree, for the kinds of tooltip whose [Tooltips] mode is [TipSink],
-// and is blank while there is none, such as in a status line. While a sink
-// has a cell on screen, tooltips of those kinds are not drawn beside their
-// nodes; one laid out but clipped or scrolled out of sight is not on
-// screen, and they are shown as by default. Every sink on screen shows the
-// same text. It shows a tooltip in the same frame the tooltip opens in.
+// TooltipSink returns a node that shows the text of a tooltip in the layout,
+// for example in a status line. It shows the kinds of tooltip whose
+// [Tooltips] mode is [TipSink], and is blank while there is none to show.
 //
-// The tooltip of the pointer stays open while the pointer is over its
-// node: the sink is not part of it. A sink is a row tall, inside its
-// style's frame, and as wide as the space it is given. Text too long for it
-// is cut with "…", and shows no tooltip of its own.
+// It shows the tooltip of the pointer or the focus, or else the first one
+// pinned open, in the order of the tree. It shows a tooltip in the same
+// frame the tooltip opens in. Every sink on screen shows the same text.
+//
+// While a sink has a cell on screen, tooltips of those kinds are not drawn
+// beside their nodes. A sink that is laid out but clipped or scrolled out of
+// sight is not on screen, and the tooltips are then shown in their default
+// way.
+//
+// The tooltip of the pointer stays open while the pointer is over its node.
+// Moving the pointer onto the sink does not keep it open.
+//
+// A sink is a row tall, inside its style's frame, and as wide as the space
+// it is given. Text too long for it is cut with "…", and shows no tooltip of
+// its own.
 func TooltipSink() TooltipSinkNode { return TooltipSinkNode{} }
 
-// Style draws the sink's text with style, whose background fills the sink,
-// also while it is blank.
+// Style draws the sink's text with style. The style's background fills the
+// sink, even while it is blank.
 func (n TooltipSinkNode) Style(style lipgloss.Style) TooltipSinkNode {
 	n.style, n.styled = style, true
 	return n
@@ -1274,17 +1345,18 @@ func (n TooltipSinkNode) line(text string) TextNode {
 	return TextNode{s: textfit.OneLine(text), style: n.style, styled: n.styled, truncate: true}
 }
 
-// sinkAt is a tooltip sink of the frame being drawn: its box, the op that
-// draws it, and its cells on screen, once [renderer.placeEntries] has moved
-// them as the effects it is inside did.
+// sinkAt is a tooltip sink of the frame being drawn. It holds the sink's
+// box, the op that draws it, and its cells on screen.
+// [renderer.placeEntries] moves those cells as the effects the sink is
+// inside do.
 type sinkAt struct {
 	box, op int
 	vis     image.Rectangle
 }
 
-// measureSink returns the natural size of sink n, box i, within avail: a
-// row inside its style's frame, as wide as avail, or as its frame when the
-// width is unbounded.
+// measureSink returns the natural size of sink n, box i, within avail. It is
+// a row tall, inside its style's frame. It is as wide as avail, or only as
+// wide as its frame when the width is unbounded.
 func (e *engine) measureSink(i int, n TooltipSinkNode, avail Size) Size {
 	w := avail.W
 	if w >= unbounded {
@@ -1298,8 +1370,8 @@ func (e *engine) measureSink(i int, n TooltipSinkNode, avail Size) Size {
 	return s
 }
 
-// paintSink adds the op for tooltip sink box i, visible at vis, which
-// [renderer.fillSinks] gives its text once the tree is painted.
+// paintSink adds the op for tooltip sink box i, visible at vis.
+// [renderer.fillSinks] gives the op its text once the tree is painted.
 func (r *renderer) paintSink(i int, vis image.Rectangle) {
 	if !r.parse || vis.Empty() {
 		return
@@ -1308,10 +1380,10 @@ func (r *renderer) paintSink(i int, vis image.Rectangle) {
 	r.ops = append(r.ops, op{kind: opBlit, rect: r.boxes[i].rect, clip: vis})
 }
 
-// fillSinks gives the ops of the tooltip sinks of the frame being drawn the
-// text sinkText returns, cut to fit each, before the frame is compared with
-// the last one, so a sink showing other text draws the frame again, and one
-// showing the same does not.
+// fillSinks gives the tooltip sinks of the frame being drawn the text that
+// sinkText returns, cut to fit each. It does so before the frame is compared
+// with the last one. The frame is therefore drawn again when a sink shows
+// other text, and not when it shows the same.
 func (r *renderer) fillSinks() {
 	var text string
 	if r.sinkText != nil {
@@ -1325,9 +1397,9 @@ func (r *renderer) fillSinks() {
 	}
 }
 
-// refillSinks gives the tooltip sinks the text sinkText now returns, once
-// the top found that the tooltip they were given closed after the frame
-// was drawn, and draws the frame again with it.
+// refillSinks gives the tooltip sinks the text that sinkText now returns,
+// and draws the frame again with it. The top calls it when it finds, after
+// the frame was drawn, that the tooltip the sinks were given has closed.
 func (r *renderer) refillSinks() {
 	r.fillSinks()
 	r.redraw()

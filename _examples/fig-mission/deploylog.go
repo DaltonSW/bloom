@@ -12,7 +12,7 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// deployLog is the deploys, the latest first, each marked by how it went.
+// deployLog lists the deploys, latest first, each marked by how it went.
 type deployLog struct {
 	st      *styles
 	deploys []string

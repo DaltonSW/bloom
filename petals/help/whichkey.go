@@ -25,32 +25,34 @@ import (
 )
 
 // DefaultDelay is how long a sequence waits for its next key before a
-// [WhichKey] shows what can follow.
+// [WhichKey] shows the keys that can come next.
 const DefaultDelay = 300 * time.Millisecond
 
-// WhichKey is a popup of the keys that can follow those of a sequence
-// pressed so far, such as the "g" and "f" after a leader key "space", so
-// sequences and modal keymaps can be found without reading the docs. Make
-// one with [NewWhichKey], and put it over the app's layout with
-// [WhichKey.Attach]:
+// WhichKey is a popup of the keys that can come next in a key sequence, such
+// as "g" and "f" after a leader key "space". With it, users can find
+// sequences and modal keymaps without reading the docs. Make one with
+// [NewWhichKey], and put it over the app's layout with [WhichKey.Attach]:
 //
 //	m.which = help.NewWhichKey(m.ui)
 //	...
 //	return m.which.Attach(page)
 //
-// It opens once a sequence has waited [WhichKey.Delay] for its next key,
-// or at once on ? (see [bloom.SequenceKeyMap]), and lists the keys that go
-// on from it, from [bloom.Root.Bindings]: the bindings keys reach in the
-// frame on screen, so it can't drift from what the keys do. A key that more
-// keys go on from is a group, such as "+git", which the next key opens;
-// backspace goes back up a level, and esc closes it. Once it shows, the
-// sequence waits for its next key with no timeout. The keys pressed so far
-// are its title, each a click away from going back to it, and every entry
-// is a click away from pressing its key.
+// It opens when a sequence has waited [WhichKey.Delay] for its next key, or
+// at once on ? (see [bloom.SequenceKeyMap]). Once it shows, the sequence
+// waits for its next key with no timeout.
 //
-// It has no keys of its own: those that work while a sequence waits are
-// the [bloom.Root]'s (see [bloom.SequenceKeyMap]), and it reads them from
-// there.
+// It lists the keys that can come next from [bloom.Root.Bindings], which are
+// the bindings that keys reach in the frame on screen, so it always matches
+// what the keys do. If more keys can follow a key, that key is shown as a
+// group, such as "+git", and pressing it opens the group. Backspace goes
+// back a level, and esc closes the which-key.
+//
+// The title is the keys pressed so far, and a click on one of them goes back
+// to it. A click on an entry presses its key.
+//
+// The which-key has no keys of its own. The keys that work while a sequence
+// waits are the [bloom.Root]'s (see [bloom.SequenceKeyMap]), and it reads
+// them from there.
 type WhichKey struct {
 	id       bloom.ID
 	root     *bloom.Root
@@ -62,9 +64,9 @@ type WhichKey struct {
 	groups   map[string]string
 }
 
-// NewWhichKey returns a which-key of the sequences of root, the program's,
-// with the default styles, and turns on root's hints (see
-// [bloom.Root.SetKeyHints]), after [DefaultDelay].
+// NewWhichKey returns a which-key for the sequences of root, the program's
+// Root, with the default styles. It turns on root's key hints after
+// [DefaultDelay] (see [bloom.Root.SetKeyHints]).
 func NewWhichKey(root *bloom.Root) *WhichKey {
 	root.SetKeyHints(DefaultDelay)
 	m := &WhichKey{id: bloom.NewID("whichkey"), root: root}
@@ -75,22 +77,22 @@ func NewWhichKey(root *bloom.Root) *WhichKey {
 // ID returns the ID of the which-key's layer.
 func (m *WhichKey) ID() bloom.ID { return m.id }
 
-// SetID sets the ID of the which-key's layer, from which the IDs of its
-// parts are made, in place of the one [NewWhichKey] made.
+// SetID replaces the ID that [NewWhichKey] made for the which-key's layer.
+// The IDs of the which-key's parts are made from it.
 func (m *WhichKey) SetID(id bloom.ID) *WhichKey { m.id = id; return m }
 
-// Shape sets where the which-key goes, and how it lays out its keys: [Sheet]
-// unless it's set.
+// Shape sets where the which-key goes and how it lays out its keys. The
+// default is [Sheet].
 func (m *WhichKey) Shape(s Shape) *WhichKey { m.shape = s; m.styles.Reset(); return m }
 
-// Styles sets how the which-key looks, whatever the theme, in place of those
-// of its [WhichKey.Shape].
+// Styles sets how the which-key looks, whatever the theme. It replaces the
+// styles that [WhichKey.Shape] gives.
 func (m *WhichKey) Styles(s WhichKeyStyles) *WhichKey { m.styles.Set(s); return m }
 
-// StylesFunc sets fn to give the styles each time the which-key is drawn, for
-// the theme it's drawn with, in place of those of its [WhichKey.Shape]. It
-// runs each time, so styles that are slow to make are best kept until what
-// they're made from changes.
+// StylesFunc sets fn to return the styles for the theme the which-key is
+// drawn with. It replaces the styles that [WhichKey.Shape] gives. fn runs
+// each time the which-key is drawn, so cache styles that are slow to make
+// until what they're made from changes.
 func (m *WhichKey) StylesFunc(fn func(sc style.Scope) WhichKeyStyles) *WhichKey {
 	m.styles.Func(fn)
 	return m
@@ -98,22 +100,27 @@ func (m *WhichKey) StylesFunc(fn func(sc style.Scope) WhichKeyStyles) *WhichKey 
 
 func (m *WhichKey) st() WhichKeyStyles { return m.styles.On(m.root.Theme().Scope) }
 
-// Delay sets how long a sequence waits for its next key before the
-// which-key opens, and the sequence then waits for it, past the root's
-// timeout (see [bloom.WithKeyTimeout]). Zero opens it at once, as helix
-// does, and a negative d turns it off, leaving ? to the bindings.
+// Delay sets how long a sequence waits for its next key before the which-key
+// opens. Once it's open, the sequence waits past the root's timeout (see
+// [bloom.WithKeyTimeout]). Zero opens the which-key at once, as helix does.
+// A negative d turns it off, and leaves ? to the bindings.
 func (m *WhichKey) Delay(d time.Duration) *WhichKey {
 	m.root.SetKeyHints(d)
 	return m
 }
 
-// Group names the group of keys that go on from prefix, a sequence written
-// as [key.Valid] takes it, such as "space g", for "git". A group without a
-// name is named for what its bindings' IDs start with, up to the first
-// dot, such as "git" for "git.status" and "git.push", for the label of its
-// only binding, or else for how many keys it has. A name follows the keys
-// it's given for, so a keymap that moves the group elsewhere leaves it
-// named the default way.
+// Group names the group of keys that can follow prefix. For example, "space
+// g" could be named "git". prefix is a key sequence as [key.Valid] takes it.
+//
+// A group without a name gets one from its bindings:
+//
+//   - the part of their IDs before the first dot, if they share it, such as
+//     "git" for "git.status" and "git.push"
+//   - the label of its binding, if it has only one
+//   - otherwise, the number of keys it has
+//
+// A name belongs to the prefix it's given for. If a keymap moves the group
+// to other keys, the group gets its default name.
 func (m *WhichKey) Group(prefix, name string) *WhichKey {
 	if m.groups == nil {
 		m.groups = map[string]string{}
@@ -123,26 +130,30 @@ func (m *WhichKey) Group(prefix, name string) *WhichKey {
 }
 
 // Icon sets fn to give each entry an icon, drawn in a cell before its key,
-// such as a Nerd Font glyph for each group, where the app knows the font
-// has them. "" draws none, or a group's [WhichKeyStyles.GroupIcon].
+// such as a Nerd Font glyph for each group. Use such glyphs only if the app
+// knows that the font has them. If fn returns "", the entry has no icon, or
+// for a group, [WhichKeyStyles.GroupIcon].
 func (m *WhichKey) Icon(fn func(e Entry) string) *WhichKey { m.icon = fn; return m }
 
-// Near sets fn to give the ID of the node a [Popup] goes by, such as the
-// focused node's, as near the cursor as it can be. With none, or a node
-// that isn't on screen, it goes in the bottom right corner.
+// Near sets fn to return the ID of the node that a [Popup] is placed by,
+// such as the focused node, to put the popup close to the cursor. If fn
+// isn't set, or the node isn't on screen, the popup goes in the bottom
+// right corner.
 func (m *WhichKey) Near(fn func() bloom.ID) *WhichKey { m.near = fn; return m }
 
-// Annotate sets fn to fill in each hint as it's listed, as the bindings
-// don't say themselves, such as whether its action can run (see
-// [Bar.Annotate]). Give the [Bar] and the [Overlay] the same.
+// Annotate sets fn to fill in what a binding doesn't say itself, such as
+// whether its action can run (see [Bar.Annotate]). fn is called for each
+// hint as it's listed. Give the [Bar] and the [Overlay] the same function.
 func (m *WhichKey) Annotate(fn func(h *Hint)) *WhichKey { m.annotate = fn; return m }
 
-// IsOpen reports whether the which-key shows: a sequence waits for its
-// next key, and its hints show (see [bloom.Root.Hinting]).
+// IsOpen reports whether the which-key is shown. It is while a
+// sequence waits for its next key and the root shows its hints
+// (see [bloom.Root.Hinting]).
 func (m *WhichKey) IsOpen() bool { return m.root.Hinting() }
 
-// Attach returns page with the which-key over it while it's open. Wrap the
-// app's whole layout, its own layers too, so it goes over them:
+// Attach returns page with the which-key over it while the which-key is
+// open. Wrap the app's whole layout, including its own layers, so the
+// which-key goes over them:
 //
 //	return m.which.Attach(bloom.Overlay(page, dialogs...))
 func (m *WhichKey) Attach(page bloom.Child) bloom.Child {
@@ -155,22 +166,23 @@ func (m *WhichKey) Attach(page bloom.Child) bloom.Child {
 	})
 }
 
-// Layer returns the which-key's layer, for an app that places it itself,
-// where [WhichKey.Attach] doesn't fit, while it's open:
+// Layer returns the which-key's layer, for an app that places the layer
+// itself because [WhichKey.Attach] doesn't fit. Use it only while the
+// which-key is open:
 //
 //	if m.which.IsOpen() {
 //		layers = append(layers, m.which.Layer())
 //	}
 //
-// It isn't modal: keys go on to the root, whose sequence it shows. A click
-// outside it ends the sequence.
+// The layer isn't modal, because keys must go on to the root, whose sequence
+// it shows. A click outside it ends the sequence.
 func (m *WhichKey) Layer() bloom.LayerNode {
 	st := m.st()
 	l := bloom.Layer(bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child { return m.layout(ctx, &st) })).ID(m.id)
 	near := m.nearID()
 	switch {
 	case st.Shape == Sheet:
-		// As wide as the overlay: a size past it is clamped to it.
+		// Fill the overlay's width. A larger size is clamped to it.
 		l = l.Anchor(bloom.Start, bloom.End).Size(1<<15, 0)
 	case st.Shape == Popup && near != "":
 		l = l.AnchorTo(near, bloom.Bottom).Margin(1)
@@ -186,8 +198,8 @@ func (m *WhichKey) Layer() bloom.LayerNode {
 	return l
 }
 
-// nearID returns the ID of the node a popup goes by, while it's on screen,
-// or "".
+// nearID returns the ID of the node a popup is placed by, or "" if there is
+// none or it isn't on screen.
 func (m *WhichKey) nearID() bloom.ID {
 	if m.near == nil {
 		return ""
@@ -201,37 +213,39 @@ func (m *WhichKey) nearID() bloom.ID {
 	return id
 }
 
-// Entry is a key that can follow those pressed so far, as a [WhichKey]
-// lists it: one that runs a binding, or a group, that more keys go on
-// from, or both.
+// Entry is a key that can come next in a sequence, as a [WhichKey] lists it.
+// The key runs a binding, or is a group that more keys can follow, or both.
 type Entry struct {
 	// Key is the next key, as [key.Valid] takes it, such as "g".
 	Key string
-	// Hint is the binding Key finishes, if any: its ID is "" for a group
-	// whose keys run nothing by themselves.
+	// Hint is the binding that Key completes. Its ID is "" for a group whose
+	// key runs nothing by itself.
 	Hint Hint
-	// Group names the keys that go on from Key, such as "git", and Size
-	// is how many bindings they press. Both are zero for a key no more
-	// keys go on from.
+	// Group is the name of the group of keys that can follow Key, such as
+	// "git", and Size is how many bindings they press. Both are zero if no
+	// more keys can follow.
 	Group string
 	Size  int
 
 	order int
 }
 
-// IsGroup reports whether more keys go on from e.
+// IsGroup reports whether more keys can follow e's key.
 func (e Entry) IsGroup() bool { return e.Size > 0 }
 
-// Entries returns the keys that can follow pending, a sequence written as
-// [key.Valid] takes it, such as "space", of the bindings of scopes, from
-// [bloom.Root.Bindings], in the order the which-key lists them, and the
-// hint of the binding on pending itself, if one is, which runs as the wait
-// for the next key ends. It's for an app that draws them its own way.
+// Entries returns the keys that can come next after pending, in the order
+// the which-key lists them. Use it to draw them in an app's own way. pending
+// is a key sequence as [key.Valid] takes it, such as "space", and scopes are
+// the bindings from [bloom.Root.Bindings].
+//
+// If pending is itself a binding, self is its hint. That binding runs when
+// the wait for the next key ends.
 func (m *WhichKey) Entries(scopes []bloom.KeyScope, pending string) (entries []Entry, self *Hint) {
 	return m.entries(m.st().GroupsFirst, scopes, pending)
 }
 
-// entries is [WhichKey.Entries], with groups first where first is set.
+// entries does the work of [WhichKey.Entries]. first puts groups before
+// other entries.
 func (m *WhichKey) entries(first bool, scopes []bloom.KeyScope, pending string) (entries []Entry, self *Hint) {
 	prefix := strings.Fields(pending)
 	if len(prefix) == 0 {
@@ -256,12 +270,13 @@ func (m *WhichKey) entries(first bool, scopes []bloom.KeyScope, pending string) 
 	return entries, self
 }
 
-// collect returns the entries of the keys that can follow prefix, of the
-// bindings of scopes, unnamed and unsorted, the hint of the binding on
-// prefix itself, if one is, and the bindings of each group, by its key.
+// collect returns the entries of the keys that can follow prefix in the
+// bindings of scopes, without names and unsorted. self is the hint of the
+// binding on prefix itself, if there is one. members holds the bindings of
+// each group, by the group's key.
 func (m *WhichKey) collect(scopes []bloom.KeyScope, prefix []string) (entries []Entry, self *Hint, members map[string][]Hint) {
 	n := len(prefix)
-	at := map[string]int{} // where each next key is in entries
+	at := map[string]int{} // the index in entries of each next key
 	members = map[string][]Hint{}
 	add := func(h Hint, strokes []string) {
 		next := strokes[n]
@@ -280,7 +295,7 @@ func (m *WhichKey) collect(scopes []bloom.KeyScope, prefix []string) (entries []
 			}
 			e.order = min(e.order, h.Order)
 		case e.Hint.ID == "":
-			// What keys reach first takes the key.
+			// The first binding that keys reach takes the key.
 			e.Hint = h
 		}
 	}
@@ -305,8 +320,8 @@ func (m *WhichKey) collect(scopes []bloom.KeyScope, prefix []string) (entries []
 	return entries, self, members
 }
 
-// groupName returns the name of the group of keys that go on from prefix,
-// of the bindings members.
+// groupName returns the name of the group of keys that can follow prefix.
+// members are the group's bindings.
 func (m *WhichKey) groupName(prefix string, members []Hint) string {
 	if name, ok := m.groups[prefix]; ok {
 		return name
@@ -329,9 +344,9 @@ func (m *WhichKey) groupName(prefix string, members []Hint) string {
 	return strconv.Itoa(len(members)) + " keys"
 }
 
-// compareKeys orders keys as which-key lists them: single characters
-// before named keys, such as "enter", and each by letter, a lowercase one
-// before its uppercase.
+// compareKeys orders keys as the which-key lists them. Single characters
+// come before named keys, such as "enter". Within each kind, keys are in
+// alphabetical order, with a lowercase letter before its uppercase.
 func compareKeys(a, b string) int {
 	ca, cb := utf8.RuneCountInString(a) == 1, utf8.RuneCountInString(b) == 1
 	if ca != cb {
@@ -346,15 +361,16 @@ func compareKeys(a, b string) int {
 	return -strings.Compare(a, b)
 }
 
-// cell is an entry as the which-key draws it, measured.
+// cell is an entry as the which-key draws it, with the widths of its parts.
 type cell struct {
 	e                   Entry
 	icon, key, label    string
 	iconW, keyW, labelW int
-	more                int // for the note of the keys that don't fit: how many
+	more                int // set only for the note about keys that don't fit: how many there are
 }
 
-// maxLabel is the most cells an entry's label takes; past it, it's cut.
+// maxLabel is the most cells that an entry's label takes. A longer label
+// is cut.
 const maxLabel = 32
 
 // layout lays out the which-key's box in the space ctx gives it.
@@ -380,8 +396,9 @@ func (m *WhichKey) layout(ctx bloom.Context, st *WhichKeyStyles) bloom.Child {
 		edge = edge.Background(bg)
 	}
 	crumbs, crumbW := m.crumbs(st, strokes, edge)
-	// The box is as wide as its edges need: on a box without a bottom
-	// border, both are on the top one, a cell apart.
+	// Make the box wide enough for its edges. If the box has no bottom
+	// border, the crumbs and the footer are both on the top edge, a
+	// cell apart.
 	bottom := box.GetBorderBottom()
 	room := innerW
 	if !bottom {
@@ -432,15 +449,14 @@ func (m *WhichKey) cell(st *WhichKeyStyles, e Entry) cell {
 	return c
 }
 
-// columnRows is how many rows a column of [Columns] has, before it takes
-// more for want of room.
+// columnRows is how many rows a column of [Columns] has at most. It has more
+// only when there isn't room for enough columns.
 const columnRows = 8
 
-// arrange lays cells out in columns, top to bottom then left to right, in
-// at most w by h cells, with an icon cell before each key where icons is
-// set. Cells that don't fit give way to a note of how many there are.
-// A click on an entry runs press with it. It returns them, and how wide
-// they are.
+// arrange lays cells out in columns, top to bottom and then left to right,
+// in at most w by h cells. icons adds a cell for an icon before each key. If
+// some cells don't fit, a note at the end says how many. A click on an entry
+// calls press with it. arrange returns the node and its width.
 func arrange(st *WhichKeyStyles, cells []cell, icons bool, w, h int, press func(Entry) tea.Cmd) (node bloom.Child, width int) {
 	if len(cells) == 0 {
 		const none = "no keys go on from here"
@@ -457,7 +473,7 @@ func arrange(st *WhichKeyStyles, cells []cell, icons bool, w, h int, press func(
 		widest = max(widest, cellW(&cells[i]))
 	}
 	n := len(cells)
-	fit := max(1, (w+st.Gap)/(min(widest, w)+st.Gap)) // columns that fit
+	fit := max(1, (w+st.Gap)/(min(widest, w)+st.Gap)) // the number of columns that fit
 	var rows int
 	switch st.Shape {
 	case Sheet:
@@ -503,8 +519,8 @@ func arrange(st *WhichKeyStyles, cells []cell, icons bool, w, h int, press func(
 	return bloom.Fixed(rows, bloom.Row(columns...).Gap(st.Gap)), min(total, w)
 }
 
-// entryRow draws c, in columns of the widths given, pressed by a click
-// with press.
+// entryRow draws c as a row whose parts have the given widths. A click on it
+// calls press with its entry.
 func entryRow(st *WhichKeyStyles, c *cell, iconW, iconGap, keyW int, press func(Entry) tea.Cmd) bloom.Child {
 	if c.more > 0 {
 		return bloom.Text("+" + strconv.Itoa(c.more) + " more").Style(st.More).NoWrap()
@@ -533,8 +549,8 @@ func entryRow(st *WhichKeyStyles, c *cell, iconW, iconGap, keyW int, press func(
 	return node
 }
 
-// press does what e's key does after pending, for a click: a group opens,
-// and a binding runs, ending the sequence.
+// press does for a click what pressing e's key after pending does. A group
+// opens. A binding runs, and ends the sequence.
 func (m *WhichKey) press(pending string, e Entry) tea.Cmd {
 	if e.IsGroup() {
 		return m.root.SetPending(pending + " " + e.Key)
@@ -549,9 +565,9 @@ func (m *WhichKey) run(id string) tea.Cmd {
 	return cmd
 }
 
-// crumbs is the which-key's title: the keys pressed so far, each a click
-// away from going back to it, on a border of edge's fill, and how wide it
-// is.
+// crumbs returns the which-key's title, and its width. The title is the keys
+// pressed so far, and a click on a key goes back to it. edge is the style of
+// the border it's drawn on.
 func (m *WhichKey) crumbs(st *WhichKeyStyles, strokes []string, edge lipgloss.Style) (node bloom.Child, width int) {
 	pad := bloom.Text(" ").Style(edge)
 	parts := []bloom.Child{pad}
@@ -573,11 +589,13 @@ func (m *WhichKey) crumbs(st *WhichKeyStyles, strokes []string, edge lipgloss.St
 	return bloom.Row(append(parts, pad)...), w
 }
 
-// footer is the hints of the keys that work while the sequence waits: the
-// binding on the keys pressed so far, self, which runs as the wait ends,
-// back, to the level before, and cancel. Each is a click away. Those that
-// don't fit in room cells go, cancel first, as esc goes without saying,
-// then back. It returns them, and how wide they are.
+// footer returns the hints of what works while the sequence waits, and their
+// width. A click on a hint does what it says. The hints are self, the
+// binding on the keys pressed so far, which runs when the wait ends, then
+// back, to the level before, and cancel.
+//
+// If they don't all fit in room cells, cancel is left out first, because
+// users expect esc anyway, and then back.
 func (m *WhichKey) footer(st *WhichKeyStyles, strokes []string, self *Hint, edge lipgloss.Style, room int) (node bloom.Child, width int) {
 	fs := &st.Hints
 	sk := m.root.SequenceKeys()
@@ -585,7 +603,7 @@ func (m *WhichKey) footer(st *WhichKeyStyles, strokes []string, self *Hint, edge
 		text string
 		fn   func() tea.Cmd
 	}
-	var items []item // in the order they go, the last first
+	var items []item // in the order they're shown, and dropped from the end
 	add := func(k, label string, fn func() tea.Cmd) {
 		items = append(items, item{text: k + fs.Gap + fs.Label.Inherit(edge).Render(label), fn: fn})
 	}
@@ -602,7 +620,7 @@ func (m *WhichKey) footer(st *WhichKeyStyles, strokes []string, self *Hint, edge
 	}
 	sepW := ansi.StringWidth(st.Sep)
 	for ; len(items) > 0; items = items[:len(items)-1] {
-		width = 2 + sepW*(len(items)-1) // a cell of padding each end
+		width = 2 + sepW*(len(items)-1) // a cell of padding at each end
 		for _, it := range items {
 			width += ansi.StringWidth(it.text)
 		}

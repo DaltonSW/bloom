@@ -2,8 +2,8 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package taskbar is the bar along the bottom of the desktop: the start
-// button, a button for each window, the status, and a clock.
+// Package taskbar is the bar along the bottom of the desktop. It shows the
+// start button, a button for each window, the status, and a clock.
 package taskbar
 
 import (
@@ -17,18 +17,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// clockMsg redraws the clock, as the minute it shows turns over.
+// clockMsg is sent when the minute that the clock shows ends, to redraw it.
 type clockMsg struct{}
 
-// Taskbar is the taskbar. A click on a window's button is what
-// [wm.Manager.Task] does.
+// Taskbar is the taskbar. A click on a window's button calls
+// [wm.Manager.Task].
 type Taskbar struct {
 	st    theme.Styles
 	wm    *wm.Manager
 	start bloom.Child // the start button
 
-	Status string           // what was done last
-	Now    func() time.Time // the time the clock shows
+	Status string           // a message about what was done last
+	Now    func() time.Time // returns the time the clock shows
 }
 
 // New returns a taskbar for the windows of mgr, with start as its start
@@ -37,8 +37,8 @@ func New(mgr *wm.Manager, start bloom.Child) *Taskbar {
 	return &Taskbar{wm: mgr, start: start, Now: time.Now}
 }
 
-// SetStyles sets the styles the taskbar is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the taskbar is drawn with. The taskbar keeps its
+// own copy, which a [theme.ChangeMsg] in Update replaces.
 func (t *Taskbar) SetStyles(st theme.Styles) *Taskbar {
 	t.st = st
 	return t
@@ -65,8 +65,8 @@ func (t *Taskbar) Update(msg tea.Msg) tea.Cmd {
 func (t *Taskbar) Layout(bloom.Context) bloom.Child {
 	items := []bloom.Child{t.start}
 	top := t.wm.Top()
-	// The buttons stay in the order the windows opened in, rather than the
-	// order they stack in, so that they don't move under the pointer.
+	// Keep the buttons in the order the windows opened. In stacking order,
+	// they would move under the pointer.
 	bySeq := slices.SortedFunc(slices.Values(t.wm.Windows()), func(a, b *wm.Window) int { return a.Seq() - b.Seq() })
 	for _, w := range bySeq {
 		if w.Closing() {

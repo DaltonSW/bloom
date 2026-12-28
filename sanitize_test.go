@@ -14,8 +14,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// leaks reports whether out, a rendered frame, writes a command to the
-// terminal as it is: an APC, DCS, SOS, or PM, or the start of one.
+// leaks reports whether out, a rendered frame, contains an unescaped
+// terminal command: an APC, DCS, SOS, or PM, or a C1 control, which can
+// start one.
 func leaks(out string) bool {
 	for _, intro := range []string{"\x1bP", "\x1bX", "\x1b^", "\x1b_"} {
 		if strings.Contains(out, intro) {
@@ -98,7 +99,7 @@ func TestViewportTrustedPlacesCommands(t *testing.T) {
 		line string
 		node func(ViewportNode) ViewportNode
 		w    int
-		want []string // the rows, with only the command kept of the sequences
+		want []string // the rows, keeping no escape sequence but the command
 	}{
 		{"with the glyph after it", "ab" + apc + "cd", nil, 6, []string{"ab" + apc + "cd"}},
 		{"on the row of the glyph after it", "ab" + apc + "cd", func(n ViewportNode) ViewportNode { return n.Wrap(WrapChars) }, 2, []string{"ab", apc + "cd"}},

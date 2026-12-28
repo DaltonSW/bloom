@@ -2,18 +2,18 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command launch is a deploy console that puts the motion effects to work.
-// Cards shimmer as placeholders until their data arrives, and their numbers
-// then roll over like an odometer as they change. Deploying needs the
-// service's name typed in as confirmation, and a wrong one shakes the input.
-// A tour spotlights each card in turn, decoding its explanation into place,
-// and a successful deploy bursts confetti from the button and glitches a
-// LIVE badge into the header.
+// Command launch demonstrates the motion effects, in a deploy console that
+// puts each to use. Cards shimmer as placeholders until their data arrives.
+// Their numbers then roll over like an odometer as they change. Deploying
+// needs the service's name typed in as confirmation, and a wrong name shakes
+// the input. A tour spotlights each card in turn, and decodes its explanation
+// into place. A successful deploy bursts confetti from the button and
+// glitches a LIVE badge into the header.
 //
-// The styles are made from a bloom/style theme in styles.go, and the keys
-// are bloom/key bindings: the app's in keys.go, on the outermost node, and
-// each component's in its own file, on its own node. The form's input
-// captures text, so typing goes to it.
+// The styles are made from a bloom/style theme in styles.go. The keys are
+// bloom/key bindings. The app's are in keys.go, on the outermost node, and
+// each component's are in its own file. The form's input captures text, so
+// typing goes to it.
 //
 // Keys: tab and shift+tab move focus, typing edits the input, enter deploys,
 // ctrl+t steps the tour, ctrl+p pauses the numbers, ctrl+r starts over, esc
@@ -37,7 +37,7 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// The IDs nodes are given: cardID.Sub(i) is the card for statistic i.
+// Node IDs. cardID.Sub(i) is the card for statistic i.
 const (
 	cardID       bloom.ID = "card"
 	inputConfirm bloom.ID = "confirm"
@@ -51,14 +51,14 @@ type model struct {
 	stats stats
 	form  form
 	tour  tour
-	bar   *help.Bar // the keys, made from the bindings
+	bar   *help.Bar // the key hints, made from the bindings
 
 	focus bloom.Focus
 }
 
 func newModel() *model {
-	// Effects that play once run from 0 to 1 at a steady pace, and rest at 1,
-	// where they have finished.
+	// Effects that play once run from 0 to 1 at a steady pace. They start at
+	// 1, where they have finished, so nothing plays yet.
 	effect := func(d time.Duration) anim.Value {
 		return anim.NewValue(1, anim.Duration(d), anim.Ease(anim.Linear))
 	}
@@ -94,9 +94,10 @@ func newModel() *model {
 	return m
 }
 
-// annotate keeps the bar to the console's own keys: moving the focus goes
-// without saying. Deploying, the input's submit, is kept the longest, as
-// the tour, pausing and starting over are.
+// annotate keeps the bar to the console's own keys. It leaves out the keys
+// that move and press the focus, because people expect those. It labels the
+// input's submit key "deploy", and gives it the same weight as the tour,
+// pausing and starting over. A narrow bar keeps those four the longest.
 func (m *model) annotate(h *help.Hint) {
 	switch h.ID {
 	case "input.submit":
@@ -116,7 +117,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadedMsg, statsMsg:
 		cmds = append(cmds, m.stats.Update(msg))
 	default:
-		// Text the terminal pastes goes to the input, while it has focus.
+		// Text pasted from the terminal arrives in its own message. It goes
+		// to the input while the input has focus.
 		icmd, _ := m.form.in.Update(msg, m.ui.Frame())
 		cmds = append(cmds, icmd)
 	}
@@ -132,15 +134,16 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// handlers are the app's bindings, on the outermost node, with the tour's,
-// whose layer isn't there while it's off.
+// handlers returns the app's bindings, for the outermost node. The tour's are
+// there too, because the tour's layer isn't in the frame while the tour is
+// off.
 func (m *model) handlers() []key.Handler {
 	return append([]key.Handler{
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 	}, m.tour.handlers()...)
 }
 
-// layout places the header, the cards, the form and the keys, with the
+// layout places the header, the cards, the form and the key hints, with the
 // tour over them.
 func (m *model) layout() bloom.Child {
 	header := bloom.Row(

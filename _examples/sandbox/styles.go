@@ -11,8 +11,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles. The model keeps them, so that nothing is a package global.
+// styles holds the example's styles. newStyles makes them all from one
+// bloom/style theme, and the model keeps them, so none of them is a package
+// global.
 type styles struct {
 	theme *style.Theme
 
@@ -29,12 +30,14 @@ type styles struct {
 	ghost   color.Color    // the brush's outline over the world
 	ramp    []color.Color  // the frame time graph's gradient, fast to slow
 
-	// swatches are a sample of each material's color, one for each of sand's
-	// hues, and one for each other material.
+	// swatches holds samples of each material's color: one for each of sand's
+	// hues, and one for each shade of every other material.
 	swatches [steam + 1][]lipgloss.Style
 }
 
-// swatch returns the sample of material m's color, for sand in hue.
+// swatch returns a sample of material m's color. hue picks which one, and
+// wraps around. The eraser's material, empty, has no colors, so it gets the
+// label style.
 func (st *styles) swatch(m material, hue int) lipgloss.Style {
 	s := st.swatches[m]
 	if len(s) == 0 {
@@ -44,9 +47,10 @@ func (st *styles) swatch(m material, hue int) lipgloss.Style {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light. The brush and the graph take raw colors from the theme's
-// palette; the materials keep their own colors, from palette.
+// theme for a role, and never for a color, so the example reads well on any
+// theme, dark or light. The brush's outline and the graph need plain colors,
+// so they take them from the theme's palette. The materials keep their own
+// colors, from palette.
 func newStyles(t *style.Theme) styles {
 	var swatches [steam + 1][]lipgloss.Style
 	for m, colors := range palette {

@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
+// show draws c without its styles, and without the spaces at the ends of its
 // lines.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
@@ -27,7 +27,7 @@ func show(c bloom.Child, w, h int) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// A save button, pressed by its key from anywhere, which it shows.
+// A save button shows its key, which presses it from anywhere.
 func Example() {
 	sc := style.Default().Scope
 	save := control.NewButton("Save").Glyph("✓").
@@ -39,8 +39,8 @@ func Example() {
 		})
 
 	fmt.Println(show(save, 30, 1))
-	// A program that routes keys itself passes them on; one that routes
-	// them with Root.Key needn't.
+	// A program that routes keys itself passes them on. One that routes them
+	// with Root.Key doesn't need to.
 	save.HandleKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	// Output:
 	//  ✓ Save ctrl+s
@@ -59,7 +59,7 @@ func ExampleButtonStylesFor() {
 	//  Save   Save  [ Save ]  Save  Save
 }
 
-// A boxed button, three rows tall.
+// A boxed button is three rows tall.
 func ExampleBoxedButtonStylesFor() {
 	sc := style.Default().Scope
 	b := control.NewButton("Save").Styles(control.BoxedButtonStylesFor(sc, style.Primary, style.Outline))
@@ -70,7 +70,7 @@ func ExampleBoxedButtonStylesFor() {
 	// ╰──────╯
 }
 
-// The key as a letter of the label.
+// The key shows as an underlined letter of the label.
 func ExampleButton_Mnemonic() {
 	b := control.NewButton("Open").Key(key.New("app.open", "open", "o")).Mnemonic(true)
 	fmt.Println(show(b, 20, 1))
@@ -78,7 +78,7 @@ func ExampleButton_Mnemonic() {
 	//  Open
 }
 
-// A button that can't run says why, and a press runs nothing.
+// A button that can't run says why, and pressing it runs nothing.
 func ExampleButton_Status() {
 	b := control.NewButton("Deploy").Status(feedback.Denied, "needs a green build").
 		OnPress(func() tea.Cmd {
@@ -91,7 +91,8 @@ func ExampleButton_Status() {
 	//  ⊘ Deploy
 }
 
-// A choice of deploy strategies, as radios, one of which can't be chosen.
+// A choice of deploy strategies as radio buttons. One of them can't
+// be chosen.
 func ExampleNewChoice() {
 	c := control.NewChoice(
 		control.Option[string]{Value: "rolling", Label: "Rolling", Detail: "one pod at a time"},
@@ -103,11 +104,12 @@ func ExampleNewChoice() {
 	})
 
 	fmt.Println(show(c, 30, 5))
-	// A program that routes keys itself passes them on; one that routes
-	// them with Root.Key needn't.
+	// A program that routes keys itself passes them on. One that routes them
+	// with Root.Key doesn't need to.
 	c.Focus()
 	c.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown})
-	// Canary, the last, can't be chosen, so this down goes on to the owner.
+	// Canary, the last option, can't be chosen, so the choice doesn't use
+	// this down.
 	c.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	// Output:
 	// (•) Rolling
@@ -118,7 +120,7 @@ func ExampleNewChoice() {
 	// chose bluegreen
 }
 
-// Every look.
+// Every look of a choice.
 func ExampleChoiceStylesFor() {
 	sc := style.Default().Scope
 	for _, look := range control.ChoiceLooks() {
@@ -139,8 +141,8 @@ func ExampleChoiceStylesFor() {
 	// ‹ Week  ›
 }
 
-// The radio marks, and the ends of segments or the arrows of a cycle, are
-// strings of the styles, to draw in any characters.
+// The radio marks, the ends of segments and the arrows of a cycle are
+// strings in the styles, so they can be any characters.
 func ExampleChoiceStyles_marks() {
 	st := control.ChoiceStylesFor(style.Default().Scope, control.Radios, style.Primary)
 	st.On, st.Off = "[x]", "[ ]"
@@ -160,7 +162,7 @@ func ExampleChoiceStyles_marks() {
 }
 
 // A required choice starts with none chosen, and is invalid until the user
-// chooses one, such as for a form.
+// chooses an option. Use it in a form that needs an answer, for example.
 func ExampleChoice_Required() {
 	c := control.NewChoice(
 		control.Option[string]{Value: "s", Label: "Small"},
@@ -175,7 +177,7 @@ func ExampleChoice_Required() {
 	// ✗ required
 }
 
-// An option's key chooses it, its letter underlined in the label.
+// An option's key chooses it. The key's letter is underlined in the label.
 func ExampleOption_key() {
 	c := control.NewChoice(
 		control.Option[string]{Value: "a", Label: "Apples", Key: "a"},
@@ -189,7 +191,7 @@ func ExampleOption_key() {
 	// p
 }
 
-// A checkbox, with a detail under its label, flipped by its key.
+// A checkbox with a detail under its label, flipped by its key.
 func ExampleNewCheckbox() {
 	deploys := control.NewCheckbox("Deploys").Detail("when one fails or is promoted").
 		OnChange(func(msg control.ToggleMsg) tea.Cmd {
@@ -197,8 +199,8 @@ func ExampleNewCheckbox() {
 			return nil
 		})
 	fmt.Println(show(deploys, 40, 2))
-	// A program that routes keys itself passes them on; one that routes
-	// them with Root.Key needn't.
+	// A program that routes keys itself passes them on. One that routes them
+	// with Root.Key doesn't need to.
 	deploys.Focus()
 	deploys.HandleKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	fmt.Println(show(deploys, 40, 1))
@@ -220,7 +222,7 @@ func ExampleNewSwitch() {
 	// ━━━● Auto-deploy
 }
 
-// Every look, checked and not.
+// Every look of a toggle, checked and unchecked.
 func ExampleToggleStylesFor() {
 	sc := style.Default().Scope
 	for _, look := range control.ToggleLooks() {
@@ -241,8 +243,8 @@ func ExampleToggleStylesFor() {
 }
 
 // A group under a select-all, which is mixed while only some of its items
-// are checked. Flipped, it checks every item that can be changed: billing
-// can't, so it stays mixed.
+// are checked. Flipping it checks every item that can be changed. Billing
+// can't be changed, so the select-all stays mixed.
 func ExampleNewGroup() {
 	all := control.NewCheckbox("Notify me about")
 	g := control.NewGroup(all,

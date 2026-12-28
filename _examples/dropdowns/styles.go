@@ -10,10 +10,10 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// makes them again when the theme changes; the petals follow the root's
-// theme.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, so that no style is a package global. The
+// model keeps them, and makes them again when the theme changes. The petals
+// follow the root's theme instead.
 type styles struct {
 	theme *style.Theme
 
@@ -27,8 +27,8 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
 	return styles{
 		theme: t,

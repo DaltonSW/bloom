@@ -14,19 +14,21 @@ import (
 )
 
 // Joiner joins the text of the leaves of a selection, read leaf by leaf in
-// order: a leaf beside the last on the same row with a space, as a cell of
-// a table is beside its label, and any other on a line of its own.
+// order. A leaf on the same row as the leaf before it is joined with a
+// space, for example a table cell beside its label. Any other leaf goes on a
+// line of its own.
 type Joiner struct {
 	b       strings.Builder
 	started bool
 	row     int // the last row of the leaf added last
-	// Apart is set for the next leaf to go on a line of its own, such as
-	// one in an item of a list, or after one, whose rows are its own.
+	// Apart is set to put the next leaf on a line of its own. It is for a
+	// leaf in an item of a list, or after one, because the item has its rows
+	// to itself.
 	Apart bool
 }
 
-// Add adds the text of a leaf whose first row is top and last is bottom,
-// after the leaf before it.
+// Add adds the text of a leaf after the leaf before it. top is the leaf's
+// first row, and bottom its last.
 func (j *Joiner) Add(text string, top, bottom int) {
 	if j.started {
 		if top == j.row && !j.Apart {
@@ -39,12 +41,13 @@ func (j *Joiner) Add(text string, top, bottom int) {
 	j.started, j.Apart, j.row = true, false, bottom
 }
 
-// String returns the text joined, without the line breaks at its end.
+// String returns the joined text, without the line breaks at its end.
 func (j *Joiner) String() string { return strings.TrimRight(j.b.String(), "\n") }
 
-// SpanText returns the text of the cells w wide, from from to to in
-// reading order, with the spaces at the end of each row left out, and the
-// rows joined as joins tells, or with line breaks past them.
+// SpanText returns the text of the cells from from to to in reading order,
+// in an area w cells wide. The spaces at the end of each row are left out.
+// Each row is joined to the next by its entry in joins, or by a line break
+// when joins has no entry for it.
 func SpanText(cell func(x, y int) *uv.Cell, w int, from, to image.Point, joins []Join) string {
 	var b strings.Builder
 	for y := from.Y; y <= to.Y; y++ {
@@ -67,8 +70,9 @@ func SpanText(cell func(x, y int) *uv.Cell, w int, from, to image.Point, joins [
 	return b.String()
 }
 
-// RectText returns the text of the cells in area, a line to a row, with
-// the spaces at the end of each, and the empty rows at the end, left out.
+// RectText returns the text of the cells in area, with one line for each
+// row. The spaces at the end of each row, and the empty rows at the end, are
+// left out.
 func RectText(cell func(x, y int) *uv.Cell, area image.Rectangle) string {
 	var b strings.Builder
 	for y := area.Min.Y; y < area.Max.Y; y++ {
@@ -85,8 +89,8 @@ func Corners(p, q image.Point) image.Rectangle {
 	return image.Rect(min(p.X, q.X), min(p.Y, q.Y), max(p.X, q.X)+1, max(p.Y, q.Y)+1)
 }
 
-// Unit is what a selection takes whole: a double click selects words, and
-// a triple click lines.
+// Unit is what a selection extends by. A double click selects whole words,
+// and a triple click whole lines.
 type Unit uint8
 
 const (
@@ -95,7 +99,7 @@ const (
 	UnitLine
 )
 
-// Clicks counts presses quick enough after each other, and near enough, to
+// Clicks counts presses that are close enough together in time and place to
 // be a double or triple click.
 type Clicks struct {
 	unit Unit
@@ -104,15 +108,16 @@ type Clicks struct {
 	time time.Time
 }
 
-// Next reports whether a press at p at now is the next click after the
-// last: on the same row, within slop columns of it, within d after it, and
-// no more than the third.
+// Next reports whether a press at p at time now continues the click before
+// it. The press must be on the same row, within slop columns and within d of
+// the last press. A triple click cannot be continued.
 func (c *Clicks) Next(p image.Point, now time.Time, slop int, d time.Duration) bool {
 	return c.ok && c.at.Y == p.Y && abs(c.at.X-p.X) <= slop && c.unit < UnitLine && now.Sub(c.time) <= d
 }
 
-// Press notes a press at p at now, the next click after the last when
-// next, and returns what it selects.
+// Press records a press at p at time now, and returns the unit it selects.
+// next is whether the press continues the last one, as [Clicks.Next]
+// reports.
 func (c *Clicks) Press(next bool, p image.Point, now time.Time) Unit {
 	unit := UnitCell
 	if next {
@@ -122,10 +127,10 @@ func (c *Clicks) Press(next bool, p image.Point, now time.Time) Unit {
 	return unit
 }
 
-// Reset forgets the presses, for the next to count from one.
+// Reset forgets the presses, so that the next press counts as the first.
 func (c *Clicks) Reset() { c.ok = false }
 
-// Time returns when the last press was.
+// Time returns the time of the last press.
 func (c *Clicks) Time() time.Time { return c.time }
 
 func abs(x int) int {
@@ -135,9 +140,10 @@ func abs(x int) int {
 	return x
 }
 
-// Memo is the text of a selection read last, kept to read it again: for
-// the selection with key, while the stores the text was read from are at
-// the revisions they were. Its storage is kept from one read to the next.
+// Memo keeps the text of the last selection read, so that reading it again
+// is cheap. The text is valid only for the same key, and only while every
+// store it was read from is at the revision it was read at. Memo reuses its
+// storage from one read to the next.
 type Memo[K comparable] struct {
 	ok   bool
 	key  K
@@ -145,14 +151,14 @@ type Memo[K comparable] struct {
 	revs []StoreRev
 }
 
-// StoreRev is a store text was read from, at the revision it was read at.
+// StoreRev is a store that text was read from, at the revision it was read.
 type StoreRev struct {
 	S   *linebuf.Store
 	Rev uint64
 }
 
-// Get returns the text kept for key, and whether it is still the text a
-// read would return.
+// Get returns the text kept for key, and whether it is still what a new read
+// would return.
 func (m *Memo[K]) Get(key K) (string, bool) {
 	if !m.ok || m.key != key {
 		return "", false
@@ -165,21 +171,22 @@ func (m *Memo[K]) Get(key K) (string, bool) {
 	return m.text, true
 }
 
-// Reset forgets the text kept.
+// Reset forgets the kept text.
 func (m *Memo[K]) Reset() {
 	clear(m.revs)
 	*m = Memo[K]{revs: m.revs[:0]}
 }
 
-// Read forgets the text kept, and returns storage to note the stores the
-// next read reads from in, with [NoteStore], for [Memo.Done].
+// Read starts a read, and forgets the kept text. It returns an empty slice
+// that reuses the memo's storage. Add each store that is read from to it
+// with [NoteStore], and pass it to [Memo.Done].
 func (m *Memo[K]) Read() []StoreRev {
 	m.Reset()
 	return m.revs
 }
 
-// Done ends a read, of text for key from the stores in revs, and keeps the
-// text if keep.
+// Done ends a read. text is what was read for key, and revs are the stores
+// it was read from. The text is kept only if keep is set.
 func (m *Memo[K]) Done(key K, text string, revs []StoreRev, keep bool) {
 	if !keep {
 		clear(revs)
@@ -189,8 +196,8 @@ func (m *Memo[K]) Done(key K, text string, revs []StoreRev, keep bool) {
 	*m = Memo[K]{ok: true, key: key, text: text, revs: revs}
 }
 
-// NoteStore adds s, at its revision now, to the stores in revs, unless it
-// is the one added last.
+// NoteStore adds s, at its current revision, to the stores in revs. It does
+// nothing when s is the store added last.
 func NoteStore(revs []StoreRev, s *linebuf.Store) []StoreRev {
 	if len(revs) > 0 && revs[len(revs)-1].S == s {
 		return revs

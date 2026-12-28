@@ -10,16 +10,17 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// panelID names the panel, which the spotlight backdrop lights.
+// panelID names the panel, so that the spotlight backdrop can find it.
 const panelID bloom.ID = "panel"
 
-// panel is the card in the middle of the screen, with tabs for the screen's
-// backdrops, a row of the dialog's, and what the screen's backdrop does.
+// panel is the card in the middle of the screen. It has tabs for the
+// screen's backdrops, a row of names for the dialog's, and a description of
+// the screen's current backdrop.
 type panel struct {
 	st      *styles
-	screens bloom.Child // the tabs of the screen's backdrops
+	screens bloom.Child // the tabs that pick the screen's backdrop
 	about   string      // what the screen's backdrop does
-	backed  int         // index into dialogs
+	backed  int         // the dialog's backdrop, by its index in dialogs
 
 	pickDialog func(i int) tea.Cmd // opens the dialog with backdrop i
 }

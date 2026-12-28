@@ -17,7 +17,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// keyPress returns the key press that s is written as, as a binding is.
+// keyPress returns the key press for s, which is written as in a binding.
 func keyPress(s string) tea.KeyPressMsg {
 	var k tea.KeyPressMsg
 	for {
@@ -62,14 +62,15 @@ func keyPress(s string) tea.KeyPressMsg {
 	return k
 }
 
-// keyLog is what the handlers of a test's layout ran.
+// keyLog records what the handlers of a test's layout ran.
 type keyLog []string
 
 func (l *keyLog) do(b key.Binding, name string) key.Handler {
 	return key.Do(b, func() tea.Cmd { *l = append(*l, name); return nil })
 }
 
-// typed is a text input's handler, taking every key press as text.
+// typed returns the handler of a text input, which takes every key press
+// as text.
 func (l *keyLog) typed(name string) key.Handler {
 	return key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		*l = append(*l, name+":"+msg.String())
@@ -83,14 +84,14 @@ func (l *keyLog) take() []string {
 	return out
 }
 
-// keyHarness is a root with focus, drawing a layout that tests change.
+// keyHarness is a root with a focus that draws a layout the tests change.
 type keyHarness struct {
 	t      *testing.T
 	focus  Focus
 	r      *Root
 	layout func() Child
 	log    keyLog
-	cmds   []tea.Cmd // the commands of waits for sequences, which tests run
+	cmds   []tea.Cmd // the commands of sequence waits, which tests run
 }
 
 func newKeyHarness(t *testing.T, opts ...Option) *keyHarness {
@@ -106,8 +107,8 @@ func (h *keyHarness) draw() {
 	h.r.Render(40, 10, h.layout())
 }
 
-// key presses each of keys, written as bindings are, drawing the layout
-// first, and reports whether the last was used.
+// key presses each of keys, which are written as in bindings. It draws the
+// layout before each one, and reports whether the last key was used.
 func (h *keyHarness) key(keys ...string) bool {
 	h.t.Helper()
 	used := false
@@ -122,16 +123,16 @@ func (h *keyHarness) key(keys ...string) bool {
 	return used
 }
 
-// timeout ends the wait for a sequence, as its tick would.
+// timeout ends the wait for the next key of a sequence, as its tick would.
 func (h *keyHarness) timeout() {
 	h.fire(func(m tea.Msg) bool { _, ok := m.(keyTimeoutMsg); return ok })
 }
 
-// hint ends the delays before hints show.
+// hint ends the delay before hints show.
 func (h *keyHarness) hint() { h.fire(func(m tea.Msg) bool { _, ok := m.(keyHintMsg); return ok }) }
 
-// fire gives the root the messages of the commands kept that is takes,
-// keeping the rest for later.
+// fire runs the kept commands and gives the root those of their messages for
+// which is returns true. It keeps the other messages for later.
 func (h *keyHarness) fire(is func(tea.Msg) bool) {
 	var msgs []tea.Msg
 	var flat func(c tea.Cmd)
@@ -186,8 +187,8 @@ var (
 
 var _ = key.Register([]key.Binding{kbQuit, kbSave, kbHelp, kbKill, kbDown, kbClose, kbTop, kbGo, kbFind, kbBuf, kbDel, kbShow})
 
-// TestKeyBubbles checks that keys go to the focused node, then the nodes it
-// is inside, the innermost binding of a key winning, and that a handler can
+// TestKeyBubbles checks that a key goes to the focused node, then to the
+// nodes around it. The innermost binding of a key wins, and a handler can
 // pass a key on.
 func TestKeyBubbles(t *testing.T) {
 	t.Parallel()
@@ -246,23 +247,24 @@ func TestKeyCapture(t *testing.T) {
 	}
 	h.focus.Set("input")
 
-	// Without capturing, priority bindings beat the input, text or not.
+	// Without a capture, priority bindings come before the input, even
+	// for text.
 	h.key("q", "?", "ctrl+s")
 	h.want("input:q", "help", "save")
 
-	// Capturing text, the input types "?", but ctrl+s still saves.
+	// When it captures text, the input types "?", but ctrl+s still saves.
 	capture = key.CaptureText
 	h.key("q", "?", "ctrl+s")
 	h.want("input:q", "input:?", "save")
 
-	// Capturing everything, it takes ctrl+s too.
+	// When it captures everything, the input takes ctrl+s too.
 	capture = key.CaptureAll
 	h.key("?", "ctrl+s")
 	h.want("input:?", "input:ctrl+s")
 }
 
-// TestKeyCaptureAllPasses checks that a key a capturing node doesn't use
-// goes on, to priority bindings first.
+// TestKeyCaptureAllPasses checks that a key goes on when the capturing node
+// doesn't use it, to priority bindings first.
 func TestKeyCaptureAllPasses(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -291,8 +293,8 @@ func TestKeyModal(t *testing.T) {
 		return Overlay(page, layers...).ID("app").Keys(h.log.do(kbQuit, "quit"), h.log.do(kbKill, "kill"))
 	}
 
-	// Focus left on the page while the dialog is open: keys go to the
-	// dialog.
+	// The focus is left on the page while the dialog is open. Keys go to
+	// the dialog.
 	h.focus.Set("page")
 	h.key("j", "q", "esc", "ctrl+c")
 	h.want("dialog.close", "kill")
@@ -332,7 +334,7 @@ func TestKeySequence(t *testing.T) {
 	h.key("space", "esc")
 	h.want()
 
-	// A key that finishes nothing is a key of its own.
+	// A key that doesn't continue the sequence is handled on its own.
 	h.key("space", "j")
 	h.want("down")
 
@@ -348,17 +350,18 @@ func TestKeySequence(t *testing.T) {
 	h.key("g", "g")
 	h.want("top")
 
-	// "g" is bound too: it waits, then runs once the wait ends.
+	// "g" has a binding of its own. It waits, then runs when the wait ends.
 	h.key("g")
 	h.want()
 	h.timeout()
 	h.want("go")
 
-	// Or when the next key finishes nothing, before that key.
+	// It also runs when the next key doesn't continue the sequence, before
+	// that key does.
 	h.key("g", "j")
 	h.want("go", "down")
 
-	// A wait that ended is not ended again by its old tick.
+	// The old tick of a finished wait doesn't end a new wait.
 	h.key("g")
 	old := h.cmds
 	h.key("g")
@@ -368,8 +371,8 @@ func TestKeySequence(t *testing.T) {
 	h.want()
 }
 
-// TestKeySequenceKeys checks the keys that work while a sequence waits:
-// back, and hints, and the wait without a timeout while hints show.
+// TestKeySequenceKeys checks the keys that work while a sequence waits, back
+// and hint. It also checks that the wait has no timeout while hints are on.
 func TestKeySequenceKeys(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -380,7 +383,7 @@ func TestKeySequenceKeys(t *testing.T) {
 		).ID("app").Keys(h.log.do(kbFind, "find"), h.log.do(deep, "deep"), h.log.do(kbHelp, "help"))
 	}
 
-	// Back drops the last key, and with the only one, the wait.
+	// Back drops the last key. Dropping the only key ends the wait.
 	h.key("space", "g", "backspace")
 	if p := h.r.Pending(); p != "space" {
 		t.Fatalf("back left %q pending, want space", p)
@@ -391,7 +394,8 @@ func TestKeySequenceKeys(t *testing.T) {
 	}
 	h.want()
 
-	// Hints are off: ? finishes nothing, and is a key of its own.
+	// Hints are off, so ? doesn't continue the sequence and is handled on
+	// its own.
 	h.key("space", "?")
 	h.want("help")
 	if h.r.Hinting() {
@@ -404,8 +408,8 @@ func TestKeySequenceKeys(t *testing.T) {
 	if h.r.Hinting() {
 		t.Fatal("hinting before the delay")
 	}
-	// With hints on, the timeout doesn't end the wait, before they show or
-	// after.
+	// With hints on, the timeout doesn't end the wait, whether or not the
+	// hints show yet.
 	h.timeout()
 	if h.r.Pending() != "space" {
 		t.Fatalf("the timeout ended a wait for hints: pending %q", h.r.Pending())
@@ -418,7 +422,7 @@ func TestKeySequenceKeys(t *testing.T) {
 	if h.r.Pending() != "space" {
 		t.Fatalf("the timeout ended a hinted wait: pending %q", h.r.Pending())
 	}
-	// They keep showing as the sequence goes on, and back.
+	// The hints keep showing as the sequence goes on, and when it goes back.
 	h.key("g")
 	if !h.r.Hinting() || h.r.Pending() != "space g" {
 		t.Fatalf("pending %q, hinting %v", h.r.Pending(), h.r.Hinting())
@@ -433,7 +437,7 @@ func TestKeySequenceKeys(t *testing.T) {
 		t.Error("hinting with nothing pending")
 	}
 
-	// ? shows them at once.
+	// ? shows the hints at once.
 	h.cmds = nil
 	h.key("space", "?")
 	h.want()
@@ -445,14 +449,15 @@ func TestKeySequenceKeys(t *testing.T) {
 		t.Fatal("esc didn't end the wait")
 	}
 
-	// A binding on the keys pressed so far still runs as the wait ends.
+	// A binding on the keys pressed so far still runs when the wait ends.
 	h.focus.Set("list")
 	h.cmds = nil
 	h.key("g", "?")
 	h.timeout()
 	h.want("go")
 
-	// SetPending presses keys, as a click does.
+	// SetPending acts as though the keys were pressed. A click in a popup
+	// uses it.
 	h.cmds = h.cmds[:0]
 	h.draw()
 	if h.r.SetPending("space g") == nil || h.r.Pending() != "space g" {
@@ -466,7 +471,7 @@ func TestKeySequenceKeys(t *testing.T) {
 		t.Error("SetPending(\"\") left keys pending")
 	}
 
-	// Zero delay hints at once.
+	// With a delay of zero, hints show at once.
 	h.r.SetKeyHints(0)
 	h.key("space")
 	if !h.r.Hinting() {
@@ -494,8 +499,8 @@ func TestKeySequenceKeysRebind(t *testing.T) {
 	}
 }
 
-// TestKeyWhenShow checks bindings that work only sometimes, and those that
-// are only listed.
+// TestKeyWhenShow checks bindings that work only some of the time, and
+// bindings that are only listed.
 func TestKeyWhenShow(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -522,8 +527,8 @@ func TestKeyWhenShow(t *testing.T) {
 	if len(got) == 0 || got[0].ID != "app" {
 		t.Fatalf("Bindings = %+v", got)
 	}
-	// The inactive binding is listed, as inactive; the disabled and
-	// unbound ones aren't.
+	// The inactive binding is listed as inactive. The disabled and unbound
+	// ones aren't listed.
 	bs := got[0].Bindings
 	if bs[0].ID != "test.delete" || bs[0].Active || bs[1].ID != "test.show" || !bs[1].Active {
 		t.Errorf("Bindings = %+v", bs)
@@ -535,8 +540,8 @@ func TestKeyWhenShow(t *testing.T) {
 	}
 }
 
-// TestKeyRebind checks that a keymap rebinds by ID wherever a binding is,
-// the focus keys too.
+// TestKeyRebind checks that a keymap rebinds a binding by ID wherever it is
+// used, and that it rebinds the focus keys too.
 func TestKeyRebind(t *testing.T) {
 	t.Parallel()
 	km, err := key.NewMap(map[string][]string{"test.down": {"n"}, "focus.next": {"ctrl+n"}})
@@ -562,7 +567,7 @@ func TestKeyRebind(t *testing.T) {
 		t.Errorf("focus.next rebound didn't move the focus: %v", h.focus.Current())
 	}
 
-	// A change to the map is followed.
+	// A later change to the map takes effect.
 	if err = km.Bind("test.down", "m"); err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +576,7 @@ func TestKeyRebind(t *testing.T) {
 }
 
 // TestKeyFocusKeys checks that tab moves the focus and enter presses the
-// focused node, after the layout's bindings.
+// focused node, but only after the layout's bindings had their turn.
 func TestKeyFocusKeys(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -662,10 +667,10 @@ func TestKeyBindings(t *testing.T) {
 	}
 }
 
-// TestKeyBindingsUnnamed checks that a node without an ID that takes keys
-// wherever the focus is, such as a button's own key, is listed with the
-// nearest node around it that has an ID or is on the focus path, in layout
-// order, rather than as a scope of its own.
+// TestKeyBindingsUnnamed checks how a node without an ID is listed when it
+// takes keys wherever the focus is, such as a button with its own key. It
+// doesn't get a scope of its own. It is listed, in layout order, with the
+// nearest node around it that has an ID or is on the focus path.
 func TestKeyBindingsUnnamed(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -702,7 +707,7 @@ func TestKeyBindingsUnnamed(t *testing.T) {
 	}
 }
 
-// TestKeyRun checks that bindings run by ID, as from a command palette.
+// TestKeyRun checks that Run runs bindings by ID, as a command palette does.
 func TestKeyRun(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -746,8 +751,8 @@ func TestFocusPath(t *testing.T) {
 	}
 }
 
-// TestFocusHandleKeys checks that Focus.HandleKey takes both ways of moving
-// the focus.
+// TestFocusHandleKeys checks that Focus.HandleKey handles both tab
+// and shift+tab.
 func TestFocusHandleKeys(t *testing.T) {
 	t.Parallel()
 	var f Focus
@@ -761,8 +766,9 @@ func TestFocusHandleKeys(t *testing.T) {
 	}
 }
 
-// TestKeyBindingsRedraw checks that a layout listing the bindings as it is
-// laid out lists those of the frame drawn, however it changed.
+// TestKeyBindingsRedraw checks a layout that lists the bindings while
+// it is laid out. The list must match the frame drawn, whatever changed
+// the bindings.
 func TestKeyBindingsRedraw(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -794,7 +800,7 @@ func TestKeyBindingsRedraw(t *testing.T) {
 		t.Errorf("a frame with the same bindings = %q, %d draws", got, draws)
 	}
 
-	// Opened as a timer would, with no key.
+	// The dialog opens without a key press, as a timer would open it.
 	open = true
 	if got := frame(); !strings.HasPrefix(got, "dialog") || draws != 2 {
 		t.Errorf("with the dialog open = %q, %d draws", got, draws)
@@ -806,8 +812,8 @@ func TestKeyBindingsRedraw(t *testing.T) {
 }
 
 // TestKeySequenceRevalidates checks that a sequence's fallback runs only if
-// it still works when the wait ends, and that a key after a sequence that
-// nothing takes goes back to the program.
+// it still works when the wait ends. It also checks that a key pressed after
+// a sequence is reported as unused when nothing takes it.
 func TestKeySequenceRevalidates(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -831,8 +837,8 @@ func TestKeySequenceRevalidates(t *testing.T) {
 	h.want("go")
 }
 
-// TestKeyRunsOnce checks that a priority binding that passes a key runs
-// once, and that a sequence passed on goes to the next binding of the node.
+// TestKeyRunsOnce checks that a priority binding that passes a key on runs
+// only once, and that a sequence passed on goes to the node's next binding.
 func TestKeyRunsOnce(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -849,8 +855,8 @@ func TestKeyRunsOnce(t *testing.T) {
 	h.want("top1", "top2")
 }
 
-// TestKeyFocusKeysRouted checks that the focus keys take sequences, and
-// that Run keeps to what keys reach.
+// TestKeyFocusKeysRouted checks that the focus keys can be sequences, and
+// that Run only runs bindings that keys reach.
 func TestKeyFocusKeysRouted(t *testing.T) {
 	t.Parallel()
 	km, err := key.NewMap(map[string][]string{"focus.next": {"g n"}})
@@ -890,8 +896,9 @@ func TestKeyFocusKeysRouted(t *testing.T) {
 	}
 }
 
-// TestKeyBindingsShadow checks what Bindings marks shadowed: not a binding
-// behind one only shown, and one behind the focused node's press.
+// TestKeyBindingsShadow checks which bindings are marked shadowed. A binding
+// behind one that is only shown isn't. A binding behind the press of the
+// focused node is.
 func TestKeyBindingsShadow(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -916,8 +923,8 @@ func TestKeyBindingsShadow(t *testing.T) {
 	}
 }
 
-// TestKeysOnlyPassesMouse checks that a node with only key handlers, such
-// as a clear layer, doesn't take the mouse from what is under it.
+// TestKeysOnlyPassesMouse checks that a node with only key handlers, such as
+// a transparent layer, doesn't keep the mouse from what is under it.
 func TestKeysOnlyPassesMouse(t *testing.T) {
 	t.Parallel()
 	clicked := 0
@@ -933,8 +940,9 @@ func TestKeysOnlyPassesMouse(t *testing.T) {
 	}
 }
 
-// TestKeyBindingsShadowPrefix checks that a sequence whose start a node in
-// an earlier turn takes is listed shadowed, as it never starts.
+// TestKeyBindingsShadowPrefix checks that a sequence is listed as shadowed
+// when an earlier node takes its first key, because the sequence then
+// never starts.
 func TestKeyBindingsShadowPrefix(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -951,8 +959,8 @@ func TestKeyBindingsShadowPrefix(t *testing.T) {
 	h.want("go", "go")
 }
 
-// TestKeyPressFollowsFocus checks that the focused node is pressed only
-// while focus is still on it, after a handler before moved it.
+// TestKeyPressFollowsFocus checks that the focused node isn't pressed when
+// an earlier handler moved the focus away from it.
 func TestKeyPressFollowsFocus(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -968,8 +976,8 @@ func TestKeyPressFollowsFocus(t *testing.T) {
 	h.want()
 }
 
-// TestCheckKeys checks that a frame in which a node binds one key twice
-// fails the test that draws it.
+// TestCheckKeys checks that drawing a frame fails the test when a node binds
+// one key twice.
 func TestCheckKeys(t *testing.T) {
 	t.Parallel()
 	defer func() {
@@ -981,9 +989,10 @@ func TestCheckKeys(t *testing.T) {
 	New().Render(10, 2, Text("list").ID("list").Keys(key.Do(kbDown, run), key.Do(key.New("test.next", "next", "j"), run)))
 }
 
-// TestKeyUnfocusable checks that a node that can't take focus, and isn't in
-// one that can, takes keys wherever the focus is, before the nodes it's in,
-// and only inside the modal layer that's open.
+// TestKeyUnfocusable checks a node that can't take focus and isn't inside
+// one that can. It takes keys wherever the focus is, before the nodes
+// around it do. While a modal layer is open, only such nodes inside the
+// layer take keys.
 func TestKeyUnfocusable(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -1004,22 +1013,23 @@ func TestKeyUnfocusable(t *testing.T) {
 		return Overlay(page, layers...)
 	}
 
-	// With nothing focused, and wherever the focus is, the table takes j
-	// before the app does.
+	// The table takes j before the app does, both with nothing focused and
+	// with the focus elsewhere.
 	h.key("j", "q")
 	h.want("table.down", "quit")
 	h.focus.Set("other")
 	h.key("j")
 	h.want("table.down")
 
-	// A node in one that can take focus works only while that one has it.
+	// A node inside a focusable node takes keys only while the focus is in
+	// that focusable node.
 	h.key("d")
 	h.want()
 	h.focus.Set("input")
 	h.key("d")
 	h.want("inner.delete")
 
-	// Behind a modal layer, it takes no keys.
+	// Behind a modal layer, the table takes no keys.
 	open = true
 	h.focus.Push("dialog")
 	h.key("j", "esc")
@@ -1037,8 +1047,8 @@ func TestKeyUnfocusable(t *testing.T) {
 	}
 }
 
-// TestKeyFuncKeepsCommand checks that the command of a raw handler that
-// didn't use a key still runs, as the key goes on.
+// TestKeyFuncKeepsCommand checks that the command of a raw handler still
+// runs when the handler didn't use the key and the key went on.
 func TestKeyFuncKeepsCommand(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -1062,8 +1072,9 @@ func TestKeyFuncKeepsCommand(t *testing.T) {
 }
 
 // TestKeyUnfocusableOrder checks that a node with keys inside the focused
-// node doesn't keep enter from pressing it, and that a popup that captures
-// every key takes them before the focused node beside it.
+// node doesn't stop enter from pressing the focused node. It also checks
+// that a popup that captures every key takes keys before the focused node
+// beside it.
 func TestKeyUnfocusableOrder(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -1088,10 +1099,10 @@ func TestKeyUnfocusableOrder(t *testing.T) {
 	h.want("menu.close")
 }
 
-// TestKeyRunMatchesRoot checks that key.Run gives a key to one node's
-// handlers as Root.Key does: priority first unless the node captures it,
-// passes, inactive and shown bindings, and the commands of raw handlers
-// that don't use the key.
+// TestKeyRunMatchesRoot checks that key.Run gives a key to the handlers of
+// one node as Root.Key does. It covers priority bindings with and without a
+// capture, passed keys, inactive and shown bindings, and the commands of raw
+// handlers that don't use the key.
 func TestKeyRunMatchesRoot(t *testing.T) {
 	t.Parallel()
 	var log keyLog
@@ -1099,7 +1110,7 @@ func TestKeyRunMatchesRoot(t *testing.T) {
 		return func() tea.Msg { log = append(log, s); return nil }
 	}
 	b := func(id string, keys ...string) key.Binding { return key.New(id, id, keys...) }
-	// A node may bind a key twice only with a When on one of them.
+	// A node may bind a key twice only if one of the bindings has a When.
 	always := func() bool { return true }
 	sets := map[string]func() []key.Handler{
 		"priority": func() []key.Handler {
@@ -1107,7 +1118,7 @@ func TestKeyRunMatchesRoot(t *testing.T) {
 				log.do(b("a", "x"), "a"),
 				log.do(b("p", "x", "y").WithPriority(), "p").When(always),
 				log.do(b("s", "g g", "z"), "s"),
-				log.do(b("w", " q "), "w"), // a single key, as Root.Key splits it
+				log.do(b("w", " q "), "w"), // a single key, because Root.Key splits it at the spaces
 			}
 		},
 		"capture text": func() []key.Handler {
@@ -1147,8 +1158,8 @@ func TestKeyRunMatchesRoot(t *testing.T) {
 		}
 	}
 	for name, hs := range sets {
-		// Not "g", which starts "g g": Root.Key keeps it for the next key,
-		// and key.Run, which keeps nothing, leaves it.
+		// "g" is left out, because it starts "g g". Root.Key keeps it for
+		// the next key. key.Run keeps nothing, so it leaves the key unused.
 		for _, k := range []string{"x", "y", "z", "ctrl+s", "q"} {
 			r := New()
 			r.Render(20, 2, Text("node").Keys(hs()...))
@@ -1169,9 +1180,10 @@ func TestKeyRunMatchesRoot(t *testing.T) {
 	}
 }
 
-// TestKeyBindingsShadowText checks that a binding on text alone, outside a
-// focused node that captures text, is listed shadowed, as it types instead,
-// and that chords and the node's own bindings aren't.
+// TestKeyBindingsShadowText checks bindings on plain text while the focused
+// node captures text. Bindings outside that node are listed as shadowed,
+// because their keys type instead. Bindings on chords and the node's own
+// bindings aren't.
 func TestKeyBindingsShadowText(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -1224,16 +1236,16 @@ func TestKeyBindingsShadowText(t *testing.T) {
 		t.Errorf("q, listed shadowed, ran %v rather than typing", log)
 	}
 
-	// Without the focus, the input captures nothing.
+	// When it isn't focused, the input captures nothing.
 	h.focus.Set("")
 	if shadowed()["test.quit"] {
 		t.Error("q is shadowed with the input unfocused")
 	}
 }
 
-// TestKeyBindingsSwallow checks that the bindings after a key.Swallow, in
-// the order keys go, are listed shadowed, but for priority ones before it,
-// and that it takes their keys.
+// TestKeyBindingsSwallow checks that a key.Swallow takes the keys of the
+// bindings after it, in the order keys go, and that those are listed as
+// shadowed. Priority bindings come before it and still work.
 func TestKeyBindingsSwallow(t *testing.T) {
 	t.Parallel()
 	h := newKeyHarness(t)
@@ -1279,7 +1291,7 @@ func TestKeyBindingsSwallow(t *testing.T) {
 		t.Errorf("ran %v, want the priority binding and the one before the swallow", log)
 	}
 
-	// While it's off, it takes nothing.
+	// While the swallow is off, it takes nothing.
 	swallowing = false
 	if shadowed()["test.quit"] {
 		t.Error("q is shadowed by a swallow that's off")
@@ -1290,7 +1302,7 @@ func TestKeyBindingsSwallow(t *testing.T) {
 	}
 }
 
-// TestRunNext checks that RunNext runs a binding as Root.Update gets its
+// TestRunNext checks that RunNext runs a binding when Root.Update gets its
 // message, in the frame drawn by then.
 func TestRunNext(t *testing.T) {
 	t.Parallel()
@@ -1314,7 +1326,7 @@ func TestRunNext(t *testing.T) {
 	if log := h.log.take(); !slices.Equal(log, []string{"quit"}) {
 		t.Fatalf("RunNext ran %v, want quit", log)
 	}
-	// Another root's message is not its to run.
+	// A root ignores the message of another root.
 	New().Update(msg)
 	if log := h.log.take(); len(log) > 0 {
 		t.Fatalf("another root ran %v", log)

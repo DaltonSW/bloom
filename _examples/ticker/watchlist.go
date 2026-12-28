@@ -13,7 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// listKeys are the watchlist's bindings, on its node.
+// listKeys are the watchlist's bindings, which go on its node.
 type listKeys struct {
 	Up, Down key.Binding
 }
@@ -44,14 +44,16 @@ var stocks = []stock{
 	{"Soylent Nutritional Sciences, Incorporated", 19.48, -1.1},
 }
 
-// watchlist is a row for each stock, which can be clicked. Long names are
-// cut off, except for the selected one, which scrolls. It is built afresh
-// each frame, so its keys move the selection by step, which starts from
-// the model's selection as it is when the key comes, not this frame's.
+// watchlist is a list with a row for each stock, which can be clicked. Long
+// names are cut off, except for the selected one, which scrolls.
+//
+// The model builds a new watchlist each frame, so selected may be out of
+// date by the time a key is pressed. The keys therefore call step, which
+// starts from the model's current selection.
 type watchlist struct {
 	st       *styles
 	keys     *listKeys
-	selected int     // index into stocks
+	selected int     // the selected stock, as an index into stocks
 	phase    float64 // 0 to 1, how far the selected name has scrolled
 
 	pick func(i int) tea.Cmd  // selects stock i

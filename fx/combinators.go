@@ -11,32 +11,38 @@ import (
 	"bloomfx.dev/bloom/canvas"
 )
 
-// The effects in this file wrap another effect, changing the t it sees or
-// the part of the surface it runs on. They are comparable when the effects
-// they wrap are.
+// The effects in this file wrap another effect, and change the t it sees or
+// the part of the surface it runs on. A wrapper is comparable if the effect
+// it wraps is, except for [Ease], which holds a function.
 
-// Stagger splits a surface into rows, or columns, that each run Effect on
-// their own, one after another, such as a list whose items slide in one by
-// one. Part i of n starts at Spread*i/(n-1) of t and runs over the 1-Spread
-// that is left, so the last part ends as t reaches 1.
+// Stagger splits a surface into rows or columns, and runs Effect on each of
+// them, one after another. Use it, for example, for a list whose items slide
+// in one by one.
 //
-// Offsets that Effect sets on a part, as [Slide] does, are applied by moving
-// that part's cells within its own row or column, so a part never leaves
-// its band: Stagger{Effect: Slide{From: Left}, From: Top} has each row of a
-// node slide in from the left, clipped to the node's width. Parts see the
-// node as their viewport, so a slide starts at the node's own edge rather
-// than the screen's. A wide glyph cut by the edge of a column that is being
-// moved is blanked while it moves.
+// Part i of n starts when t reaches Spread*i/(n-1). It then runs over the
+// remaining share of t, which is 1-Spread, so the last part ends as t
+// reaches 1.
+//
+// Effect can move a part by setting an offset, as [Slide] does. Stagger
+// applies the offset by moving the part's cells within its own row or column,
+// so a part never leaves its band. For example,
+// Stagger{Effect: Slide{From: Left}, From: Top} slides each row of a node in
+// from the left, clipped to the node's width. The viewport that a part sees
+// is the node, so a slide starts at the node's own edge rather than
+// the screen's.
+//
+// A wide glyph cut by the edge of a moving column is blanked while the
+// column moves.
 type Stagger struct {
 	Effect Effect
-	// From is where the first part is, and so which parts come first: Top
-	// and Bottom split the surface into rows, Left and Right into columns. A
-	// corner is taken as its top or bottom side, as parts are whole rows or
-	// columns. The zero value is Bottom.
+	// From is the side of the first part, so it decides which parts start
+	// first. Top and Bottom split the surface into rows, and Left and Right
+	// split it into columns. A corner counts as its top or bottom side,
+	// because parts are whole rows or columns. The zero value is Bottom.
 	From Direction
-	// Spread is how much of t is spent starting the parts, from 0 to 1: 0.5
-	// has the last part start as the first is halfway, and 1 has each part
-	// run in an instant. Zero means 0.5.
+	// Spread is how much of t is spent starting the parts, from 0 to 1. At
+	// 0.5, the last part starts as the first one ends. At 1, each part runs
+	// in an instant. Zero means 0.5.
 	Spread float64
 }
 
@@ -87,9 +93,9 @@ func (e Stagger) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Delay runs Effect over part of t, from From to To: before From it sees 0,
-// and after To it sees 1. A zero To means 1. Delays combined in a list of
-// effects run in sequence.
+// Delay runs Effect over the part of t between From and To. Effect sees 0
+// before From, and 1 after To. A zero To means 1. To run several effects in
+// sequence, give each one a Delay and combine them in a list of effects.
 type Delay struct {
 	Effect   Effect
 	From, To float64
@@ -107,9 +113,8 @@ func (e Delay) Apply(s *canvas.Surface, t float64) {
 	e.Effect.Apply(s, windowed(t, e.From, to))
 }
 
-// Reverse runs Effect with 1-t, such as an effect for a node that is leaving
-// while the progress passed to it rises, or a backdrop that weakens as t
-// grows.
+// Reverse runs Effect with 1-t. Use it for a node that is leaving while the
+// progress passed to it rises, or for a backdrop that weakens as t grows.
 type Reverse struct {
 	Effect Effect
 }
@@ -121,13 +126,13 @@ func (e Reverse) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Ease runs Effect with t eased by Easing, such as one of the easings of
-// package anim. A nil Easing leaves t as it is, and 0 and 1 are never eased,
-// so an easing that overshoots, like anim.OutBack, still ends where the
-// effect does.
+// Ease runs Effect with t eased by Easing, for example one of the easings of
+// package anim. A nil Easing leaves t as it is. The values 0 and 1 are never
+// eased, so an easing that overshoots, such as anim.OutBack, still ends where
+// the effect does.
 //
-// A function is not comparable, so a frame that uses Ease is composited
-// again on every frame, even if t has not changed.
+// A function is not comparable, so a frame that uses Ease is composited again
+// every time, even if t has not changed.
 type Ease struct {
 	Effect Effect
 	Easing func(float64) float64
@@ -144,8 +149,8 @@ func (e Ease) Apply(s *canvas.Surface, t float64) {
 	e.Effect.Apply(s, t)
 }
 
-// windowed returns where t is between from and to, clamped to [0, 1]. A
-// window with no length is a step at from.
+// windowed returns how far t is through the window between from and to,
+// clamped to [0, 1]. A window with no length is a step at from.
 func windowed(t, from, to float64) float64 {
 	switch {
 	case t <= from && t < to:

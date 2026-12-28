@@ -21,8 +21,8 @@ func TestHelp(t *testing.T) {
 	h := steep.NewHarness(t, newModel(), demo.Options("help", 100, 20, effects.Mouse())...)
 	beat := func(ms int) { h.Sleep(demo.Hold(time.Duration(ms) * time.Millisecond)) }
 
-	// README.md can't be deleted: its hint says so, and why, under the
-	// pointer.
+	// README.md can't be deleted. Its hint is marked, and says why under
+	// the pointer.
 	h.Wait("⊘ d delete").Wait("s? share")
 	beat(1200)
 	h.Locate(reel.Contains("⊘ d delete")).Hover()
@@ -30,11 +30,11 @@ func TestHelp(t *testing.T) {
 	beat(1400)
 	h.AssertSnapshot(snapshot.WithSuffix("bar"))
 
-	// go.mod can: the footer follows the cursor.
+	// go.mod can be deleted. The footer follows the cursor.
 	h.Key("j").WaitNot("⊘ d delete")
 	beat(800)
 
-	// Asked to confirm, the dialog has its own keys on its border, only as
+	// The confirm dialog shows its own keys on its border, in a bar only as
 	// wide as they are.
 	h.Key("d").Wait("Delete go.mod?").Wait("n cancel")
 	beat(1400)
@@ -42,17 +42,17 @@ func TestHelp(t *testing.T) {
 	h.Key("n").WaitNot("Delete go.mod?").Wait("kept go.mod")
 	beat(600)
 
-	// Sharing hasn't been checked: tried, it works, and its "?" goes.
+	// Sharing hasn't been checked. Trying it works, and its "?" goes away.
 	h.Key("s").Wait("shared go.mod").WaitNot("s? share")
 	beat(1000)
 
-	// Read-only mode blocks every write, and the footer marks them.
+	// Read-only mode blocks every write, and the footer marks those actions.
 	h.Key("o").Wait("◇ e edit")
 	beat(1000)
 	h.Key("o").WaitNot("◇ e edit")
 
-	// Narrowed, the least important hints give way first, ending in
-	// "? more", which lists them.
+	// As the footer narrows, the least important hints are left out first.
+	// The footer then ends in "? more", which lists them.
 	for range 3 {
 		h.Key("[")
 		beat(700)
@@ -60,7 +60,7 @@ func TestHelp(t *testing.T) {
 	h.Wait("footer 35%").Wait("? more")
 	beat(800)
 
-	// ? lists every key, by scope, and closes it again.
+	// ? opens the list of every key, by scope, and closes it again.
 	h.Key("?").Wait("Keys").Wait("Files").Wait("App")
 	beat(1400)
 	h.AssertSnapshot(snapshot.WithSuffix("overlay"))
@@ -79,21 +79,21 @@ func TestHelp(t *testing.T) {
 	h.Key("enter").WaitNot("Keys").Wait("renaming go.mod")
 	beat(1000)
 
-	// A click on a hint runs it, as its key does.
+	// A click on a hint runs its action, as its key does.
 	for range 3 {
 		h.Key("]")
 		beat(300)
 	}
-	// Hints that come back as the footer widens move the rest along, so the
-	// click waits for it to be at its widest.
+	// As the footer widens, hints that come back move the others along, so
+	// wait for its full width before clicking.
 	h.Wait("footer 100%")
 	h.Locate(reel.Contains("y copy path")).LeftClick()
 	h.Wait("copied the path of go.mod")
 	beat(1000)
 
-	// Space is a leader key: a moment after it, the which-key lists what
-	// can follow along the bottom, in groups a key away, and backspace goes
-	// back up.
+	// Space is a leader key. A moment after it, the which-key lists the keys
+	// that can follow, along the bottom, in groups that one more key opens.
+	// Backspace goes back up a level.
 	h.Key("j").Wait("▎ main.go")
 	beat(800)
 	h.Key("space").Wait("+file").Wait("+toggle")
@@ -104,8 +104,8 @@ func TestHelp(t *testing.T) {
 	h.Key("backspace").WaitNot("space › f").Wait("+toggle")
 	beat(1500)
 
-	// Its toggles move it by the files, as a popup, where a click opens a
-	// group, and another runs an action.
+	// A toggle moves the which-key beside the files, as a popup. There, a
+	// click opens a group, and another click runs an action.
 	h.Key("t").Wait("which-key shape")
 	beat(2000)
 	h.Key("w").Wait("which-key shape: popup")
@@ -119,7 +119,8 @@ func TestHelp(t *testing.T) {
 	h.WaitNot("space › f").Wait("copied the path of main.go")
 	beat(1200)
 
-	// Or in columns in the corner, groups first, opened at once with ?.
+	// Another shape puts it in columns in the corner, groups first. ? opens
+	// it at once.
 	h.Key("space").Key("?").Wait("+file")
 	beat(600)
 	h.Key("t").Wait("which-key shape")
@@ -133,7 +134,7 @@ func TestHelp(t *testing.T) {
 	h.Key("esc").WaitNot("toggle")
 	beat(800)
 
-	// The same footer, in each look.
+	// Show the same footer in each look.
 	for _, look := range []string{"plain", "chips", "powerline"} {
 		h.Key("v").Wait("look " + look)
 		beat(1100)

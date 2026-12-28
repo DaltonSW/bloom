@@ -16,7 +16,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// logKeys are the log's bindings, on its viewport.
+// logKeys are the log's bindings, which go on its viewport.
 type logKeys struct {
 	Up, Down, PageUp, PageDown, Top, Bottom, Left, Right key.Binding
 	Wrap, Numbers, Search, Next, Prev, Clear             key.Binding
@@ -41,8 +41,9 @@ func defaultLogKeys() logKeys {
 	}
 }
 
-// searchKeys are the bindings of the query while it is typed, besides the
-// input's. They are a scope of their own, as esc means another thing there.
+// searchKeys are the bindings that work while the query is typed, besides the
+// input's own. They are a separate scope, because esc cancels there but
+// clears the search in the log.
 type searchKeys struct {
 	Cancel key.Binding
 }
@@ -58,10 +59,11 @@ var (
 	_ = key.Register(defaultSearchKeys())
 )
 
-// statusMsg is what the status line says, from the log's handlers.
+// statusMsg is a message for the status line, sent by the log's handlers.
 type statusMsg string
 
-// say returns the command that has the status line say s, or nil for "".
+// say returns a command that shows s on the status line, or nil if s is
+// empty.
 func say(s string) tea.Cmd {
 	if s == "" {
 		return nil
@@ -69,30 +71,31 @@ func say(s string) tea.Cmd {
 	return func() tea.Msg { return statusMsg(s) }
 }
 
-// logview is the log in its pane: the buffer it is kept in, where the
-// viewport showing it is scrolled to and how it draws its lines, and the
-// search that marks it. Its handlers change it, so it is kept and placed by
+// logview shows the log in its pane. It holds the buffer with the log's
+// lines, the viewport's scroll position and settings, and the search whose
+// matches it marks. Its handlers change it, so it is kept and placed by
 // pointer.
 type logview struct {
 	st     styles
-	ui     *bloom.Root // the model's, whose frame has where the viewport is
+	ui     *bloom.Root // the model's Root, whose frame says where the viewport is
 	keys   logKeys
 	search searchKeys
 
 	buf     *bloom.Buffer
-	lines   int // how many lines were written, to number the next
+	lines   int // how many lines were written, which is the index of the next
 	pos     bloom.ViewportPos
 	wrap    bool
 	numbers bool
 
-	query    *input.Text // focused while it's typed, in the status bar
-	term     string      // the query last searched for
+	query    *input.Text // the input in the status bar, focused while the query is typed
+	term     string      // the last query searched for
 	re       *regexp.Regexp
 	found    bloom.Match
 	hasFound bool
 }
 
-// newLogview returns an empty log, at its end.
+// newLogview returns an empty log, scrolled to its end so that it follows new
+// lines.
 func newLogview(ui *bloom.Root) *logview {
 	l := &logview{
 		ui:      ui,
@@ -103,10 +106,10 @@ func newLogview(ui *bloom.Root) *logview {
 		wrap:    true,
 		numbers: true,
 	}
-	// The query takes every key while it's typed, as the app's ctrl+c must
-	// not quit from it: what the input doesn't use, it swallows, so help
-	// leaves the app's keys out meanwhile. Enter finds it, and esc goes back
-	// to the log.
+	// The query takes every key while it is typed, so that the app's ctrl+c
+	// doesn't quit from it. It swallows any key the input doesn't use, so
+	// help leaves out the app's keys meanwhile. Enter runs the search, and
+	// esc goes back to the log.
 	l.query = input.NewText().Prefix("/").
 		OnSubmit(func(input.SubmitMsg) tea.Cmd { return say(l.findQuery()) }).
 		Keys(
@@ -118,7 +121,8 @@ func newLogview(ui *bloom.Root) *logview {
 	return l
 }
 
-// setStyles sets the styles the log is drawn with, of which it keeps a copy.
+// setStyles sets the styles the log is drawn with. The logview keeps a copy
+// of st.
 func (l *logview) setStyles(st styles) *logview {
 	l.st = st
 	l.query.Look(input.Inline)
@@ -136,8 +140,8 @@ func (l *logview) stopSearch() {
 	l.query.Blur()
 }
 
-// preload adds n lines to the log at once. Its lines are colored with its
-// styles, so they must be set first.
+// preload adds n lines to the log at once. The lines are colored with the
+// log's styles, so call setStyles first.
 func (l *logview) preload(n int) {
 	lines := make([]string, n)
 	for i := range lines {
@@ -184,15 +188,16 @@ func (l *logview) Layout(bloom.Context) bloom.Child {
 	return pane
 }
 
-// view is where the viewport is in the frame on screen, which knows how its
-// lines wrapped, for scrolling from.
+// view returns the viewport as it is in the frame on screen, to scroll from.
+// That frame knows how the lines wrapped.
 func (l *logview) view() bloom.ViewportView {
 	v, _ := l.ui.Frame().Viewport(paneLog)
 	return v
 }
 
-// scroll returns a handler that moves the log to where to puts it, from
-// where it is. Back at the end, the log is followed again.
+// scroll returns a handler that calls to with the current view, and moves the
+// log to the position it returns. When the log gets back to its end, the
+// status line says that it is followed again.
 func (l *logview) scroll(to func(v bloom.ViewportView) bloom.ViewportPos) func() tea.Cmd {
 	return func() tea.Cmd {
 		following := l.pos.AtEnd()
@@ -204,7 +209,7 @@ func (l *logview) scroll(to func(v bloom.ViewportView) bloom.ViewportPos) func()
 	}
 }
 
-// handlers are the log's bindings. While the query is typed, its input
+// handlers returns the log's bindings. While the query is typed, its input
 // takes every key first.
 func (l *logview) handlers() []key.Handler {
 	k, idle := l.keys, func() bool { return !l.query.Focused() }
@@ -233,8 +238,8 @@ func (l *logview) handlers() []key.Handler {
 	}
 }
 
-// findQuery ends the query, and finds its first match, returning what the
-// status line says of it.
+// findQuery stops typing the query, and moves to its first match. It returns
+// a message for the status line.
 func (l *logview) findQuery() string {
 	l.stopSearch()
 	re, err := regexp.Compile("(?i)" + l.query.Value())
@@ -245,9 +250,10 @@ func (l *logview) findQuery() string {
 	return l.find(l.view(), true)
 }
 
-// find moves to the next match of the search, or the one before, from the
-// last one found, or from the top of v, wrapping around the log. It
-// returns what the status line says of it, or nothing without a search.
+// find moves to the next match of the search if forward is true, or to the
+// previous one if not. It starts from the last match found, or from the top
+// of v if there is none, and wraps around the log. It returns a message for
+// the status line, or "" if there is no search.
 func (l *logview) find(v bloom.ViewportView, forward bool) string {
 	if l.re == nil {
 		return ""
@@ -279,8 +285,8 @@ func (l *logview) find(v bloom.ViewportView, forward bool) string {
 	return fmt.Sprintf("%q on line %d%s", l.term, found.Line+1, wrapped)
 }
 
-// marks marks every match of the search in a line, and the one found in
-// another style.
+// marks returns a mark for every match of the search in a line. The match
+// found last has a different style.
 func (l *logview) marks(line int, text string) []bloom.Mark {
 	locs := l.re.FindAllStringIndex(text, -1)
 	marks := make([]bloom.Mark, len(locs))
@@ -301,13 +307,14 @@ const (
 	debug = "DEBUG"
 )
 
-// reset ends the style a log line's stamp or level starts.
+// reset is the escape sequence that ends the style of a log line's timestamp
+// or level.
 const reset = "\x1b[m"
 
-// order is the levels of the log's lines, in turn.
+// order holds the levels that the log's lines cycle through.
 var order = []string{info, info, debug, info, warn, info, info, fail, debug, info, info, info, warn}
 
-// logLine is line i of a made-up server log.
+// logLine returns line i of a made-up server log.
 func (l *logview) logLine(i int) string {
 	at := time.Date(2026, 11, 8, 14, 0, 0, 0, time.UTC).Add(time.Duration(i) * 137 * time.Millisecond)
 	level := order[i%len(order)]

@@ -11,7 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Keys are the window manager's bindings, for the window in front.
+// Keys are the window manager's bindings, which act on the window in front.
 type Keys struct {
 	Cycle                        key.Binding
 	Left, Right, Up, Down        key.Binding
@@ -19,9 +19,10 @@ type Keys struct {
 	Maximize, Minimize, Close    key.Binding
 }
 
-// DefaultKeys returns the window manager's bindings: tab brings the next
-// window to the front, the arrows move the window in front, and shift with
-// the arrows resizes it; f maximizes it, m minimizes it, and w closes it.
+// DefaultKeys returns the window manager's default bindings. Tab brings the
+// next window to the front. The others act on the window in front: the arrows
+// move it, shift with the arrows resizes it, f maximizes it, m minimizes it,
+// and w closes it.
 func DefaultKeys() Keys {
 	return Keys{
 		Cycle:    key.New("wm.cycle", "next window", "tab"),
@@ -39,19 +40,20 @@ func DefaultKeys() Keys {
 	}
 }
 
-// Registered on their own, as the window manager's scope.
+// The bindings are registered here, separately from the desktop's, because
+// the window manager is a scope of its own.
 var _ = key.Register(DefaultKeys())
 
 // Keys returns the window manager's bindings, for help and hints.
 func (m *Manager) Keys() Keys { return m.keys }
 
-// active reports whether the window manager's keys work: see
-// [Manager.Active].
+// active reports whether the window manager's keys work. They do unless
+// [Manager.Active] says otherwise.
 func (m *Manager) active() bool { return m.Active == nil || m.Active() }
 
-// handlers are the key handlers of window w, the one in front, which go on
-// its layer. A layer can't take focus, so it takes keys wherever the focus
-// is, before the desktop's own.
+// handlers returns the key handlers of window w, the one in front, for its
+// layer. A layer can't take focus, so its handlers get keys wherever the
+// focus is, before the desktop's own handlers do.
 func (m *Manager) handlers(w *Window) []key.Handler {
 	k := &m.keys
 	on := func(b key.Binding, fn func(w *Window) tea.Cmd) key.Handler {

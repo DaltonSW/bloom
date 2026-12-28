@@ -93,7 +93,8 @@ func TestSpotlight(t *testing.T) {
 		if got := rgba(s.Cell(0, 0).Style.Fg); got != black {
 			t.Fatalf("beyond the soft edge is %v, want fully dimmed", got)
 		}
-		// Horizontal distances are half: two columns away is one row away.
+		// Horizontal distances count for half, so two columns away is the
+		// same as one row away.
 		if a, b := rgba(s.Cell(5, 2).Style.Fg), rgba(s.Cell(7, 1).Style.Fg); a != b {
 			t.Fatalf("2 columns away is %v, 1 row away is %v", a, b)
 		}
@@ -119,7 +120,7 @@ func BenchmarkSpotlightFullScreen(b *testing.B) {
 	e := Spotlight{Rect: image.Rect(60, 20, 120, 40), Soft: 8}
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		// The frame is dimmed further each time, which costs the same.
+		// The frame gets dimmer each time, but the cost stays the same.
 		e.Apply(frame.Region(frame.Bounds(), env, mixer), float64(i%30)/30)
 	}
 }

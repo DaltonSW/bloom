@@ -14,8 +14,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// brailleFrame returns a region over all of text, drawn in sgr, such as
-// "38;2;255;255;255" for white glyphs on no background.
+// brailleFrame returns a region over all of text, drawn in the style sgr. For
+// example, "38;2;255;255;255" gives white glyphs on no background.
 func brailleFrame(text, sgr string) *canvas.Surface {
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
@@ -62,9 +62,9 @@ func TestBraille(t *testing.T) {
 		if got := row(s, 1); !strings.HasPrefix(got, "  ") || got[2] == ' ' || !strings.HasSuffix(got, "   ") {
 			t.Fatalf("blanks moved: %q", got)
 		}
-		// Dots take the gray of their color, faded toward the terminal's
-		// background, black, 0.65 of the way by default; unset backgrounds
-		// stay unset.
+		// Dots take the gray of their color. By default it is faded 0.65 of
+		// the way toward the terminal's background, which is black here.
+		// Unset backgrounds stay unset.
 		c := s.Cell(0, 0)
 		if got := rgba(c.Style.Fg); got.R != got.G || got.G != got.B || got.R == 0 || got.R > 40 {
 			t.Fatalf("dots are %v, want a dark gray", got)
@@ -150,12 +150,12 @@ func TestBraille(t *testing.T) {
 		if turned < 60 || turned > 140 {
 			t.Fatalf("t=0.4 turned %d of 200 cells", turned)
 		}
-		// Scattered rather than swept: turned and unturned cells are mixed
-		// along the row, where a wipe would make two runs of them.
+		// Cells turn in a scattered order, so turned and unturned cells are
+		// mixed along the row. A wipe would make only two runs of them.
 		if runs < 20 {
 			t.Fatalf("t=0.4 turned cells in %d runs: %q", runs, row(s, 0))
 		}
-		// All of them by 0.85, as Braille's doc says.
+		// All cells have turned by t=0.85, as Braille's doc says.
 		s = brailleFrame(strings.Repeat("x", 200), whiteText)
 		Braille{Seed: 3}.Apply(s, 0.85)
 		if got := row(s, 0); strings.Contains(got, "x") {
@@ -186,7 +186,8 @@ func TestBraille(t *testing.T) {
 				}
 			}
 			// White glyphs fade to a brighter gray than any of these
-			// backgrounds.
+			// backgrounds, so a dark gray means that the dots take
+			// the background's.
 			if fg := rgba(s.Cell(0, 0).Style.Fg); (fg.R < 60) != tt.filled {
 				t.Errorf("%s: dots are %v, filled %v", tt.name, fg, tt.filled)
 			}
@@ -223,8 +224,8 @@ func TestBraillePatterns(t *testing.T) {
 			t.Errorf("%q has no dots", c)
 		}
 	}
-	// Ascenders reach the top row, descenders the bottom one, and the rest
-	// of the lowercase letters neither.
+	// Ascenders reach the top row, and descenders reach the bottom one. The
+	// other lowercase letters reach neither.
 	top, bottom := dots(2, 0, 0), dots(2, 3, 3)
 	for c := byte('a'); c <= 'z'; c++ {
 		d := asciiDots[c]
@@ -240,7 +241,8 @@ func TestBraillePatterns(t *testing.T) {
 }
 
 func BenchmarkBraille(b *testing.B) {
-	// Half the rows on a background that stands out, to be filled.
+	// Half of the rows are on a background that stands out, so they
+	// are filled.
 	text := strings.Repeat("│ The quick brown fox jumps over the lazy dog ▀▄ 0123 ─┼─ │\n"+
 		"\x1b[48;2;60;40;90m│ The quick brown fox jumps over the lazy dog ▀▄ 0123 ─┼─ │\x1b[m\n", 20)
 	src := canvas.Parse(strings.TrimSuffix(text, "\n"), ansi.GraphemeWidth)

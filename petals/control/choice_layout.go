@@ -18,13 +18,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// optionState is what's happening to an option as it's drawn.
+// optionState holds what decides an option's look when it's drawn. off is
+// set for an option that is disabled only because the whole choice is.
 type optionState struct {
 	chosen, disabled, off, focused, hovered bool
 }
 
-// stateOf returns option i's state, with the keyboard's focus on the
-// option at cursor, if focused is set.
+// stateOf returns option i's state. If focused is set, the keyboard's focus
+// is on the option at cursor.
 func (c *Choice[T]) stateOf(i, cursor int, focused bool) optionState {
 	o := c.opts[i]
 	return optionState{
@@ -36,14 +37,16 @@ func (c *Choice[T]) stateOf(i, cursor int, focused bool) optionState {
 	}
 }
 
-// Layout implements [bloom.Child]: the options, laid out as the styles'
-// [ChoiceLook] says, down or across, at their own size, however much room
-// they're given, but for the details of radios and cards laid out down,
-// which wrap to it. It doesn't change the choice; the handlers it makes
-// do, when they run.
+// Layout implements [bloom.Child]. It lays the options out as the
+// [ChoiceLook] of the styles says, down or across. They keep their own size
+// however much room they're given, except that the details of radios and
+// cards laid out down wrap to the room.
+//
+// Layout doesn't change the choice. The handlers it makes do, when they run.
 func (c *Choice[T]) Layout(ctx bloom.Context) bloom.Child {
 	st := c.styles.In(ctx)
-	// With none chosen, the focus is on the option the next key chooses.
+	// With none chosen, the focus is drawn on the first option that can
+	// be chosen.
 	focused := drawfocus.Visible(ctx, c.Focused(), c.focus)
 	cursor := c.chosen
 	if cursor < 0 {
@@ -63,16 +66,19 @@ func (c *Choice[T]) Layout(ctx bloom.Context) bloom.Child {
 	switch {
 	case c.disabled:
 	case c.focus != nil:
-		// A click focuses it, with the model's focus: the Root moves that
-		// as the button goes down, and gives it keys while it has it.
+		// With the model's focus, the Root moves the focus to this node when
+		// the mouse button goes down on it, and gives it keys while it has
+		// the focus.
 		node = node.Keys(c.handlers(&st)...).Focusable()
 	case c.focused:
-		// Without the model's focus, the node can't take it, so it takes
-		// keys wherever the focus is: only while the choice is focused.
+		// Without the model's focus, the node can't take focus, so it would
+		// get keys wherever the focus is. It's given keys only while the
+		// choice is focused.
 		node = node.Keys(c.handlers(&st)...)
 	}
-	// At its own size both ways, as rows and columns stretch what's in
-	// them the other way, with the error under it.
+	// Rows and columns stretch their children across, so a row inside a
+	// column keeps the options at their own size both ways. The error goes
+	// under them.
 	rows := []bloom.Child{bloom.Auto(bloom.Row(node))}
 	if c.ShowsErr() {
 		msg := c.Err().Error()
@@ -84,8 +90,8 @@ func (c *Choice[T]) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Column(rows...)
 }
 
-// events gives an option's node its click, its pointer, and the tooltip
-// saying why it can't be chosen.
+// events returns the mouse handlers of option i's node: choosing it on a
+// click, and tracking the pointer over it.
 func (c *Choice[T]) events(i int) []on.Handler {
 	if c.disabled {
 		return nil
@@ -104,8 +110,9 @@ func (c *Choice[T]) events(i int) []on.Handler {
 	}
 }
 
-// why is option i's tooltip, saying why it can't be chosen, and whether
-// it's open, after a click or its key.
+// why returns option i's tooltip, which says why it can't be chosen. It also
+// reports whether the tooltip is held open, after a click on the option or a
+// press of its key.
 func (c *Choice[T]) why(i int) (string, bool) {
 	if c.disabled || !c.opts[i].Disabled {
 		return "", false
@@ -113,8 +120,8 @@ func (c *Choice[T]) why(i int) (string, bool) {
 	return c.opts[i].Why, c.pinnedAt(i)
 }
 
-// labelParts is option i's label, cut either side of its key's letter,
-// which is drawn over in the styles' Mnemonic.
+// labelParts returns option i's label, split around its key's letter. The
+// letter is drawn in the Mnemonic style.
 func (c *Choice[T]) labelParts(i int, st *ChoiceStyles) []part {
 	o := c.opts[i]
 	m := mnemonicIn(o.Label, o.Key)
@@ -124,7 +131,7 @@ func (c *Choice[T]) labelParts(i int, st *ChoiceStyles) []part {
 	return []part{{s: o.Label[:m.at]}, {s: o.Label[m.at:m.end], over: &st.Mnemonic}, {s: o.Label[m.end:]}}
 }
 
-// label draws option i's label in lk, its key's letter marked.
+// label draws option i's label in lk, with its key's letter marked.
 func (c *Choice[T]) label(i int, st *ChoiceStyles, lk OptionLook) string {
 	var sb strings.Builder
 	for _, p := range c.labelParts(i, st) {
@@ -143,8 +150,8 @@ func (c *Choice[T]) list(st *ChoiceStyles, cursor int, focused bool) bloom.Child
 		indent = markW + 1
 	}
 
-	// Cards are all as wide as the widest, across; down, the column
-	// stretches them to it.
+	// Laid out across, every card is made as wide as the widest. Laid out
+	// down, the column stretches them to it.
 	across := c.isAcross(st)
 	cardW := 0
 	if st.Look == Cards && across {
@@ -192,13 +199,14 @@ func (c *Choice[T]) list(st *ChoiceStyles, cursor int, focused bool) bloom.Child
 		items = append(items, item)
 	}
 	if across {
-		// Too many for the room, they wrap onto more rows.
+		// Wrap moves the items onto more rows when there are too many for
+		// the room.
 		return bloom.Wrap(items...).Gap(st.Gap, 0)
 	}
 	return bloom.Column(items...)
 }
 
-// widest is the width of the widest line of s.
+// widest returns the width of the widest line of s.
 func widest(s string) int {
 	w := 0
 	for line := range strings.SplitSeq(s, "\n") {
@@ -207,11 +215,12 @@ func widest(s string) int {
 	return w
 }
 
-// bar lays out segments: one bar between its ends, the thumb drawn over
-// the cells it's on, as it slides between them.
+// bar lays out segments as one bar between its two ends. The thumb is
+// drawn over the cells it's on, which can be parts of two segments while
+// it slides.
 func (c *Choice[T]) bar(st *ChoiceStyles, cursor int, focused bool) bloom.FlexNode {
 	xs, _ := c.segments(st)
-	// The thumb's cells, [t0, t1).
+	// The thumb covers cells [t0, t1).
 	t0, t1 := -1, -1
 	var thumb lipgloss.Style
 	if x, w, ok := c.thumb(st); ok {
@@ -231,8 +240,9 @@ func (c *Choice[T]) bar(st *ChoiceStyles, cursor int, focused bool) bloom.FlexNo
 			paint(&sb, part{s: strings.Repeat(" ", st.Gap), pad: true}, xs[i]-st.Gap, t0, t1, thumb, ink(st.Idle))
 			parts = append(parts, bloom.Text(sb.String()).NoWrap())
 		}
-		// Out from under the thumb, the option chosen is drawn as any
-		// other, as the thumb slides to it.
+		// Draw the chosen option as any other here. paint draws the thumb's
+		// style over the cells the thumb covers, which may not be this
+		// option's while it slides.
 		s := c.stateOf(i, cursor, focused)
 		s.chosen = false
 		lk := st.look(s)
@@ -265,9 +275,9 @@ func (c *Choice[T]) bar(st *ChoiceStyles, cursor int, focused bool) bloom.FlexNo
 	return bloom.Row(parts...)
 }
 
-// cycle lays out the option chosen alone, between its arrows, which step
-// to the one before or after it. It's as wide as the widest option, its
-// label in the middle, so the arrows stay put.
+// cycle lays out the chosen option alone, between arrows that step to the
+// option before or after it. It's as wide as the widest option, with the
+// label centered, so that the arrows don't move.
 func (c *Choice[T]) cycle(st *ChoiceStyles, focused bool) bloom.Child {
 	w := 0
 	for _, o := range c.opts {
@@ -305,12 +315,13 @@ func (c *Choice[T]) cycle(st *ChoiceStyles, focused bool) bloom.Child {
 	return bloom.Row(parts...).Gap(st.Gap)
 }
 
-// paint draws p, whose first cell is x from the bar's start, in in where
-// it's in cells [t0, t1), and in out elsewhere.
+// paint draws p, whose first cell is x cells from the start of the bar.
+// The parts of p in cells [t0, t1) are drawn in the style in, and the rest
+// in out.
 func paint(sb *strings.Builder, p part, x, t0, t1 int, in, out lipgloss.Style) {
 	w := ansi.StringWidth(p.s)
-	// Where the run is cut, relative to its start: at the thumb's edges
-	// inside it.
+	// cuts holds where to split p, relative to its start: its two ends, and
+	// any edge of the thumb between them.
 	cuts := []int{0}
 	for _, t := range []int{t0, t1} {
 		if t > x && t < x+w {

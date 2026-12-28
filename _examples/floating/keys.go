@@ -6,8 +6,8 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings. Quit goes on the outermost node, so
-// it works wherever the focus is, and the rest on what they move: the
+// keys are the app's own bindings. Quit goes on the outermost node, so it
+// works wherever the focus is. The others go on the node they act on: the
 // list's on the list, and the completions' on the command line.
 type keys struct {
 	Quit     key.Binding
@@ -29,5 +29,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

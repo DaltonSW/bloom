@@ -74,8 +74,8 @@ func TestKbd(t *testing.T) {
 	}
 }
 
-// TestKbdChipsDegrade checks that keycaps take brackets where their fill
-// can't show, so a key still reads as one with 16 colors or none.
+// TestKbdChipsDegrade checks that keycaps get brackets where their fill
+// can't show, so that a key is still recognizable with 16 colors or none.
 func TestKbdChipsDegrade(t *testing.T) {
 	t.Parallel()
 	for _, d := range []style.Depth{style.DepthTrue, style.Depth256, style.Depth16, style.DepthNone} {
@@ -96,8 +96,8 @@ func TestKbdChipsDegrade(t *testing.T) {
 	}
 }
 
-// TestKbdStates checks that keys show the state of what they're part of,
-// at every depth, without changing the text drawn.
+// TestKbdStates checks that keys show the state of what they're part of, at
+// every color depth, without changing the text drawn.
 func TestKbdStates(t *testing.T) {
 	t.Parallel()
 	looks := map[string]func(style.Scope, style.State) Kbd{"chips": Chips, "brackets": Brackets, "bare": Bare}

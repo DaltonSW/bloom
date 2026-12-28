@@ -16,8 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
-// lines.
+// show draws c without styles, and trims the spaces at the end of each line.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
 	for i, line := range lines {
@@ -26,9 +25,9 @@ func show(c bloom.Child, w, h int) string {
 	return strings.Join(lines, "\n")
 }
 
-// Items have children, which make them branches, and can have an icon in a
-// tone, a detail after their text, and a hint at the right edge. Guides draw
-// how each row hangs from its parent.
+// Items with children are branches. An item can have an icon in a tone, a
+// detail after its text, and a hint at the right edge. Guides show which
+// parent each row hangs from.
 func Example() {
 	files := tree.New(tree.Items{
 		{Key: "app", Text: "app/", Children: tree.Items{
@@ -51,8 +50,9 @@ func Example() {
 	//     ◆ go.mod
 }
 
-// The guides come in four styles: square lines, lines with a rounded last
-// corner, arrows only, and the indent alone.
+// The guides come in four styles. This draws lines with a rounded last
+// corner, then arrows only, then the indent alone. The fourth, the default,
+// is square lines.
 func ExampleStylesFor() {
 	items := tree.Items{
 		{Key: "eu", Text: "eu-west", Children: tree.Items{{Key: "api-1", Text: "api-1"}, {Key: "api-2", Text: "api-2"}}},
@@ -79,9 +79,9 @@ func ExampleStylesFor() {
 	//   us-east
 }
 
-// A Lazy branch's children are read once it's expanded: OnLoad asks for
-// them, and the branch shows they're loading until Loaded says they're
-// read, or why they couldn't be, which r tries again.
+// The children of a Lazy branch are read once it's expanded. OnLoad asks for
+// them, and the branch shows that they're loading until Loaded says they
+// were read, or why they couldn't be. After a failure, r tries again.
 func ExampleModel_OnLoad() {
 	src := tree.Items{{Key: "vendor", Text: "vendor/", Lazy: true}, {Key: "go.mod", Text: "go.mod"}}
 	var asked string
@@ -110,8 +110,8 @@ func ExampleModel_OnLoad() {
 	//     go.mod
 }
 
-// A filter shows the items whose text matches, with their ancestors, which
-// open to show them; clearing it puts back what was expanded.
+// A filter shows the items whose text matches, with their ancestors expanded
+// to show them. Clearing it puts back what was expanded.
 func ExampleModel_Filter() {
 	files := tree.New(tree.Items{
 		{Key: "api", Text: "api/", Children: tree.Items{

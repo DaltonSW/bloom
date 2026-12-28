@@ -23,9 +23,9 @@ func lastLine(s string) string {
 	return lines[len(lines)-1]
 }
 
-// run runs cmd, and what it sends, through the root's Update, so a command
-// that sends it a message, as [bloom.Root.RunNext]'s does, is handled as a
-// program would.
+// run runs cmd, and gives the messages it sends to the root's Update, as a
+// program would. A command that sends the root a message, such as the one
+// from [bloom.Root.RunNext], is therefore handled.
 func (a *testApp) run(cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -37,8 +37,7 @@ func (a *testApp) run(cmd tea.Cmd) {
 		}
 		return
 	}
-	// The frame is drawn between a message and the next, as a program
-	// draws it.
+	// Draw a frame between one message and the next, as a program does.
 	a.render(80, 20)
 	a.run(a.ui.Update(msg))
 }
@@ -53,7 +52,8 @@ func TestBarLists(t *testing.T) {
 		t.Fatalf("bar:\n got %q\nwant %q", got, want)
 	}
 
-	// Delete works only with a file selected: without one, it's left out.
+	// Delete works only while a file is selected, so without one it's
+	// left out.
 	a.sel = false
 	if bar := lastLine(strip(a.render(120, 3))); strings.Contains(bar, "delete") {
 		t.Fatalf("an inactive binding is in the bar: %q", bar)
@@ -104,7 +104,8 @@ func TestBarDrops(t *testing.T) {
 	}
 }
 
-// With no toggle, a bar that leaves hints out ends with "…".
+// TestBarNoToggle checks that without the toggle, a bar that leaves hints
+// out ends with "…".
 func TestBarNoToggle(t *testing.T) {
 	t.Parallel()
 
@@ -139,7 +140,8 @@ func TestHints(t *testing.T) {
 	}
 }
 
-// The bar follows a rebinding, as the keys do.
+// TestBarRebound checks that the bar shows a rebound key, and that only the
+// new key works.
 func TestBarRebound(t *testing.T) {
 	t.Parallel()
 
@@ -180,7 +182,8 @@ func TestOverlay(t *testing.T) {
 		}
 	}
 
-	// Typing filters, by label or key: "q" types, rather than quitting.
+	// Typing filters by label or key. "q" goes into the filter rather
+	// than quitting.
 	for _, k := range []string{"q", "u"} {
 		a.run(a.press(k))
 	}
@@ -189,14 +192,15 @@ func TestOverlay(t *testing.T) {
 		t.Fatalf("filtering for %q:\n%s\nran %v", "qu", out, a.ran)
 	}
 
-	// Enter runs the first match, once the overlay has closed.
+	// Enter runs the first match, after the overlay has closed.
 	a.run(a.press("enter"))
 	if a.keys.IsOpen() || !slices.Equal(a.ran, []string{"app.quit"}) {
 		t.Fatalf("enter: open %v, ran %v", a.keys.IsOpen(), a.ran)
 	}
 }
 
-// A query that is a key runs that key's binding, over labels that match.
+// TestOverlayRunsKey checks that a query that is exactly a key runs that
+// key's binding, even if the label of an earlier one matches.
 func TestOverlayRunsKey(t *testing.T) {
 	t.Parallel()
 
@@ -204,7 +208,7 @@ func TestOverlayRunsKey(t *testing.T) {
 	a.render(80, 20)
 	a.run(a.press("?"))
 	a.render(80, 20)
-	a.run(a.press("d")) // "down" has a d too, and comes first
+	a.run(a.press("d")) // "down" has a d too, and is listed first
 	a.render(80, 20)
 	a.run(a.press("enter"))
 	if !slices.Equal(a.ran, []string{"files.delete"}) {
@@ -212,7 +216,8 @@ func TestOverlayRunsKey(t *testing.T) {
 	}
 }
 
-// Esc clears the filter, and then closes the overlay.
+// TestOverlayEsc checks that esc clears the filter first, and then closes
+// the overlay.
 func TestOverlayEsc(t *testing.T) {
 	t.Parallel()
 
@@ -233,8 +238,8 @@ func TestOverlayEsc(t *testing.T) {
 	}
 }
 
-// The overlay lists what doesn't work now, dimmed, as unavailable, and
-// doesn't run it.
+// TestOverlayInactive checks that the overlay lists a binding that doesn't
+// work now, marked as unavailable, and that enter doesn't run it.
 func TestOverlayInactive(t *testing.T) {
 	t.Parallel()
 
@@ -251,8 +256,8 @@ func TestOverlayInactive(t *testing.T) {
 	}
 }
 
-// The overlay scrolls when its keys don't fit, and no further than their
-// end.
+// TestOverlayScrolls checks that the overlay scrolls when its keys don't
+// fit, and stops at their end.
 func TestOverlayScrolls(t *testing.T) {
 	t.Parallel()
 
@@ -303,8 +308,8 @@ func TestScopeName(t *testing.T) {
 	}
 }
 
-// The toggle closes the overlay while its filter is empty, and types into
-// it once it has text.
+// TestOverlayToggleCloses checks that the toggle closes the overlay while
+// the filter is empty, and is typed into the filter once it has text.
 func TestOverlayToggleCloses(t *testing.T) {
 	t.Parallel()
 
@@ -327,8 +332,9 @@ func TestOverlayToggleCloses(t *testing.T) {
 	}
 }
 
-// While the overlay is open, the bar lists its keys, but not the filter's
-// editing or the scrolling, which go without saying, nor ? once it types.
+// TestBarWhileOpen checks that the bar lists the overlay's keys while it's
+// open. The filter's editing keys and the scrolling keys are hidden, and so
+// is ? once the filter would type it.
 func TestBarWhileOpen(t *testing.T) {
 	t.Parallel()
 
@@ -344,8 +350,9 @@ func TestBarWhileOpen(t *testing.T) {
 	}
 }
 
-// In a slot sized by its content, such as a box's edge, the bar takes only
-// what its hints need, and gives way where they don't fit.
+// TestBarNatural checks that in a slot sized by its content, such as a box's
+// edge, the bar takes only the width its hints need, and leaves hints out if
+// they don't fit.
 func TestBarNatural(t *testing.T) {
 	t.Parallel()
 
@@ -377,8 +384,8 @@ func TestBarNatural(t *testing.T) {
 	}
 }
 
-// The binding the bar ends with is annotated too: one with Bar false
-// leaves it out.
+// TestBarMoreAnnotated checks that the binding the bar ends with is
+// annotated too, and is left out if that makes it Secondary.
 func TestBarMoreAnnotated(t *testing.T) {
 	t.Parallel()
 
@@ -401,9 +408,8 @@ func TestBarMoreAnnotated(t *testing.T) {
 	}
 }
 
-// Bindings of a group are one hint, of their keys and the group's label,
-// where the first of them was, and each key runs its own binding when
-// clicked.
+// TestBarGroup checks that the bindings of a group are shown as one hint
+// with their keys and the group's label, in the place of the first of them.
 func TestBarGroup(t *testing.T) {
 	t.Parallel()
 
@@ -426,13 +432,13 @@ func TestBarGroup(t *testing.T) {
 		t.Fatalf("group: %+v", g)
 	}
 
-	// The member that doesn't work now is left out of it.
+	// A member that doesn't work now is left out of the group's hint.
 	a.sel = false
 	if bar := lastLine(strip(a.render(120, 3))); !strings.HasPrefix(bar, "up/down move · ") {
 		t.Fatalf("bar without delete: %q", bar)
 	}
 
-	// Annotate can take one out of its group.
+	// Annotate can take a binding out of its group.
 	a.annotate(func(h *Hint) {
 		if h.ID == "files.down" {
 			h.Group = ""
@@ -442,14 +448,15 @@ func TestBarGroup(t *testing.T) {
 		t.Fatalf("bar with down ungrouped: %q", bar)
 	}
 
-	// The overlay lists each on its own.
+	// The overlay lists each member on its own.
 	a.ui.Run(DefaultKeyMap().Toggle.ID)
 	if view := strip(a.render(120, 20)); strings.Contains(view, "move") {
 		t.Fatalf("the overlay joins a group:\n%s", view)
 	}
 }
 
-// A secondary binding is left to the overlay, but where Annotate shows it.
+// TestBarSecondary checks that a secondary binding is left to the overlay,
+// unless Annotate makes the bar show it.
 func TestBarSecondary(t *testing.T) {
 	t.Parallel()
 
@@ -473,7 +480,8 @@ func TestBarSecondary(t *testing.T) {
 	}
 }
 
-// Arrows sit together, and keycaps need no separator.
+// TestBarGroupJoin checks what goes between the keys of a group's hint.
+// Arrows have no separator, and neither do keycaps, which pass an empty one.
 func TestBarGroupJoin(t *testing.T) {
 	t.Parallel()
 
@@ -501,9 +509,9 @@ func TestBarGroupJoin(t *testing.T) {
 	}
 }
 
-// The bar and the overlay list hints by their order, lowest first, and
-// those of the same in the order keys reach them; a group takes its
-// lowest.
+// TestOrder checks that the bar and the overlay list hints by their order,
+// lowest first. Hints with the same order are in the order keys reach them,
+// and a group has the lowest order of its members.
 func TestOrder(t *testing.T) {
 	t.Parallel()
 
@@ -525,8 +533,8 @@ func TestOrder(t *testing.T) {
 	}
 }
 
-// The toggle opens the overlay from inside a modal layer too, as it reaches
-// past it.
+// TestToggleInModal checks that the toggle opens the overlay from inside a
+// modal layer, because it's a priority binding.
 func TestToggleInModal(t *testing.T) {
 	t.Parallel()
 
@@ -544,8 +552,8 @@ func TestToggleInModal(t *testing.T) {
 	}
 }
 
-// HintOf lists a binding unless it's hidden, by the keymap or as it's
-// annotated, or another takes its keys.
+// TestHintOf checks that HintOf lists a binding unless the keymap or
+// Annotate hides it, or other bindings take its keys.
 func TestHintOf(t *testing.T) {
 	t.Parallel()
 
@@ -577,7 +585,8 @@ func TestHintOf(t *testing.T) {
 	}
 }
 
-// Annotate hides a binding from the bar and the overlay alike.
+// TestAnnotateHides checks that Annotate can hide a binding from both the
+// bar and the overlay.
 func TestAnnotateHides(t *testing.T) {
 	t.Parallel()
 
@@ -592,7 +601,8 @@ func TestAnnotateHides(t *testing.T) {
 	}
 }
 
-// Annotate hides a binding from the which-key.
+// TestWhichKeyAnnotateHides checks that Annotate can hide a binding from
+// the which-key.
 func TestWhichKeyAnnotateHides(t *testing.T) {
 	t.Parallel()
 

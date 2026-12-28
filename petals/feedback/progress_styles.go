@@ -14,60 +14,65 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Bar is what a [Progress] bar is drawn of: a glyph for a cell that's
-// done, one for a cell still to do, and glyphs for a cell partly done, so
-// its edge moves in steps finer than a cell. Take one of the package's,
-// [BlockBar], [LineBar] or [SegmentBar], or make one of your own.
+// Bar holds the glyphs a [Progress] bar is drawn with: one for a cell that's
+// done, one for a cell still to do, and some for a cell that's partly done.
+// The partial glyphs let the end of the fill move in steps smaller than a
+// cell. Use one of the package's, [BlockBar], [LineBar] or [SegmentBar], or
+// make your own.
 type Bar struct {
-	// Full is a cell that's done, such as "█", and Empty one still to do,
-	// such as "░". Each is one cell wide.
+	// Full is drawn for a cell that's done, such as "█", and Empty for one
+	// still to do, such as "░". Each is one cell wide.
 	Full, Empty string
-	// Partial are the glyphs of a cell partly done, from the least done to
-	// the most, such as the eighths "▏" to "▉", each one cell wide. A bar
-	// with seven moves in eighths of a cell, one with one in halves, and
-	// one without any in whole cells.
+	// Partial holds the glyphs for a cell that's partly done, from the least
+	// done to the most, such as the eighths "▏" to "▉". Each is one cell
+	// wide. With seven glyphs the bar moves in eighths of a cell, with one
+	// in halves, and with none in whole cells.
 	Partial []string
-	// Half, such as "▌", is a cell that's done drawn as two halves: its
-	// left in its foreground, and its right in its background. Given it,
-	// where colors can be mixed, a fill whose color changes along the bar,
-	// as along a gradient, takes two colors a cell, so it changes twice as
-	// smoothly.
+	// Half is a glyph that fills the left half of a cell, such as "▌". It
+	// lets a cell that's done show two colors: the left half in its
+	// foreground, and the right half in its background. It's used where
+	// colors can be mixed and the fill's color changes along the bar, as in
+	// a gradient. The gradient is then twice as smooth.
 	Half string
-	// Gap, above zero, draws the bar as segments of one cell, Gap cells
-	// apart, each lit once its share is done, without partial cells: one
-	// for each step of a [Progress.Total] that's whole, where they fit, or
-	// as many as fit.
+	// Gap draws the bar as segments if it's above zero. Segments are one
+	// cell wide and Gap cells apart. Each is lit once its share is done, and
+	// partial cells aren't drawn. If [Progress.Total] is a whole number of
+	// steps, there's a segment for each step if they fit. Otherwise there
+	// are as many segments as fit.
 	Gap int
 }
 
-// The bars of the package.
+// Bars to use with [Progress.Bar].
 var (
-	// BlockBar is a bar of full blocks, its edge moving in eighths of a
-	// cell, on a shaded track: ████▋░░░░.
+	// BlockBar is a bar of full blocks on a shaded track: ████▋░░░░. The end
+	// of its fill moves in eighths of a cell.
 	BlockBar = Bar{Full: "█", Empty: "░", Partial: []string{"▏", "▎", "▍", "▌", "▋", "▊", "▉"}, Half: "▌"}
-	// LineBar is a thin line gauge: a heavy line on a light one, its edge
-	// moving in halves of a cell: ━━━━╾────.
+	// LineBar is a thin gauge, a heavy line on a light one: ━━━━╾────. The
+	// end of its fill moves in halves of a cell.
 	LineBar = Bar{Full: "━", Empty: "─", Partial: []string{"╾"}}
-	// SegmentBar is a row of segments, one for each step where they fit,
-	// lit as each is done: ■ ■ ■ □ □. ■ and □ are ambiguous in width: a
-	// terminal set to draw them two cells wide, as for CJK text, misaligns
-	// what follows them. Set Full and Empty to "▰" and "▱" in place of
-	// them, for such a terminal.
+	// SegmentBar is a row of segments, with one for each step if they fit: ■
+	// ■ ■ □ □. Each is lit once its step is done.
+	//
+	// The width of ■ and □ is ambiguous: a terminal set to draw them two
+	// cells wide, as for CJK text, misaligns what follows them. For such a
+	// terminal, set Full and Empty to "▰" and "▱".
 	SegmentBar = Bar{Full: "■", Empty: "□", Gap: 1}
 )
 
-// ColorFunc colors a [Progress] bar's fill: the color at, from 0 to 1
-// along the whole bar, of a bar done, from 0 to 1. Nil is the color of
-// [ProgressStyles.Fill]. Build one from a theme's colors with [Gradient],
-// [GradientAcross] or [Thresholds], or write one of your own, from
-// [style.Scope] roles, rather than colors of its own, so it reads on any
-// theme.
+// ColorFunc returns the color of a [Progress] bar's fill at one place.
+// done is how much of the bar is done, and at is how far along the whole
+// bar the place is. Both are from 0 to 1. A nil ColorFunc uses the color
+// of [ProgressStyles.Fill].
+//
+// Make one with [Gradient], [GradientAcross] or [Thresholds], or write your
+// own. Take its colors from the roles of a [style.Scope] rather than fixing
+// them, so the bar can be read on any theme.
 type ColorFunc func(done, at float64) color.Color
 
-// Gradient colors a fill from the first of colors to the last, across
-// what's done, so the whole of it shows however much is. Where colors
-// can't be mixed, such as the terminal's 16, each place takes the nearest
-// of them.
+// Gradient colors the fill from the first of colors to the last. The whole
+// gradient spans what's done, so all of it shows however much that is. Where
+// colors can't be mixed, for example the terminal's 16, each place takes the
+// nearest of colors.
 func Gradient(colors ...color.Color) ColorFunc {
 	along := gradient(colors)
 	return func(done, at float64) color.Color {
@@ -78,17 +83,18 @@ func Gradient(colors ...color.Color) ColorFunc {
 	}
 }
 
-// GradientAcross colors a fill from the first of colors to the last, across
-// the whole bar, so each place keeps its color, and the last shows only
-// once all of it is done, as on a gauge that runs from cool to hot.
+// GradientAcross colors the fill from the first of colors to the last,
+// across the whole bar. Each place keeps its color, and the last color shows
+// only once everything is done. Use it, for example, for a gauge that runs
+// from cool to hot.
 func GradientAcross(colors ...color.Color) ColorFunc {
 	along := gradient(colors)
 	return func(_, at float64) color.Color { return along(at) }
 }
 
-// gradient returns the color u of the way along colors, from 0 to 1:
-// mixed between the colors either side, or where colors can't be mixed,
-// the nearest of them.
+// gradient returns a function that gives the color at u along colors, where
+// u goes from 0 to 1. The color is mixed from those on either side of u, or
+// is the nearest of colors where they can't be mixed.
 func gradient(colors []color.Color) func(u float64) color.Color {
 	n := len(colors)
 	blend := mixable(colors...)
@@ -103,10 +109,11 @@ func gradient(colors []color.Color) func(u float64) color.Color {
 	}
 }
 
-// Thresholds colors a fill, all of it, by how much is done, for something
-// filling up, such as a disk: in the success tone, then the warning tone
-// from warn, and the danger tone from danger, as fractions from 0 to 1, on
-// sc. Set [ProgressStyles.TintPercent] for the percent to follow it.
+// Thresholds colors the whole fill by how much is done. Use it for something
+// that fills up, such as a disk. The fill is in the success tone at first,
+// in the warning tone from warn, and in the danger tone from danger. Both
+// are fractions from 0 to 1, and the tones are those of sc. Set
+// [ProgressStyles.TintPercent] to color the percent too.
 func Thresholds(sc style.Scope, warn, danger float64) ColorFunc {
 	ok := sc.ToneText(style.Success).GetForeground()
 	warning := sc.ToneText(style.Warning).GetForeground()
@@ -122,87 +129,98 @@ func Thresholds(sc style.Scope, warn, danger float64) ColorFunc {
 	}
 }
 
-// ProgressStyles is how a [Progress] bar looks and moves, from
+// ProgressStyles is how a [Progress] bar looks and moves. Get one from
 // [DefaultProgressStyles] or [ProgressStylesFor].
 type ProgressStyles struct {
-	// Bar is what the bar is drawn of.
+	// Bar holds the glyphs the bar is drawn with.
 	Bar Bar
 	// Fill draws the part that's done, and Track the part still to do.
 	Fill, Track lipgloss.Style
-	// Color, given, colors the fill in place of Fill's color, such as
-	// along a [Gradient], or by [Thresholds].
+	// Color colors the fill in place of Fill's color, if it's set. For
+	// example, set it to a [Gradient] or [Thresholds].
 	Color ColorFunc
-	// TrackFill draws the track as a fill of Track's color, of blanks, in
-	// place of [Bar.Empty], so the partial cell at the edge of the fill
-	// runs into it, rather than leaving a sliver of what's under the bar.
-	// It needs Track to have a color.
+	// TrackFill draws the track as blanks with Track's color as their
+	// background, in place of [Bar.Empty]. The partial cell at the end of
+	// the fill then runs into the track, rather than showing a sliver of
+	// what's under the bar. It has no effect if Track has no color.
 	TrackFill bool
-	// Blend is whether colors may be mixed, as they can in true color and
-	// 256 colors, where none of them is one of the terminal's 16. Without
-	// it, a fill isn't drawn in halves, the sweep of a bar whose total
-	// isn't known is drawn in steps, and the glint is drawn in Shine.
+	// Blend is whether colors can be mixed. They can in true color and 256
+	// colors, unless one of them is among the terminal's 16 colors. Without
+	// Blend, [Bar.Half] isn't used, the sweep shown while the total isn't
+	// known changes in steps, and the middle of the glint is drawn in
+	// Shine's color.
 	Blend bool
 
-	// Inside draws the percent, or the count, inside the bar, over its
-	// middle, rather than after it. InsideFill draws its characters over
-	// the fill, on the fill's color, and InsideTrack those over the track.
+	// Inside draws the percent in the middle of the bar rather than after
+	// it, or the count if the bar shows no percent. InsideFill draws the
+	// characters that are over the fill, on the fill's color. InsideTrack
+	// draws those over the track.
 	Inside                  bool
 	InsideFill, InsideTrack lipgloss.Style
 
-	// Percent draws the percent and the count, and Detail the rate and the
-	// times. TintPercent draws the percent and the count in the fill's
-	// color at its edge, as for [Thresholds], so 95% of a disk reads in
-	// the danger tone.
+	// Percent draws the percent and the count. Detail draws the rate and the
+	// times. TintPercent draws the percent and the count in the color at the
+	// end of the fill. For example, with [Thresholds], the percent of a disk
+	// that's 95% full is in the danger tone.
 	Percent, Detail lipgloss.Style
 	TintPercent     bool
-	// Gap is how many cells there are between the bar and each of its
-	// readouts.
+	// Gap is the number of cells between the bar and its first readout, and
+	// between readouts.
 	Gap int
 
-	// Frequency and Damping are the spring the fill moves on to each new
-	// value, as [anim.Spring] takes them. A Frequency of zero jumps to it.
+	// Frequency and Damping set the spring that moves the fill to each new
+	// value, as passed to [anim.Spring]. With a Frequency of zero, the fill
+	// jumps there.
 	Frequency, Damping float64
-	// Sweep is how long a band of light takes to sweep across the bar
-	// while its total isn't known, and SweepWidth how wide the band is, as
-	// a fraction of the bar, from 0 to 1.
+	// Sweep is how long a band of light takes to sweep across the bar while
+	// its total isn't known. SweepWidth is the width of the band as a
+	// fraction of the bar, from 0 to 1.
 	Sweep      time.Duration
 	SweepWidth float64
-	// Glint, above zero, has a band of light pass over the fill, from the
-	// left, once each Glint, while there's more to do, to say it's still
-	// working. GlintWidth is how many cells wide the band is. Its color is
-	// mixed toward Shine's, or where colors can't be mixed, its middle is
-	// drawn in Shine.
+	// Glint is the time between passes of a band of light over the fill, to
+	// show that work is still going on. It passes from the left until
+	// everything is done. Zero turns it off. GlintWidth is the width of the
+	// band in cells.
+	//
+	// Shine is the color the band moves the fill toward. Where colors can't
+	// be mixed, the middle of the band is drawn in Shine's color.
 	Glint      time.Duration
 	GlintWidth int
 	Shine      lipgloss.Style
 
-	// Motion is how much the bar moves: [anim.Full] springs to each value,
-	// sweeps and glints, and [anim.Reduced] and [anim.Off] jump to each
-	// value, without a glint, with the sweep standing still in the middle
-	// of the bar, breathing while motion is reduced, where colors can be
-	// mixed. The program's level, from [anim.SetMotion], lowers it
-	// further.
+	// Motion is how much the bar moves. With [anim.Full], the fill springs
+	// to each value, and the bar sweeps and glints. With [anim.Reduced] and
+	// [anim.Off], the fill jumps to each value, there's no glint, and the
+	// sweep stands still in the middle of the bar. With [anim.Reduced], the
+	// sweep also fades in and out, if colors can be mixed.
+	//
+	// If the program's level, set with [anim.SetMotion], allows less motion,
+	// that level applies instead.
 	Motion anim.MotionLevel
 }
 
-// DefaultProgressStyles returns a [BlockBar] in the [style.Primary] tone,
-// on sc.
+// DefaultProgressStyles returns the styles of a [BlockBar] in the
+// [style.Primary] tone, for drawing on sc.
 func DefaultProgressStyles(sc style.Scope) ProgressStyles {
 	return ProgressStylesFor(sc, BlockBar, style.Primary)
 }
 
-// ProgressStylesFor returns bar, on sc, in tones: with one, the fill is in
-// its color, and with more, it's colored along a [Gradient] of theirs,
-// such as [style.Primary] to [style.Secondary]. The track is in the line
-// color, and where colors can't be mixed, as with 16 colors, each cell of
-// a gradient takes the nearest of the tones' colors. The fill's glyphs set
-// it apart from the track without color, as do "█" and "░". Where colors
-// can be mixed, a [BlockBar]'s track is a fill ([ProgressStyles.TrackFill]).
+// ProgressStylesFor returns the styles of bar in tones, for drawing on sc.
+// With one tone, the fill is that color. With more, such as [style.Primary]
+// and [style.Secondary], it's colored with a [Gradient] of them. With none,
+// it's [style.Primary].
 //
-// The percent and the count are bold, and the rate and the times muted.
-// Drawn inside the bar, the percent reads on the first tone's solid fill.
-// The fill springs to each value as the theme's [style.Theme.MotionLevel]
-// allows, and doesn't glint: see [Progress.Glint].
+// The track is in the line color. Where colors can be mixed, the track of a
+// [BlockBar] is drawn as a fill (see [ProgressStyles.TrackFill]). Where they
+// can't, for example with 16 colors, each cell of a gradient takes the
+// nearest of the tones' colors. Without any color, the glyphs still tell the
+// fill from the track, for example "█" from "░".
+//
+// The percent and the count are bold, and the rate and the times are muted.
+// Inside the bar, the percent is drawn in the text color for the first
+// tone's solid fill. The fill springs to each value if the theme's
+// [style.Theme.MotionLevel] allows it. It doesn't glint: see
+// [Progress.Glint].
 func ProgressStylesFor(sc style.Scope, bar Bar, tones ...style.Tone) ProgressStyles {
 	if len(tones) == 0 {
 		tones = []style.Tone{style.Primary}
@@ -225,7 +243,8 @@ func ProgressStylesFor(sc style.Scope, bar Bar, tones ...style.Tone) ProgressSty
 		Shine:       sc.Text(),
 		Motion:      t.MotionLevel(),
 	}
-	// The tones' colors, then the track's and the shine's, which blend too.
+	// The track's and the shine's colors are mixed with the tones' too, so
+	// all of them have to be mixable.
 	colors := toneColors(sc, tones)
 	if len(tones) > 1 {
 		s.Color = Gradient(colors...)
@@ -236,7 +255,7 @@ func ProgressStylesFor(sc style.Scope, bar Bar, tones ...style.Tone) ProgressSty
 	return s
 }
 
-// toneColors returns the colors of text in each of tones, on sc.
+// toneColors returns the text color of each of tones on sc.
 func toneColors(sc style.Scope, tones []style.Tone) []color.Color {
 	out := make([]color.Color, len(tones))
 	for i, t := range tones {
@@ -245,8 +264,8 @@ func toneColors(sc style.Scope, tones []style.Tone) []color.Color {
 	return out
 }
 
-// fillAt is the fill's color at, along the bar, done of it: Color's, or
-// without one, Fill's own.
+// fillAt returns the color of the fill at a place along the bar, when done
+// of the bar is done. It comes from Color, or from Fill if Color is nil.
 func (s *ProgressStyles) fillAt(done, at float64) color.Color {
 	if s.Color == nil {
 		return s.Fill.GetForeground()
@@ -254,8 +273,8 @@ func (s *ProgressStyles) fillAt(done, at float64) color.Color {
 	return s.Color(done, at)
 }
 
-// trackColor is the color the track is filled with, or nil where it isn't
-// a fill.
+// trackColor returns the color the track is filled with, or nil if the track
+// isn't drawn as a fill.
 func (s *ProgressStyles) trackColor() color.Color {
 	if c := s.Track.GetForeground(); s.TrackFill && style.HasColor(c) {
 		return c

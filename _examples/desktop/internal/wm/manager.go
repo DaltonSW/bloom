@@ -2,25 +2,33 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package wm is the desktop's window manager. It keeps the windows in the
-// order they stack in, and draws each as a layer of the desktop's overlay,
-// put at a rectangle it keeps with Place, so where a window was dropped is
-// only state: the layers are built again from it each frame. The window on
-// top has the focus.
+// Package wm is the desktop's window manager, in which every window is a
+// layer of the desktop's overlay. The manager keeps the windows in stacking
+// order, and a rectangle for each. It gives a window's rectangle to its layer
+// with Place. Where a window was dropped is therefore only state, and the
+// layers are built again from it for each frame. The window on top has the
+// focus.
 //
-// Windows are dragged by their title bars and stay where they are dropped,
-// are resized from their bottom right corners, come to the front when
-// clicked, minimize to the taskbar, maximize with a double click on the
-// title, snap to half of the desktop when dragged against its left or right
-// edge, or fill it when dragged against the top, and close. They glide with
-// Animate when they are maximized, snapped, or moved with the keyboard, and
-// follow the pointer cell for cell while dragged, leaving Animate off then:
-// it carries on from there once the window is dropped, so a window let go
-// against an edge glides into its half of the desktop.
+// Windows can be:
 //
-// The keys, in keys.go, work on the window in front: tab brings the next
-// one to the front, the arrows move it, and shift with the arrows resizes
-// it; f maximizes it, m minimizes it, and w closes it.
+//   - dragged by their title bars, and stay where they are dropped
+//   - resized from their bottom right corners
+//   - brought to the front with a click
+//   - minimized to the taskbar
+//   - maximized with a double click on the title
+//   - snapped to half of the desktop by dragging them against its left or
+//     right edge, or made to fill it by dragging them against the top
+//   - closed
+//
+// Windows glide, with Animate, when they are maximized, snapped, or moved
+// with the keyboard. A dragged window follows the pointer cell for cell, so
+// Animate is left off during a drag. Once the window is dropped, the
+// animation continues from where the window is. A window let go against an
+// edge therefore glides into its half of the desktop.
+//
+// The keys, in keys.go, work on the window in front. Tab brings the next
+// window to the front, the arrows move the window, and shift with the arrows
+// resizes it. f maximizes it, m minimizes it, and w closes it.
 package wm
 
 import (
@@ -35,19 +43,19 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// reach is how much of a window stays on the desktop when it is dragged off
-// a side, so that its title bar can be grabbed again.
+// reach is how many cells of a window stay on the desktop when it is dragged
+// off a side, so that its title bar can be grabbed again.
 const reach = 10
 
-// Manager is the window manager.
+// Manager is the window manager. Make one with [New].
 type Manager struct {
 	st     theme.Styles
 	keys   Keys
-	frame  func() *bloom.Frame // the frame on screen, for where windows were drawn
+	frame  func() *bloom.Frame // returns the frame on screen, which says where windows were drawn
 	status func(string)        // reports what was done, for the taskbar to show
 
-	// Active, if set, reports whether the window manager's keys work, such
-	// as not while the desktop shuts down.
+	// Active, if set, reports whether the window manager's keys work. The
+	// desktop uses it to turn them off while it shuts down.
 	Active func() bool
 
 	w, h    int       // the size of the desktop
@@ -55,12 +63,12 @@ type Manager struct {
 	nextSeq int
 	grab    *grab
 	preview anim.Presence   // the outline of where a dragged window would snap
-	target  image.Rectangle // where the preview is, kept as it fades out
+	target  image.Rectangle // where the preview is, kept while it fades out
 }
 
 // New returns a window manager with no windows. frame returns the frame on
-// screen, such as [bloom.Root.Frame], and status is told what the manager
-// did, such as "minimized Files".
+// screen, for example [bloom.Root.Frame]. The manager calls status with what
+// it did, for example "minimized Files".
 func New(frame func() *bloom.Frame, status func(string)) *Manager {
 	return &Manager{
 		keys:    DefaultKeys(),
@@ -70,19 +78,20 @@ func New(frame func() *bloom.Frame, status func(string)) *Manager {
 	}
 }
 
-// SetStyles sets the styles the window manager is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the window manager is drawn with. The manager
+// keeps its own copy, which a [theme.ChangeMsg] in Update replaces.
 func (m *Manager) SetStyles(st theme.Styles) *Manager {
 	m.st = st
 	return m
 }
 
-// Resize sets the size of the desktop, which windows are kept on.
+// Resize sets the size of the desktop, in cells. Windows are kept within
+// reach on it.
 func (m *Manager) Resize(w, h int) { m.w, m.h = w, h }
 
-// Update moves the windows' animations along, takes the styles of a new
-// theme, and removes a closed window once it has faded out. The windows'
-// content is given every message too, for it to take the new theme as well.
+// Update advances the windows' animations, takes the styles of a new theme,
+// and removes each closed window once it has faded out. It also gives every
+// message to the windows' contents, so that they take the new theme too.
 func (m *Manager) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(theme.ChangeMsg); ok {
 		m.st = *msg.Styles
@@ -103,7 +112,8 @@ func (m *Manager) Update(msg tea.Msg) tea.Cmd {
 // Windows returns the windows, bottom to top.
 func (m *Manager) Windows() []*Window { return m.windows }
 
-// desk is the desktop: the screen above the taskbar.
+// desk returns the area of the desktop, which is the screen above the
+// taskbar.
 func (m *Manager) desk() image.Rectangle { return image.Rect(0, 0, m.w, m.h) }
 
 // Top returns the window in front, which has the focus, or nil when every
@@ -117,7 +127,7 @@ func (m *Manager) Top() *Window {
 	return nil
 }
 
-// Find returns the open window with key, or nil.
+// Find returns the open window whose Key is key, or nil if there is none.
 func (m *Manager) Find(key any) *Window {
 	for _, w := range m.windows {
 		if w.Key == key && !w.shut {
@@ -133,7 +143,8 @@ func (m *Manager) Open(w *Window) tea.Cmd {
 	w.pres = anim.NewPresence(anim.Duration(180 * time.Millisecond))
 	m.nextSeq++
 	if w.Cascade {
-		// Each opens a step down and to the right of the last.
+		// Offset the window down and to the right, by one step more than the
+		// last window opened. The offset starts over after three steps.
 		w.Rect = w.Rect.Add(image.Pt(3, 1).Mul(m.nextSeq % 4))
 	}
 	m.windows = append(m.windows, w)
@@ -148,8 +159,8 @@ func (m *Manager) Raise(w *Window) {
 	}
 }
 
-// Cycle brings the window at the back to the front, so that pressing it
-// again and again goes through every window.
+// Cycle brings the window at the back to the front, so that calling it
+// repeatedly goes through every window. It skips minimized windows.
 func (m *Manager) Cycle() tea.Cmd {
 	for _, w := range m.windows {
 		if w.pres.Shown() && w != m.Top() {
@@ -161,7 +172,8 @@ func (m *Manager) Cycle() tea.Cmd {
 	return nil
 }
 
-// Restore brings w back from the taskbar, if minimized, and to the front.
+// Restore brings w to the front, and back from the taskbar if it was
+// minimized.
 func (m *Manager) Restore(w *Window) tea.Cmd {
 	m.Raise(w)
 	if w.pres.Shown() {
@@ -171,14 +183,14 @@ func (m *Manager) Restore(w *Window) tea.Cmd {
 	return w.pres.Show()
 }
 
-// Minimize hides w, leaving its button on the taskbar.
+// Minimize hides w, and leaves its button on the taskbar.
 func (m *Manager) Minimize(w *Window) tea.Cmd {
 	w.slide = true
 	m.status("minimized " + w.Title)
 	return w.pres.Hide()
 }
 
-// Close fades w out, and removes it once it has.
+// Close fades w out. Update removes the window once it has faded.
 func (m *Manager) Close(w *Window) tea.Cmd {
 	w.shut, w.slide = true, false
 	m.status("closed " + w.Title)
@@ -196,9 +208,8 @@ func (m *Manager) ToggleMax(w *Window) {
 	m.status("maximized " + w.Title)
 }
 
-// Task is what a click on the taskbar button of w does: it brings back a
-// minimized window, minimizes the one in front, and brings any other to the
-// front.
+// Task handles a click on the taskbar button of w. It minimizes the window in
+// front, and brings any other to the front, restoring it if it was minimized.
 func (m *Manager) Task(w *Window) tea.Cmd {
 	if w == m.Top() {
 		return m.Minimize(w)
@@ -206,8 +217,8 @@ func (m *Manager) Task(w *Window) tea.Cmd {
 	return m.Restore(w)
 }
 
-// place returns where w goes on the desktop: snapped, or its own rectangle
-// kept in reach.
+// place returns where w goes on the desktop. That is where it is snapped, or
+// else its own rectangle, kept within reach.
 func (m *Manager) place(w *Window) image.Rectangle {
 	d := m.desk()
 	switch w.snap {
@@ -222,10 +233,13 @@ func (m *Manager) place(w *Window) image.Rectangle {
 	return m.clamp(w.Rect)
 }
 
-// clamp returns r no bigger than the desktop, with its title bar on it and
-// at least reach cells of it showing, so that it can be dragged back. The
-// window's own rectangle is left as it was dropped, so that a window pushed
-// in by the terminal shrinking goes back out when it grows again.
+// clamp returns r, made no bigger than the desktop and moved so that the
+// window can be dragged back. Its title bar stays on the desktop, and so do
+// at least reach cells of its width.
+//
+// place doesn't store the result in the window's own rectangle. If the
+// terminal shrinks and pushes a window in, the window goes back out when the
+// terminal grows again.
 func (m *Manager) clamp(r image.Rectangle) image.Rectangle {
 	d := m.desk()
 	size := image.Pt(min(r.Dx(), d.Dx()), min(r.Dy(), d.Dy()))
@@ -236,7 +250,8 @@ func (m *Manager) clamp(r image.Rectangle) image.Rectangle {
 	return image.Rectangle{Min: at, Max: at.Add(size)}
 }
 
-// nudge moves w by d, or resizes it by d, from the keyboard.
+// nudge moves w by d, or resizes it by d if resize is true. The keyboard uses
+// it.
 func (m *Manager) nudge(w *Window, d image.Point, resize bool) {
 	r := m.place(w)
 	w.snap = snapNone

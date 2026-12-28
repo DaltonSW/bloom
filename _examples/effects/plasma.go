@@ -12,8 +12,9 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// plasma is a [uv.Drawable] painting a moving color field with half blocks,
-// and a [bloom.Measurer] for its natural size.
+// plasma is a [uv.Drawable] that paints a moving color field with half
+// blocks. It is also a [bloom.Measurer], which gives the layout its
+// natural size.
 type plasma struct{ t float64 } // t is the loop's phase, from 0 to 1
 
 func (p plasma) Measure(avail bloom.Size) bloom.Size {
@@ -21,11 +22,11 @@ func (p plasma) Measure(avail bloom.Size) bloom.Size {
 }
 
 func (p plasma) Draw(scr uv.Screen, area uv.Rectangle) {
-	phase := p.t * 20 * math.Pi // whole cycles of every wave, so the loop is seamless
+	phase := p.t * 20 * math.Pi // whole cycles of every wave, so the loop has no visible jump
 	for y := area.Min.Y; y < area.Max.Y; y++ {
 		for x := area.Min.X; x < area.Max.X; x++ {
-			// v is the field's value at this column, for a row of half
-			// blocks: three waves, across, diagonally, and down.
+			// v is the field's value in this column, at a row counted in
+			// half blocks. It sums three waves: across, diagonal, and down.
 			v := func(row float64) float64 {
 				col := float64(x)
 				across := math.Sin(col/4 + phase)
@@ -42,7 +43,7 @@ func (p plasma) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 }
 
-// hsv returns a saturated color of hue h, from 0 to 1.
+// hsv returns a saturated color with hue h, from 0 to 1.
 func hsv(h float64) color.Color {
 	f := func(n float64) uint8 {
 		k := math.Mod(n+h*6, 6)

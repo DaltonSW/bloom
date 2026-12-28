@@ -22,8 +22,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// anchorScene is a 30×10 screen with a 4×1 node "a" at 10,3, and layers
-// over it.
+// anchorScene returns a tree for a 30×10 screen, with a 4×1 node "a" at 10,3
+// and layers over it.
 func anchorScene(layers ...LayerNode) Child {
 	return Overlay(
 		Column(Fixed(3, nil), Fixed(1, Row(Fixed(10, nil), Fixed(4, Text("anch")).ID("a")))),
@@ -44,10 +44,10 @@ func TestAnchorAlign(t *testing.T) {
 		{Bottom, End, image.Rect(12, 4, 14, 5)},
 		{Bottom, Stretch, image.Rect(10, 4, 14, 5)},
 		{Top, End, image.Rect(12, 2, 14, 3)},
-		// Along a side on the left or right, the layer lines up with the
-		// node's top and bottom, and a 1 row node is as tall as the layer.
+		// On the left or right side, the layer lines up with the node's top
+		// or bottom. The node is one row tall, like the layer.
 		{Right, End, image.Rect(14, 3, 16, 4)},
-		// A corner ignores it.
+		// A layer at a corner ignores the alignment.
 		{BottomRight, End, image.Rect(14, 4, 16, 5)},
 	}
 	for _, tt := range tests {
@@ -56,7 +56,8 @@ func TestAnchorAlign(t *testing.T) {
 		expectRect(t, r.Frame(), "l", tt.want)
 	}
 
-	// Stretch makes the layer at least as long as the side, not shorter.
+	// Stretch makes the layer at least as long as the side. It never makes
+	// the layer shorter.
 	r := New()
 	r.Render(30, 10, anchorScene(Layer(Text("longer")).ID("l").AnchorTo("a", Bottom).AnchorAlign(Stretch)))
 	expectRect(t, r.Frame(), "l", image.Rect(10, 4, 16, 5))
@@ -65,14 +66,16 @@ func TestAnchorAlign(t *testing.T) {
 func TestAnchorIn(t *testing.T) {
 	t.Parallel()
 
-	// The cell at column 2 of the node, as the cursor of a field.
+	// The layer is anchored to the cell at column 2 of the node, like a
+	// popup at the cursor of a field.
 	r := New()
 	r.Render(30, 10, anchorScene(Layer(Text("LL")).ID("l").AnchorTo("a", Bottom).AnchorIn(image.Rect(2, 0, 3, 1))))
 	expectRect(t, r.Frame(), "l", image.Rect(12, 4, 14, 5))
 
-	// An empty rectangle is the point at the top-left corner of its cell,
-	// which a layer at BottomRight has its corner on, and one flipped to
-	// TopLeft, near the screen's bottom right, has its own corner beside.
+	// An empty rectangle is the point at the top-left corner of its cell. A
+	// layer at BottomRight has its top-left corner on that point. Near the
+	// screen's bottom right, the layer flips to TopLeft and has its
+	// bottom-right corner on the point.
 	point := image.Rectangle{Min: image.Pt(1, 0), Max: image.Pt(1, 0)}
 	r.Render(30, 10, anchorScene(Layer(Text("LL")).ID("l").AnchorTo("a", BottomRight).AnchorIn(point)))
 	expectRect(t, r.Frame(), "l", image.Rect(11, 3, 13, 4))
@@ -83,8 +86,9 @@ func TestAnchorIn(t *testing.T) {
 	r.Render(30, 10, corner)
 	expectRect(t, r.Frame(), "l", image.Rect(24, 5, 28, 8))
 
-	// A cell of a node in a scroll follows it, and the layer is hidden
-	// once that cell is scrolled out of sight, though the node is not.
+	// The layer follows a cell of a node in a scroll. It is hidden once that
+	// cell is scrolled out of sight, even though part of the node is still
+	// in sight.
 	lines := make([]Child, 6)
 	for i := range lines {
 		lines[i] = Text(fmt.Sprintf("line %d", i))
@@ -105,10 +109,10 @@ func TestAnchorIn(t *testing.T) {
 	}
 }
 
-// TestAnchorShrinksToRoom checks that a layer that fits on neither side of
-// its node goes on the side with more room, made as big as the room there,
-// so a list in a scroll shows less of itself, and that what is in it reads
-// that size.
+// TestAnchorShrinksToRoom checks a layer that fits on neither side of its
+// node. It goes on the side with more room and shrinks to fit there, so a
+// list in a scroll shows fewer rows. The layer's content reads the
+// smaller size.
 func TestAnchorShrinksToRoom(t *testing.T) {
 	t.Parallel()
 
@@ -122,7 +126,8 @@ func TestAnchorShrinksToRoom(t *testing.T) {
 		return Scroll(Column(rows...), 0)
 	})
 
-	// Below the node, at row 3, are 6 rows; above it, 3.
+	// There are 6 rows below the node, which is at row 3, and 3 rows
+	// above it.
 	r := New()
 	got := ansi.Strip(r.Render(30, 10, anchorScene(Layer(list).ID("l").AnchorTo("a", Top))))
 	expectRect(t, r.Frame(), "l", image.Rect(10, 4, 16, 10))
@@ -133,7 +138,7 @@ func TestAnchorShrinksToRoom(t *testing.T) {
 		t.Errorf("the list did not show its first 6 rows:\n%s", got)
 	}
 
-	// With a fixed height, too, the layer is no bigger than its room.
+	// A layer with a fixed height also gets no bigger than its room.
 	r.Render(30, 10, anchorScene(Layer(list).ID("l").Size(0, 8).AnchorTo("a", Bottom)))
 	expectRect(t, r.Frame(), "l", image.Rect(10, 4, 16, 10))
 }
@@ -151,15 +156,16 @@ func TestLayerMax(t *testing.T) {
 		layer LayerNode
 		want  image.Rectangle
 	}{
-		// Short content stays its natural size; long text wraps to the
+		// Short content keeps its natural size. Long text wraps to the
 		// width, and a list is no taller than the height.
 		{"short", Layer(Text("short")).Max(12, 3), image.Rect(12, 4, 17, 5)},
 		{"wraps", Layer(long).Max(12, 0), image.Rect(9, 3, 21, 7)},
 		{"list", Layer(Scroll(Column(rows...), 0)).Max(0, 4), image.Rect(12, 3, 18, 7)},
-		// It limits a fixed size, and the room still shrinks it.
+		// Max limits a fixed size, and the layer still shrinks to its room.
 		{"size", Layer(Text("x")).Size(20, 2).Max(8, 0), image.Rect(11, 4, 19, 6)},
 		{"room", Layer(Scroll(Column(rows...), 0)).AnchorTo("a", Bottom).Max(0, 8), image.Rect(10, 4, 16, 10)},
-		// Stretch makes it as long as the side, but no longer than the max.
+		// Stretch makes the layer as long as the side, but no longer
+		// than Max.
 		{"stretch", Layer(Text("ab")).AnchorTo("a", Bottom).AnchorAlign(Stretch).Max(3, 0), image.Rect(10, 4, 13, 5)},
 		// Zero or less is no limit.
 		{"none", Layer(Text("short")).Max(-1, 0), image.Rect(12, 4, 17, 5)},
@@ -174,8 +180,8 @@ func TestLayerMax(t *testing.T) {
 	}
 }
 
-// TestArrow checks the arrows of anchored layers against steep snapshots:
-// run with UPDATE_SNAPSHOTS=true to write them anew.
+// TestArrow checks the arrows of anchored layers against steep snapshots.
+// Run it with UPDATE_SNAPSHOTS=true to write the snapshots again.
 func TestArrow(t *testing.T) {
 	t.Parallel()
 
@@ -190,8 +196,8 @@ func TestArrow(t *testing.T) {
 	at := func(x, y int) Child {
 		return Column(Fixed(y, nil), Fixed(1, Row(Fixed(x, nil), Fixed(1, Text("x").ID("a")))))
 	}
-	// layer is the card, 13×3, against side of "a", lined up by align, moved
-	// by x, y, with arrow a.
+	// layer returns the card, 13×3, on the given side of "a", lined up by
+	// align, moved by x, y, and with arrow a.
 	layer := func(side Direction, align Align, x, y int, a Arrow) LayerNode {
 		return Layer(card).Size(13, 3).AnchorTo("a", side).AnchorAlign(align).Offset(x, y).Arrow(a)
 	}
@@ -203,30 +209,33 @@ func TestArrow(t *testing.T) {
 	}{
 		// A tee on the edge facing the node joins the border.
 		{"tee below", 4, at(6, 0), layer(Bottom, Center, 0, 0, tee)},
-		// Flipped above the node, near the bottom, on the other edge.
+		// Near the bottom, the layer flips above the node, and the tee is on
+		// its other edge.
 		{"tee above", 4, at(6, 3), layer(Bottom, Center, 0, 0, tee)},
 		{"tee right", 4, at(0, 1), layer(Right, Center, 0, 0, tee)},
 		{"tee left", 4, at(14, 1), layer(Left, Center, 0, 0, tee)},
-		// Beside the layer's corner, in the next cell.
+		// The node is beside the layer's corner, so the tee goes in the
+		// next cell.
 		{"tee corner", 4, at(0, 0), layer(Bottom, Start, 0, 0, tee)},
 
-		// Across a gap, the stem joins the arrow to the node, in its row or
-		// column, over what is beneath.
+		// Across a gap, the stem joins the arrow to the node. It runs in the
+		// arrow's row or column, over what is beneath.
 		{"stem below", 5, at(6, 0), layer(Bottom, Center, 0, 1, stem)},
 		{"stem right", 5, at(0, 1), layer(Right, Center, 2, 0, stem)},
-		// Kept off the layer's corner, the arrow isn't beside the node: no
-		// stem.
+		// The arrow is kept off the layer's corner, so it isn't in line with
+		// the node and has no stem.
 		{"stem corner", 5, at(0, 0), layer(Bottom, Start, 0, 1, stem)},
 
-		// Outside, the glyph is in the gap next to the node, the edge is
-		// whole, and the stem fills the rest of the gap.
+		// With Outside, the glyph is in the gap next to the node, and the
+		// layer's edge stays whole. The stem fills the rest of the gap.
 		{"outside below", 7, at(6, 0), layer(Bottom, Center, 0, 1, tri)},
 		{"outside below stem", 7, at(6, 0), layer(Bottom, Center, 0, 2, triStem)},
 		{"outside below no stem", 7, at(6, 0), layer(Bottom, Center, 0, 2, tri)},
 		{"outside above", 7, at(6, 4), layer(Top, Center, 0, -1, tri)},
 		{"outside right stem", 7, at(0, 1), layer(Right, Center, 2, 0, triStem)},
 		{"outside left", 7, at(16, 1), layer(Left, Center, -1, 0, tri)},
-		// With no gap, or kept off the layer's corner, it's on the edge.
+		// Without a gap, or when kept off the layer's corner, the arrow is
+		// on the edge.
 		{"outside flush", 7, at(6, 0), layer(Bottom, Center, 0, 0, tri)},
 		{"outside corner", 7, at(0, 0), layer(Bottom, Start, 0, 1, tri)},
 	}
@@ -240,7 +249,8 @@ func TestArrow(t *testing.T) {
 	// A layer at a corner of its node, or one covering it, draws no arrow.
 	for _, scene := range []Child{
 		Overlay(at(6, 1), Layer(card).Size(13, 3).AnchorTo("a", BottomRight).Arrow(tee)),
-		// No room beside a node filling the screen: over it.
+		// There is no room beside a node that fills the screen, so the layer
+		// covers it.
 		Overlay(Text("x").ID("a"), Layer(card).Size(13, 3).AnchorTo("a", Bottom).Arrow(tee)),
 	} {
 		if got := ansi.Strip(Render(20, 4, scene)); strings.ContainsAny(got, "┴┬┤├") {
@@ -249,8 +259,8 @@ func TestArrow(t *testing.T) {
 	}
 }
 
-// sizeProbe records the sizes it is laid out at, and wraps a long line above
-// a last row.
+// sizeProbe records the sizes it is laid out at. It shows a long line, which
+// wraps, above a last row.
 type sizeProbe struct {
 	sizes *[]Size
 }
@@ -271,7 +281,8 @@ func TestLayerFixedWidthFitsHeight(t *testing.T) {
 	}{
 		// 100 cells of text wrap to 3 rows in 38, plus "LAST" and borders.
 		{"fixed width", 40, image.Rect(40, 7, 80, 13), 40},
-		// A width past the screen is clamped to it before measuring.
+		// A width larger than the screen is clamped to it before the height
+		// is measured.
 		{"clamped width", 200, image.Rect(0, 8, 120, 12), 120},
 	}
 	for _, tt := range tests {
@@ -302,8 +313,8 @@ func TestLayerFixedHeightMeasuresAtHeight(t *testing.T) {
 	}
 }
 
-// TestLayerPlace puts layers at rectangles of their overlay, one of them
-// anchored to a node before, which Place undoes.
+// TestLayerPlace checks layers placed at rectangles of their overlay. One of
+// them was anchored to a node first, which Place undoes.
 func TestLayerPlace(t *testing.T) {
 	t.Parallel()
 	r := New()
@@ -317,9 +328,9 @@ func TestLayerPlace(t *testing.T) {
 	expectRect(t, r.Frame(), "natural", image.Rect(1, 1, 8, 2))
 }
 
-// TestAnchorToEmptyID checks that a layer anchored to the empty ID, such as
-// to the focus while nothing is focused, is hidden as for any node not on
-// screen, rather than placed as if it were not anchored.
+// TestAnchorToEmptyID checks a layer anchored to the empty ID, for example
+// to the focus while nothing is focused. The layer is hidden, as for any
+// node that is not on screen. It is not placed as if it had no anchor.
 func TestAnchorToEmptyID(t *testing.T) {
 	t.Parallel()
 
@@ -337,7 +348,7 @@ func TestAnchorToDirections(t *testing.T) {
 		side Direction
 		want image.Point
 	}{
-		{0, image.Pt(10, 4)}, // the default, Bottom.
+		{0, image.Pt(10, 4)}, // the default is Bottom
 		{Bottom, image.Pt(10, 4)},
 		{Top, image.Pt(10, 2)},
 		{Left, image.Pt(8, 3)},
@@ -360,8 +371,8 @@ func TestAnchorToDirections(t *testing.T) {
 	}
 }
 
-// field is a 1-row overlay with a 3-row menu anchored below its input,
-// floating or not.
+// field returns a one-row overlay with a three-row menu anchored below its
+// input. The menu floats if float is true.
 func field(float bool) Child {
 	menu := Layer(Text("m1\nm2\nm3")).ID("menu").AnchorTo("input", Bottom)
 	if float {
@@ -377,19 +388,21 @@ func TestFloatPastItsOverlay(t *testing.T) {
 		return Column(Fixed(1, field(float)), Text("one"), Text("two"), Text("three"), Text("four"))
 	}
 
-	// Kept to its overlay, the menu has one row, over the input.
+	// Without Float, the menu stays inside its overlay, so it has one row,
+	// over the input.
 	f := Solve(10, 5, tree(false))
 	expectRect(t, f, "menu", image.Rect(0, 0, 2, 1))
 
 	f = Solve(10, 5, tree(true))
 	expectRect(t, f, "menu", image.Rect(0, 1, 2, 4))
-	// The menu covers what it is over, as a layer does.
+	// The menu covers what is under it, like any layer.
 	want := strings.Join([]string{"input", "m1e", "m2o", "m3ree", "four"}, "\n")
 	if got := trimLines(ansi.Strip(Render(10, 5, tree(true)))); got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// It flips against the screen, not its overlay.
+	// The menu flips when it doesn't fit the screen, whatever its
+	// overlay's size.
 	f = Solve(10, 5, Column(Fixed(4, nil), Fixed(1, field(true))))
 	expectRect(t, f, "menu", image.Rect(0, 1, 2, 4))
 
@@ -398,8 +411,8 @@ func TestFloatPastItsOverlay(t *testing.T) {
 	}
 }
 
-// dialogTree is a modal dialog with a field whose menu floats past its
-// bottom edge, and a toast declared after the dialog, over the menu.
+// dialogTree returns a modal dialog with a field whose menu floats past the
+// dialog's bottom edge. A toast declared after the dialog covers the menu.
 func dialogTree(l *log, effects bool) Child {
 	menu := Layer(Column(
 		Text("opt1").ID("opt1").Focusable().On(on.Click(l.add("opt1"))),
@@ -423,9 +436,9 @@ func TestFloatInDialog(t *testing.T) {
 		var l log
 		r := New()
 		got := trimLines(ansi.Strip(r.Render(10, 8, dialogTree(&l, effects))))
-		// The dialog's box is rows 0 to 3. The menu goes over its bottom edge
-		// and past it, over the base, and under the toast declared after the
-		// dialog.
+		// The dialog's box is rows 0 to 3. The menu covers the box's bottom
+		// edge and the base below it. The toast, declared after the dialog,
+		// covers the menu.
 		want := strings.Join([]string{
 			"╭─────╮",
 			"│title│",
@@ -446,10 +459,11 @@ func TestFloatInDialog(t *testing.T) {
 			t.Fatalf("effects %v: hit %v under the menu, outside the dialog", effects, hit)
 		}
 
-		// A click on the menu, outside the dialog's box, is inside the dialog.
+		// A click on the menu counts as inside the dialog, even outside the
+		// dialog's box.
 		r.ClickAt(2, 3)
 		expect(t, &l, "opt1")
-		// A click on the base closes both.
+		// A click on the base closes both the dialog and the menu.
 		r.ClickAt(8, 6)
 		expect(t, &l, "close dialog", "close menu")
 
@@ -470,8 +484,9 @@ func TestFloatInDialog(t *testing.T) {
 func TestAnchorInsideFloat(t *testing.T) {
 	t.Parallel()
 
-	// A submenu anchored to an item of a menu that floats past its overlay
-	// finds the item, though it is outside that overlay.
+	// The submenu is anchored to an item of a menu that floats past its
+	// overlay. The submenu finds the item, even though the item is outside
+	// that overlay.
 	menu := Overlay(
 		Text("sub").ID("item"),
 		Layer(Text("submenu")).ID("submenu").AnchorTo("item", Right).Float(),
@@ -484,7 +499,7 @@ func TestAnchorInsideFloat(t *testing.T) {
 	expectRect(t, f, "item", image.Rect(0, 2, 5, 3))
 	expectRect(t, f, "submenu", image.Rect(5, 2, 12, 3))
 
-	// A node in a layer that floats off screen is no anchor.
+	// A node in a layer that floats off screen can't be used as an anchor.
 	f = Solve(20, 5, Overlay(
 		Overlay(Text(""), Layer(Text("item").ID("item")).Anchor(Start, Start).Offset(100, 0).Float()),
 		Layer(Text("tip")).ID("tip").AnchorTo("item", Right),
@@ -530,8 +545,8 @@ func TestLayerPresence(t *testing.T) {
 	}
 }
 
-// progress records the progress it was last applied with, and -1 until it
-// is, as an effect.
+// progress is an effect that records the progress it was last applied with.
+// It holds -1 until it is applied.
 type progress struct{ t *float64 }
 
 func newProgress() progress { t := -1.0; return progress{t: &t} }
@@ -540,7 +555,8 @@ func (p progress) Apply(_ *canvas.Surface, t float64) { *p.t = t }
 
 func (p progress) take() float64 { t := *p.t; *p.t = -1; return t }
 
-// presenceRoot returns a root on a clock that the returned func moves on.
+// presenceRoot returns a root with a clock of its own, and a function that
+// moves the clock on.
 func presenceRoot() (r *Root, wait func(time.Duration)) {
 	now := time.Unix(1, 0)
 	r = New(WithClock(func() time.Time { return now }))
@@ -556,16 +572,17 @@ func TestLayerEnterExit(t *testing.T) {
 		if open {
 			layers = append(layers, Layer(Text("dialog")).ID("d").Enter(linear, in).Exit(linear, out))
 		}
-		r.Update("msg") // the frame that follows is on its way
+		r.Update("msg") // a frame follows each message
 		return r.Render(20, 3, Overlay(Text("base"), layers...))
 	}
 
-	// On the first frame it is shown at once.
+	// On the first frame, the layer is shown at once.
 	view(true)
 	if got := in.take(); got != -1 {
 		t.Fatalf("entered on the first frame, at %v", got)
 	}
-	// Gone, it is drawn as it exits, until it is out.
+	// When the layer is gone from the tree, it is still drawn until its
+	// exit ends.
 	if s := view(false); !strings.Contains(s, "dialog") {
 		t.Fatalf("not drawn as it exits:\n%s", s)
 	}
@@ -585,7 +602,8 @@ func TestLayerEnterExit(t *testing.T) {
 		t.Fatal("asked for a frame once out")
 	}
 
-	// Drawn again, it enters, with frames to follow.
+	// When the layer is back in the tree, it enters again, and more frames
+	// are asked for.
 	view(true)
 	if got := in.take(); got != 0 {
 		t.Fatalf("entering at %v, want 0", got)
@@ -599,8 +617,8 @@ func TestLayerEnterExit(t *testing.T) {
 		t.Fatal("no frame asked for while entering")
 	}
 
-	// Gone partway in, it exits from there, and drawn again partway out,
-	// it comes back from there.
+	// A layer removed partway in exits from that point. A layer added back
+	// partway out enters from that point.
 	view(false)
 	if got := out.take(); got != 0.25 {
 		t.Fatalf("exiting from %v, want 0.25", got)
@@ -640,7 +658,8 @@ func TestLayerExitPlace(t *testing.T) {
 	view(true)
 	view(false)
 	wait(time.Second / 10)
-	// It exits among the layers where it was, beneath the one after it.
+	// The layer exits in its old place among the layers, beneath the one
+	// after it.
 	if s := view(false); !strings.HasPrefix(s, "top") {
 		t.Fatalf("exiting over the layer after it:\n%s", s)
 	}
@@ -649,7 +668,7 @@ func TestLayerExitPlace(t *testing.T) {
 	}
 }
 
-// draws counts how many times it is drawn, as a drawable.
+// draws is a drawable that counts how many times it is drawn.
 type draws struct{ n *int }
 
 func (d draws) Draw(scr uv.Screen, area image.Rectangle) {
@@ -672,8 +691,8 @@ func TestLayerExitKeepsCells(t *testing.T) {
 	}
 	view(true)
 	drawn := n
-	// What it is made of is not drawn again once it is gone: it shows what
-	// it last showed.
+	// Once the layer is gone from the tree, its content isn't drawn again.
+	// The exit shows what the content last drew.
 	if s := view(false); !strings.Contains(ansi.Strip(s), "dialog") {
 		t.Fatalf("not drawn as it exits:\n%s", s)
 	}
@@ -695,15 +714,15 @@ func TestLayerEnterStill(t *testing.T) {
 		return Overlay(Text("base"), layers...)
 	}
 
-	// With no frame on its way, it is shown at once, rather than waiting
-	// for one.
+	// When no frame is on its way, the layer is shown at once instead of
+	// waiting for one.
 	r.Render(20, 3, tree(false))
 	r.Render(20, 3, tree(true))
 	if got := in.take(); got != -1 {
 		t.Fatalf("entered at %v with no frame to follow", got)
 	}
 
-	// Nor does it enter or exit with motion off.
+	// With motion off, the layer doesn't enter or exit either.
 	setMotion(t, anim.Off)
 	r.Update("msg")
 	r.Render(20, 3, tree(false))
@@ -724,7 +743,7 @@ func TestLayerExitAfterPresence(t *testing.T) {
 	r, _ := presenceRoot()
 	p := anim.NewPresence()
 	p.Show()
-	p.Hide() // hiding, by its own presence
+	p.Hide() // hidden through its own presence
 	view := func(layers ...LayerNode) {
 		r.Update("msg")
 		r.Render(20, 3, Overlay(Text("base"), layers...))
@@ -739,7 +758,7 @@ func TestLayerExitAfterPresence(t *testing.T) {
 func TestReducedMotion(t *testing.T) {
 	setMotion(t, anim.Reduced)
 
-	// Effects that move cells fade the node instead.
+	// With reduced motion, effects that move cells are replaced by a fade.
 	r, _ := presenceRoot()
 	at := newProgress()
 	slid := r.Render(10, 1, Overlay(Text("base"), Layer(Text("dialog")).Anchor(Start, Start).Transition(0, fx.Slide{From: Right}, at)))
@@ -751,7 +770,7 @@ func TestReducedMotion(t *testing.T) {
 		t.Fatalf("slid rather than faded:\n%q\nwant:\n%q", slid, faded)
 	}
 
-	// Layout snaps rather than gliding.
+	// A node with Animate moves to its new place at once instead of gliding.
 	now := time.Unix(1, 0)
 	r = New(WithClock(func() time.Time { return now }))
 	glide := func(x int) Child { return Row(Fixed(x, nil), Fixed(5, Text("x")).ID("x").Animate(linear...)) }
@@ -789,8 +808,8 @@ func TestTransparentLayer(t *testing.T) {
 func TestTransparentLayerInTransition(t *testing.T) {
 	t.Parallel()
 
-	// The blank cells of a transparent layer show what is beneath them as it
-	// is, all through a transition, rather than the transition's own cells.
+	// During the whole transition, the blank cells of a transparent layer
+	// show what is beneath them unchanged, not cells of the transition.
 	base := Text("abcdef\nghijkl").Style(lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000")))
 	want := Render(6, 2, base)
 	for _, e := range []fx.Effect{fx.Fade{}, fx.Slide{From: fx.Bottom}, fx.Wipe{From: fx.Left}} {
@@ -802,7 +821,7 @@ func TestTransparentLayerInTransition(t *testing.T) {
 		}
 	}
 
-	// Its other cells still go through the transition.
+	// The layer's other cells still go through the transition.
 	layer := Layer(Text("X  X\n Y")).Transparent().Anchor(Start, Start).Transition(0.7, fx.Fade{})
 	if got := ansi.Strip(Render(6, 2, Overlay(base, layer))); got != "XbcXef\ngYijkl" {
 		t.Errorf("faded: got\n%s", got)

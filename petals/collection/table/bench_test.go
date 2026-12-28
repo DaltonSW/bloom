@@ -11,7 +11,7 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// big returns n services, in regions of their own every 100.
+// big returns n services, with a new region every 100.
 func big(n int) []*svc {
 	out := make([]*svc, n)
 	for i := range out {
@@ -27,8 +27,8 @@ func benchTable(n int) *Model[*svc] {
 	return New(columns()...).Key(func(s *svc) string { return s.Name }).SetRows(big(n)).Footer(true)
 }
 
-// BenchmarkLayout draws tables of ever more rows, which cost about the
-// same, as only the rows in sight are laid out.
+// BenchmarkLayout draws tables of increasing size. The cost should stay
+// about the same, because only the rows in sight are laid out.
 func BenchmarkLayout(b *testing.B) {
 	for _, n := range []int{10, 10_000, 1_000_000} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
@@ -43,7 +43,7 @@ func BenchmarkLayout(b *testing.B) {
 	}
 }
 
-// BenchmarkSetRows sorts and groups the rows anew, as setting them does.
+// BenchmarkSetRows sorts and groups the rows again, as setting them does.
 func BenchmarkSetRows(b *testing.B) {
 	rows := big(100_000)
 	m := benchTable(0).SortBy(4, true).GroupBy(func(s *svc) string { return s.Region })
@@ -58,7 +58,7 @@ func BenchmarkFilter(b *testing.B) {
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
-		// A query a letter longer each time, as typed, and back.
+		// Lengthen the query by a letter each time, as if typed, then start again.
 		m.Filter("service-9"[:1+i%9])
 		i++
 	}

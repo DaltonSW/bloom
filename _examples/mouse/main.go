@@ -2,21 +2,24 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command mouse is a file browser driven by mouse handlers on the nodes
-// they are about, with no IDs to tell events apart. Files light up under
-// the pointer with a hover style, which keeps no state in the model; a
-// click selects one and a double click opens it; the wheel scrolls the
-// file; and the one-cell divider between the panes can be dragged, keeping
-// the drag after the pointer leaves it. The file's text is selectable:
-// dragging over it selects text inside the reader alone, including lines
-// scrolled out of sight, and ctrl+c copies it. Wheel and motion events are
-// throttled with bloom.ThrottleMouse.
+// Command mouse is a file browser that shows mouse handlers put on the nodes
+// they are about, with no IDs needed to tell events apart.
 //
-// The styles come from a bloom/style theme, in styles.go, and the keys are
-// bindings, in keys.go, on the outermost node, which Root.Update routes.
+// Files light up under the pointer with a hover style, which keeps no state
+// in the model. A click selects a file, and a double click opens it. The
+// wheel scrolls the open file. The one-cell divider between the panes can be
+// dragged, and keeps following the drag after the pointer leaves it.
 //
-// Keys: ctrl+c copies the selection, or quits when there is none; esc
-// clears the selection; q quits. Everything else is the mouse.
+// The file's text is selectable. Dragging over it selects text only inside
+// the reader, including lines scrolled out of sight, and ctrl+c copies the
+// selection. Wheel and motion events are throttled with bloom.ThrottleMouse.
+//
+// The styles are made from a bloom/style theme in styles.go. The keys are
+// bindings in keys.go. They go on the outermost node, and Root.Update routes
+// keys to them.
+//
+// Keys: ctrl+c copies the selection, or quits when there is none; esc clears
+// the selection; q quits. Everything else is the mouse.
 package main
 
 import (
@@ -43,7 +46,7 @@ type model struct {
 	keys keys
 
 	reader   reader
-	split    int // the sidebar's width, which dragging the divider sets
+	split    int // the sidebar's width, set by dragging the divider
 	selected int
 	status   string
 }
@@ -76,15 +79,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// hasSelection reports whether there is text selected, for the bindings that
-// work only then.
+// hasSelection reports whether any text is selected. Some bindings work only
+// while it is.
 func (m *model) hasSelection() bool {
 	_, ok := m.ui.Selection()
 	return ok
 }
 
-// handlers are the app's bindings. Copy comes before Quit, which shares its
-// ctrl+c, and takes it only while there is a selection.
+// handlers returns the handlers of the app's bindings. Copy and Quit
+// share ctrl+c. Copy comes first, and takes the key only while there is
+// a selection.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Copy, m.ui.CopySelection).When(m.hasSelection),
@@ -94,8 +98,8 @@ func (m *model) handlers() []key.Handler {
 }
 
 func (m *model) View() tea.View {
-	// The file list, the divider, and the reader side by side, over the
-	// status line.
+	// Place the file list, the divider, and the reader side by side, above
+	// the status line.
 	return m.ui.View(bloom.Column(
 		bloom.Fill(bloom.Row(
 			bloom.Fixed(m.split, bloom.Box(m.st.panel, m.fileList())),
@@ -106,7 +110,7 @@ func (m *model) View() tea.View {
 	).Keys(m.handlers()...))
 }
 
-// fileList is a row for each file, which lights up under the pointer.
+// fileList returns a row for each file. The row under the pointer lights up.
 func (m *model) fileList() bloom.Child {
 	rows := make([]bloom.Child, 0, len(files)+1)
 	for i, f := range files {
@@ -130,8 +134,8 @@ func (m *model) fileList() bloom.Child {
 	return bloom.Column(rows...)
 }
 
-// divider is the line between the panes, which sets the sidebar's width
-// while dragged.
+// divider returns the line between the panes. Dragging it sets the
+// sidebar's width.
 func (m *model) divider() bloom.Child {
 	line := strings.TrimSuffix(strings.Repeat("┃\n", max(m.ui.Size().H, 1)), "\n")
 	return bloom.Text(line).Style(m.st.divider).HoverStyle(m.st.grabbed).On(on.Drag(func(e on.Event) tea.Cmd {

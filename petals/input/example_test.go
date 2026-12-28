@@ -18,7 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
+// show draws c without its styles, and trims the spaces at the ends of its
 // lines.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
@@ -28,7 +28,7 @@ func show(c bloom.Child, w, h int) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// typeText types s into in, a key at a time, as a program that routes keys
+// typeText types s into in one key at a time, as a program that routes keys
 // itself does.
 func typeText(in *input.Text, s string) {
 	for _, r := range s {
@@ -36,8 +36,8 @@ func typeText(in *input.Text, s string) {
 	}
 }
 
-// A field for a port: digits only, five at most, with a counter, checked
-// as it's submitted.
+// A field for a port takes at most five digits and counts them. Its value is
+// checked when it's submitted.
 func Example() {
 	port := input.NewText().Label("Port").Restrict(unicode.IsDigit).Limit(5).Counter(true).
 		Validate(func(v string) error {
@@ -57,7 +57,7 @@ func Example() {
 	//      must be between 1 and 65535
 }
 
-// Ghost text completes what's typed, and tab takes it.
+// Ghost text completes what's typed, and tab accepts it.
 func ExampleComplete() {
 	cmd := input.NewText().Prefix("$").Suggest(input.Complete("git status", "git switch main"))
 	typeText(cmd, "git sw")
@@ -69,7 +69,8 @@ func ExampleComplete() {
 	// git switch main
 }
 
-// Each look of the field, a label on a boxed field's border.
+// Each look frames the field differently. A boxed field has its label on its
+// border.
 func ExampleStylesFor() {
 	sc := style.Default().Scope
 	for _, look := range []input.Look{input.Inset, input.Boxed, input.Underline, input.Inline} {
@@ -88,7 +89,7 @@ func ExampleStylesFor() {
 	// Branch feat/petals             ×
 }
 
-// typeArea types s into a, a key at a time, a newline with enter.
+// typeArea types s into a one key at a time, with enter for a newline.
 func typeArea(a *input.Area, s string) {
 	for _, r := range s {
 		msg := tea.KeyPressMsg{Code: r, Text: string(r)}
@@ -99,8 +100,8 @@ func typeArea(a *input.Area, s string) {
 	}
 }
 
-// A commit message, boxed with its label and counter on the border, that
-// grows from 2 rows to 4 as it's typed, its lines wrapping at words.
+// A commit message has a box with its label and counter on the border. It
+// grows from 2 rows to 4 as it's typed, and its lines wrap at words.
 func ExampleArea() {
 	msg := input.NewArea().Styles(input.StylesFor(style.Default().Scope, input.Boxed)).
 		Label("Commit message").Rows(2, 4).Limit(500).Counter(true)
@@ -123,7 +124,8 @@ func ExampleArea() {
 	// ╰──────────────────────────────────────╯
 }
 
-// Line numbers and a prompt go before the rows, a number on a line's first.
+// Line numbers and a prompt go before each row. Only a line's first row has
+// a number.
 func ExampleArea_LineNumbers() {
 	quote := input.NewArea().Rows(1, 4).LineNumbers(true).Prompt("> ").
 		SetValue("Keyboard first,\nmouse equal: anything that looks clickable is.")

@@ -15,8 +15,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// cards describe the statistics shown, with their values at the start, and
-// next, their values after n updates.
+// cards describes the statistics shown. start is a statistic's first value,
+// and next returns its value after n updates.
 var cards = [...]struct {
 	title string
 	unit  string
@@ -44,10 +44,10 @@ const (
 
 type (
 	loadedMsg struct{}
-	statsMsg  int // the generation of the ticker that sent it.
+	statsMsg  int // the generation of the tick that sent it
 )
 
-// statsKeys are the cards' bindings, on their row.
+// statsKeys are the cards' bindings, which go on their row.
 type statsKeys struct {
 	Pause key.Binding
 }
@@ -58,13 +58,13 @@ func defaultStatsKeys() statsKeys {
 
 var _ = key.Register(defaultStatsKeys())
 
-// stats are the cards, side by side, and the numbers they show.
+// stats shows the cards side by side, and holds the numbers on them.
 type stats struct {
 	st   styles
 	keys statsKeys
 
 	loaded  bool
-	shimmer anim.Sequence // loops until the data arrives.
+	shimmer anim.Sequence // loops until the data arrives
 
 	// every is how often the numbers change. Each change rolls from the
 	// previous values to the new ones.
@@ -77,7 +77,7 @@ type stats struct {
 	roll    anim.Value
 }
 
-// load starts the shimmer, and the wait for the data.
+// load starts the shimmer, and starts waiting for the data.
 func (s *stats) load() tea.Cmd {
 	return tea.Batch(
 		s.shimmer.Loop(),
@@ -85,15 +85,16 @@ func (s *stats) load() tea.Cmd {
 	)
 }
 
-// schedule returns the command for the next change of the numbers, which
-// replaces any earlier one still waiting.
+// schedule returns the command for the next change of the numbers. It
+// replaces any earlier change still waiting: that one has an older
+// generation, so Update ignores it.
 func (s *stats) schedule() tea.Cmd {
 	s.gen++
 	gen := s.gen
 	return tea.Tick(s.every, func(time.Time) tea.Msg { return statsMsg(gen) })
 }
 
-// Update handles the arrival of the data, and the changes of the numbers.
+// Update handles the arrival of the data and each change of the numbers.
 func (s *stats) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
 	case loadedMsg:
@@ -130,13 +131,13 @@ func (s *stats) Layout(bloom.Context) bloom.Child {
 	return bloom.Row(slots...).Gap(2).Keys(key.Do(s.keys.Pause, s.pause))
 }
 
-// card is the card for statistic i: a placeholder that shimmers until the
-// data arrives, then its number, rolling from the previous one while it
-// changes.
+// card returns the card for statistic i. It is a shimmering placeholder until
+// the data arrives, and then shows the number. While the number changes, it
+// rolls from the previous one.
 func (s *stats) card(i int) bloom.Child {
 	if !s.loaded {
-		// A line for each of the card's below, so nothing moves when the
-		// data arrives.
+		// The skeleton has a line for each line of the card below, so nothing
+		// moves when the data arrives.
 		return bloom.Box(s.st.card, bloom.Skeleton(8, 0, 5, 11).Shimmer(s.shimmer.Float()))
 	}
 

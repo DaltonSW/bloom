@@ -13,8 +13,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// randomStyle returns a style with a mix of every kind of color and
-// attribute, often unset, so pairs of them differ in few or many ways.
+// randomStyle returns a style with a random mix of every kind of color and
+// attribute. Each is often unset, so pairs of styles differ in few or
+// many ways.
 func randomStyle(r *rand.Rand) uv.Style {
 	pick := func() color.Color {
 		switch r.IntN(6) {
@@ -29,7 +30,7 @@ func randomStyle(r *rand.Rand) uv.Style {
 		}
 		return nil
 	}
-	a, b := uint8(r.IntN(256)), uint8(r.IntN(256)) // fewer attributes, by and-ing two
+	a, b := uint8(r.IntN(256)), uint8(r.IntN(256)) // and-ing the two below sets fewer attributes
 	return uv.Style{
 		Fg: pick(), Bg: pick(), UnderlineColor: pick(),
 		Underline: ansi.Underline(r.IntN(6)),

@@ -14,11 +14,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, so that no style is a package global.
+//
+// The model keeps a styles value, and gives a copy to each component it
+// keeps. A component built anew each frame instead takes a pointer to the
+// styles of whatever builds it, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -27,26 +28,26 @@ type styles struct {
 	text    lipgloss.Style // what a backdrop does, and blank lines
 	dim     lipgloss.Style // notes
 	label   lipgloss.Style // the name before a row of tabs
-	item    lipgloss.Style // a dialog's backdrop
-	picked  lipgloss.Style // the dialog's backdrop it last opened with
-	pickHov lipgloss.Style // the dialog's backdrop, under the pointer
-	hover   lipgloss.Style // a tab under the pointer
+	item    lipgloss.Style // the name of a dialog backdrop
+	picked  lipgloss.Style // the name of the dialog backdrop last opened
+	pickHov lipgloss.Style // the same name, under the pointer
+	hover   lipgloss.Style // any other name, under the pointer
 	status  lipgloss.Style // the screen's backdrop and state, before the keys
 
 	dialog      lipgloss.Style // the frame of the dialog
 	dialogTitle lipgloss.Style // the dialog's title
 	dialogText  lipgloss.Style // what the dialog's backdrop does, and blank lines
 
-	// fx are the colors the effects draw in, which take colors rather than
-	// styles, from the palette's roles.
+	// fx holds the colors the effects draw in, from the palette's roles.
+	// Effects take colors rather than styles.
 	fx struct {
 		text, primary, info, success, line, inset color.Color
 	}
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light.
 func newStyles(t *style.Theme) styles {
 	panel := t.On(style.Surface) // for drawing on the panel
 	raised := t.On(style.Raised) // for drawing on the dialog
@@ -68,7 +69,7 @@ func newStyles(t *style.Theme) styles {
 		hover:   tab(style.Neutral, style.Ghost, style.Hover),
 		status:  t.Muted(),
 
-		// The dialog's line always shows, in the primary tone.
+		// The dialog's border is always shown, in the primary tone.
 		dialog:      raised.Frame(style.Primary, style.Idle).Padding(1, 4),
 		dialogTitle: raised.ToneText(style.Primary).Bold(true),
 		dialogText:  raised.Fill(),
@@ -79,10 +80,13 @@ func newStyles(t *style.Theme) styles {
 	return s
 }
 
-// dialogs is a row of clickable backdrop names after name, each opening
-// the dialog with it, as buttons do, with the one it last opened with,
-// current, drawn as picked. Too many for the panel, whole names go on to
-// another line, under the first.
+// dialogs returns a row of clickable backdrop names from list, after the
+// label name. Clicking one calls pick with its index, which opens the dialog
+// with that backdrop. The backdrop at index current, which the dialog last
+// opened with, is drawn as picked.
+//
+// There are too many names for one line of the panel. Whole names wrap onto
+// another line, aligned under the first name.
 func (st *styles) dialogs(name string, list []backdrop, current int, pick func(i int) tea.Cmd) bloom.Child {
 	items := make([]bloom.Child, 0, len(list))
 	for i, d := range list {

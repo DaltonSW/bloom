@@ -14,22 +14,24 @@ const (
 	rollDigits = "0123456789"
 	rollWindow = 0.5  // how much of the transition each digit takes to roll.
 	rollStep   = 0.1  // the most one digit starts after the one to its right.
-	rollTint   = 0.35 // how far a rolling digit moves toward the background.
+	rollTint   = 0.35 // how far a rolling digit's color moves toward the background.
 )
 
-// Roll turns the digits of a number over like an odometer, for numbers that
-// change, such as a counter. It is applied to a node showing the new number,
-// with From the number it showed before, and each row of the node is treated
-// as a number. Digits are matched from the right, skipping separators like
-// commas, so 1,058 rolling from 1,021 turns its last two digits over, and the
-// rest stay put. A digit rolls through the digits between its old and new
-// ones the short way around, counting past 9 to 0 when that is shorter. The
-// last digits start first, and rolling digits are dimmed slightly to read as
-// motion.
+// Roll turns the digits of a number over like an odometer. Use it for numbers
+// that change, such as a counter. Apply it to a node that shows the new
+// number, with From set to the number it showed before. Each row of the node
+// is treated as a number.
 //
-// At t=0 the node shows From's digits where they line up with the new
-// number's, and at 1 its own. Digits with nothing to roll from, as when the
-// number gains a place, appear as they are.
+// Digits are matched from the right, skipping separators such as commas. For
+// example, 1,058 rolling from 1,021 turns its last two digits over, and the
+// rest stay put. A digit rolls through the digits between its old and new
+// ones in the shorter direction, passing between 9 and 0 when that is
+// shorter. The last digits start first. Rolling digits are dimmed slightly to
+// read as motion.
+//
+// At t=0, the node shows From's digits where they line up with the new
+// number's. At t=1, it shows its own. Digits with nothing to roll from appear
+// as they are, for example when the number gains a place.
 type Roll struct {
 	From string
 }
@@ -41,8 +43,8 @@ func (e Roll) Apply(s *canvas.Surface, t float64) {
 	}
 	t = max(t, 0)
 	for y := range s.Height() {
-		// The number ends at the last cell with something in it, so styled
-		// padding after it does not shift the digits.
+		// The number ends at the last cell with something in it, so that
+		// styled padding after it does not shift the digits.
 		end := s.Width() - 1
 		for end >= 0 && isBlank(s, end, y) {
 			end--
@@ -88,8 +90,9 @@ func isBlank(s *canvas.Surface, x, y int) bool {
 	return c.Content == "" || c.Content == " "
 }
 
-// lastDigit returns the last digit of str, skipping anything that is not
-// one, and the rest of str before it, or -1 if there is none.
+// lastDigit returns the last digit of str and the part of str before it. It
+// skips anything after that digit that is not one. If str has no digit, it
+// returns -1.
 func lastDigit(str string) (digit int, rest string) {
 	for str != "" {
 		r, size := utf8.DecodeLastRuneInString(str)

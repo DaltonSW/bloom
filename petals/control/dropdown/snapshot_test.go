@@ -14,10 +14,10 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To write them again,
+// run the tests with UPDATE_SNAPSHOTS=true.
 
-// fields lays out a select in each state worth drawing, a row each, in st:
+// fields lays out a select in st in each state worth drawing, one per row:
 // picked, focused, with nothing picked, clearable, blocked by its status,
 // disabled, and required with its error showing.
 func fields(st SelectStyles) bloom.Child {
@@ -64,7 +64,8 @@ func TestLooks(t *testing.T) {
 	}
 }
 
-// opened draws s open in a w×h screen, its field at row y, after keys.
+// opened opens s in a w×h screen with its field at row y, presses keys, and
+// returns the frame.
 func opened(t *testing.T, s *Select[string], w, h, y int, keys ...string) string {
 	t.Helper()
 	r := newRig(s, w, h, y)
@@ -84,9 +85,9 @@ func TestMenu(t *testing.T) {
 	for name, sc := range depths() {
 		t.Run(name+"-preview", func(t *testing.T) {
 			t.Parallel()
-			// Moved off the value picked, the field previews Dublin, whose
-			// hint shows under the options, and the menu says how to put
-			// the value back.
+			// The cursor has moved off the value picked, so the field
+			// previews Dublin and Dublin's hint shows under the options. The
+			// menu says how to put the value back.
 			s := New(regions()...).Styles(DefaultSelectStyles(sc)).Preview(true)
 			s.SetValue("eu-central-1")
 			snapshot.RequireEqual(t, opened(t, s, 40, 16, 1, "up"))
@@ -94,22 +95,22 @@ func TestMenu(t *testing.T) {
 	}
 	t.Run("typed", func(t *testing.T) {
 		t.Parallel()
-		// What's typed is on the menu's top edge.
+		// The letters typed show on the menu's top border.
 		s := New(regions()...)
 		s.SetValue("eu-central-1")
 		snapshot.RequireEqual(t, opened(t, s, 40, 16, 1, "m"))
 	})
 	t.Run("above", func(t *testing.T) {
 		t.Parallel()
-		// With no room below the field, the menu opens above it.
+		// There's no room below the field, so the menu opens above it.
 		s := New(regions()...).Styles(SelectStylesFor(style.Default().Scope, Boxed))
 		s.SetValue("ap-south-1")
 		snapshot.RequireEqual(t, opened(t, s, 40, 16, 12))
 	})
 	t.Run("narrow", func(t *testing.T) {
 		t.Parallel()
-		// Too narrow for the details' column, the labels give way to it,
-		// and both are cut with "…".
+		// The menu is too narrow for the labels and details at full width.
+		// The labels give up room to the details, and both are cut with "…".
 		s := New(regions()...)
 		s.SetValue("eu-central-1")
 		r := newRig(s, 20, 14, 0)
@@ -119,16 +120,17 @@ func TestMenu(t *testing.T) {
 	})
 	t.Run("scrolls", func(t *testing.T) {
 		t.Parallel()
-		// More options than the menu shows scroll, with a scrollbar on its
-		// right edge, and the cursor in sight.
+		// With more options than the menu shows, the options scroll. A
+		// scrollbar is on the menu's right border, and the cursor stays
+		// in sight.
 		s := New(many(30)...)
 		s.SetValue("20")
 		snapshot.RequireEqual(t, opened(t, s, 30, 14, 1))
 	})
 	t.Run("scrolls-shaded", func(t *testing.T) {
 		t.Parallel()
-		// A menu set apart by its shade has no line to put the scrollbar
-		// on, so it goes in a column beside the options.
+		// A menu set apart by its shade has no border for the scrollbar, so
+		// the scrollbar goes in a column beside the options.
 		s := New(many(30)...).Styles(DefaultSelectStyles(depths()["truecolor"]))
 		s.SetValue("20")
 		snapshot.RequireEqual(t, opened(t, s, 30, 14, 1))
@@ -143,7 +145,7 @@ func TestMenu(t *testing.T) {
 	}
 }
 
-// many returns n options, "Option 1" on.
+// many returns n options, labeled from "Option 1".
 func many(n int) []Option[string] {
 	opts := make([]Option[string], n)
 	for i := range opts {
@@ -155,8 +157,9 @@ func many(n int) []Option[string] {
 
 func TestMenuLine(t *testing.T) {
 	t.Parallel()
-	// The menu draws a line only where its shade doesn't set it apart: at
-	// 16 colors or none, or drawn on the overlay layer it floats on.
+	// The menu has a line around it only where its shade doesn't set it
+	// apart. That is with 16 colors or none, or when the select is drawn on
+	// the overlay layer that the menu is on too.
 	for name, sc := range depths() {
 		want := name != "truecolor"
 		if got := DefaultSelectStyles(sc).Menu.GetBorderTopSize() > 0; got != want {

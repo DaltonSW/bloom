@@ -21,9 +21,9 @@ func TestMatch(t *testing.T) {
 		{"abc", "abc", true, []int{0, 1, 2}},
 		{"abc", "a_b_c", true, []int{0, 2, 4}},
 		{"abc", "acb", false, nil},
-		{"ABC", "abc", false, nil}, // smart case: capitals match case
+		{"ABC", "abc", false, nil}, // smart case: a query with capitals matches case
 		{"abc", "ABC", true, []int{0, 1, 2}},
-		// The shortest match, ending where the first one does.
+		// The shortest match that ends where the first match ends.
 		{"ab", "a a ab", true, []int{4, 5}},
 		// Words match in any order.
 		{"bar foo", "foobar", true, []int{0, 1, 2, 3, 4, 5}},

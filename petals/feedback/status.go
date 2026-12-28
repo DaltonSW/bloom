@@ -6,28 +6,30 @@ package feedback
 
 import "strconv"
 
-// Status is whether an action can run: one vocabulary for footers, help,
-// menus, buttons and a command palette, so each mark means the same thing
-// wherever it shows.
+// Status is whether an action can run. Footers, help, menus, buttons and
+// command palettes all use the same statuses, so each mark means the same
+// thing wherever it shows.
 type Status uint8
 
 // Statuses.
 const (
-	// Allowed can run. It shows no mark.
+	// Allowed is for an action that can run. It shows no mark.
 	Allowed Status = iota
-	// Unknown hasn't been checked yet, such as a permission not yet asked
-	// for, so it can still be tried.
+	// Unknown is for an action that hasn't been checked yet, so it can
+	// still be tried. For example, the user's permission for it hasn't been
+	// looked up.
 	Unknown
-	// Denied isn't allowed, such as by the user's permissions.
+	// Denied is for an action that isn't allowed, for example by the
+	// user's permissions.
 	Denied
-	// Unavailable isn't possible here, whoever asks, such as on a server
-	// that's sealed, or on a version that lacks it.
+	// Unavailable is for an action that isn't possible here for anyone, for
+	// example on a sealed server, or on a version that doesn't have it.
 	Unavailable
-	// ReadOnly is blocked by a setting of the app's own, such as a
-	// read-only mode, rather than by what the user may do.
+	// ReadOnly is for an action blocked by a setting of the app, such as a
+	// read-only mode, rather than by the user's permissions.
 	ReadOnly
-	// Pending is allowed, once something else happens, such as someone
-	// approving it. It still runs, and waits on that.
+	// Pending is for an action that's allowed once something else happens,
+	// such as someone approving it. It still runs, and then waits for that.
 	Pending
 )
 
@@ -52,10 +54,13 @@ func (s Status) String() string {
 	return "status(" + strconv.Itoa(int(s)) + ")"
 }
 
-// Runs reports whether an action in status s goes ahead when it's used:
-// [Allowed], [Unknown], which is tried, and [Pending], which waits.
-// [Denied], [Unavailable] and [ReadOnly] don't. Its key and its click still
-// answer, by saying why, as [Tip] does, and sending nothing.
+// Runs reports whether an action in status s goes ahead when it's used. It
+// does for [Allowed], for [Unknown], which is tried, and for [Pending],
+// which waits.
+//
+// It doesn't for [Denied], [Unavailable] and [ReadOnly]. The key and click
+// of such an action should still respond, by showing the text from [Tip] and
+// sending nothing.
 func (s Status) Runs() bool { return s == Allowed || s == Unknown || s == Pending }
 
 var reasons = [numStatuses]string{
@@ -67,9 +72,9 @@ var reasons = [numStatuses]string{
 	"Runs once it's approved",
 }
 
-// Reason says what status s means, for a tooltip, when the app has nothing
-// more particular to say, such as "Not possible here" for [Unavailable].
-// It's "" for [Allowed].
+// Reason returns what status s means, such as "Not possible here" for
+// [Unavailable]. Use it in a tooltip when the app has nothing more specific
+// to say. It's "" for [Allowed].
 func (s Status) Reason() string {
 	if int(s) < numStatuses {
 		return reasons[s]
@@ -77,9 +82,10 @@ func (s Status) Reason() string {
 	return ""
 }
 
-// Tip is the tooltip of an action in status s: why, the app's own account
-// of it, such as "needs delete on secret/", or else [Status.Reason]. It's
-// "" for [Allowed], which has no tooltip, whatever why is.
+// Tip returns the tooltip of an action in status s. If why isn't empty, Tip
+// returns it. It's the app's own reason, such as "needs delete on secret/".
+// Otherwise Tip returns [Status.Reason]. For [Allowed] it always returns "",
+// because an allowed action has no tooltip.
 func Tip(s Status, why string) string {
 	switch {
 	case s == Allowed:

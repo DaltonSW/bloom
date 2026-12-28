@@ -48,8 +48,8 @@ func TestPointerEffectsAreDrawnAgain(t *testing.T) {
 	}
 }
 
-// uncomparable is an effect that cannot be compared with ==, though it has
-// no field that says so at a glance.
+// uncomparable is an effect that cannot be compared with ==. No named field
+// shows that at a glance.
 type uncomparable struct{ _ [0]func() }
 
 func (uncomparable) Apply(*canvas.Surface, float64) {}
@@ -91,8 +91,8 @@ func TestBorderFx(t *testing.T) {
 		BorderFx(1, spy, fx.Recolor{Fg: red})
 	out := Render(8, 6, box)
 
-	// The effects are given the box less its margins, whose edge is the
-	// border.
+	// The effects are given the box without its margins, so the border is
+	// the edge of their area.
 	if want := image.Rect(1, 1, 7, 5); given != want {
 		t.Fatalf("effects were given %v, want %v", given, want)
 	}
@@ -126,7 +126,8 @@ func TestBorderFxUnchangedFrame(t *testing.T) {
 func TestBorderFxNoBorder(t *testing.T) {
 	t.Parallel()
 
-	// A box that is all margin has no frame for its effects to change.
+	// A box that is all margin has no border or padding for its effects to
+	// change.
 	box := Box(lipgloss.NewStyle().Margin(1), nil).BorderFx(1, fx.Recolor{Bg: color.RGBA{R: 0xff, A: 0xff}})
 	if got := Render(2, 2, box); strings.Contains(got, "\x1b[") {
 		t.Fatalf("effects changed the margins: %q", got)
@@ -136,8 +137,8 @@ func TestBorderFxNoBorder(t *testing.T) {
 func TestFrameFollowsStyleChanges(t *testing.T) {
 	t.Parallel()
 
-	// The frame of a box's style is kept from the last frame only while the
-	// style is the same.
+	// The frame computed for a box's style is reused from the last frame
+	// only while the style stays the same.
 	r := New()
 	tree := func(pad int) Child {
 		return Row(Box(rounded.Padding(0, pad), Text("x").ID("x")), Space())
@@ -197,9 +198,9 @@ func TestStretchedFrame(t *testing.T) {
 	}
 }
 
-// cellsOf returns s drawn on a canvas of size, as text with the style of
-// each cell, for comparing frames that may be written with different
-// escape sequences.
+// cellsOf draws s on a canvas of the given size, and returns the text and
+// style of each cell. Frames that look the same compare equal, even when
+// they are written with different escape sequences.
 func cellsOf(s string, size image.Point) string {
 	c := canvas.New(size.X, size.Y, ansi.GraphemeWidth)
 	c.Blit(canvas.Parse(s, ansi.GraphemeWidth), c.Bounds(), c.Bounds())
@@ -214,9 +215,9 @@ func cellsOf(s string, size image.Point) string {
 	return out.String()
 }
 
-// BenchmarkBorderFrame draws a 200×60 box with a title, a counter, and a
-// scrollbar that can be dragged on its border, whose border chases round a
-// little more each frame.
+// BenchmarkBorderFrame draws a 200×60 box. Its border has a title, a
+// counter, and a scrollbar that can be dragged, and a color that chases
+// around it a little further each frame.
 func BenchmarkBorderFrame(b *testing.B) {
 	lines := strings.TrimSuffix(strings.Repeat("a line of the list\n", 400), "\n")
 	r := New()
@@ -233,9 +234,9 @@ func BenchmarkBorderFrame(b *testing.B) {
 	}
 }
 
-// A node drawn with effects sits on the background of the box it is in, as
-// it does without them, and where nothing has a background, fading never
-// gives it one: a translucent terminal background stays translucent.
+// A node drawn with effects sits on the background of the box around it, as
+// it does without effects. Where nothing has a background, fading never adds
+// one, so a translucent terminal background stays translucent.
 func TestTransitionKeepsBackground(t *testing.T) {
 	bg := color.RGBA{0x20, 0x20, 0x30, 0xff}
 	painted := lipgloss.NewStyle().Background(bg)

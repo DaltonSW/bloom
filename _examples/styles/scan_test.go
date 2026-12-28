@@ -13,9 +13,9 @@ import (
 	"github.com/lrstanley/bubbletint/roles/v2"
 )
 
-// sameColor reports whether a and b draw the same: both the terminal's
-// default, or the same color. Lip Gloss reports a color a style doesn't set
-// as [lipgloss.NoColor].
+// sameColor reports whether a and b draw the same: either both are the
+// terminal's default, or both are the same color. Lip Gloss returns
+// [lipgloss.NoColor] for a color that a style doesn't set.
 func sameColor(a, b color.Color) bool {
 	if _, ok := a.(lipgloss.NoColor); ok {
 		a = nil
@@ -31,9 +31,10 @@ func sameColor(a, b color.Color) bool {
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
-// TestScanPalette fills bloom/style's palette from bubbletint's roles, by
-// its role tags, at every depth, painted and not, and checks it against
-// what roles draws: the two packages' tags can't drift apart.
+// TestScanPalette checks that the role tags of bloom/style's palette and of
+// bubbletint stay in step. It fills the palette from bubbletint's roles by
+// those tags, at every depth, painted and unpainted, and compares the result
+// with what the roles package draws.
 func TestScanPalette(t *testing.T) {
 	t.Parallel()
 	for _, pal := range palettes[1:] {
@@ -72,15 +73,17 @@ func TestScanPalette(t *testing.T) {
 					checkBg("overlay hover", p.Overlay.Hover, f.Fill(roles.Overlay.Hover()))
 					checkFg("muted on the selected row", p.SelectedRow.Muted, f.On(roles.Bg.Selected()).Text(roles.Muted))
 
-					// roles draws something selected on the selected row as the
-					// row itself; the theme takes the row's pressed shade instead.
+					// On the selected row, the roles package draws something
+					// selected the same as the row itself. The theme uses the row's
+					// pressed shade instead.
 					th := style.New(p)
 					sr := th.On(style.SelectedRow)
 					if sr.Row(style.Selected|style.Focus).String() == sr.Fill().String() {
 						t.Error("a selected row on the selected row doesn't show")
 					}
 
-					// Every tone, variant and state draws, whatever roles filled.
+					// Check that every tone and variant can be drawn on every layer,
+					// whichever roles were filled.
 					for _, l := range style.Layers() {
 						for _, tn := range style.Tones() {
 							for _, v := range style.Variants() {

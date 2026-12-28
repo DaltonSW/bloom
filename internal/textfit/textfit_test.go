@@ -10,7 +10,7 @@ func TestStack(t *testing.T) {
 	t.Parallel()
 
 	for in, want := range map[string]string{
-		"✕":                  "✕", // one glyph, returned as it is
+		"✕":                  "✕", // one glyph, returned unchanged
 		"a\x1b[1mb\nc\x1b[m": "a\x1b[1m\nb\nc\x1b[m",
 	} {
 		if got := Stack(in); got != want {

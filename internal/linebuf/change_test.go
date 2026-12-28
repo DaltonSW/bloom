@@ -44,7 +44,7 @@ func TestChangeLog(t *testing.T) {
 		t.Fatalf("no changes since the reset: %d, %v", len(got), ok)
 	}
 
-	// More changes than it keeps.
+	// More changes than the log keeps.
 	l = ChangeLog{}
 	for rev := uint64(1); rev <= logSize+8; rev++ {
 		l.Add(rev, c(int(rev)))
@@ -60,8 +60,8 @@ func TestChangeLog(t *testing.T) {
 func TestStoreEditSorts(t *testing.T) {
 	t.Parallel()
 
-	// The edits are sorted in place, the one that overlaps dropped, and
-	// those the store keeps are taken in order.
+	// Edits are sorted in place. An edit that overlaps an earlier one is
+	// dropped, and the edits that are kept are made in order.
 	s := newStore("0123456789")
 	edits := []TextEdit{
 		{From: Pos{0, 8}, To: Pos{0, 8}, Text: "Z"},
@@ -79,8 +79,9 @@ func TestStoreEditSorts(t *testing.T) {
 		t.Fatalf("edits left as %+v", edits[:2])
 	}
 
-	// Each edit is at the place it was given in the text as it was, though
-	// the edit after it joins what follows into a glyph across that place.
+	// Each edit is made at the place it was given in the text before any
+	// edit. That holds even when a later edit joins the text after an
+	// earlier one into a glyph that spans the earlier one's place.
 	const acute = "\u0301"
 	s = newStore("ab")
 	s.Edit(TextEdit{From: Pos{0, 1}, To: Pos{0, 1}, Text: "X"}, TextEdit{From: Pos{0, 1}, To: Pos{0, 1}, Text: acute})
@@ -93,7 +94,7 @@ func TestStoreEditSorts(t *testing.T) {
 		t.Fatalf("got %q, want %q", s.String(), want)
 	}
 
-	// Edits that put nothing in place of nothing change nothing.
+	// Edits that replace nothing with nothing change nothing.
 	s = newStore("01X567Z89")
 	rev := s.Rev()
 	if _, again := s.Edit(TextEdit{From: Pos{0, 1}, To: Pos{0, 1}}, TextEdit{From: Pos{0, 3}, To: Pos{0, 3}}); again || s.Rev() != rev {

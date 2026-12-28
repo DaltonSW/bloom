@@ -78,13 +78,14 @@ func TestWrapLine(t *testing.T) {
 		{"日本語", 1, Chars, []int{0, 2, 4}},
 		{"a\tb", 3, Chars, []int{0, 3}},
 		{"\x1b[1mbold\x1b[m words", 5, Words, []int{0, 5}},
-		// After a hyphen, as a Text wraps.
+		// A row may start after a hyphen, as in a Text.
 		{"hello-world", 8, Words, []int{0, 6}},
 		{"a-b-c-d-e-f", 4, Words, []int{0, 4, 8}},
 		{"self-contained text here", 10, Words, []int{0, 5, 15}},
 		{"--flag-name value", 6, Words, []int{0, 2, 7, 12}},
 		{"a-\x1b[1mbcdef", 4, Words, []int{0, 2, 6}},
-		// At other spaces too, but those meant not to break.
+		// A row may start after other Unicode spaces too, except those meant
+		// not to break.
 		{"ab\u2003cde", 4, Words, []int{0, 3}},
 		{"ab\u00a0cde", 4, Words, []int{0, 4}},
 		{"hello-world", 8, Chars, []int{0, 8}},
@@ -99,7 +100,7 @@ func TestWrapLine(t *testing.T) {
 func TestCellsMatchParse(t *testing.T) {
 	t.Parallel()
 
-	// The widths the buffer works out are those of the cells the canvas
+	// The widths that the store computes match the cells that the canvas
 	// parses for the same lines.
 	for _, s := range []string{
 		"plain", "日本語", "é combining", "\x1b[31mred\x1b[m", "a\x1b[31ḿb", "emoji 👨‍👩‍👧 family", "tab\tstop\t!",
@@ -113,9 +114,9 @@ func TestCellsMatchParse(t *testing.T) {
 	}
 }
 
-// TestASCIIFastPaths checks that the paths that measure and wrap a line of
-// ASCII a byte at a time agree with the scanner, which goes a glyph at a
-// time, and that the canvas parses the cells they count.
+// TestASCIIFastPaths checks the paths that measure and wrap a line of ASCII
+// one byte at a time. They must agree with the scanner, which reads one
+// glyph at a time, and with the cells that the canvas parses.
 func TestASCIIFastPaths(t *testing.T) {
 	t.Parallel()
 
@@ -137,7 +138,7 @@ func TestASCIIFastPaths(t *testing.T) {
 		if c := canvas.Parse(cutRow(s, checkpoint{}, 0, ansi.GraphemeWidth, 0, 1<<20, nil), ansi.GraphemeWidth); c.Width() != fast {
 			t.Fatalf("width of %q: %d, parsed %d", s, fast, c.Width())
 		}
-		// Cutting a row from the line draws the cells the scanner does.
+		// Cutting a row from the line draws the cells that the scanner does.
 		start := pen{}
 		if rng.IntN(2) == 0 {
 			start.style.Attrs = uv.AttrItalic
@@ -150,7 +151,8 @@ func TestASCIIFastPaths(t *testing.T) {
 				t.Fatalf("%q is not marked as ASCII", line)
 			}
 			got := asciiCut(line, checkpoint{pen: start}, a, b)
-			// Flags of 0 and a mark out of the way take the scanner.
+			// The scanner is used when flags is 0 and there is a mark, here
+			// one out of the way.
 			want := cutRow(line, checkpoint{pen: start}, 0, ansi.GraphemeWidth, a, b, &RowStyle{Marks: []Overlay{{Start: 1 << 20, End: 1 << 21, SGR: "\x1b[0m"}}})
 			gc, wc := canvas.Parse(got, ansi.GraphemeWidth), canvas.Parse(want, ansi.GraphemeWidth)
 			if gc.Width() != wc.Width() {
@@ -183,9 +185,10 @@ func TestASCIIFastPaths(t *testing.T) {
 	}
 }
 
-// TestCountRowsInParallel checks that a buffer too big to build, measure,
-// and wrap on one processor is built, measured, and wrapped as it would be
-// on one: appended a line at a time, and all at once.
+// TestCountRowsInParallel checks a store that is big enough to be built,
+// measured, and wrapped on several processors. The results must be the same
+// as on one processor. The lines are appended one at a time to one store,
+// and all at once to another.
 func TestCountRowsInParallel(t *testing.T) {
 	t.Parallel()
 	if runtime.GOMAXPROCS(0) < 2 {
@@ -194,8 +197,8 @@ func TestCountRowsInParallel(t *testing.T) {
 
 	rng := rand.New(rand.NewPCG(5, 6))
 	words := []string{"a", "word", "longerword", "\x1b[32mgreen\x1b[m", "日本", "tab\there"}
-	// Enough to share between four processors, in spans of lines that
-	// differ.
+	// There are enough lines to share between four processors, and the spans
+	// of lines differ.
 	lines := make([]string, parallelLines+17)
 	for i := range lines {
 		var parts []string
@@ -208,8 +211,8 @@ func TestCountRowsInParallel(t *testing.T) {
 	measureLines(lines, ansi.GraphemeWidth, widths)
 	var one, all Store
 	appendAll(&one, lines...)
-	// Built in parallel, its leaves and the changes to the style they keep
-	// are those of the lines appended one at a time.
+	// The store built in parallel has the same leaves, with the same changes
+	// to the style, as the lines appended one at a time.
 	all.AppendLines(lines...)
 	m := newModel()
 	m.lines = lines
@@ -260,9 +263,9 @@ func sameCells(t *testing.T, what, a, b string) {
 	}
 }
 
-// TestLongLines checks that rows cut out of a long line from its
-// checkpoints, and its rows wrapped as kept, are those of the line scanned
-// from its start.
+// TestLongLines checks rows that are cut out of a long line from its
+// checkpoints, and the wrapped rows that are kept for it. Both must match
+// the line scanned from its start.
 func TestLongLines(t *testing.T) {
 	t.Parallel()
 
@@ -277,7 +280,7 @@ func TestLongLines(t *testing.T) {
 	s, start := b.Line(1), b.penOf(1)
 	m := b.Measure(ansi.GraphemeWidth)
 	width, flags := m.Width(1), b.flags(1, ansi.GraphemeWidth)
-	// Checkpoints are made only as far along the line as they are wanted.
+	// Checkpoints are made only as far along the line as they are needed.
 	l := b.longLine(1, ansi.GraphemeWidth)
 	b.cutFrom(1, ansi.GraphemeWidth, 3000)
 	if len(l.cps) > 4 || l.done {
@@ -301,7 +304,8 @@ func TestLongLines(t *testing.T) {
 		if !slices.Equal(got, want) {
 			t.Fatalf("rows at %d kept as %d starts, want %d", w, len(got), len(want))
 		}
-		// A short line worked out after does not change what is kept.
+		// Wrapping a short line afterward does not change what is kept for
+		// the long one.
 		b.RowStarts(2, ansi.GraphemeWidth, w, Words, &scratch)
 		if !slices.Equal(got, want) {
 			t.Fatal("working out a short line changed the long line's rows")
@@ -313,9 +317,9 @@ func TestLongLines(t *testing.T) {
 	}
 }
 
-// TestCutRowToLineEnd checks that a row cut to the end of a line, as
-// selection asks for the cells of a row, does not overflow the size it
-// guesses for the row.
+// TestCutRowToLineEnd checks a row that is cut to the end of a line, as a
+// selection does to read the cells of a row. The size that is guessed for
+// the row must not overflow.
 func TestCutRowToLineEnd(t *testing.T) {
 	t.Parallel()
 
@@ -325,9 +329,9 @@ func TestCutRowToLineEnd(t *testing.T) {
 	}
 }
 
-// TestSGRsKeepsColorKinds checks that the escape sequences kept for
-// styles tell a color of the terminal's palette from the RGB it stands for,
-// whichever of them is looked up first.
+// TestSGRsKeepsColorKinds checks the escape sequences kept for styles. A
+// color of the terminal's palette and the RGB it stands for must give
+// different sequences, whichever is looked up first.
 func TestSGRsKeepsColorKinds(t *testing.T) {
 	t.Parallel()
 
@@ -342,8 +346,8 @@ func TestSGRsKeepsColorKinds(t *testing.T) {
 	}
 }
 
-// TestSGRsIncomparableColors checks that styles with colors that cannot
-// be compared are drawn, rather than panicking when looked up.
+// TestSGRsIncomparableColors checks that styles with colors that cannot be
+// compared are drawn. Looking them up must not panic.
 func TestSGRsIncomparableColors(t *testing.T) {
 	t.Parallel()
 
@@ -370,20 +374,21 @@ func (c sliceColor) RGBA() (r, g, b, a uint32) {
 func TestClampLongLine(t *testing.T) {
 	t.Parallel()
 
-	// A long line that is not plain is clamped from a checkpoint, to what
-	// scanning it from its start gives: through characters of many bytes,
-	// wide ones, combining marks, tabs, and styles.
+	// Clamping starts from a checkpoint in a long line that is not plain. It
+	// must give the same result as scanning the line from its start. The
+	// line has characters of many bytes, wide ones, combining marks, tabs,
+	// and styles.
 	line := strings.Repeat("café \x1b[31m日本\x1b[m é\tok ", 4_000)
 	var s Store
 	s.AppendLines("short", line)
-	// Where the glyphs of the line's text start, found once rather than by
-	// scanning the line from its start for each place.
+	// bounds is where the glyphs of the line's text start. It is computed
+	// once, rather than by scanning the line from its start for each place.
 	bounds := refBounds(refText(line))
 	n := bounds[len(bounds)-1]
 	if got := textLen(line); got != n {
 		t.Fatalf("the text is %d bytes, want %d", got, n)
 	}
-	// Which agree with scanning the line from its start, at a few places.
+	// Check bounds at a few places, by scanning the line from its start.
 	for _, col := range []int{1, 7, n / 2, n - 3, n + 2} {
 		if _, got := textCol(line, col); got != clampedCol(bounds, col) {
 			t.Fatalf("byte %d is in the glyph at %d, scanned to %d", col, clampedCol(bounds, col), got)
@@ -395,7 +400,7 @@ func TestClampLongLine(t *testing.T) {
 			t.Fatalf("byte %d clamps to %d, want %d", col, got.Col, want)
 		}
 	}
-	// And from the end back, with the checkpoints all there.
+	// Clamp from the end backward, now that all of the checkpoints exist.
 	for col := n; col >= 0; col -= 1_013 {
 		want := clampedCol(bounds, col)
 		if got := s.Clamp(Pos{Line: 1, Col: col}); got.Col != want {
@@ -403,9 +408,10 @@ func TestClampLongLine(t *testing.T) {
 		}
 	}
 
-	// More long lines than the store keeps checkpoints of, each with its
-	// glyphs at other places, clamped in turn, and again: each is put out
-	// and worked out again, rather than clamped from another's.
+	// Clamp more long lines than the store keeps checkpoints for, in turn,
+	// twice over. Each line has its glyphs at different places. Each one is
+	// dropped and computed again, and must never be clamped from another's
+	// checkpoints.
 	var many Store
 	lines := make([]string, len(many.long)+1)
 	for k := range lines {
@@ -416,7 +422,7 @@ func TestClampLongLine(t *testing.T) {
 	for k, line := range lines {
 		at[k] = refBounds(refText(line))
 	}
-	// Each line is as long as no other, which tells what is kept for it.
+	// Every line has a different length, which tells what is kept for it.
 	keeps := func(k int) bool {
 		for _, l := range many.long {
 			if l != nil && l.size == len(lines[k]) {
@@ -436,8 +442,9 @@ func TestClampLongLine(t *testing.T) {
 			if !keeps(k) {
 				t.Fatalf("round %d: nothing is kept of line %d, just clamped", round, k)
 			}
-			// Of one line more than are kept, the next is kept longest ago,
-			// and is put out, once every slot is used.
+			// There is one line more than the store keeps. Once every slot
+			// is used, the next line is therefore the one used longest ago,
+			// and has been dropped.
 			if next := (k + 1) % len(lines); (round > 0 || next == 0) && keeps(next) {
 				t.Fatalf("round %d: line %d is still kept, %d lines since", round, next, len(many.long))
 			}
@@ -468,11 +475,12 @@ func TestWrap(t *testing.T) {
 		{"abcd     efgh", 4, "abcd\nefgh"},
 		{"  indented words", 10, "  indented\nwords"},
 		{"first line\nsecond one", 6, "first\nline\nsecond\none"},
-		// And those past the width that end a line, while those that fit
-		// are kept.
+		// Spaces that end a line are dropped when they are past the width,
+		// and kept when they fit.
 		{"abc      \nd", 4, "abc\nd"},
 		{"ab  \nd", 4, "ab  \nd"},
-		// A tab counts as a space, as the canvas draws none for it.
+		// A tab counts as one space, because the canvas draws no spaces for
+		// a tab.
 		{"a\tbc de", 6, "a\tbc\nde"},
 		{"a\tbcde fg", 6, "a\tbcde\nfg"},
 		{"a\tb cc", 3, "a\tb\ncc"},
@@ -485,8 +493,8 @@ func TestWrap(t *testing.T) {
 		{"日本\u3000語", 5, "日本\n語"},
 		{"ab\u00a0cde", 4, "ab\u00a0c\nde"},
 		{"a\u2003\u0301b", 2, "a\u2003\u0301\nb"},
-		// A row breaks after a hyphen, a run of them as well, and never
-		// past the width.
+		// A row breaks after a hyphen, also within a run of hyphens, and
+		// never past the width.
 		{"hello-world", 8, "hello-\nworld"},
 		{"--flag-name value", 6, "--\nflag-\nname\nvalue"},
 		{"a line of --- between", 12, "a line of --\n- between"},
@@ -508,9 +516,9 @@ func TestWrap(t *testing.T) {
 	}
 }
 
-// TestWrapKeepsGlyphs checks that wrapping text, plain or not, drops none of
-// its glyphs, only spaces, and leaves no row wider than it wraps to, with
-// runs of hyphens of every length.
+// TestWrapKeepsGlyphs checks that wrapping text, plain or styled, drops only
+// spaces and leaves no row wider than the width. The text has runs of
+// hyphens of every length.
 func TestWrapKeepsGlyphs(t *testing.T) {
 	t.Parallel()
 

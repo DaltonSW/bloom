@@ -13,39 +13,49 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// KeyMap is the keys a [Model] handles. A collection binds only those for
-// what it is: a tree's keys for a tree, and the selection's for its
-// selection mode.
+// KeyMap is the keys a [Model] handles. A collection binds only the keys it
+// can use: those for a tree only in a tree, and those for selecting only in
+// the selection mode they are for.
 type KeyMap struct {
 	Up, Down, PageUp, PageDown, Home, End key.Binding
-	// Expand expands the branch under the cursor, or moves into it once
-	// it's expanded; Collapse collapses it, or moves to the parent.
+	// Expand expands the branch under the cursor, or moves into it if it's
+	// already expanded. Collapse collapses the branch, or moves to the
+	// parent.
 	Expand, Collapse key.Binding
 	// Activate activates the item under the cursor.
 	Activate key.Binding
-	// Toggle selects the item under the cursor, or in a multiple
-	// selection, marks it or takes its mark off.
+	// Toggle selects the item under the cursor. In a multiple selection, it
+	// marks the item, or takes its mark off.
 	Toggle key.Binding
-	// ExtendUp, ExtendDown, ExtendHome and ExtendEnd move the cursor and
-	// mark every item from where marking started, in a multiple selection.
+	// In a multiple selection, ExtendUp, ExtendDown, ExtendHome and
+	// ExtendEnd move the cursor and mark every item from where marking
+	// started.
 	ExtendUp, ExtendDown, ExtendHome, ExtendEnd key.Binding
-	// SelectAll marks every item shown, and ClearSelection selects none.
+	// SelectAll marks every item shown, and ClearSelection clears the
+	// selection.
 	SelectAll, ClearSelection key.Binding
-	// MoveUp and MoveDown move the item under the cursor past its sibling
-	// before or after it, and in a tree, Outdent moves it out of its parent,
-	// after it, and Indent into the branch before it, last, with items that
-	// can be moved (see [Model.Movable]).
+	// These keys move the item under the cursor, if items can be moved (see
+	// [Model.Movable]). MoveUp and MoveDown move it past the sibling before
+	// or after it. In a tree, Outdent moves it out of its parent, to just
+	// after the parent. Indent moves it into the branch before it, as the
+	// last child.
 	MoveUp, MoveDown, Outdent, Indent key.Binding
 }
 
-// DefaultKeyMap returns the arrows, j and k, and ctrl+n and ctrl+p to move,
-// the usual paging keys, right and left (l and h) to expand and collapse,
-// enter to activate, space to select, shift with a move to mark a range,
-// ctrl+a to mark all, esc to clear the selection, and alt with an arrow to
-// move items that can be moved. Short help shows up
-// and down as one hint, "↑↓ move", first, and leaves the paging keys and
-// those of a multiple selection but space to full help (see
-// [key.Binding.Group], [key.Binding.Order] and [key.Binding.Secondary]).
+// DefaultKeyMap returns the default keys:
+//
+//   - up and down, k and j, and ctrl+p and ctrl+n move the cursor, as do
+//     page up, page down, home and end
+//   - right and left, and l and h, expand and collapse
+//   - enter activates, and space selects
+//   - shift with a move marks a range, ctrl+a marks all, and esc clears the
+//     selection
+//   - alt with an arrow moves an item, if items can be moved
+//
+// Short help lists up and down first, as one hint, "↑↓ move" (see
+// [key.Binding.Group] and [key.Binding.Order]). The paging keys, the keys
+// that move items, and those of a multiple selection other than space show
+// only in full help (see [key.Binding.Secondary]).
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Up:             key.New("collection.up", "up", "up", "k", "ctrl+p").WithHelp("↑/k").WithGroup("move").WithOrder(-1),
@@ -71,10 +81,11 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Typing returns km for while something above the rows takes what's typed,
-// such as a filter: only the keys that move the cursor and mark a range, and
-// of them only those that don't type, so letters, spaces, home and end, and
-// enter and esc go to what types, and the arrows still move the cursor.
+// Typing returns km for use while something above the rows, for example a
+// filter, takes the text that's typed. It keeps only the keys that don't
+// type text and that move the cursor or mark a range by a row or a page. The
+// arrows still move the cursor, but letters, space, home, end, enter and esc
+// go to what takes the text.
 func (km KeyMap) Typing() KeyMap {
 	for _, b := range []*key.Binding{&km.Up, &km.Down, &km.PageUp, &km.PageDown, &km.ExtendUp, &km.ExtendDown} {
 		*b = untyped(*b)
@@ -89,8 +100,8 @@ func (km KeyMap) Typing() KeyMap {
 	return km
 }
 
-// untyped is b without the keys that type, and its help without them too,
-// such as "↑/k" without k.
+// untyped returns b without the keys that type text, and without them in its
+// help. For example, "↑/k" becomes "↑".
 func untyped(b key.Binding) key.Binding {
 	var gone []string
 	keys := slices.DeleteFunc(slices.Clone(b.Keys), func(k string) bool {
@@ -107,11 +118,12 @@ func untyped(b key.Binding) key.Binding {
 	return b.WithKeys(keys...)
 }
 
-// Registered, so a [key.Map] knows the collection's IDs.
+// Register the keys, so that a [key.Map] knows the collection's IDs.
 var _ = key.Register(DefaultKeyMap())
 
-// handlers are the collection's key bindings, for its node, syncing with
-// the frame on screen, as frame finds it, before each runs.
+// handlers returns the collection's key bindings, for its node. Before a
+// binding runs, it syncs with the frame on screen, which frame returns.
+// frame may be nil.
 func (m *Model) handlers(frame func() *bloom.Frame) []key.Handler {
 	km := m.keys.Get()
 	do := func(b key.Binding, fn func() tea.Cmd) key.Handler {
@@ -134,8 +146,8 @@ func (m *Model) handlers(frame func() *bloom.Frame) []key.Handler {
 			return m.cur >= 0 && m.cur < m.count() && m.selectable(m.cur)
 		}),
 	}
-	// Only the keys for what the collection is: a tree's for a tree, and a
-	// selection's for a selection, so help lists no more than can work.
+	// Bind only the keys the collection can use, so that help lists no
+	// others.
 	if !m.flat {
 		hs = append(hs, do(km.Expand, m.Expand).When(some), do(km.Collapse, m.Collapse).When(some))
 	}
@@ -164,8 +176,8 @@ func (m *Model) handlers(frame func() *bloom.Frame) []key.Handler {
 			hs = append(hs, do(km.Outdent, m.outdent).When(can), do(km.Indent, m.indent).When(can))
 		}
 	}
-	// The program's own bindings before typing ahead, which takes every
-	// letter left.
+	// The program's own bindings go before typing ahead, which takes every
+	// letter that's left.
 	hs = append(hs, m.extra...)
 	if m.typeahead {
 		hs = append(hs, key.Func(func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
@@ -178,11 +190,13 @@ func (m *Model) handlers(frame func() *bloom.Frame) []key.Handler {
 	return hs
 }
 
-// HandleKey handles the keys of the [KeyMap], given f, the frame on screen,
-// which tells how many rows are in sight, and reports whether it used k.
-// It's for a program that routes keys itself: with [bloom.Root.Update], the
-// collection's node has its keys. It does what [key.Run] does, so a binding
-// rebound to a sequence works only through the Root.
+// HandleKey handles key press k with the collection's keys, and reports
+// whether it used it. f is the frame on screen, which tells how many rows
+// are in sight.
+//
+// It's for a program that routes keys itself. With [bloom.Root.Update], keys
+// already reach the collection's node. HandleKey does what [key.Run] does,
+// so a binding rebound to a sequence of keys works only through the Root.
 func (m *Model) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
 	m.sync(f)
 	return key.Run(k, m.handlers(nil)...)

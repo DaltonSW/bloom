@@ -20,14 +20,15 @@ func TestMission(t *testing.T) {
 	demo.ResizeInBand(t, h)
 	h.Wait("header: ansi-compact").Sleep(demo.Hold(1500 * time.Millisecond))
 
-	// The toast slides in over the panels, which show through it, and out.
+	// The toast slides in over the panels, which show through it, and
+	// out again.
 	h.Key("d").Wait("v1.4.42 rolled out").Sleep(demo.Hold(2800 * time.Millisecond))
 
-	// Opaque, it hides what is beneath it.
+	// An opaque toast hides what is beneath it.
 	h.Key("t").Wait("toast: opaque").Key("d").Wait("v1.4.43 rolled out").Sleep(demo.Hold(2800 * time.Millisecond))
 	h.Key("t").Wait("toast: transparent")
 
-	// The header steps down a font at a time as the window narrows, and the
+	// As the window narrows, the header steps down a font at a time and the
 	// panels collapse.
 	for _, step := range []struct {
 		w    int

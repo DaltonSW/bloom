@@ -15,8 +15,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A popover a cell away from the button it hangs from, whose arrow
-// points at it across the gap.
+// A popover placed a cell away from its button, with an arrow that points at
+// the button across the gap.
 func ExampleFloat_Attach() {
 	ui := bloom.New()
 	pop := overlay.New(ui, "deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true)
@@ -36,12 +36,13 @@ func ExampleFloat_Attach() {
 	//    ╰───────────────╯
 }
 
-// A context menu, with its top-left corner where it was right clicked, in
-// the app's own overlay.
+// A context menu in the app's own overlay. Its top-left corner is where the
+// user right clicked.
 func ExampleFloat_At() {
 	ui := bloom.New()
 	menu := overlay.New(ui, "files").Side(bloom.BottomRight, bloom.Start)
-	// Where on.RightClickAt reported the click, relative to the list.
+	// Where on.RightClickAt reported the click, relative to the list
+	// of files.
 	at := image.Pt(3, 1)
 	menu.At(image.Rectangle{Min: at, Max: at}).Open()
 
@@ -59,7 +60,7 @@ func ExampleFloat_At() {
 	//    ╰──────╯
 }
 
-// trim strips s of its styles and of the spaces that end its lines.
+// trim returns s without its styles or the spaces at the ends of its lines.
 func trim(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {

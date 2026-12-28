@@ -2,25 +2,29 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command palette is a tour of the command palette petal, over a small
-// notes app: a list of notes, and the note open beside it. Every action of
-// the app is a key binding, which the palette lists, with its key, and
-// runs, beside the app's own commands, and those run lately:
+// Command palette is a tour of the command palette petal, over a small notes
+// app with a list of notes and the open note beside it.
 //
-//   - "Theme" is a page of tints, each tried on as the cursor rests on it,
-//     and put back unless one is picked;
-//   - typing a prefix first opens a mode: > the actions alone, : a note to
-//     go to, opened as the cursor rests on it, @ a heading of the note
-//     open, scrolled to likewise, and / a search of every note, which
-//     streams its matches in, a note at a time, with a spinner meanwhile;
-//   - read-only mode blocks renaming and deleting, and README.md can't be
-//     deleted: the palette lists them all the same, dimmed, saying why.
+// Every action of the app is a key binding. The palette lists each action
+// with its key, and can run it. It also lists the app's own commands, and
+// the ones run recently.
+//
+//   - "Theme" is a page of tints. Each is previewed as the cursor rests on
+//     it, and the old tint comes back unless one is picked.
+//   - Typing a prefix first opens a mode. > lists only the actions. : lists
+//     the notes to go to, each opened as the cursor rests on it. @ lists the
+//     headings of the open note, each scrolled to in the same way. /
+//     searches every note, and streams its matches in, a note at a time,
+//     with a spinner meanwhile.
+//   - Read-only mode blocks writes, and README.md can't be deleted. The
+//     palette still lists actions that can't run, dimmed, and says why.
 //
 // Keys: : opens the palette, s changes its shape (a dialog, a sheet across
-// the top, or a line at the bottom, as vim's), o turns read-only mode on
-// and off, ctrl+b shows and hides the notes, r renames, d deletes, n adds
-// a note, and q quits. In the palette, typing filters, up and down move,
-// tab completes, enter runs, and esc clears, goes back a page, then closes.
+// the top, or a line at the bottom, as in vim), o turns read-only mode on
+// and off, ctrl+b shows and hides the notes, r renames, d deletes, n adds a
+// note, and q quits. In the palette, typing filters, up and down move, tab
+// completes, and enter runs. Esc clears what is typed, then goes back a
+// page, then closes.
 package main
 
 import (
@@ -46,8 +50,8 @@ import (
 
 const paneNotes bloom.ID = "notes"
 
-// appKeys are the app's own bindings, on its outermost node, so they work
-// wherever the focus is.
+// appKeys are the app's own bindings. They go on the outermost node, so they
+// work wherever the focus is.
 type appKeys struct {
 	Quit, Exit, Sidebar, ReadOnly, Shape key.Binding
 }
@@ -62,7 +66,7 @@ func defaultAppKeys() appKeys {
 	}
 }
 
-// noteKeys are what can be done to the note under the cursor.
+// noteKeys are the bindings of the actions on the note under the cursor.
 type noteKeys struct {
 	New, Rename, Delete key.Binding
 }
@@ -80,7 +84,7 @@ var (
 	_ = key.Register(defaultNoteKeys())
 )
 
-// tints are the themes the palette's Theme page offers.
+// tints are the themes that the palette's Theme page offers.
 var tints = []*tint.Tint{
 	tint.TintTokyoNight,
 	tint.TintRosePine,
@@ -91,15 +95,15 @@ var tints = []*tint.Tint{
 	tint.TintGruvboxDark,
 }
 
-// shapes are where the palette can go, which s cycles through.
+// shapes are the places the palette can go. s cycles through them.
 var shapes = []palette.Shape{palette.Dialog, palette.Sheet, palette.Inline}
 
 type model struct {
 	ui     *bloom.Root
 	focus  bloom.Focus
-	themes []*style.Theme // of each of tints
-	tint   int            // the tint in use, of tints
-	shown  int            // the tint shown, tried on from the palette
+	themes []*style.Theme // the theme of each of tints
+	tint   int            // the tint picked, as an index into tints
+	shown  int            // the tint shown, which the palette may be previewing
 	app    appKeys
 	note   noteKeys
 
@@ -107,8 +111,8 @@ type model struct {
 	palette *palette.Model
 	bar     *help.Bar
 
-	open     string // the note open
-	line     int    // the line of the note scrolled to
+	open     string // the name of the open note
+	line     int    // the line the note is scrolled to
 	sidebar  bool
 	readOnly bool
 	shape    int
@@ -160,23 +164,23 @@ func newModel() *model {
 	return m
 }
 
-// show draws everything in tint i, which the theme petals follow.
+// showTint draws everything in tint i. The petals follow the root's theme.
 func (m *model) showTint(i int) {
 	m.shown = i
 	m.ui.SetTheme(m.th())
 }
 
-// setShape changes the palette's shape.
+// setShape changes the palette's shape to shape i.
 func (m *model) setShape(i int) {
 	m.shape = i
 	m.palette.Shape(shapes[i])
 }
 
-// th is the theme shown.
+// th returns the theme shown.
 func (m *model) th() *style.Theme { return m.themes[m.shown] }
 
-// annotate marks the actions that can't run now, and leaves out the keys
-// that move through the notes and the focus, which go without saying.
+// annotate marks the actions that can't run now. It hides the keys that move
+// through the notes and move the focus, which aren't useful as commands.
 func (m *model) annotate(h *help.Hint) {
 	if strings.HasPrefix(h.ID, "collection.") || strings.HasPrefix(h.ID, "focus.") {
 		h.Hidden = true
@@ -185,10 +189,10 @@ func (m *model) annotate(h *help.Hint) {
 	h.Status, h.Why = m.check(h.ID)
 }
 
-// annotateBar marks the footer's hints as the palette's are.
+// annotateBar marks the footer's hints the way the palette's are marked.
 func (m *model) annotateBar(h *help.Hint) { h.Status, h.Why = m.check(h.ID) }
 
-// check is whether the action with binding ID id can run, and why not.
+// check returns whether the action with binding ID id can run, and why not.
 func (m *model) check(id string) (st feedback.Status, why string) {
 	write := id == m.note.New.ID || id == m.note.Rename.ID || id == m.note.Delete.ID
 	switch {
@@ -200,7 +204,8 @@ func (m *model) check(id string) (st feedback.Status, why string) {
 	return feedback.Allowed, ""
 }
 
-// current is the note under the notes' cursor.
+// current returns the name of the note under the cursor, or "" if there
+// is none.
 func (m *model) current() string {
 	if r, ok := m.notes.Cursor(); ok {
 		return r.Key
@@ -208,7 +213,9 @@ func (m *model) current() string {
 	return ""
 }
 
-// use runs the note action with binding ID id, or says why it can't.
+// use returns a function that runs the note action with binding ID id, or
+// says why it can't run. When it runs, the status line shows done and the
+// note's name.
 func (m *model) use(id, done string) func() tea.Cmd {
 	return func() tea.Cmd {
 		if st, why := m.check(id); !st.Runs() {
@@ -246,7 +253,8 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// commands are the app's own commands, beside the keymap's actions.
+// commands returns the app's own commands. The palette lists them beside the
+// actions of the key bindings.
 func (m *model) commands() []palette.Command {
 	return []palette.Command{
 		{
@@ -261,7 +269,8 @@ func (m *model) commands() []palette.Command {
 	}
 }
 
-// themePage is a page of tints, each tried on as the cursor rests on it.
+// themePage returns a page of tints, each previewed as the cursor rests
+// on it.
 func (m *model) themePage() palette.Page {
 	cmds := make([]palette.Command, len(tints))
 	for i, t := range tints {
@@ -278,7 +287,7 @@ func (m *model) themePage() palette.Page {
 	}
 }
 
-// shapePage is a page of the palette's shapes.
+// shapePage returns a page of the palette's shapes.
 func (m *model) shapePage() palette.Page {
 	cmds := make([]palette.Command, len(shapes))
 	for i, s := range shapes {
@@ -290,7 +299,7 @@ func (m *model) shapePage() palette.Page {
 	return palette.Page{Title: "Shape", Commands: cmds}
 }
 
-// goTo is a page of the notes, each opened as the cursor rests on it.
+// goTo returns a page of the notes, each opened as the cursor rests on it.
 func (m *model) goTo() palette.Page {
 	was, line := m.open, m.line
 	cmds := make([]palette.Command, 0, len(notes))
@@ -308,8 +317,8 @@ func (m *model) goTo() palette.Page {
 	}
 }
 
-// headings is a page of the headings of the note open, each scrolled to
-// as the cursor rests on it.
+// headings returns a page of the open note's headings, each scrolled to as
+// the cursor rests on it.
 func (m *model) headings() palette.Page {
 	line := m.line
 	var cmds []palette.Command
@@ -332,8 +341,9 @@ func (m *model) headings() palette.Page {
 	}
 }
 
-// search is a page of the lines of every note that have what's typed,
-// found a note at a time, as a slow search would.
+// search returns a page that lists the lines, in every note, that contain
+// what is typed. It searches a note at a time, with a delay before each, to
+// act like a slow search.
 func (m *model) search() palette.Page {
 	return palette.Page{
 		Title: "Search", Placeholder: "Search every note", Empty: "Nothing found",
@@ -371,7 +381,8 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	// What the palette loads, and pastes into its query.
+	// Pass every message to the palette too, for the matches it loads and
+	// text pasted into its query.
 	pcmd, _ := m.palette.Update(msg, m.ui.Frame())
 	return m, tea.Batch(cmd, pcmd)
 }
@@ -430,7 +441,8 @@ func (m *model) layout() bloom.Child {
 	return m.palette.Attach(bloom.Overlay(page).ID("app").Keys(m.handlers()...))
 }
 
-// editor is the note open, scrolled to its line, which is marked.
+// editor returns the open note, scrolled to the current line, which
+// is highlighted.
 func (m *model) editor() bloom.Child {
 	t := m.th().On(style.Surface)
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {

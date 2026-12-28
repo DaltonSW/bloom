@@ -76,8 +76,9 @@ func TestBufferLines(t *testing.T) {
 	}
 }
 
-// A Buffer is written to as a terminal is: a line in parts, carried on
-// from one Write to the next, and started over at a carriage return.
+// TestBufferWrite checks that a Buffer takes writes as a terminal does. A
+// line can be written in parts, carried on from one Write to the next, and
+// starts over at a carriage return.
 func TestBufferWrite(t *testing.T) {
 	t.Parallel()
 
@@ -111,7 +112,8 @@ func TestBufferWrite(t *testing.T) {
 		}
 	}
 
-	// Append ends a line left open, and the buffer works with fmt.
+	// Append ends a line that Write left open, and the buffer works as a
+	// writer for fmt.
 	b := NewBuffer("first")
 	fmt.Fprintf(b, "x=%d", 1)
 	b.Append("y")
@@ -130,7 +132,8 @@ func TestBufferCarriesStyles(t *testing.T) {
 	t.Parallel()
 
 	b := NewBuffer("\x1b[31mred\nstill red\x1b[0m\nplain\n\x1b]8;;https://x.dev\x1b\\link\nstill link\x1b]8;;\x1b\\ done")
-	// Each line is drawn on its own, from the top, in the style it is in.
+	// Each line is drawn on its own from the top row, in the style that the
+	// lines before it left open.
 	c := canvas.Parse(Render(10, 2, Viewport(b).At(ViewportPos{Line: 1})), ansi.GraphemeWidth)
 	if fg := c.CellAt(0, 0).Style.Fg; fg == nil {
 		t.Fatal("a line scrolled to the top lost the style it started in")
@@ -164,7 +167,7 @@ func TestBufferClamp(t *testing.T) {
 		{Pos{1, 4}, Pos{1, 3}}, // within 本
 		{Pos{2, 2}, Pos{2, 0}}, // within e and its accent
 		{Pos{2, 3}, Pos{2, 3}},
-		{Pos{3, 1}, Pos{3, 1}}, // after the tab, a byte
+		{Pos{3, 1}, Pos{3, 1}}, // after the tab, which is one byte
 	} {
 		if got := b.Clamp(tc.in); got != tc.want {
 			t.Errorf("Clamp(%v) = %v, want %v", tc.in, got, tc.want)
@@ -185,8 +188,8 @@ func TestBufferClamp(t *testing.T) {
 	}
 }
 
-// cellStyles returns the text of the cells s draws, line by line, and the
-// foreground color of each, as a terminal draws it.
+// cellStyles returns the text of the cells that s draws, line by line, and
+// the foreground color of each cell, as a terminal draws them.
 func cellStyles(s string) (text []string, fg [][]color.Color) {
 	lines := strings.Split(s, "\n")
 	scr := uv.NewScreenBuffer(200, len(lines))
@@ -215,15 +218,16 @@ func TestBufferDeleteKeepsStyles(t *testing.T) {
 		in       string
 		from, to Pos
 		text     string
-		want     string // the text left, a line a letter, with each letter's color
-		colors   string // r for red, g for green, . for none
+		want     string // the text left, with its lines joined
+		colors   string // the color of each letter: r for red, g for green, . for none
 	}{
-		// The red of the text after survives the sequence that set it.
+		// The text after the removed part stays red, although the sequence
+		// that set the color is removed.
 		{"plain \x1b[31mred\x1b[0m more", Pos{0, 4}, Pos{0, 8}, "", "plaid more", "....r....."},
-		// And so does what lines removed between left open.
+		// A style that a removed line left open also carries on.
 		{"aa\n\x1b[32mgreen\nbb", Pos{0, 1}, Pos{2, 1}, "", "ab", ".g"},
 		{"\x1b[31mone\ntwo\nthr\x1b[0mee", Pos{0, 1}, Pos{2, 1}, "", "ohree", "rrr.."},
-		// Text put in is drawn in the style of the text before it.
+		// Inserted text is drawn in the style of the text before it.
 		{"\x1b[31mred\x1b[0m plain", Pos{0, 3}, Pos{0, 3}, "X", "redX plain", "rrrr......"},
 		{"\x1b[31mred\x1b[0m plain", Pos{0, 1}, Pos{0, 6}, "X", "rXain", "rr..."},
 	} {
@@ -258,7 +262,7 @@ func TestBufferDeleteKeepsStyles(t *testing.T) {
 	if b.Len() != 1 || b.String() != "" {
 		t.Fatalf("got %d lines, %q", b.Len(), b.String())
 	}
-	// Text put in is taken as given, a style it leaves open carrying on.
+	// Text is inserted as given, and a style it leaves open carries on.
 	b = NewBuffer("a")
 	b.Insert(Pos{0, 1}, "\x1b[31mb")
 	b.Append("c")
@@ -346,7 +350,7 @@ func TestBufferEditOverlapping(t *testing.T) {
 		{Pos{0, 2}, Pos{0, 5}, "X"},
 		{Pos{0, 4}, Pos{0, 7}, "Y"}, // overlaps the first, and is dropped
 		{Pos{0, 8}, Pos{0, 8}, "Z"},
-		{Pos{0, 8}, Pos{0, 8}, "W"}, // after Z, given after it
+		{Pos{0, 8}, Pos{0, 8}, "W"}, // goes after Z, because it is given after Z
 		{Pos{0, 7}, Pos{0, 8}, "V"}, // touches Z and W, and goes before them
 		{Pos{0, 3}, Pos{0, 3}, "U"}, // within the first, and is dropped
 	}
@@ -390,7 +394,7 @@ func TestChangeMap(t *testing.T) {
 	}
 	b := NewBuffer("one two\nthree")
 	c := b.Replace(Pos{0, 4}, Pos{1, 2}, "2\nTH")
-	// "one 2\nTHree"
+	// The text is now "one 2\nTHree".
 	for _, tc := range []struct{ p, want Pos }{
 		{Pos{0, 3}, Pos{0, 3}},
 		{Pos{0, 4}, Pos{0, 4}},
@@ -403,8 +407,8 @@ func TestChangeMap(t *testing.T) {
 			t.Errorf("%v maps to %v, want %v", tc.p, got, tc.want)
 		}
 	}
-	// A range keeps text put in at its ends out of it, and a caret stays
-	// before text put in where it is.
+	// Text inserted at the ends of a range stays outside it. A caret stays
+	// before text inserted where it is.
 	b = NewBuffer("abcdef")
 	c = b.Insert(Pos{0, 2}, "XY")
 	for _, tc := range []struct{ in, want Range }{
@@ -412,7 +416,7 @@ func TestChangeMap(t *testing.T) {
 		{Range{Anchor: Pos{0, 4}, Head: Pos{0, 2}}, Range{Anchor: Pos{0, 6}, Head: Pos{0, 4}}},
 		{Range{Anchor: Pos{0, 0}, Head: Pos{0, 2}}, Range{Anchor: Pos{0, 0}, Head: Pos{0, 2}}},
 		{Range{Anchor: Pos{0, 2}, Head: Pos{0, 2}}, Range{Anchor: Pos{0, 2}, Head: Pos{0, 2}}},
-		// The side of the caret where a line wraps is kept.
+		// EndOfRow, the side of a wrap the caret is on, is kept.
 		{Range{Anchor: Pos{0, 4}, Head: Pos{0, 4}, EndOfRow: true}, Range{Anchor: Pos{0, 6}, Head: Pos{0, 6}, EndOfRow: true}},
 		{Range{Anchor: Pos{0, 0}, Head: Pos{0, 4}, EndOfRow: true}, Range{Anchor: Pos{0, 0}, Head: Pos{0, 6}, EndOfRow: true}},
 		{Range{Anchor: Pos{0, 5}, Head: Pos{0, 1}, EndOfRow: true}, Range{Anchor: Pos{0, 7}, Head: Pos{0, 1}, EndOfRow: true}},
@@ -425,7 +429,7 @@ func TestChangeMap(t *testing.T) {
 	if r.From() != (Pos{0, 3}) || r.To() != (Pos{2, 1}) || r.Empty() || !(Range{}).Empty() {
 		t.Fatal("a range's ends are out of order")
 	}
-	// Moving the Head forgets the side of the caret, and collapsing keeps it.
+	// Moving the Head clears EndOfRow, and collapsing keeps it.
 	r.EndOfRow = true
 	if got := r.WithHead(Pos{1, 1}); got != (Range{Anchor: Pos{2, 1}, Head: Pos{1, 1}}) {
 		t.Errorf("WithHead = %+v", got)
@@ -461,7 +465,8 @@ func TestBufferChangesSince(t *testing.T) {
 			if Pos(got[i].End()) != want[i].End() {
 				t.Fatalf("changes since %d: change %d ends at %v, want %v", rev, i, got[i].End(), want[i].End())
 			}
-			// Both edits end at 0,1, so where they map places tells them apart.
+			// Both edits end at 0,1, so compare where they map positions to
+			// tell them apart.
 			for _, p := range []Pos{{0, 0}, {0, 2}, {0, 3}} {
 				if g := Pos(got[i].Map(linebuf.Pos(p), false)); g != want[i].Map(p) {
 					t.Fatalf("changes since %d: change %d maps %v to %v, want %v", rev, i, p, g, want[i].Map(p))
@@ -475,7 +480,7 @@ func TestBufferChangesSince(t *testing.T) {
 	if _, ok := b.changesSince(b.Rev() + 1); ok {
 		t.Fatal("changes since a revision to come")
 	}
-	// Changes that positions cannot be followed through.
+	// Positions cannot be followed through these changes.
 	for name, fn := range map[string]func(b *Buffer){
 		"SetContent": func(b *Buffer) { b.SetContent("new") },
 		"SetLines":   func(b *Buffer) { b.SetLines("new") },
@@ -542,8 +547,9 @@ func TestBufferOffsets(t *testing.T) {
 func TestBufferCells(t *testing.T) {
 	t.Parallel()
 
-	// a at cell 0, 日 at 1 and 2, b at 3, a tab from 4 to 7, c at 8; the
-	// bytes of the text are a 0, 日 1, b 4, the tab 5, c 6.
+	// The cells are a at 0, 日 at 1 and 2, b at 3, a tab from 4 to 7, and c
+	// at 8. The bytes of the text are a at 0, 日 at 1, b at 4, the tab at 5,
+	// and c at 6.
 	for _, line := range []string{"a日b\tc", "\x1b[31ma日\x1b[0mb\t\x1b]8;;https://x.dev\x1b\\c\x1b]8;;\x1b\\"} {
 		b := NewBuffer(line)
 		for _, method := range []ansi.Method{ansi.GraphemeWidth, ansi.WcWidth} {
@@ -621,17 +627,17 @@ func TestBufferNextPrev(t *testing.T) {
 		{Pos{1, 5}, Pos{1, 5 + len(family)}, Pos{1, 4}},                   // a family, joined
 		{Pos{1, 5 + len(family)}, Pos{1, 5 + len(family) + 8}, Pos{1, 5}}, // a flag
 		{Pos{1, 5 + len(family) + 8}, Pos{1, 5 + len(family) + 16}, Pos{1, 5 + len(family)}},
-		{Pos{2, 0}, Pos{2, 1}, Pos{1, 5 + len(family) + 16}}, // a tab, a byte
-		{Pos{3, 0}, Pos{3, 1}, Pos{2, 2}},                    // the styles are not text
+		{Pos{2, 0}, Pos{2, 1}, Pos{1, 5 + len(family) + 16}}, // a tab, which is one byte
+		{Pos{3, 0}, Pos{3, 1}, Pos{2, 2}},                    // style sequences are not text
 		{Pos{3, 3}, Pos{3, 4}, Pos{3, 2}},
 		{Pos{3, 5}, Pos{3, 5}, Pos{3, 4}},  // the end of the buffer
-		{Pos{9, 9}, Pos{3, 5}, Pos{3, 4}},  // past it, clamped
-		{Pos{-1, 0}, Pos{0, 1}, Pos{0, 0}}, // before it
+		{Pos{9, 9}, Pos{3, 5}, Pos{3, 4}},  // past the end, clamped
+		{Pos{-1, 0}, Pos{0, 1}, Pos{0, 0}}, // before the start, clamped
 	} {
 		wantPos(t, fmt.Sprintf("Next(%v)", tc.at), b.Next(tc.at), tc.next)
 		wantPos(t, fmt.Sprintf("Prev(%v)", tc.at), b.Prev(tc.at), tc.prev)
 	}
-	// Every step forward is one back, through the whole buffer.
+	// Through the whole buffer, Prev undoes each step of Next.
 	var steps []Pos
 	for p := (Pos{}); ; {
 		steps = append(steps, p)
@@ -657,7 +663,7 @@ func TestBufferWords(t *testing.T) {
 	t.Parallel()
 
 	const text = "hello, world! foo.bar don't 3.14 snake_case\n\n  -- \x1b[1mПривет\x1b[m мир; γειά σου\nمرحبا بالعالم 日本語 カタカナ..."
-	// Words as Unicode finds them, joined across no other characters.
+	// With no word characters, words are as Unicode finds them.
 	b := NewBuffer(text)
 	b.SetWordChars("")
 	for _, tc := range []struct{ at, next, prev Pos }{
@@ -665,20 +671,20 @@ func TestBufferWords(t *testing.T) {
 		{Pos{0, 2}, Pos{0, 5}, Pos{0, 0}},  // within a word, to its ends
 		{Pos{0, 5}, Pos{0, 12}, Pos{0, 0}}, // over the punctuation and spaces between
 		{Pos{0, 9}, Pos{0, 12}, Pos{0, 7}},
-		{Pos{0, 12}, Pos{0, 21}, Pos{0, 7}}, // foo.bar is a word, as is don't
+		{Pos{0, 12}, Pos{0, 21}, Pos{0, 7}}, // foo.bar is one word, and so is don't
 		{Pos{0, 21}, Pos{0, 27}, Pos{0, 14}},
-		{Pos{0, 27}, Pos{0, 32}, Pos{0, 22}}, // and 3.14, and snake_case
+		{Pos{0, 27}, Pos{0, 32}, Pos{0, 22}}, // 3.14 is one word, and so is snake_case
 		{Pos{0, 32}, Pos{0, 43}, Pos{0, 28}},
 		// Across line ends, an empty line, and punctuation.
 		{Pos{0, 43}, Pos{2, 17}, Pos{0, 33}},
 		{Pos{2, 0}, Pos{2, 17}, Pos{0, 33}},
 		{Pos{2, 5}, Pos{2, 17}, Pos{0, 33}},
-		// Cyrillic, styled, and Greek.
+		// Styled Cyrillic, and Greek.
 		{Pos{2, 17}, Pos{2, 24}, Pos{2, 5}},
 		{Pos{2, 24}, Pos{2, 34}, Pos{2, 18}},
 		{Pos{2, 34}, Pos{2, 41}, Pos{2, 26}},
 		{Pos{2, 41}, Pos{3, 10}, Pos{2, 35}},
-		// Arabic, ideographs joined into a word, and katakana a word.
+		// Arabic, ideographs joined into one word, and katakana as one word.
 		{Pos{3, 10}, Pos{3, 25}, Pos{3, 0}},
 		{Pos{3, 25}, Pos{3, 35}, Pos{3, 11}},
 		{Pos{3, 29}, Pos{3, 35}, Pos{3, 26}},
@@ -691,8 +697,8 @@ func TestBufferWords(t *testing.T) {
 		wantPos(t, fmt.Sprintf("PrevWord(%v)", tc.at), b.PrevWord(tc.at), tc.prev)
 	}
 
-	// By default, the word characters join "--" into a word, and the dots
-	// after the katakana into it.
+	// By default, the word characters make "--" a word, and join the dots
+	// after the katakana to it.
 	b = NewBuffer(text)
 	for _, tc := range []struct{ at, next, prev Pos }{
 		{Pos{0, 12}, Pos{0, 21}, Pos{0, 7}},
@@ -704,8 +710,8 @@ func TestBufferWords(t *testing.T) {
 		wantPos(t, fmt.Sprintf("default: NextWord(%v)", tc.at), b.NextWord(tc.at), tc.next)
 		wantPos(t, fmt.Sprintf("default: PrevWord(%v)", tc.at), b.PrevWord(tc.at), tc.prev)
 	}
-	// Others, set for the buffer: a path is not one word, but a range of
-	// numbers is.
+	// With word characters set for the buffer, a path is not one word, but a
+	// range of numbers is.
 	b = NewBuffer("open ~/src/main.go lines 10-20")
 	b.SetWordChars("-")
 	wantPos(t, "custom: NextWord", b.NextWord(Pos{0, 5}), Pos{0, 10})
@@ -743,11 +749,11 @@ func TestBufferWordAt(t *testing.T) {
 		{"end of line", nil, Pos{0, 99}, Pos{0, 37}, Pos{0, 46}, true},
 		{"styled", nil, Pos{1, 2}, Pos{1, 1}, Pos{1, 8}, true},
 		{"tab", nil, Pos{1, 0}, Pos{}, Pos{}, false},
-		// Set for the buffer, only "-" joins words.
+		// With "-" set for the buffer, only "-" joins words.
 		{"custom path", new("-"), Pos{0, 12}, Pos{0, 10}, Pos{0, 17}, true},
 		{"custom hyphen", new("-"), Pos{0, 20}, Pos{0, 19}, Pos{0, 25}, true},
 		{"custom styled", new("-"), Pos{1, 2}, Pos{1, 1}, Pos{1, 8}, true},
-		// Set to none, words are as Unicode finds them.
+		// With word characters set to none, words are as Unicode finds them.
 		{"no chars, path", new(""), Pos{0, 12}, Pos{0, 10}, Pos{0, 17}, true},
 		{"no chars, hyphen", new(""), Pos{0, 20}, Pos{0, 19}, Pos{0, 20}, true}, // the word that ends there
 		{"no chars, after hyphen", new(""), Pos{0, 21}, Pos{0, 21}, Pos{0, 25}, true},
@@ -776,7 +782,7 @@ func TestBufferTextIn(t *testing.T) {
 	}{
 		{Pos{0, 0}, Pos{0, 3}, "one"},
 		{Pos{0, 4}, Pos{1, 1}, "red\n\t"}, // without styles, with tabs
-		{Pos{1, 1}, Pos{0, 4}, "red\n\t"}, // swapped
+		{Pos{1, 1}, Pos{0, 4}, "red\n\t"}, // the same range, swapped
 		{Pos{0, 2}, Pos{2, 6}, "e red\n\ttabbed\n日本"},
 		{Pos{2, 4}, Pos{9, 9}, "本 three"}, // clamped, from the start of 本
 		{Pos{1, 3}, Pos{1, 3}, ""},
@@ -790,8 +796,9 @@ func TestBufferTextIn(t *testing.T) {
 	}
 }
 
-// TestViewportDrawsEditedBuffer draws a buffer through random edits, as a
-// buffer given its lines from scratch is drawn, wrapped and not.
+// TestViewportDrawsEditedBuffer checks that a buffer changed by random edits
+// is drawn the same as a new buffer given the resulting lines, wrapped and
+// not wrapped.
 func TestViewportDrawsEditedBuffer(t *testing.T) {
 	t.Parallel()
 
@@ -802,7 +809,7 @@ func TestViewportDrawsEditedBuffer(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 7))
 	text := func(n int) string {
 		if rng.IntN(40) == 0 {
-			// Now and then, a line longer than a long line.
+			// Now and then, return text longer than linebuf.LongLineBytes.
 			n = linebuf.LongLineBytes / 3
 		}
 		var b strings.Builder
@@ -861,7 +868,8 @@ func TestViewportDraws(t *testing.T) {
 		"r line of word",
 		"s here        ",
 		"three         ")
-	// Sideways, a wide glyph cut at the left edge is drawn as a space.
+	// When scrolled sideways, a wide glyph cut at the left edge is drawn as
+	// a space.
 	wantRender(t, 6, 2, Viewport(b).At(ViewportPos{Line: 3, X: 5}),
 		"   Tab",
 		" のテ ")
@@ -882,7 +890,7 @@ func TestViewportDrawsInBox(t *testing.T) {
 	b := NewBuffer(strings.TrimSuffix(strings.Repeat("line\n", 20), "\n"))
 	tree := Box(rounded, Viewport(b).ID("log").At(ViewportPos{Line: 10})).
 		Edge(Right, Stretch, ScrollbarOf("log").Style(ScrollbarStyle{Thumb: "#"}))
-	// 4 of 20 rows in view, from row 10: as a scroll would show them.
+	// 4 of 20 rows are in view, from row 10, as a scroll would show them.
 	wantRender(t, 8, 6, tree,
 		"╭──────╮",
 		"│line  │",
@@ -904,7 +912,8 @@ func TestViewportPosition(t *testing.T) {
 		}
 		return v
 	}
-	// bb bb bb wraps to two rows at 5: the lines take 7 rows.
+	// "bb bb bb" wraps to two rows at a width of 5, so the lines take 7
+	// rows.
 	v := view(Viewport(b).Wrap(WrapWords))
 	if v.TotalRows != 7 || v.Rows != 3 || v.Lines != 6 || v.Width != 5 || v.Widest != 8 {
 		t.Fatalf("view: %+v", v)
@@ -985,7 +994,7 @@ func TestViewportFollow(t *testing.T) {
 	if v := frame(); v.Pos.AtEnd() || v.Row != 0 {
 		t.Fatalf("followed the end from the top: %+v", v)
 	}
-	// Scrolling down to the end follows it from there.
+	// After scrolling down to the end, the viewport follows it.
 	r.Update(tea.MouseWheelMsg{X: 0, Y: 0, Button: tea.MouseWheelDown})
 	if !pos.AtEnd() {
 		t.Fatalf("the wheel scrolled to %+v, not the end", pos)
@@ -995,7 +1004,7 @@ func TestViewportFollow(t *testing.T) {
 	if v := frame(); !v.Pos.AtEnd() || v.Row != 3 {
 		t.Fatalf("not following: %+v", v)
 	}
-	// Scrolled away from the end, it stays where it is.
+	// Scrolled away from the end, the viewport stays where it is.
 	r.Update(tea.MouseWheelMsg{X: 0, Y: 0, Button: tea.MouseWheelUp})
 	if pos != (ViewportPos{Line: 0}) {
 		t.Fatalf("the wheel scrolled up to %+v", pos)
@@ -1026,7 +1035,8 @@ func TestViewportWheel(t *testing.T) {
 		t.Fatalf("wheel right: %+v", pos)
 	}
 	r.Render(4, 3, tree())
-	// At the top, the wheel up has nowhere to go: no call.
+	// At the top, the wheel has nowhere to scroll up to, so OnScroll isn't
+	// called.
 	pos = ViewportPos{}
 	r.Render(4, 3, tree())
 	called := false
@@ -1038,9 +1048,9 @@ func TestViewportWheel(t *testing.T) {
 	}
 }
 
-// A step of the wheel scrolls as many rows as the Root's WithWheelStep, or
-// the viewport's own WheelStep, and a component reads the Root's from its
-// Context.
+// TestViewportWheelStep checks how many rows a step of the wheel scrolls. It
+// is the Root's WithWheelStep, or the viewport's own WheelStep. A component
+// reads the Root's from its Context.
 func TestViewportWheelStep(t *testing.T) {
 	t.Parallel()
 
@@ -1074,9 +1084,10 @@ func TestViewportWheelStep(t *testing.T) {
 	}
 }
 
-// TestViewportWheelPassesOutward checks that a step of the wheel a viewport
-// can't take, at its edge or with all of it in sight, scrolls what the
-// viewport is in, on each axis on its own.
+// TestViewportWheelPassesOutward checks what happens to a wheel step that a
+// viewport can't take, because it is at its edge or all of its text is in
+// sight. The step scrolls the node around the viewport. Each axis is judged
+// on its own.
 func TestViewportWheelPassesOutward(t *testing.T) {
 	t.Parallel()
 
@@ -1105,21 +1116,25 @@ func TestViewportWheelPassesOutward(t *testing.T) {
 		}
 	}
 
-	// At the top, up goes to the column, and down scrolls the viewport only.
+	// At the top, a step up goes to the column, and a step down scrolls only
+	// the viewport.
 	wheel(1, 1, tea.MouseWheelUp, ViewportPos{}, [2]int{0, -1})
 	wheel(1, 1, tea.MouseWheelDown, ViewportPos{Line: 3})
-	// At the bottom, down goes to the column, and up stays in the viewport.
+	// At the bottom, a step down goes to the column, and a step up scrolls
+	// only the viewport.
 	pos = ViewportPos{Line: 7}
 	wheel(1, 1, tea.MouseWheelDown, ViewportPos{Line: 7}, [2]int{0, 1})
 	wheel(1, 1, tea.MouseWheelUp, ViewportPos{Line: 4})
-	// Sideways, judged on the columns: at the left edge, left goes out.
+	// Steps sideways are judged on the columns. At the left edge, a step
+	// left goes to the column.
 	wheel(1, 1, tea.MouseWheelLeft, ViewportPos{Line: 4}, [2]int{-1, 0})
 	wheel(1, 1, tea.MouseWheelRight, ViewportPos{Line: 4, X: 3})
-	// Followed to its end, it is still at the bottom.
+	// A viewport at ViewportEnd is at the bottom too.
 	pos = ViewportEnd
 	wheel(1, 1, tea.MouseWheelDown, ViewportEnd, [2]int{0, 1})
 
-	// A viewport its text fits in takes no step, whichever way.
+	// A viewport that all of its text fits in takes no step in any
+	// direction.
 	wheel(1, 3, tea.MouseWheelDown, ViewportEnd, [2]int{0, 1})
 	wheel(1, 3, tea.MouseWheelUp, ViewportEnd, [2]int{0, -1})
 	wheel(1, 3, tea.MouseWheelRight, ViewportEnd, [2]int{1, 0})
@@ -1129,10 +1144,10 @@ func TestViewportWheelPassesOutward(t *testing.T) {
 	}
 }
 
-// TestViewportWheelBeforeRedraw checks that wheel events that come before
-// the screen is redrawn each scroll a step. Bubble Tea gives mouse events to
-// the view last flushed to the terminal, at its frame rate, though View runs
-// after every Update.
+// TestViewportWheelBeforeRedraw checks that several wheel events before the
+// screen is redrawn each scroll a step. Bubble Tea calls View after every
+// Update, but flushes to the terminal at its frame rate, and gives mouse
+// events to the view it last flushed.
 func TestViewportWheelBeforeRedraw(t *testing.T) {
 	t.Parallel()
 
@@ -1167,21 +1182,21 @@ func TestViewportScrollbar(t *testing.T) {
 	}
 	r := New()
 	r.Render(6, 4, tree())
-	// Pressing at the bottom of the track jumps there, with the viewport's
-	// OnScroll, as the scrollbar has none of its own.
+	// Pressing at the bottom of the track jumps there. The scrollbar has no
+	// OnScroll of its own, so it uses the viewport's.
 	r.Update(down(5, 3))
 	if pos != (ViewportPos{Line: 16}) {
 		t.Fatalf("the scrollbar scrolled to %+v", pos)
 	}
 	r.Update(release(5, 3))
-	// Sideways, in columns.
+	// A horizontal scrollbar counts columns.
 	wide := NewBuffer("0123456789abcdef")
 	f := Solve(4, 2, Column(Viewport(wide).ID("w").At(ViewportPos{X: 6}), ScrollbarOf("w").Horizontal()))
 	if v, _ := f.Viewport("w"); v.Pos.X != 6 || v.Widest != 16 || v.Width != 4 {
 		t.Fatalf("horizontal: %+v", v)
 	}
-	// 16 columns, 8 in view from column 6: a thumb of 4 cells, 6/16 of the
-	// way along the 8 cells of the track.
+	// 8 of 16 columns are in view, from column 6. The thumb is 4 cells long,
+	// 6/16 of the way along the 8 cells of the track.
 	got := ansi.Strip(Render(8, 2, Column(Viewport(wide).ID("w").At(ViewportPos{X: 6}), ScrollbarOf("w").Horizontal().Style(ScrollbarStyle{Thumb: "#"}))))
 	if want := "6789abcd\n   #### "; got != want {
 		t.Fatalf("got:\n%q\nwant:\n%q", got, want)
@@ -1208,11 +1223,11 @@ func TestViewportGutters(t *testing.T) {
 		"10   a much  ",
 		"     longer  ",
 		"     line    ")
-	// The number gutter grows with the lines.
+	// The gutter of line numbers grows with the number of lines.
 	if v, _ := Solve(10, 2, Viewport(b).ID("v").LineNumbers(lipgloss.NewStyle())).Viewport("v"); v.Width != 7 {
 		t.Fatalf("lines shown %d wide beside the numbers, want 7", v.Width)
 	}
-	// The gutter's style is drawn in its cells.
+	// The style of the line numbers is drawn in their cells only.
 	c := canvas.Parse(Render(10, 1, Viewport(b).LineNumbers(lipgloss.NewStyle().Foreground(lipgloss.Color("#ff0000")))), ansi.GraphemeWidth)
 	if c.CellAt(1, 0).Style.Fg == nil || c.CellAt(4, 0).Style.Fg != nil {
 		t.Fatal("line numbers drawn without their style, or the line with it")
@@ -1228,25 +1243,26 @@ func TestViewportGuttersPastEnd(t *testing.T) {
 		}
 		return strconv.Itoa(row.Line)
 	}
-	// The gutter runs down past the last line, with Line -1 there.
+	// The gutter continues below the last line, where fn is given a Line of
+	// -1.
 	wantRender(t, 4, 4, Viewport(NewBuffer("a\nb")).Gutter(2, tilde),
 		"0 a ",
 		"1 b ",
 		"~   ",
 		"~   ")
-	// As it does for an empty buffer, whose rows are all past its end.
+	// It does so for an empty buffer too, whose rows are all past its end.
 	wantRender(t, 4, 2, Viewport(NewBuffer("")).Gutter(2, tilde),
 		"~   ",
 		"~   ")
-	// With no room for the lines, which rows have one is not known, so
-	// none are drawn as past the end.
+	// With no room for the lines, it isn't known which rows have one, so no
+	// row is drawn as past the end.
 	wantRender(t, 2, 3, Viewport(NewBuffer("a")).Gutter(2, tilde),
 		"  ",
 		"  ",
 		"  ")
 
-	// Line numbers leave the rows past the end blank, in their style,
-	// beside the viewport's own style in the text.
+	// Rows past the end show no line number, but are still in the line
+	// numbers' style. The text beside them is in the viewport's own style.
 	bg, fill := lipgloss.Color("#112233"), lipgloss.Color("#445566")
 	c := canvas.Parse(Render(6, 4, Viewport(NewBuffer("a\nb")).Style(lipgloss.NewStyle().Background(fill)).
 		LineNumbers(lipgloss.NewStyle().Background(bg))), ansi.GraphemeWidth)
@@ -1307,14 +1323,15 @@ func TestViewportMarks(t *testing.T) {
 		{3, 0, yellow},
 		{7, 0, yellow},
 		{8, 0, nil},
-		// The line style is under the mark, across the whole row, past the
-		// red text's reset.
+		// The line style is drawn under the mark, and across the whole row,
+		// even past the reset of the red text.
 		{0, 1, blue},
 		{4, 1, yellow},
 		{8, 1, yellow},
 		{9, 1, blue},
 		{19, 1, blue},
-		// A tab is drawn as spaces, and a mark after it lands after them.
+		// A tab is drawn as spaces, and a mark on text after the tab is
+		// drawn after those spaces.
 		{9, 2, nil},
 		{10, 2, yellow},
 		{14, 2, yellow},
@@ -1340,12 +1357,13 @@ func TestViewportMeasures(t *testing.T) {
 	if r, _ := f.Rect("v"); r != image.Rect(0, 0, 30, 2) {
 		t.Fatalf("viewport laid out at %v", r)
 	}
-	// Wrapped, it is as tall as its rows at the width it is given.
+	// When it wraps, the viewport is as tall as its rows at the width it is
+	// given.
 	f = Solve(8, 10, Column(Auto(Viewport(b).ID("v").Wrap(WrapWords)), Text("after").ID("after")))
 	if r, _ := f.Rect("after"); r.Min.Y != 4 {
 		t.Fatalf("text after the viewport at %v, want it after 4 rows", r)
 	}
-	// Empty lines are a row each.
+	// Each empty line takes one row.
 	f = Solve(8, 10, Column(Auto(Viewport(NewBuffer("\n\n\n")).Wrap(WrapWords)), Text("after").ID("after")))
 	if r, _ := f.Rect("after"); r.Min.Y != 3 {
 		t.Fatalf("text after three empty lines at %v", r)
@@ -1363,19 +1381,20 @@ func TestViewportSelection(t *testing.T) {
 	tree := func() Child {
 		return Viewport(b).ID("v").Wrap(WrapWords).LineNumbers(lipgloss.NewStyle()).Selectable()
 	}
-	// The second line wraps to "second is a" and "wrapped line", beside
-	// the numbers: dragging from "is" to "wrapped" joins its rows again.
+	// The second line wraps to "second is a" and "wrapped line", beside the
+	// numbers. Dragging from "is" to "wrapped" joins the rows again.
 	msg, ok := selectDrag(r, 14, 3, tree, 0, [2]int{9, 1}, [2]int{8, 2})
 	if !ok || msg.Text != "is a wrapped" {
 		t.Fatalf("selected %q, %v", msg.Text, ok)
 	}
-	// All of it, with what is out of sight, and the tab as it was.
+	// SelectAll also takes the text out of sight, and keeps the tab as a
+	// tab.
 	if !r.SelectAll("v") {
 		t.Fatal("SelectAll found nothing")
 	}
 	wantSelection(t, r, "first line\nsecond is a wrapped line\nthird\tline\nfourth")
 
-	// A word, by double clicking it.
+	// Double clicking selects a word.
 	r2 := New()
 	r2.after = immediate
 	r2.Render(14, 3, tree())
@@ -1401,8 +1420,8 @@ func TestViewportSelectionScrolled(t *testing.T) {
 	r.Render(3, 2, tree())
 	r.Update(tea.MouseClickMsg{X: 0, Y: 0, Button: tea.MouseLeft})
 	r.Render(3, 2, tree())
-	// The text scrolls while the pointer is held past the bottom, and the
-	// selection keeps its start, scrolled out of sight.
+	// The text scrolls while the pointer is held past the bottom. The
+	// selection keeps its start, which is scrolled out of sight.
 	cmd := r.Update(dragTo(0, 3))
 	r.Render(3, 2, tree())
 	for _, msg := range drain(cmd) {
@@ -1417,9 +1436,9 @@ func TestViewportSelectionScrolled(t *testing.T) {
 	wantSelection(t, r, "a\nb\nc\nd\ne\nf")
 }
 
-// highlighted returns the rows of frame out, w cells wide, with the cells
-// drawn on a background, as a selection draws them, and a dot for each of
-// the others.
+// highlighted returns the rows of frame out, which is w cells wide. Cells
+// drawn on a background, as selected cells are, show their text, and every
+// other cell is a dot.
 func highlighted(out string, w int) []string {
 	c := canvas.Parse(out, ansi.GraphemeWidth)
 	rows := make([]string, c.Height())
@@ -1463,21 +1482,23 @@ func TestViewportSelectionFollowsText(t *testing.T) {
 	wantHighlighted(t, r.Render(w, 6, tree()), w,
 		"......beta  ", "gamma delta.", "............", "............", "............", "............")
 
-	// Wider, the line wraps elsewhere, and the selection stays on its text.
+	// At a wider size, the line wraps elsewhere, and the selection stays on
+	// its text.
 	w = 20
 	wantHighlighted(t, r.Render(w, 6, tree()), w,
 		"......beta gamma    ", "delta...............", "....................",
 		"....................", "....................", "....................")
 	wantSelection(t, r, "beta gamma delta")
 
-	// Unwrapped and scrolled sideways, too.
+	// It also stays on its text without wrapping, and when scrolled
+	// sideways.
 	mode, w = WrapNone, 12
 	wantHighlighted(t, r.Render(w, 2, tree()), w, "......beta g", "............")
 	pos.X = 8
 	wantHighlighted(t, r.Render(w, 2, tree()), w, "ta gamma del", "............")
 	wantSelection(t, r, "beta gamma delta")
 
-	// Lines appended move nothing.
+	// Appending lines doesn't move the selection.
 	pos.X = 0
 	b.Append("third", "fourth")
 	r.Render(w, 2, tree())
@@ -1517,7 +1538,7 @@ func TestViewportSelectionFollowsEdits(t *testing.T) {
 		t.Fatalf("buffer %q", got)
 	}
 
-	// Setting the buffer again loses the selection.
+	// Setting the buffer's content again clears the selection.
 	b.SetContent("other text")
 	r.Render(20, 3, tree())
 	wantSelection(t, r, "")
@@ -1533,18 +1554,19 @@ func TestViewportSelectionCappedLog(t *testing.T) {
 	}
 	tree := func() Child { return Viewport(b).At(ViewportEnd).Selectable() }
 	r := New()
-	// The last six lines are in sight: from "6" to "7".
+	// The last six lines are in sight. The drag goes from the "6" of line 6
+	// to the "7" of line 7.
 	selectDrag(r, 8, 6, tree, 0, [2]int{5, 2}, [2]int{5, 3})
 	wantSelection(t, r, "6\nline 7")
-	// Lines appended, and as many of the first taken out, as a log capped at
-	// ten lines does: the selection stays on its lines as they scroll up.
+	// Append lines and remove as many from the start, like a log capped at
+	// ten lines. The selection stays on its lines as they scroll up.
 	for range 2 {
 		b.Append(fmt.Sprintf("line %d", b.Len()+3))
 		b.Delete(Pos{}, Pos{Line: 1})
 	}
 	wantHighlighted(t, r.Render(8, 6, tree()), 8, ".....6  ", "line 7..", "........", "........", "........", "........")
 	wantSelection(t, r, "6\nline 7")
-	// Once its lines are taken out, nothing is selected.
+	// Once the selected lines are removed, nothing is selected.
 	b.Delete(Pos{}, Pos{Line: 8})
 	r.Render(8, 6, tree())
 	wantSelection(t, r, "")
@@ -1559,7 +1581,8 @@ func TestViewportTripleClickWrappedLine(t *testing.T) {
 	for range 3 {
 		selectDrag(r, 12, 5, tree, 0, [2]int{5, 2})
 	}
-	// All the rows the line wraps to, not the row clicked.
+	// The triple click selects all the rows the line wraps to, not only the
+	// row clicked.
 	wantSelection(t, r, "the second line wraps to three rows")
 	wantHighlighted(t, r.Render(12, 5, tree()), 12,
 		"............", "the second  ", "line wraps  ", "to three    ", "rows........")
@@ -1574,8 +1597,9 @@ func TestViewportBlockSelectionResized(t *testing.T) {
 	r := New()
 	selectDrag(r, w, 4, tree, tea.ModAlt, [2]int{1, 0}, [2]int{2, 2})
 	wantSelection(t, r, "bc\nfg\njk")
-	// Wider, the rows the corners were on are the lines' first rows, and
-	// the rectangle is worked out from where they are drawn now.
+	// At the wider size, each line takes one row, and the corners are on the
+	// first rows of their lines. The rectangle is worked out from where they
+	// are drawn now.
 	w = 8
 	wantHighlighted(t, r.Render(w, 4, tree()), w, ".bc.....", ".jk.....", "........", "........")
 	wantSelection(t, r, "bc\njk")
@@ -1647,8 +1671,8 @@ func TestBufferFind(t *testing.T) {
 func TestViewportFrameUnchanged(t *testing.T) {
 	t.Parallel()
 
-	// The same rows draw the same ops, so the frame is not composited
-	// again; appending a line out of sight does not change them either.
+	// The same rows draw the same ops, so the frame is not composited again.
+	// Appending a line out of sight doesn't change the ops either.
 	b := NewBuffer(strings.Repeat("\x1b[2mdim\x1b[m line\tcol\n", 50))
 	r := New()
 	tree := func() Child { return Viewport(b).Wrap(WrapWords).LineNumbers(lipgloss.NewStyle()) }
@@ -1681,7 +1705,7 @@ func TestViewportDropsSequences(t *testing.T) {
 }
 
 // TestLineStyleUnderText checks that a line's style is drawn under the
-// colors of its text, as LineStyle says, and a mark over both.
+// colors of its text, as LineStyle documents.
 func TestLineStyleUnderText(t *testing.T) {
 	t.Parallel()
 
@@ -1718,15 +1742,15 @@ func TestViewportStyle(t *testing.T) {
 	if fg := c.CellAt(4, 0).Style.Fg; fg == nil || !sameRGBA(fg, lipgloss.Color("#00ff00")) {
 		t.Fatalf("text after the reset drawn in %v, not the viewport's green", fg)
 	}
-	// With no buffer at all, its rows are filled too.
+	// The rows are filled even with no buffer at all.
 	c = canvas.Parse(Render(4, 2, Viewport(nil).Style(base)), ansi.GraphemeWidth)
 	if bg := c.CellAt(3, 1).Style.Bg; bg == nil {
 		t.Fatal("a viewport without a buffer is not filled")
 	}
 }
 
-// TestViewportLongLine checks that a line long enough for its buffer to keep
-// checkpoints of is drawn wrapped from deep inside it.
+// TestViewportLongLine checks drawing wrapped rows from deep inside a long
+// line, one that is long enough for its buffer to keep checkpoints of.
 func TestViewportLongLine(t *testing.T) {
 	t.Parallel()
 
@@ -1736,8 +1760,8 @@ func TestViewportLongLine(t *testing.T) {
 	}
 	text := "\x1b[32mopen\n" + sb.String() + "\nafter"
 	wrapped := Render(60, 8, Viewport(NewBuffer(text)).Wrap(WrapWords).At(ViewportPos{Line: 1, Row: 120}))
-	// The rows drawn from the start of the line, in a buffer of its own,
-	// that has no checkpoints to start from.
+	// Draw the same rows from the start of the line, in a buffer of its own,
+	// which has no checkpoints to start from.
 	whole := strings.Split(Render(60, 128, Viewport(NewBuffer(text)).Wrap(WrapWords).At(ViewportPos{Line: 1})), "\n")
 	if want := strings.Join(whole[120:], "\n"); wrapped != want || strings.TrimSpace(ansi.Strip(want)) == "" {
 		t.Fatalf("wrapped from row 120:\n%s\nwant:\n%s", wrapped, want)
@@ -1769,25 +1793,27 @@ func TestViewportCaretMouse(t *testing.T) {
 		selectDrag(r, 16, 3, tree, mod, [2]int{x, y})
 	}
 
-	// A press puts the caret before the character under it, and tells of it.
+	// A press puts the caret before the character under the pointer, and
+	// runs OnCaret.
 	click(3, 0, 0)
 	if sel != caretAt(0, 3) || len(told) == 0 || told[len(told)-1] != sel {
 		t.Fatalf("after a click, range %+v, told %+v", sel, told)
 	}
 	wantSelection(t, r, "")
-	// Past the end of a line, at its end.
+	// A press past the end of a line puts the caret at the end of the line.
 	click(14, 1, 0)
 	if sel != caretAt(1, 11) {
 		t.Fatalf("after a click past the end, range %+v", sel)
 	}
-	// Shift moves the caret, keeping the anchor.
+	// A press with shift moves the caret, and keeps the anchor.
 	click(6, 0, tea.ModShift)
 	if sel != (Range{Anchor: Pos{1, 11}, Head: Pos{0, 6}}) {
 		t.Fatalf("after shift+click, range %+v", sel)
 	}
 	wantSelection(t, r, "big world\nsecond line")
-	// A drag runs from the caret at the press to the caret at the pointer,
-	// either way, and sends what it selected.
+	// A drag selects from the caret at the press to the caret at the
+	// pointer, in either direction. It sends a message with the text
+	// selected.
 	now = now.Add(time.Second)
 	if msg, ok := selectDrag(r, 16, 3, tree, 0, [2]int{10, 0}, [2]int{6, 0}); !ok || msg.Text != "big " || msg.ID != "v" {
 		t.Fatalf("SelectionMsg = %+v (%v)", msg, ok)
@@ -1796,7 +1822,7 @@ func TestViewportCaretMouse(t *testing.T) {
 		t.Fatalf("after a drag, range %+v, told %+v", sel, told[len(told)-1])
 	}
 	wantHighlighted(t, r.Render(16, 3, tree()), 16, "......big ......", "................", "................")
-	// Across lines.
+	// A drag can go across lines.
 	now = now.Add(time.Second)
 	selectDrag(r, 16, 3, tree, 0, [2]int{10, 0}, [2]int{3, 1})
 	wantSelection(t, r, "world\nsec")
@@ -1810,8 +1836,8 @@ func TestViewportCaretMouse(t *testing.T) {
 	click(12, 0, 0)
 	wantSelection(t, r, "hello big world")
 
-	// Selecting elsewhere collapses it to its caret, drawn without a
-	// highlight.
+	// Selecting text elsewhere collapses the range to its caret, which is
+	// drawn without a highlight.
 	now = now.Add(time.Second)
 	selectDrag(r, 16, 3, tree, 0, [2]int{0, 2}, [2]int{4, 2})
 	if !sel.Empty() {
@@ -1835,14 +1861,15 @@ func TestViewportCaretKeyboard(t *testing.T) {
 	selectDrag(r, 12, 3, tree, 0, [2]int{0, 2}, [2]int{4, 2})
 	wantSelection(t, r, "other")
 
-	// A range the program makes, such as with shift+right, is the selection
-	// at once, before a frame is drawn, and clears the other.
+	// A range the program sets, for example for shift+right, is the
+	// selection at once, before a frame is drawn. It clears the other
+	// selection.
 	sel = Range{Anchor: Pos{0, 0}, Head: Pos{0, 5}}
 	wantSelection(t, r, "hello")
 	if out := highlighted(r.Render(12, 3, tree()), 12); out[0] != "hello......." || out[2] != "............" {
 		t.Fatalf("highlighted %q", out)
 	}
-	// Copying it leaves it as it is, and sweeps the band across it.
+	// Copying the selection leaves it as it is, and sweeps a band across it.
 	cmd := r.CopySelection()
 	if cmd == nil || sel != (Range{Head: Pos{0, 5}}) {
 		t.Fatalf("copy returned %v, left range %+v", cmd, sel)
@@ -1861,8 +1888,8 @@ func TestViewportCaretKeyboard(t *testing.T) {
 		t.Fatalf("the selection is not drawn after the flash: %q", got)
 	}
 
-	// A range changed in the same Update as it is copied is the one copied,
-	// and one out of the buffer is clamped to it.
+	// When a range is changed and copied in the same Update, the new range
+	// is copied. A range out of the buffer is clamped to it.
 	sel = Range{Anchor: Pos{0, 6}, Head: Pos{1, 99}}
 	wantCopy(t, r.CopySelection(), "v", "world\nsecond")
 	now = now.Add(2 * flashFor)
@@ -1870,18 +1897,18 @@ func TestViewportCaretKeyboard(t *testing.T) {
 		t.Fatalf("highlighted %q", got)
 	}
 
-	// Clearing it collapses it to its caret.
+	// Clearing the selection collapses it to its caret.
 	r.ClearSelection()
 	if sel != caretAt(1, 6) {
 		t.Fatalf("after ClearSelection, range %+v", sel)
 	}
 	wantSelection(t, r, "")
-	// Selecting all of it, by the viewport's ID.
+	// SelectAll takes the viewport's ID, and selects all of the buffer.
 	if !r.SelectAll("v") || sel != (Range{Head: Pos{1, 6}}) {
 		t.Fatalf("after SelectAll, range %+v", sel)
 	}
 	wantSelection(t, r, "hello world\nsecond")
-	// No message is sent for what the program selects.
+	// No SelectionMsg is sent for a range the program sets.
 	sel = Range{Anchor: Pos{0, 6}, Head: Pos{0, 11}}
 	for _, m := range drain(r.Update(nil)) {
 		if _, ok := m.(SelectionMsg); ok {
@@ -1889,7 +1916,7 @@ func TestViewportCaretKeyboard(t *testing.T) {
 		}
 	}
 	wantSelection(t, r, "world")
-	// An edit the program follows the range through.
+	// The program moves the range through an edit with MapRange.
 	c := b.Insert(Pos{0, 0}, "oh ")
 	sel = c.MapRange(sel)
 	wantSelection(t, r, "world")
@@ -1927,20 +1954,22 @@ func TestViewportCaretCursor(t *testing.T) {
 		t.Errorf("Debug with EndOfRow:\n%s", Debug(6, 3, Viewport(b).Caret(&eor)))
 	}
 	wantCursor("beside line numbers", 8, 3, Viewport(b).Caret(&sel).Cursor(cur).LineNumbers(lipgloss.NewStyle()), 4, 1)
-	// At the end of a line as wide as the lines are laid out, in the column
-	// kept for it, which the line does not take.
+	// The lines are laid out one column narrower than the viewport. At the
+	// end of a line that fills that width, the caret is in the last column,
+	// which is kept for it and shows no text.
 	sel = caretAt(0, 5)
 	wantCursor("at the end of a full line", 6, 3, Viewport(b).Caret(&sel).Cursor(cur), 5, 0)
 	wantRender(t, 6, 3, Viewport(b).Caret(&sel), "abcde ", "fgh   ", "日本  ")
-	// After a wide character and a tab.
+	// The caret is placed after the cells of a wide character and a tab.
 	sel = caretAt(2, 7)
 	wantCursor("after a tab", 10, 3, Viewport(b).Caret(&sel).Cursor(cur), 8, 2)
-	// Out of sight, or without Cursor, there is none.
+	// There is no cursor when the caret is out of sight, or without Cursor
+	// or Caret.
 	wantNone("below", 6, 2, Viewport(b).Caret(&sel).Cursor(cur))
 	wantNone("without Cursor", 6, 3, Viewport(b).Caret(&sel))
 	wantNone("without Caret", 6, 3, Viewport(b).Cursor(cur))
 
-	// Wrapped rows, at a wrap point on the row after, and on the last row.
+	// When a line wraps, a caret at a wrap point is on the row after it.
 	w := NewBuffer("aaaa bbbb cccc")
 	for _, tc := range []struct {
 		mode WrapMode
@@ -1958,7 +1987,8 @@ func TestViewportCaretCursor(t *testing.T) {
 		wantCursor(fmt.Sprintf("wrapped %d at %d", tc.mode, tc.col), 6, 3, Viewport(w).Wrap(tc.mode).Caret(&sel).Cursor(cur), tc.x, tc.y)
 	}
 
-	// Scrolled sideways, from where it was scrolled to.
+	// When scrolled sideways, the caret is drawn relative to the first
+	// column in sight.
 	long := NewBuffer("abcdefghij")
 	sel = caretAt(0, 5)
 	wantCursor("scrolled sideways", 5, 1, Viewport(long).At(ViewportPos{X: 3}).Caret(&sel).Cursor(cur), 2, 0)
@@ -2044,38 +2074,43 @@ func TestViewportCaretEndOfRow(t *testing.T) {
 	}
 
 	for _, mode = range []WrapMode{WrapWords, WrapChars} {
-		// Rows of five columns, the sixth the caret's: "aaaa ", "bbbb ",
-		// "cccc" either way.
+		// The rows are five columns wide, and the sixth column is the
+		// caret's. Both modes wrap to "aaaa ", "bbbb ", and "cccc".
 		b = NewBuffer("aaaa bbbb cccc")
 		name := fmt.Sprintf("mode %d", mode)
-		// Past the end of a row the line wraps after, the caret stays on it.
+		// A click past the end of a row the line wraps after keeps the caret
+		// on that row.
 		click(5, 0)
 		wantAt(name+": past the end of the first row", Pos{0, 5}, true, 5, 0)
-		// The first cell of the next row is the same place, on that row.
+		// The first cell of the next row is the same position, but the caret
+		// is drawn on that row.
 		click(0, 1)
 		wantAt(name+": the start of the second row", Pos{0, 5}, false, 0, 1)
-		// Past the end of the last row, the end of the line.
+		// A click past the end of the last row goes to the end of the line.
 		click(5, 2)
 		wantAt(name+": past the end of the last row", Pos{0, 14}, false, 4, 2)
-		// A drag to past the end of a row ends there, on it.
+		// A drag to past the end of a row ends there, with the caret on that
+		// row.
 		click(1, 1, [2]int{5, 1})
 		wantAt(name+": a drag past the end of a row", Pos{0, 10}, true, 5, 1)
 		wantSelection(t, r, "bbb ")
-		// Back to its start, the Head on the next row.
+		// A drag from there to the start of the next row puts the Head on
+		// the next row.
 		click(5, 0, [2]int{0, 1})
 		wantAt(name+": a drag from past the end of a row", Pos{0, 5}, false, 0, 1)
 	}
 
-	// Spaces hanging off a row wrapped at words are taken in.
+	// A click past the end of a row wrapped at words goes past the spaces
+	// that don't fit on it.
 	mode, b = WrapWords, NewBuffer("aaaa   bbbb")
 	click(5, 0)
 	wantAt("past spaces hanging off a row", Pos{0, 7}, true, 5, 0)
 	click(4, 0)
 	wantAt("on a space before the edge", Pos{0, 4}, false, 4, 0)
 
-	// A double click on a word that ends where its line wraps leaves the
-	// caret at the end of that row, and with the pointer on the row after,
-	// on that row.
+	// A double click selects a word that ends where its line wraps, and
+	// leaves the caret at the end of that row. A double click on the next
+	// row leaves the caret on the next row.
 	mode, b = WrapChars, NewBuffer("abcde fghi")
 	click(1, 0)
 	now = now.Add(-time.Second + time.Millisecond)
@@ -2088,8 +2123,7 @@ func TestViewportCaretEndOfRow(t *testing.T) {
 	wantSelection(t, r, "fghi")
 	wantAt("a double click on the last word", Pos{0, 10}, false, 5, 1)
 
-	// Clearing a selection keeps the side of its caret; selecting all
-	// forgets it.
+	// Clearing a selection keeps EndOfRow, and selecting all clears it.
 	b = NewBuffer("abcde fghij")
 	click(1, 0, [2]int{5, 0})
 	wantAt("a drag to the end of a row", Pos{0, 5}, true, 5, 0)
@@ -2130,16 +2164,18 @@ func TestViewportCaretWords(t *testing.T) {
 		doubleClick(r, 8, 4, at[0], at[1])
 		wantSelection(t, r, "abcdefghijk")
 	}
-	// So is one wrapped at words, broken for being wider than a row.
+	// The same goes for a word that is wider than a row, and so is broken
+	// when wrapping at words.
 	mode = WrapWords
 	doubleClick(r, 8, 4, 2, 2)
 	wantSelection(t, r, "abcdefghijk")
-	// A cell past the text of a row has no word.
+	// There is no word at a cell past the text of a row.
 	mode, b = WrapNone, NewBuffer("word")
 	doubleClick(r, 8, 4, 6, 0)
 	wantSelection(t, r, "")
 
-	// The buffer's word characters, or the Root's when it has none.
+	// Words are found with the buffer's word characters, or with the Root's
+	// when the buffer has none.
 	b = NewBuffer("open ~/src/main.go now")
 	doubleClick(r, 30, 2, 9, 0)
 	wantSelection(t, r, "~/src/main.go")
@@ -2150,8 +2186,9 @@ func TestViewportCaretWords(t *testing.T) {
 		}
 	}
 	wantWord(5, 18)
-	// A buffer with none of its own finds words as the Root that shows it
-	// does, so ctrl and the arrows stop where a double click selects.
+	// A buffer with no word characters of its own finds words as the Root
+	// that shows it does. Moving by words with ctrl and the arrow keys then
+	// stops where a double click selects.
 	opts = []Option{WithWordChars("")}
 	fresh := NewBuffer("open ~/src/main.go now")
 	if f, e, _ := fresh.WordAt(Pos{Col: 9}); f.Col != 5 || e.Col != 18 {
@@ -2171,8 +2208,9 @@ func TestViewportCaretWords(t *testing.T) {
 	opts = nil
 
 	// A double click selects what WordAt finds, for each cell with a
-	// character, wrapped or not, through wide characters, tabs, and
-	// accents; and nothing where WordAt has only a word that ends there.
+	// character, in every wrap mode, and through wide characters, tabs, and
+	// accents. It selects nothing where WordAt finds only a word that ends
+	// there.
 	text := "snake_case, 日本語\tcafé-au-lait don't 3.14 foo.bar\n\tx_y (a) e\u0301t\u00e9"
 	for _, mode = range []WrapMode{WrapNone, WrapWords, WrapChars} {
 		for _, chars := range []string{"", "_", "-_"} {
@@ -2184,7 +2222,7 @@ func TestViewportCaretWords(t *testing.T) {
 			v, _ := r.Frame().Viewport("v")
 			for y := range v.TotalRows {
 				for x := range w - 1 {
-					// Past the text of a row, the caret is at the end of the row.
+					// For a cell past the text of a row, EndOfRow is set.
 					past := v.CaretAt(image.Pt(x, y)).EndOfRow
 					p := v.PosAt(image.Pt(x, y))
 					sel = Range{}
@@ -2201,7 +2239,8 @@ func TestViewportCaretWords(t *testing.T) {
 								mode, chars, x, y, got.Anchor, got.Head, p, from, to, ok)
 						}
 					case ok && to != p && !past:
-						// WordAt has a word the character under the pointer is in.
+						// WordAt finds a word that holds the character under
+						// the pointer.
 						t.Fatalf("mode %d, chars %q: a double click at %d, %d selected nothing, WordAt(%v) has %v-%v",
 							mode, chars, x, y, p, from, to)
 					}
@@ -2231,18 +2270,19 @@ func TestViewportScrollRows(t *testing.T) {
 		want    Pos
 		wantPos ViewportPos
 	}{
-		// A page down and up, mid-buffer, keeps the caret on the row of the
-		// viewport it was on.
+		// In the middle of the buffer, a page down or up keeps the caret on
+		// the same row of the viewport.
 		{"down", ViewportPos{Line: 10}, Pos{13, 2}, 9, Pos{22, 2}, ViewportPos{Line: 19}},
 		{"up", ViewportPos{Line: 19}, Pos{22, 2}, -9, Pos{13, 2}, ViewportPos{Line: 10}},
-		// Near the top it scrolls as far as it can, and the caret moves on.
+		// Near the top, it scrolls as far as it can, and the caret still
+		// moves.
 		{"near the top", ViewportPos{Line: 4}, Pos{6, 2}, -9, Pos{0, 0}, ViewportPos{}},
 		{"near the top, not past it", ViewportPos{Line: 4}, Pos{12, 2}, -9, Pos{3, 2}, ViewportPos{}},
 		{"at the top", ViewportPos{}, Pos{3, 2}, -9, Pos{0, 0}, ViewportPos{}},
-		// Near the bottom, likewise.
+		// The same goes near the bottom.
 		{"near the bottom", ViewportPos{Line: 27}, Pos{30, 2}, 9, Pos{39, 2}, ViewportPos{Line: 30}},
 		{"past the bottom", ViewportPos{Line: 30}, Pos{35, 2}, 9, Pos{39, 7}, ViewportPos{Line: 30}},
-		// A caret out of sight is brought into it.
+		// A caret that was out of sight is brought into sight.
 		{"out of sight above", ViewportPos{Line: 20}, Pos{2, 2}, 9, Pos{11, 2}, ViewportPos{Line: 11}},
 		{"out of sight below", ViewportPos{Line: 5}, Pos{35, 2}, -9, Pos{26, 2}, ViewportPos{Line: 17}},
 	} {
@@ -2261,7 +2301,8 @@ func TestViewportScrollRows(t *testing.T) {
 		}
 	}
 
-	// By wrapped rows, keeping the caret's row and its side.
+	// With wrapping, it scrolls by wrapped rows, and keeps the caret on its
+	// row and at the end of it.
 	w := NewBuffer(strings.Repeat("aaaa bbbb cccc dddd\n", 10))
 	v := viewOf(t, 6, 4, Viewport(w).Wrap(WrapWords).At(ViewportPos{Line: 2, Row: 1}).Caret(&sel))
 	end := v.RowEnd(caretAt(2, 6))
@@ -2274,7 +2315,7 @@ func TestViewportScrollRows(t *testing.T) {
 		t.Errorf("wrapped: the caret is drawn at %v (%v), want on the row it was on", c, ok)
 	}
 
-	// Sideways, it is brought into sight as Show brings it.
+	// The caret is also brought into sight sideways, as Show does.
 	long := NewBuffer(strings.Repeat("x", 40) + "\n" + strings.Repeat("y", 40) + "\nz")
 	v = viewOf(t, 10, 2, Viewport(long).At(ViewportPos{X: 30}).Caret(&sel))
 	got, pos = v.ScrollRows(caretAt(0, 35), 2, 35)
@@ -2283,7 +2324,7 @@ func TestViewportScrollRows(t *testing.T) {
 		t.Errorf("sideways: scrolled to %+v", pos)
 	}
 
-	// An empty buffer stays where it is.
+	// An empty buffer doesn't scroll.
 	v = viewOf(t, 10, 3, Viewport(&Buffer{}).Caret(&sel))
 	if got, pos = v.ScrollRows(caretAt(2, 2), 5, 0); got.Head != (Pos{}) || pos != v.Pos {
 		t.Errorf("an empty buffer: %+v, %+v", got, pos)
@@ -2326,17 +2367,20 @@ func TestViewportPosAtAndCellOf(t *testing.T) {
 			for y := range h {
 				for x := range w {
 					p := v.PosAt(image.Pt(x, y))
-					// A cell's position is drawn where the mouse puts a caret at it.
+					// PosAt gives the position where a click at the cell
+					// puts the caret.
 					now = now.Add(time.Second)
 					selectDrag(r, w, h, func() Child { return n }, 0, [2]int{x, y})
 					if sel.Head != p {
 						t.Fatalf("mode %d: a click at %d, %d put the caret at %v, PosAt has %v", mode, x, y, sel.Head, p)
 					}
-					// It is drawn back at a cell that has it.
+					// The cell that CellOf gives for the position has that
+					// position.
 					c, ok := v.CellOf(p)
 					if !ok {
-						// Only a wrap point past the last row is out of sight, or in a
-						// gutter, a column scrolled out of sight to the left.
+						// The cell may be out of sight only for a wrap point
+						// past the last row or, for a cell in a gutter, a
+						// column scrolled out of sight to the left.
 						if y < h-1 && c.X >= v.gutter {
 							t.Fatalf("mode %d: %v from %d, %d is out of sight at %v", mode, p, x, y, c)
 						}
@@ -2351,7 +2395,8 @@ func TestViewportPosAtAndCellOf(t *testing.T) {
 	}
 }
 
-// viewOf returns how viewport n, with ID "v", was laid out in a w×h frame.
+// viewOf returns the view of viewport n laid out in a w×h frame, with the ID
+// "v".
 func viewOf(t *testing.T, w, h int, n ViewportNode) ViewportView {
 	t.Helper()
 	v, ok := Solve(w, h, n.ID("v")).Viewport("v")
@@ -2361,8 +2406,8 @@ func viewOf(t *testing.T, w, h int, n ViewportNode) ViewportView {
 	return v
 }
 
-// wantCaret fails t when got is not the caret at want, at the end of its
-// row with eor.
+// wantCaret fails t when the Head of got is not at want, or its EndOfRow is
+// not eor.
 func wantCaret(t *testing.T, what string, got Range, want Pos, eor bool) {
 	t.Helper()
 	if got.Head != want || got.EndOfRow != eor {
@@ -2380,24 +2425,24 @@ func TestViewportRowEnds(t *testing.T) {
 		mode       WrapMode
 		at         Pos
 		start, end Pos
-		eor        bool // the end is where the line wraps, drawn on the row
+		eor        bool // the end is where the line wraps, so EndOfRow is set
 	}{
-		// A row wrapped at words ends after the spaces that hang off it,
+		// A row wrapped at words ends after the spaces that don't fit on it,
 		// where the next row starts.
 		{"hanging", "aaaa   bbbb", WrapWords, Pos{0, 1}, Pos{0, 0}, Pos{0, 7}, true},
-		// One whose space fits, after the space.
+		// A row whose space fits ends after the space.
 		{"spaced", "aaaa bbbb cccc", WrapWords, Pos{0, 2}, Pos{0, 0}, Pos{0, 5}, true},
-		// The wrap point is on the row after.
+		// A caret at the wrap point is on the row after it.
 		{"wrap point", "aaaa bbbb cccc", WrapWords, Pos{0, 5}, Pos{0, 5}, Pos{0, 10}, true},
 		{"last row", "aaaa bbbb cccc", WrapWords, Pos{0, 12}, Pos{0, 10}, Pos{0, 14}, false},
-		// One broken inside a word, after its last character.
+		// A row broken inside a word ends after its last character.
 		{"broken word", "abcdefghij", WrapWords, Pos{0, 1}, Pos{0, 0}, Pos{0, 5}, true},
 		{"chars", "abcdefghijklm", WrapChars, Pos{0, 5}, Pos{0, 5}, Pos{0, 10}, true},
 		{"chars wrap point", "abcdefghijklm", WrapChars, Pos{0, 10}, Pos{0, 10}, Pos{0, 13}, false},
 		// A wide character that does not fit goes to the next row.
 		{"wide", "日本語日本語", WrapChars, Pos{0, 0}, Pos{0, 0}, Pos{0, 6}, true},
-		// A tab near the end of a row, and one the row ends inside, which
-		// has no place there: the row ends before it.
+		// A tab can end a row. A tab that is split by the end of a row has
+		// no position there, so the row ends before the tab.
 		{"tab", "ab\tcdefgh", WrapChars, Pos{0, 1}, Pos{0, 0}, Pos{0, 4}, true},
 		{"split tab", "abcd\tefgh", WrapChars, Pos{0, 1}, Pos{0, 0}, Pos{0, 4}, false},
 		{"unwrapped", "abcdefghij", WrapNone, Pos{0, 5}, Pos{0, 0}, Pos{0, 10}, false},
@@ -2408,22 +2453,24 @@ func TestViewportRowEnds(t *testing.T) {
 		wantCaret(t, tc.name+": RowStart", v.RowStart(at), tc.start, false)
 		end := v.RowEnd(at)
 		wantCaret(t, tc.name+": RowEnd", end, tc.end, tc.eor)
-		// The end of a row is drawn on it, past its text, and in sight.
+		// The end of a row is drawn on that row, past its text, and in
+		// sight.
 		start, _ := v.CaretCell(caretAt(tc.start.Line, tc.start.Col))
 		if c, ok := v.CaretCell(end); !ok && tc.mode != WrapNone || c.Y != start.Y {
 			t.Errorf("%s: RowEnd %+v drawn at %v (%v), off the row of %v", tc.name, end, c, ok, tc.start)
 		}
-		// Home from there goes back to the start of the same row, and End
-		// again stays.
+		// RowStart from there goes back to the start of the same row, and
+		// RowEnd stays where it is.
 		wantCaret(t, tc.name+": RowStart after RowEnd", v.RowStart(end), tc.start, false)
 		wantCaret(t, tc.name+": RowEnd after RowEnd", v.RowEnd(end), tc.end, tc.eor)
-		// It keeps the anchor.
+		// RowEnd keeps the anchor.
 		if got := v.RowEnd(Range{Anchor: Pos{0, 1}, Head: tc.at}); got.Anchor != (Pos{0, 1}) {
 			t.Errorf("%s: RowEnd moved the anchor to %v", tc.name, got.Anchor)
 		}
 	}
-	// Spaces hanging off a row are drawn at the column past its text, as
-	// the end of the row is, and the caret's column is the last.
+	// Spaces that don't fit on a row are drawn at the column past its text,
+	// like the end of the row. That is the last column, which is kept for
+	// the caret.
 	v := viewOf(t, 6, 5, Viewport(NewBuffer("aaaa   bbbb")).Wrap(WrapWords).Caret(&sel))
 	if c, ok := v.CellOf(Pos{0, 6}); !ok || c != image.Pt(5, 0) || v.Column(caretAt(0, 6)) != 5 {
 		t.Errorf("a hanging space is drawn at %v (%v), column %d", c, ok, v.Column(caretAt(0, 6)))
@@ -2436,13 +2483,14 @@ func TestViewportRowEnds(t *testing.T) {
 	if c, ok := v.CaretCell(caretAt(0, 7)); !ok || c != image.Pt(0, 1) || v.Column(caretAt(0, 7)) != 0 {
 		t.Errorf("the wrap point is drawn at %v (%v)", c, ok)
 	}
-	// Where a row is shorter than the viewport, past its last cell.
+	// When a row is shorter than the viewport, its end is drawn past its
+	// last cell.
 	v = viewOf(t, 6, 5, Viewport(NewBuffer("日本語日本語")).Wrap(WrapChars).Caret(&sel))
 	end = v.RowEnd(caretAt(0, 0))
 	if c, ok := v.CaretCell(end); !ok || c != image.Pt(4, 0) || v.Column(end) != 4 {
 		t.Errorf("the end of a row of wide characters is drawn at %v (%v), column %d", c, ok, v.Column(end))
 	}
-	// EndOfRow means nothing where the line does not wrap.
+	// EndOfRow has no effect where the line does not wrap.
 	v = viewOf(t, 6, 5, Viewport(NewBuffer("abc\ndef")).Caret(&sel))
 	odd := Range{Anchor: Pos{1, 0}, Head: Pos{1, 0}, EndOfRow: true}
 	if c, ok := v.CaretCell(odd); !ok || c != image.Pt(0, 1) || v.Column(odd) != 0 {
@@ -2465,41 +2513,43 @@ func TestViewportMoveRows(t *testing.T) {
 		want   Pos
 		eor    bool
 	}{
-		// A row too short for the column keeps it for the row after.
+		// On a row too short for the column, the caret goes to the end. The
+		// column is kept for the next row.
 		{"short row", "long line here\nab\nanother long", WrapNone, 20, Pos{0, 10}, 1, 10, Pos{1, 2}, false},
 		{"past a short row", "long line here\nab\nanother long", WrapNone, 20, Pos{1, 2}, 1, 10, Pos{2, 10}, false},
-		// Above the first row is the start of the text, and below the last
-		// its end.
+		// A move above the first row goes to the start of the text, and one
+		// below the last row goes to its end.
 		{"first row", "long line here\nab", WrapNone, 20, Pos{0, 10}, -1, 10, Pos{0, 0}, false},
 		{"last row", "long line here\nab", WrapNone, 20, Pos{1, 1}, 3, 1, Pos{1, 2}, false},
 		{"far down", "a\nb\nc\nd", WrapNone, 20, Pos{0, 0}, 99, 0, Pos{3, 1}, false},
 		{"far up", "a\nb\nc\nd", WrapNone, 20, Pos{3, 1}, -99, 1, Pos{0, 0}, false},
 		{"first wrapped row", "aaaa bbbb cccc", WrapWords, 6, Pos{0, 2}, -1, 2, Pos{0, 0}, false},
 		{"last wrapped row", "aaaa bbbb cccc", WrapWords, 6, Pos{0, 11}, 1, 1, Pos{0, 14}, false},
-		// The nearest character boundary, never inside a wide character or a
-		// tab, nor a letter and its accent.
+		// The caret goes to the nearest character boundary, never inside a
+		// wide character or a tab, or between a letter and its accent.
 		{"wide, left", "x\na日b", WrapNone, 20, Pos{0, 0}, 1, 2, Pos{1, 1}, false},
 		{"wide, right", "x\na日bc", WrapNone, 20, Pos{0, 0}, 1, 3, Pos{1, 4}, false},
 		{"tab, nearer its end", "x\n\tx", WrapNone, 20, Pos{0, 0}, 1, 3, Pos{1, 1}, false},
 		{"tab, nearer its start", "x\n\tx", WrapNone, 20, Pos{0, 0}, 1, 1, Pos{1, 0}, false},
 		{"tab, between", "x\n\tx", WrapNone, 20, Pos{0, 0}, 1, 2, Pos{1, 0}, false},
 		{"accent", "x\ne\u0301x", WrapNone, 20, Pos{0, 0}, 1, 1, Pos{1, 3}, false},
-		// By wrapped rows.
+		// Moves count wrapped rows.
 		{"wrapped down", "aaaa bbbb cccc", WrapWords, 6, Pos{0, 1}, 1, 1, Pos{0, 6}, false},
 		{"wrapped down two", "aaaa bbbb cccc", WrapWords, 6, Pos{0, 1}, 2, 1, Pos{0, 11}, false},
 		{"wrapped up", "aaaa bbbb cccc", WrapWords, 6, Pos{0, 12}, -1, 2, Pos{0, 7}, false},
 		{"wrapped short", "aaaa bbbb cc", WrapWords, 6, Pos{0, 8}, 1, 3, Pos{0, 12}, false},
 		{"into the next line", "aaaa bbbb\nxy", WrapWords, 6, Pos{0, 6}, 1, 1, Pos{1, 1}, false},
-		// At or past the cells of a row the line wraps after, its end, drawn
-		// on the row.
+		// A column at or past the cells of a row the line wraps after goes
+		// to the end of the row, and the caret is drawn on that row.
 		{"onto a wrapped row", "wxyz\n0123456789", WrapChars, 5, Pos{0, 4}, 1, 4, Pos{1, 4}, true},
 		{"chars down", "0123456789", WrapChars, 5, Pos{0, 2}, 1, 2, Pos{0, 6}, false},
 		{"wrapped, past the row", "aaaa bbbb cccc", WrapWords, 6, Pos{0, 12}, -1, 9, Pos{0, 10}, true},
 		{"hanging spaces", "aaaa   bbbb\nxxxxx", WrapWords, 6, Pos{1, 5}, -2, 5, Pos{0, 7}, true},
 		// Column 0 is the start of a row, not the end of the one before.
 		{"row start", "abcdefghij", WrapChars, 6, Pos{0, 2}, 1, 0, Pos{0, 5}, false},
-		// A wide character and a tab near the wrap: never inside either, and
-		// a column past the middle of the last character goes to the end.
+		// A wide character and a tab near the wrap. The caret never goes
+		// inside either, and a column past the middle of the last character
+		// goes to the end of the row.
 		{"wide ending a row", "x\nab日cd", WrapChars, 5, Pos{0, 0}, 1, 3, Pos{1, 2}, false},
 		{"wide past a row", "x\nabc日d", WrapChars, 5, Pos{0, 0}, 1, 3, Pos{1, 3}, true},
 		{"wide past a row, before", "x\nabc日d", WrapChars, 5, Pos{0, 0}, 1, 2, Pos{1, 2}, false},
@@ -2515,8 +2565,8 @@ func TestViewportMoveRows(t *testing.T) {
 		}
 	}
 
-	// The column of a caret is kept while moving up and down: through a
-	// short row and back.
+	// The column of a caret is kept while moving down through a short row to
+	// a longer one.
 	v := viewOf(t, 20, 3, Viewport(NewBuffer("long line here\nab\nanother long")).Caret(&sel))
 	p := caretAt(0, 10)
 	col := v.Column(p)
@@ -2530,8 +2580,8 @@ func TestViewportMoveRows(t *testing.T) {
 		t.Errorf("Column after a wide character and a tab = %d", got)
 	}
 
-	// End on a wrapped row, then down and up again, keeps to the ends of the
-	// rows, each drawn on its own row.
+	// After RowEnd on a wrapped row, moving down and up again stays at the
+	// ends of the rows, each drawn on its own row.
 	v = viewOf(t, 6, 5, Viewport(NewBuffer("aaaa bbbb cccc dd")).Wrap(WrapWords).Caret(&sel))
 	end := v.RowEnd(caretAt(0, 1))
 	wantCaret(t, "End", end, Pos{0, 5}, true)
@@ -2539,16 +2589,16 @@ func TestViewportMoveRows(t *testing.T) {
 	down := v.MoveRows(end, 1, col)
 	wantCaret(t, "End, then down", down, Pos{0, 10}, true)
 	wantCaret(t, "End, then down, then up", v.MoveRows(down, -1, col), Pos{0, 5}, true)
-	// Onto a short last row, its end.
+	// On a short last row, the caret goes to its end.
 	wantCaret(t, "End, then down to a short row", v.MoveRows(down, 2, col), Pos{0, 17}, false)
-	// The row the caret is on is found with its side: up from the end of
-	// the first row is the start of the text, not the first row.
+	// EndOfRow decides which row the caret is on. Moving up from the end of
+	// the first row goes to the start of the text, not to the first row.
 	wantCaret(t, "up from the end of the first row", v.MoveRows(end, -1, col), Pos{0, 0}, false)
 	if c, _ := v.CaretCell(end); c != image.Pt(5, 0) || col != 5 {
 		t.Errorf("End is drawn at %v, column %d", c, col)
 	}
 
-	// A long line, by its rows.
+	// Moves inside a long line count its wrapped rows.
 	long := strings.Repeat("abcdefghi", 2*linebuf.LongLineBytes/9)
 	v = viewOf(t, 10, 3, Viewport(NewBuffer(long+"\nend")).Wrap(WrapChars).Caret(&sel))
 	wantCaret(t, "down a long line", v.MoveRows(caretAt(0, 5), 1000, 5), Pos{0, 9005}, false)
@@ -2561,7 +2611,7 @@ func TestViewportMoveRows(t *testing.T) {
 	}
 	wantPos(t, "PosAt in a long line", viewOf(t, 10, 3, Viewport(NewBuffer(long)).Wrap(WrapChars).At(ViewportPos{Row: 1000}).Caret(&sel)).PosAt(image.Pt(5, 0)), Pos{0, 9005})
 
-	// An empty buffer has its start alone.
+	// The only position in an empty buffer is its start.
 	v = viewOf(t, 10, 3, Viewport(&Buffer{}).Caret(&sel))
 	if v.MoveRows(caretAt(3, 3), 1, 4) != (Range{Anchor: Pos{3, 3}}) || v.RowEnd(Range{}) != (Range{}) || v.RowStart(Range{}) != (Range{}) ||
 		v.PosAt(image.Pt(4, 4)) != (Pos{}) || v.CaretAt(image.Pt(4, 4)) != (Range{}) {
@@ -2584,8 +2634,8 @@ func TestViewportShow(t *testing.T) {
 		want ViewportPos
 	}{
 		{Pos{12, 0}, ViewportPos{Line: 10}},        // in sight
-		{Pos{2, 0}, ViewportPos{Line: 2}},          // above: to the top
-		{Pos{17, 0}, ViewportPos{Line: 13}},        // below: to the bottom
+		{Pos{2, 0}, ViewportPos{Line: 2}},          // above: scrolls it to the top row
+		{Pos{17, 0}, ViewportPos{Line: 13}},        // below: scrolls it to the bottom row
 		{Pos{14, 0}, ViewportPos{Line: 10}},        // the last row in sight
 		{Pos{15, 0}, ViewportPos{Line: 11}},        // just below
 		{Pos{12, 12}, ViewportPos{Line: 10, X: 3}}, // to the right, in the caret's column
@@ -2595,12 +2645,12 @@ func TestViewportShow(t *testing.T) {
 			t.Errorf("Show(%v) = %+v, want %+v", tc.at, got, tc.want)
 		}
 	}
-	// Back to the left.
+	// Show also scrolls back to the left.
 	v = viewOf(t, 10, 5, Viewport(b).At(ViewportPos{Line: 10, X: 8}).Caret(&sel))
 	if got := v.Show(caretAt(11, 3)); got != (ViewportPos{Line: 10, X: 3}) {
 		t.Errorf("Show to the left = %+v", got)
 	}
-	// What Show gives has the position in sight.
+	// The position Show returns has the caret in sight.
 	for _, p := range []Pos{{0, 0}, {19, 21}, {7, 15}, {11, 2}} {
 		at := v.Show(caretAt(p.Line, p.Col))
 		w := viewOf(t, 10, 5, Viewport(b).At(at).Caret(&sel))
@@ -2609,7 +2659,7 @@ func TestViewportShow(t *testing.T) {
 		}
 	}
 
-	// Wrapped, it scrolls by rows and never sideways.
+	// When the lines wrap, Show scrolls by rows and never sideways.
 	v = viewOf(t, 8, 3, Viewport(b).Wrap(WrapWords).Caret(&sel))
 	if got := v.Show(caretAt(1, 18)); got != (ViewportPos{Line: 1}) {
 		t.Errorf("Show wrapped = %+v", got)
@@ -2620,7 +2670,7 @@ func TestViewportShow(t *testing.T) {
 	if got := v.Show(caretAt(0, 20)); got != (ViewportPos{}) {
 		t.Errorf("Show wrapped, in sight = %+v", got)
 	}
-	// A view from before an edit shows the buffer as it is.
+	// A view kept from before an edit uses the buffer as it is now.
 	v = viewOf(t, 10, 5, Viewport(b).Caret(&sel))
 	b.Insert(Pos{0, 0}, "one\ntwo\nthree\n")
 	if got := v.Show(caretAt(6, 0)); got != (ViewportPos{Line: 2}) {
@@ -2628,8 +2678,9 @@ func TestViewportShow(t *testing.T) {
 	}
 }
 
-// A caret in sight is kept in sight as the viewport changes size, and the
-// viewport stays where that left it until the model scrolls it.
+// TestViewportCaretKeptInSightOnResize checks that a caret in sight is kept
+// in sight as the viewport changes size. The viewport then stays where that
+// left it until the model scrolls it.
 func TestViewportCaretKeptInSightOnResize(t *testing.T) {
 	t.Parallel()
 
@@ -2662,19 +2713,20 @@ func TestViewportCaretKeptInSightOnResize(t *testing.T) {
 	if got := top(4); got != 5 {
 		t.Fatalf("shrunk to 4 rows, line %d is at the top, want 5, the caret on the last", got)
 	}
-	// The model still asks for line 2, which the viewport has moved from.
+	// The model still asks for line 2, although the viewport has moved from
+	// it.
 	if got := top(4); got != 5 {
 		t.Fatalf("drawn again, line %d is at the top, want 5", got)
 	}
-	// The caret moved up to line 2, and the model asks for line 2 again to
-	// show it: that's the model's own request, which the viewport takes.
+	// The caret moves up to line 2, and the model asks for line 2 again to
+	// show it. The viewport takes that as the model's own request.
 	sel = caretAt(2, 0)
 	if got := top(4); got != 2 {
 		t.Fatalf("asked for line 2 again with the caret there, line %d is at the top", got)
 	}
 
-	// Scrolled by the model, the viewport goes where it's told, even with
-	// the caret out of sight, and stays there as it changes size.
+	// When the model scrolls the viewport, it goes where it's told, even
+	// with the caret out of sight, and stays there as it changes size.
 	pos = ViewportPos{Line: 0}
 	r.ViewSize(12, 4, Column(Fixed(4, vp())))
 	if v, _ := r.Frame().Viewport("vp"); v.First != 0 {

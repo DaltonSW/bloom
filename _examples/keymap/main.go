@@ -2,20 +2,24 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command keymap is a tour of bloom/key. Every key is a binding with an ID,
-// put on the node it belongs to. Each component declares its own, in its
-// own file: the file list (files.go), the filter (filter.go), the confirm
-// dialog (confirm.go), and the app's on the root (here). Root.Update gives a
-// key press to the focused node, then to the nodes it is inside, so the
-// panel on the right (help.go), made from Root.Bindings, always shows what
-// works now, by scope, and changes as the focus moves.
+// Command keymap is a tour of bloom/key, where every key is a binding with
+// an ID, put on the node it belongs to.
+//
+// Each component declares its own bindings in its own file: the file list
+// (files.go), the filter (filter.go), and the confirm dialog (confirm.go).
+// The app's bindings are on the root, in this file. Root.Update gives a key
+// press to the focused node, then to the nodes around it. The panel on the
+// right (help.go) is made from Root.Bindings, so it always shows what works
+// now, by scope, and changes as the focus moves.
 //
 // The filter captures text, so typing "q" there types it rather than
-// quitting, while ctrl+c, a priority binding, still quits. "g g" and
-// "space f" are sequences: the footer shows the keys pressed so far, and the
-// help petal's which-key lists what comes next, once a sequence waits. ctrl+k swaps in a keymap of other keys by ID,
-// such as from a config file, and every binding follows; ctrl+g changes the
-// glyphs keys are written in, program-wide, and ctrl+l how they're drawn:
+// quitting. ctrl+c is a priority binding, so it still quits. "g g" and
+// "space f" are sequences. The footer shows the keys pressed so far, and the
+// help petal's which-key lists what comes next once a sequence is waiting.
+//
+// ctrl+k swaps in a keymap that rebinds keys by ID, as one from a config
+// file would, and every component follows it. ctrl+g changes the glyphs keys
+// are written in, for the whole program. ctrl+l changes how keys are drawn:
 // as keycaps, in brackets, or bare.
 package main
 
@@ -31,15 +35,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The IDs of the nodes keys go to.
+// The IDs of the nodes that keys go to.
 const (
 	paneFiles  bloom.ID = "files"
 	paneFilter bloom.ID = "filter"
 	dialogOpen bloom.ID = "confirm"
 )
 
-// appKeys are the app's own bindings, on the root, so they work wherever the
-// focus is, unless something inside takes the key first.
+// appKeys are the app's own bindings. They go on the outermost node, so they
+// work wherever the focus is, unless a node inside takes the key first.
 type appKeys struct {
 	Quit, Exit, Glyphs, Kbd, Keymap, Find, Files key.Binding
 }
@@ -58,8 +62,9 @@ func defaultAppKeys() appKeys {
 
 var _ = key.Register(defaultAppKeys())
 
-// keymaps are the user's keymaps, by binding ID, as a config file would
-// have them. The second is emacs-like. IDs from every component mix freely.
+// keymaps are the keymaps a user could have, by binding ID, as a config file
+// would hold them. The second one is like emacs. One keymap can have IDs
+// from any of the components.
 var keymaps = []struct {
 	name      string
 	overrides map[string][]string
@@ -119,7 +124,8 @@ func newModel() *model {
 	m.filter = newFilter(paneFilter, &m.focus, m.files.SetQuery)
 	m.dialog = newConfirmDialog(dialogOpen, m.look)
 	m.help = &helpPanel{ui: m.ui, look: m.look}
-	// The which-key draws keys as the rest of the app does, in the corner.
+	// The which-key goes in the corner, and draws keys the way the rest of
+	// the app does.
 	m.which = help.NewWhichKey(m.ui).StylesFunc(func(sc style.Scope) help.WhichKeyStyles {
 		st := help.WhichKeyStylesFor(sc, help.Popup)
 		st.Hints.Kbd = m.look.keys(m.look.theme.On(style.Overlay), style.Idle)
@@ -134,10 +140,11 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	// Text the terminal pastes goes to the filter, while it has focus.
+	// Pass every message to the filter too, so that it gets pasted text
+	// while it has focus.
 	fcmd, _ := m.filter.Update(msg, m.ui.Frame())
 	switch msg := msg.(type) {
-	// What the components tell the app.
+	// These are the messages the components send to the app.
 	case filterDoneMsg:
 		m.focus.Set(paneFiles)
 	case openMsg:
@@ -171,7 +178,8 @@ func main() {
 
 func (m *model) cycleKeymap() tea.Cmd {
 	m.keymap = (m.keymap + 1) % len(keymaps)
-	// One Set rebinds every binding with an ID it has, in every component.
+	// One call to Set rebinds the bindings whose IDs it lists, in
+	// every component.
 	if err := m.km.Set(keymaps[m.keymap].overrides); err != nil {
 		m.status = err.Error()
 		return nil
@@ -206,8 +214,8 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// layout is a header, the filter and the files beside the help panel, and
-// a footer, with the dialog and the which-key over them. The app's
+// layout places a header, the filter and the files beside the help panel,
+// and a footer, with the dialog and the which-key over them. The app's
 // bindings go on the outermost node.
 func (m *model) layout() bloom.Child {
 	t := m.look.theme
@@ -223,7 +231,7 @@ func (m *model) layout() bloom.Child {
 
 	footer := bloom.Text(m.status).Style(t.Subtle())
 	if p := m.ui.Pending(); p != "" {
-		// The keys of the sequence pressed so far.
+		// Show the keys of the sequence pressed so far.
 		footer = bloom.Text("keys: " + key.Format(p) + " …").Style(t.ToneText(style.Warning).Bold(true))
 	}
 

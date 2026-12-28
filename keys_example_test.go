@@ -20,8 +20,9 @@ var (
 
 var _ = key.Register([]key.Binding{exampleQuit, exampleDown, exampleTop})
 
-// Bindings go on nodes. Keys reach the focused node first, then the nodes
-// it is inside, and Bindings lists them for help.
+// Give a node its bindings with Keys. A key goes to the focused node first,
+// then to the nodes around it. Root.Bindings lists the bindings, for example
+// for help.
 func ExampleRoot_Key() {
 	var focus bloom.Focus
 	ui := bloom.New(bloom.WithFocus(&focus))

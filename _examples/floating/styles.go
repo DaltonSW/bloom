@@ -12,14 +12,14 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme.
 type styles struct {
 	theme *style.Theme
 
 	button   control.ButtonStyles
-	buttonOn control.ButtonStyles // with its float open
-	triangle overlay.Styles       // the triangle card's: its arrow outside its box
+	buttonOn control.ButtonStyles // the button while its card is open
+	triangle overlay.Styles       // the triangle card's, with the arrow outside its box
 
 	heading  lipgloss.Style
 	muted    lipgloss.Style
@@ -27,15 +27,15 @@ type styles struct {
 	rowHover lipgloss.Style
 	rowOpen  lipgloss.Style // the row whose menu is open
 	item     lipgloss.Style // an item of a menu or of the completions
-	itemOn   lipgloss.Style // under the pointer, or the completions' cursor
+	itemOn   lipgloss.Style // an item under the pointer, or the highlighted completion
 	cardPad  lipgloss.Style // inside a card's box
 	cardHead lipgloss.Style
 	cardText lipgloss.Style
 	status   lipgloss.Style
 }
 
-// newStyles makes the example's styles from theme t, asking it for roles,
-// never colors.
+// newStyles makes the example's styles from theme t. Every style asks the
+// theme for a role, never a color.
 func newStyles(t *style.Theme) styles {
 	over := t.On(style.Overlay)
 	item := func(st lipgloss.Style) lipgloss.Style { return over.Filled(st).Padding(0, 1) }

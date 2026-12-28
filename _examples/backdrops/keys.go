@@ -10,9 +10,9 @@ import (
 )
 
 // keys are the app's own bindings, which go on the outermost node. The
-// dialog is modal, so while it is open only quit, a priority binding,
-// reaches past it; the dialog's own are in dialog.go, and the screen's
-// tabs' in screenKeys.
+// dialog is modal, so while it is open only Quit, a priority binding, still
+// works. The dialog's own bindings are in dialog.go, and those of the
+// screen's tabs are in screenKeys.
 type keys struct {
 	Backdrop, Dialog, Pause, Quit key.Binding
 }
@@ -26,16 +26,19 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())
 
-// screenKeys are the keys of the screen's backdrops' tabs: tab and the
-// arrows go round them, wherever the focus is, and the rest are off.
+// screenKeys returns the keys of the tabs that pick the screen's backdrop.
+// Tab and the arrows go round the tabs wherever the focus is. The other keys
+// that would work without focus are turned off.
 func screenKeys() nav.TabsKeyMap {
 	km := nav.DefaultTabsKeyMap().FocusedOnly()
 	km.Next = km.Next.WithKeys("tab", "right", "l", "down", "j").WithGroup("").WithDisabled(false)
 	km.Next.Label = "screen backdrop"
-	// Going back goes without saying, as tab's goes on.
+	// Help leaves out the previous key, because it follows from the
+	// next key.
 	km.Prev = km.Prev.WithKeys("shift+tab", "left", "h", "up", "k").WithGroup("").WithSecondary().WithDisabled(false)
 	km.Prev.Label = "previous screen backdrop"
 	return km

@@ -17,10 +17,10 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To write them again,
+// run the tests with UPDATE_SNAPSHOTS=true.
 
-// states draws a button in each state worth drawing, a row each, in st.
+// states draws a button in st in each state worth drawing, over a few rows.
 func states(st ButtonStyles) bloom.Child {
 	at := time.Unix(0, 0)
 	clock := func() time.Time { return at }
@@ -98,9 +98,8 @@ func TestButtonNarrow(t *testing.T) {
 	snapshot.RequireEqual(t, bloom.New().Render(12, 1, b))
 }
 
-// choices draws a choice of st in each state worth drawing: focused, with
-// the pointer over an option, and one that's disabled, laid out across
-// with across set.
+// choices draws two choices in st: one focused, with the pointer over an
+// option, and one disabled. If across is set, they're laid out across.
 func choices(st ChoiceStyles, across bool) bloom.Child {
 	focused := NewChoice(strategies()...).Styles(st).Across(across).Select(1)
 	focused.Focus()
@@ -134,8 +133,8 @@ func TestChoiceLooks(t *testing.T) {
 	}
 }
 
-// The thumb of segments, partway between the option it left and the one
-// it's going to, over the labels between them.
+// The thumb of segments is drawn halfway between the option it left and the
+// one it's going to, over the labels between them.
 func TestChoiceMidSlide(t *testing.T) {
 	t.Parallel()
 
@@ -154,9 +153,10 @@ func TestChoiceMidSlide(t *testing.T) {
 	}
 }
 
-// toggles draws toggles of st in each state worth drawing, a row each:
-// each value, then with the focus, under the pointer, with a status that
-// keeps it from being changed, and disabled; then a detail, and a group.
+// toggles draws toggles in st in each state worth drawing: each value,
+// focused with and without a label, under the pointer, kept from being
+// changed by a status, and disabled. A toggle with a detail and a
+// group follow.
 func toggles(st ToggleStyles) bloom.Child {
 	tg := func(label string) *Toggle { return newToggle(label, Brackets).Styles(st) }
 	focused := tg("Focused").SetState(Checked)
@@ -189,7 +189,7 @@ func TestToggleLooks(t *testing.T) {
 	}
 }
 
-// A switch's knob, partway from off to on.
+// A switch's knob is drawn halfway from off to on.
 func TestToggleMidSlide(t *testing.T) {
 	t.Parallel()
 

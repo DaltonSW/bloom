@@ -3,9 +3,9 @@
 // the LICENSE file.
 
 // Package startmenu is the start button on the desktop's taskbar, and the
-// menu it opens above it: the apps, and logging out, beside a banner, as
-// start menus were. An item hides the menu and sends a message, such as
-// [apps.LaunchMsg], for the desktop to handle.
+// menu that opens above it. The menu lists the apps and logging out, beside a
+// banner. An item hides the menu and sends a message for the desktop to
+// handle, for example [apps.LaunchMsg].
 package startmenu
 
 import (
@@ -21,22 +21,23 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// LogoutMsg logs out, which shuts the desktop down.
+// LogoutMsg asks the desktop to log out, which shuts it down.
 type LogoutMsg struct{}
 
 var (
-	// startID is the ID of the start button, which the start menu opens
+	// startID is the ID of the start button, which the menu is anchored
 	// above.
 	startID = bloom.NewID("start")
-	// menuID is the ID of the start menu, so that a press on any of it, its
-	// banner too, is on it rather than on the desktop beneath.
+	// menuID is the ID of the start menu. It makes a press on any part of the
+	// menu, including its banner, count as on the menu and not on the desktop
+	// beneath.
 	menuID = bloom.NewID("start-menu")
 )
 
 // Menu is the start button and its menu.
 type Menu struct {
 	st   theme.Styles
-	open anim.Presence // the menu
+	open anim.Presence // whether the menu shows, and its animation
 }
 
 // New returns the start button, with its menu closed.
@@ -44,15 +45,14 @@ func New() *Menu {
 	return &Menu{open: anim.NewPresence(anim.Duration(150 * time.Millisecond))}
 }
 
-// SetStyles sets the styles the start menu is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the start menu is drawn with. The menu keeps its
+// own copy, which a [theme.ChangeMsg] in Update replaces.
 func (m *Menu) SetStyles(st theme.Styles) *Menu {
 	m.st = st
 	return m
 }
 
-// Update moves the menu's animation along, and takes the styles of a new
-// theme.
+// Update advances the menu's animation, and takes the styles of a new theme.
 func (m *Menu) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(theme.ChangeMsg); ok {
 		m.st = *msg.Styles
@@ -71,8 +71,9 @@ func (m *Menu) Layout(bloom.Context) bloom.Child {
 	if m.open.Shown() {
 		st = m.st.StartOn
 	}
-	// The menu is declared in the button, so a click on either isn't outside
-	// it, and a click anywhere else closes it.
+	// The menu is declared inside the button's overlay. A click on the button
+	// or the menu is therefore not outside it, and a click anywhere else
+	// closes the menu.
 	return bloom.Overlay(bloom.Text(" ❀ bloom ").Style(st).ID(startID).On(on.Click(m.open.Toggle)), menu).
 		On(on.ClickOutside(func() tea.Cmd {
 			if m.open.Shown() {
@@ -82,7 +83,8 @@ func (m *Menu) Layout(bloom.Context) bloom.Child {
 		}))
 }
 
-// panel is the menu itself: the banner, and the items beside it.
+// panel returns the contents of the menu: the banner, with the items beside
+// it.
 func (m *Menu) panel() bloom.Child {
 	rows := make([]bloom.Child, 0, len(apps.All)+4)
 	blank := bloom.Text(" ").Style(m.st.MenuItem)
@@ -101,7 +103,8 @@ func (m *Menu) panel() bloom.Child {
 	)
 }
 
-// item is an item of the menu, which closes it and sends msg.
+// item returns an item of the menu. A click on it closes the menu and sends
+// msg.
 func (m *Menu) item(label string, msg tea.Msg) bloom.Child {
 	return bloom.Text(" " + label).Style(m.st.MenuItem).HoverStyle(m.st.MenuHover).
 		On(on.Click(func() tea.Cmd { return tea.Batch(m.open.Hide(), func() tea.Msg { return msg }) }))

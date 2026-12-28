@@ -18,12 +18,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// linear is a one second linear layout animation, which moves a box
-// predictably for tests to check where it is.
+// linear holds the options of a layout animation that moves a box at a
+// constant speed for one second, so that tests know where the box should be.
 var linear = []anim.Option{anim.Duration(time.Second), anim.Ease(anim.Linear)}
 
-// setMotion sets the motion until the test ends. Motion is global, so tests
-// using this do not call t.Parallel, and run while the ones that do wait.
+// setMotion sets the motion level until the test ends. The level is global,
+// so tests that use setMotion do not call t.Parallel. They run while the
+// parallel tests wait.
 func setMotion(t *testing.T, l anim.MotionLevel) {
 	t.Helper()
 	prev := anim.Motion()
@@ -84,7 +85,8 @@ func TestLayoutAnimationTween(t *testing.T) {
 	if old, _ := r.Frame().hit(image.Pt(1, 1), -1); old >= 0 {
 		t.Fatal("hit test used old position")
 	}
-	// Retarget from the last drawn rectangle without a discontinuity.
+	// A new target starts a tween from the last drawn rectangle, without a
+	// jump.
 	r.ViewSize(100, 10, tree(0, 10))
 	expectRect(t, r.Frame(), "pane", image.Rect(10, 0, 40, 10))
 	now = now.Add(500 * time.Millisecond)
@@ -207,8 +209,8 @@ func TestLayoutAnimationTicks(t *testing.T) {
 	if cmd == nil {
 		t.Fatal("running animation stopped ticking")
 	}
-	// Another root's tick, while this one's is pending, queues nothing and
-	// leaves this one's to run.
+	// The tick of another root arrives while this root's own tick is
+	// pending. It queues nothing, and leaves this root's tick to run.
 	if r.Update(layoutFrameMsg{root: New()}) != nil {
 		t.Fatal("accepted foreign root tick")
 	}
@@ -309,8 +311,9 @@ func TestLayoutAnimationNestedMovesWithParent(t *testing.T) {
 	r.ViewSize(100, 10, tree(40))
 	now = now.Add(500 * time.Millisecond)
 	r.ViewSize(100, 10, tree(40))
-	// Halfway, the item is where it always is in the pane, rather than an
-	// eighth of the way, by its own slower animation, to where it is going.
+	// Halfway through the pane's animation, the item is at its usual place
+	// in the pane. Its own slower animation, which would be an eighth of the
+	// way through, does not apply.
 	expectRect(t, r.Frame(), "pane", image.Rect(20, 0, 40, 10))
 	expectRect(t, r.Frame(), "item", image.Rect(20, 1, 40, 2))
 }
@@ -363,14 +366,14 @@ func TestMoveWith(t *testing.T) {
 		return Row(a, b, Text("|c"))
 	}
 
-	// At rest, a slot that moves with effects draws as any other.
+	// At rest, a slot that moves with effects is drawn like any other.
 	before := r.Render(16, 2, tree(false, true))
 	if want := Render(16, 2, tree(false, false)); before != want {
 		t.Fatalf("at rest:\n%s\nwant:\n%s", before, want)
 	}
 
-	// When the panes trade places, they are laid out where they go, and
-	// start out drawn where they were.
+	// When the panes trade places, they are laid out at their new places,
+	// and are at first drawn where they were.
 	if got := r.Render(16, 2, tree(true, true)); got != before {
 		t.Fatalf("at the start of the move:\n%s\nwant it as before:\n%s", got, before)
 	}
@@ -402,8 +405,9 @@ func TestMoveWithModes(t *testing.T) {
 	r := New(WithClock(func() time.Time { return now }))
 	base := func(at int, s SlotNode) Child { return Row(Fixed(at, nil), s, Space()) }
 
-	// A dragged layer gliding with an ID, whose slot then takes over, as
-	// when it is dropped, finishes its glide rather than moving with effects.
+	// A layer is gliding when a slot with the same ID takes over from it, as
+	// when a dragged layer is dropped. The slot finishes the layer's glide
+	// instead of moving with effects.
 	layer := func(x int) Child {
 		return Overlay(Row(Space()), Layer(Text("x")).Anchor(Start, Start).Offset(x, 0).Size(4, 1).ID("p").Animate(linear...))
 	}
@@ -413,7 +417,7 @@ func TestMoveWithModes(t *testing.T) {
 	r.Render(30, 1, base(0, Fixed(4, Text("x")).ID("p").Animate(linear...).MoveWith(fx.Fly{})))
 	expectRect(t, r.Frame(), "p", image.Rect(10, 0, 14, 1))
 
-	// Moving with effects once it has landed, it moves from there.
+	// Once the glide has landed, a move with effects starts from there.
 	now = now.Add(2 * time.Second)
 	slot := func(at int, move bool) Child {
 		s := Fixed(4, Text("x")).ID("p").Animate(linear...)
@@ -430,7 +434,7 @@ func TestMoveWithModes(t *testing.T) {
 		t.Fatal("did not move with effects")
 	}
 
-	// Gliding once more, it glides from where it was laid out.
+	// When the slot glides again, it starts from where it was last laid out.
 	now = now.Add(2 * time.Second)
 	r.Render(30, 1, slot(10, true))
 	r.Render(30, 1, slot(20, false))
@@ -450,7 +454,7 @@ func TestLayerMoveWith(t *testing.T) {
 		if move {
 			l = l.MoveWith(fx.Fly{Seed: 1})
 		}
-		// A layer after it stays on top as its cells fly by.
+		// A later layer stays on top while the cells of this one fly by.
 		top := Layer(Text("|")).Anchor(Start, Start).Offset(4, 1).Size(1, 1)
 		return Overlay(Text("..........\n.........."), l, top)
 	}
@@ -479,8 +483,8 @@ func TestLayerMoveWith(t *testing.T) {
 func TestMoveWithOutOfSight(t *testing.T) {
 	t.Parallel()
 
-	// In a row as wide as one slot, the one in sight moves out of it, and is
-	// drawn on its way out, as the other moves in.
+	// The row is only as wide as one slot. The slot in sight moves out of
+	// it, and is drawn on its way out while the other moves in.
 	now := time.Unix(1, 0)
 	r := New(WithClock(func() time.Time { return now }))
 	tree := func(swapped bool) Child {
@@ -507,8 +511,8 @@ func TestMoveWithOutOfSight(t *testing.T) {
 func TestLayerMoveWithOutOfSight(t *testing.T) {
 	t.Parallel()
 
-	// A layer moving partly or wholly out of sight is drawn whole on its way
-	// out, with its own effects or without.
+	// A layer that moves partly or wholly out of sight is drawn whole on its
+	// way out, whether or not it has effects of its own.
 	for _, to := range []int{9, 12} {
 		for _, own := range []bool{false, true} {
 			now := time.Unix(1, 0)
@@ -528,9 +532,9 @@ func TestLayerMoveWithOutOfSight(t *testing.T) {
 	}
 }
 
-// TestLayoutAnimationCarriesOn animates a box from where it was laid out
-// last without Animate, such as a window that followed the pointer while it
-// was dragged and glides into place once dropped.
+// TestLayoutAnimationCarriesOn checks that a box starts to animate from
+// where it was last laid out without Animate. For example, a window follows
+// the pointer while it is dragged, and glides into place once dropped.
 func TestLayoutAnimationCarriesOn(t *testing.T) {
 	now := time.Unix(1, 0)
 	r := New(WithClock(func() time.Time { return now }))
@@ -551,8 +555,8 @@ func TestLayoutAnimationCarriesOn(t *testing.T) {
 	r.ViewSize(100, 10, tree(40, true))
 	expectRect(t, r.Frame(), "window", image.Rect(30, 0, 36, 2))
 
-	// Many starting at once each start from where they were: those after
-	// the first few are found in an index of the last frame.
+	// When many boxes start at once, each starts from where it was. Those
+	// after the first few are found in an index of the last frame.
 	many := func(x int, animate bool) Child {
 		ls := make([]LayerNode, 10)
 		for i := range ls {
@@ -570,7 +574,8 @@ func TestLayoutAnimationCarriesOn(t *testing.T) {
 		expectRect(t, r.Frame(), ID(strconv.Itoa(i)), image.Rect(20, i, 26, i+1))
 	}
 
-	// Nor does one moving with effects jump: it moves from there.
+	// A slot that moves with effects does not jump either. It moves from
+	// where it was.
 	moves := func(x int, animate bool) Child {
 		s := Fixed(5, Text("x")).ID("x")
 		if animate {

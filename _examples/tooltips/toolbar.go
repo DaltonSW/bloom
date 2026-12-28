@@ -11,7 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// The IDs of the toolbar buttons, which focus moves between.
+// The IDs of the toolbar's buttons, which the focus moves between.
 const (
 	actionRefresh  bloom.ID = "refresh"
 	actionDeploy   bloom.ID = "deploy"
@@ -20,7 +20,7 @@ const (
 	actionSettings bloom.ID = "settings"
 )
 
-// toolButton is a button of the toolbar: its icon, and its tooltip.
+// toolButton describes a button of the toolbar: its icon and its tooltip.
 type toolButton struct {
 	id   bloom.ID
 	icon string
@@ -36,8 +36,8 @@ var tools = []toolButton{
 	{id: actionSettings, icon: "⚙", tip: "Settings", opts: []bloom.TipOption{bloom.TipSide(bloom.Right)}},
 }
 
-// newTools returns the toolbar's buttons, icons with tooltips, which take
-// focus from focus and run press with their IDs.
+// newTools returns the toolbar's buttons, which are icons with tooltips.
+// They share focus, and each runs press with its ID.
 func newTools(focus *bloom.Focus, press func(id bloom.ID) tea.Cmd) []*control.Button {
 	out := make([]*control.Button, len(tools))
 	for i, tb := range tools {
@@ -48,8 +48,8 @@ func newTools(focus *bloom.Focus, press func(id bloom.ID) tea.Cmd) []*control.Bu
 	return out
 }
 
-// toolbar is the line at the top: the title, the buttons, and a note of what
-// was done last. The model builds it each frame.
+// toolbar is the line at the top. It shows the title, the buttons, and a
+// note of what was done last. The model builds it anew each frame.
 type toolbar struct {
 	st      *styles
 	buttons []*control.Button

@@ -18,9 +18,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// testApp is a small app with help: a list of files, focused, with its
-// keys, the app's keys around it, the bar under it, and the overlay over
-// it all.
+// testApp is a small app with help. A focused list of files has its own
+// keys, with the app's keys on a node around it. The bar is under the list,
+// and the overlay goes over everything.
 type testApp struct {
 	ui    *bloom.Root
 	w, h  int
@@ -28,7 +28,7 @@ type testApp struct {
 	bar   *Bar
 	keys  *Overlay
 	ran   []string
-	sel   bool // whether a file is selected, for delete
+	sel   bool // whether a file is selected, which delete needs
 	files struct {
 		Up, Down, Open, Delete, Top key.Binding
 	}
@@ -72,7 +72,7 @@ func (a *testApp) layout() bloom.Child {
 	))
 }
 
-// annotate has the bar and the overlay annotate hints with fn.
+// annotate sets fn as the Annotate function of the bar and the overlay.
 func (a *testApp) annotate(fn func(*Hint)) {
 	a.bar.Annotate(fn)
 	a.keys.Annotate(fn)
@@ -80,8 +80,7 @@ func (a *testApp) annotate(fn func(*Hint)) {
 
 func (a *testApp) Init() tea.Cmd { return nil }
 
-// Update is the app's, for steep to drive: a Root routes its keys and the
-// mouse.
+// Update lets steep drive the app. The Root routes its keys and the mouse.
 func (a *testApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := a.ui.Update(msg)
 	switch msg := msg.(type) {
@@ -95,7 +94,7 @@ func (a *testApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, cmd
 }
 
-// View draws the app, with what it ran on its last line.
+// View draws the app, with a last line that lists what it ran.
 func (a *testApp) View() tea.View {
 	ran := "ran: -"
 	if len(a.ran) > 0 {
@@ -104,20 +103,20 @@ func (a *testApp) View() tea.View {
 	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.layout()), bloom.Fixed(1, bloom.Text(ran))))
 }
 
-// render draws the app at w by h, and again, as bindings are read as the
-// frame before has them.
+// render draws the app at w by h, twice, so that the bindings it reads are
+// those of a frame already drawn.
 func (a *testApp) render(w, h int) string {
 	a.ui.Render(w, h, a.layout())
 	return a.ui.Render(w, h, a.layout())
 }
 
-// press gives the app a key, as its Update would.
+// press gives the app the key k, as its Update would.
 func (a *testApp) press(k string) tea.Cmd {
 	cmd, _ := a.ui.Key(keyPress(k))
 	return cmd
 }
 
-// keyPress returns the key press of k, a key as [key.Valid] takes it.
+// keyPress returns a press of k, a key as [key.Valid] takes it.
 func keyPress(k string) tea.KeyPressMsg {
 	switch k {
 	case "enter":
@@ -135,7 +134,7 @@ func keyPress(k string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: k}
 }
 
-// strip strips s of its styles and of the spaces that end its lines.
+// strip returns s without its styles or the spaces at the ends of its lines.
 func strip(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -144,7 +143,7 @@ func strip(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// denyDelete marks delete as denied.
+// denyDelete is an Annotate function that marks delete as denied.
 func denyDelete(h *Hint) {
 	if h.ID == "files.delete" {
 		h.Status, h.Why = feedback.Denied, "needs write access"

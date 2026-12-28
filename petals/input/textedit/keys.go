@@ -9,42 +9,45 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// KeyMap is the keys a [Model] handles. Disable a binding, or leave it
-// empty, to turn that key off. Up, Down, PageUp, PageDown, SelectUp,
-// SelectDown and Newline only work on multiline models.
+// KeyMap holds the keys that a [Model] handles. To turn a key off, disable
+// its binding or leave it empty. Up, Down, PageUp, PageDown, SelectUp,
+// SelectDown and Newline work only in multiline models.
 type KeyMap struct {
 	Left, Right, WordLeft, WordRight     key.Binding
 	LineStart, LineEnd, DocStart, DocEnd key.Binding
 	Up, Down, PageUp, PageDown           key.Binding
 
-	// The Select keys move the caret as the keys above do, selecting as
-	// they go.
+	// The Select keys move the caret like the keys above, and extend the
+	// selection as they go.
 	SelectLeft, SelectRight, SelectWordLeft, SelectWordRight key.Binding
 	SelectLineStart, SelectLineEnd, SelectUp, SelectDown     key.Binding
 	SelectAll                                                key.Binding
 
 	Backspace, Delete, DeleteWordBack, DeleteWordForward key.Binding
-	// DeleteToLineStart and DeleteToLineEnd delete from the caret to the
-	// start or end of its line.
+	// DeleteToLineStart and DeleteToLineEnd delete from the caret to the start
+	// or the end of its line. If text is selected, they delete that instead.
 	DeleteToLineStart, DeleteToLineEnd key.Binding
 	Newline                            key.Binding
 
-	// Undo and Redo go back and forward an edit, and only take their keys
-	// while there is one. Cut takes the selection out, onto the clipboard
-	// (see [Model.OnCut]), and only takes its keys while something is
-	// selected. Copying is bloom's, which copies the selection wherever it
-	// is.
+	// Undo and Redo go back and forward by one edit. Each uses its keys only
+	// while there is an edit to undo or redo.
+	//
+	// Cut deletes the selected text and puts it on the clipboard (see
+	// [Model.OnCut]). It uses its keys only while something is selected. There
+	// is no key for copying here, because bloom copies any selection.
 	Undo, Redo, Cut key.Binding
-	// Paste asks for the clipboard, and inserts it once it arrives; see
-	// [Model.OnPaste]. Text pasted by the terminal is inserted whatever the
-	// keys.
+	// Paste asks for the clipboard and inserts its text when it arrives (see
+	// [Model.OnPaste]). Text that the terminal pastes itself is inserted
+	// without this key.
 	Paste key.Binding
 }
 
-// DefaultKeyMap returns the keys most terminal programs share: the arrows,
-// readline's ctrl and alt keys, shift to select, and ctrl+z to undo. Help
-// lists the editing keys a reminder is worth, such as undo and ctrl+w,
-// leaving them out of short help, as [key.Binding.Secondary] ones.
+// DefaultKeyMap returns the keys that most terminal programs share: the
+// arrows, readline's ctrl and alt keys, shift to select, and ctrl+z to undo.
+//
+// Help lists only the editing keys that people may need reminding of, for
+// example undo and ctrl+w. They are secondary bindings (see
+// [key.Binding.Secondary]), so short help leaves them out.
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Left:      key.New("textedit.left", "left", "left", "ctrl+b").WithHidden(),
@@ -85,18 +88,18 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the model's IDs.
+// Registering the keys lets a [key.Map] recognize the model's IDs.
 var _ = key.Register(DefaultKeyMap())
 
-// motionKey is a binding that moves the caret.
+// motionKey is a binding that moves the caret. With extend, it also selects.
 type motionKey struct {
 	b      *key.Binding
 	motion Motion
 	extend bool
 }
 
-// motions are the bindings that move the caret, those that move between
-// lines only for a multiline model.
+// motions returns the bindings that move the caret. Those that move between
+// lines are included only for a multiline model.
 func (m *Model) motions() []motionKey {
 	k := &m.keys
 	out := []motionKey{
@@ -128,15 +131,16 @@ func (m *Model) motions() []motionKey {
 	return out
 }
 
-// Handlers returns the model's bindings, for the node of the petal it
-// edits, with typing last, which takes whatever text no binding before it
-// did. The petal puts [key.Captures] with [key.CaptureText] on its node, so
-// a letter is typed rather than reaching a binding around it.
+// Handlers returns the model's bindings, for the node of the petal that uses
+// the model. The last handler is typing, which takes any text that no
+// binding took. The petal should also put [key.Captures] with
+// [key.CaptureText] on its node, so that a letter is typed instead of
+// reaching a binding around it.
 //
-// after runs once a binding or typing has done something, given whether it
-// changed the text, such as for the petal to keep its caret in sight and
-// tell its owner of the change; its command is returned with the key's.
-// It may be nil.
+// after runs once a binding or typing has done something. changed says
+// whether the text changed. A petal can use it to keep the caret in sight,
+// and to tell its owner about the change. The command it returns is batched
+// with the key's own. after can be nil.
 func (m *Model) Handlers(after func(changed bool) tea.Cmd) []key.Handler {
 	k := &m.keys
 	done := func(before uint64, cmd tea.Cmd) tea.Cmd {
@@ -188,14 +192,17 @@ func (m *Model) Handlers(after func(changed bool) tea.Cmd) []key.Handler {
 	}))
 }
 
-// Update handles pasted text, and the clipboard's text the paste key asked
-// for. It reports whether it used msg; [Model.Version] tells whether it
-// changed the text. Pass it every message: it leaves key presses, which
-// reach the [Model.Handlers] on the petal's node, or [Model.HandleKey].
+// Update handles text pasted by the terminal, and the clipboard's text that
+// the paste key asked for. It reports whether it used msg. To tell whether
+// the text changed, compare [Model.Version].
+//
+// Pass it every message. It ignores key presses, which reach the model
+// through [Model.Handlers] on the petal's node, or through
+// [Model.HandleKey].
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
-		// It may be the answer to the paste key, as [Model.OnPaste] allows.
+		// This can also be the answer to the paste key (see [Model.OnPaste]).
 		m.pasting = false
 		m.Insert(msg.Content)
 		return nil, true
@@ -210,8 +217,8 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// HandleKey handles the keys of the [KeyMap] and typing, as [key.Run] does,
-// for a program that routes keys itself.
+// HandleKey handles typing and the keys of the [KeyMap], the way [key.Run]
+// does. It's for a program that routes keys itself.
 func (m *Model) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return key.Run(k, m.Handlers(nil)...)
 }

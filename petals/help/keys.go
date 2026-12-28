@@ -6,16 +6,18 @@ package help
 
 import "bloomfx.dev/bloom/key"
 
-// KeyMap is the keys of an [Overlay]. A [Bar] has none of its own.
+// KeyMap is the keys of an [Overlay]. A [Bar] has no keys of its own.
 type KeyMap struct {
-	// Toggle opens the overlay, wherever the focus is, from the node
-	// [Overlay.Attach] wraps, unless something takes the key first, such as
-	// a text input typing it. It closes the overlay too, but for a key that
-	// types text, such as "?", once the filter has text: the filter types
-	// it then.
+	// Toggle opens the overlay. It is bound on the node that
+	// [Overlay.Attach] wraps, so it works wherever the focus is, unless
+	// something takes the key first, such as a text input typing it.
+	//
+	// Toggle also closes the overlay. If the key types text, such as "?", it
+	// closes the overlay only while the filter is empty. Otherwise the
+	// filter types it.
 	Toggle key.Binding
-	// Close closes the overlay. With text in the filter, the filter's
-	// clear key takes it first, so the first press clears the filter.
+	// Close closes the overlay. With text in the filter, the filter's own
+	// clear key takes the press first, so the first press clears the text.
 	Close key.Binding
 	// Run closes the overlay and runs the first hint the filter matches.
 	Run key.Binding
@@ -23,9 +25,10 @@ type KeyMap struct {
 	Up, Down, PageUp, PageDown key.Binding
 }
 
-// DefaultKeyMap returns ? to open the overlay, from inside a modal layer
-// too, as a [key.Binding.Priority] binding, esc to close it, enter to
-// run the first match, and the arrows and page keys to scroll it.
+// DefaultKeyMap returns the overlay's default keys. ? opens the overlay,
+// esc closes it, enter runs the first match, and the arrows and page keys
+// scroll it. ? is a [key.Binding.Priority] binding, so it works in a modal
+// layer too.
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Toggle:   key.New("help.toggle", "help", "?").WithPriority(),
@@ -38,5 +41,5 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the help's IDs.
+// Registered so that a [key.Map] knows the IDs of help's bindings.
 var _ = key.Register(DefaultKeyMap())

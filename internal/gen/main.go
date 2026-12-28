@@ -2,13 +2,15 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command gen writes nodes.gen.go in package bloom: the builder methods the
-// node types share, such as ID and On, for each type listed in builders.go,
-// and nodeMeta, which reads the meta of any of them. A method promoted from
-// the meta a node embeds would return the meta rather than the node, and
-// would be promoted again to a component that embeds a node, so each type
-// has its own. It also writes the Layout of each node that bloom lays out
-// itself. Run it with go generate, from package bloom.
+// Command gen writes nodes.gen.go in package bloom. The file has the builder
+// methods that the node types share, such as ID and On, for each type listed
+// in builders.go. It also has the Layout of each node that bloom lays out
+// itself, and nodeMeta, which reads the meta of any node. Run it with go
+// generate, from package bloom.
+//
+// Each type needs builder methods of its own. A method promoted from the
+// meta that a node embeds would return the meta rather than the node. It
+// would also be promoted again to a component that embeds a node.
 package main
 
 import (
@@ -35,18 +37,18 @@ const output = "nodes.gen.go"
 // node is an exported node type.
 type node struct {
 	Type string // the type's name
-	Noun string // what the documentation calls it
-	Own  bool   // it has a Layout of its own, which bloom calls
+	Noun string // the noun used for it in generated docs
+	Own  bool   // whether it has a Layout of its own, which bloom calls
 }
 
 // builder is a builder method that node types share.
 type builder struct {
 	Name    string            // the method's name
 	Params  string            // its type parameters and parameters; none when empty
-	Body    string            // the statements that change n, the node's copy
-	Imports []string          // the packages its parameters and body use
-	Doc     string            // its documentation, as a template given the node
-	Docs    map[string]string // documentation for the types named, in place of Doc
+	Body    string            // the statements that change n, the method's copy of the node
+	Imports []string          // the import paths its parameters and body use
+	Doc     string            // its documentation, a template executed with the node
+	Docs    map[string]string // documentation by type name, used in place of Doc
 	Only    []string          // the types that have it; all when empty
 	Except  []string          // the types that do not have it
 }
@@ -73,8 +75,9 @@ func main() {
 	}
 }
 
-// file is the template of the file written, given the node types, the
-// methods, the imports they use, and the aliases of those imports.
+// file is the template of the file written. It is executed with the node
+// types, the methods, the imports they use, and the aliases of those
+// imports.
 var file = template.Must(template.New(output).Funcs(template.FuncMap{"comment": comment}).Parse(`// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
@@ -89,8 +92,8 @@ import (
 {{- end}}
 )
 
-// nodeMeta sets to to the meta of c, and reports whether c is one of the
-// node types, and whether it is one with a Layout of its own, which bloom
+// nodeMeta copies the meta of c to to. node reports whether c is one of the
+// node types, and own whether that type has a Layout of its own, which bloom
 // calls to lay it out.
 func nodeMeta(c Child, to *meta) (node, own bool) {
 	switch n := c.(type) {
@@ -107,7 +110,7 @@ func nodeMeta(c Child, to *meta) (node, own bool) {
 	return true, false
 }
 {{range .Nodes}}{{if not .Own}}
-{{comment (printf "Layout implements [Child], returning the %s itself: bloom lays it out without calling it." .Noun)}}func (n {{.Type}}) Layout(Context) Child { return n }
+{{comment (printf "Layout implements [Child] and returns the %s itself. bloom lays the node out without calling Layout." .Noun)}}func (n {{.Type}}) Layout(Context) Child { return n }
 {{end}}{{end}}
 {{range .Methods}}
 {{comment .Doc}}func (n {{.Type}}) {{.Name}}{{or .Params "()"}} {{.Type}} {
@@ -125,8 +128,8 @@ type method struct {
 	Doc    string // its documentation for the type
 }
 
-// generate returns the source of the builders for package bloom in dir,
-// after checking that the node types listed are the ones that embed meta.
+// generate returns the source of the builders for package bloom in dir. It
+// first checks that the node types listed are the ones that embed meta.
 func generate(dir string) ([]byte, error) {
 	if err := check(dir); err != nil {
 		return nil, err
@@ -167,8 +170,8 @@ func generate(dir string) ([]byte, error) {
 	return src, nil
 }
 
-// aliases are the names imports are given where the package's name is not
-// the last element of its path.
+// aliases are the names given to imports whose package name is not the last
+// element of their path. They are keyed by import path.
 var aliases = map[string]string{
 	"charm.land/bubbletea/v2": "tea",
 }
@@ -191,7 +194,7 @@ func (b *builder) doc(n node) (string, error) {
 	return out.String(), err
 }
 
-// width is the widest a line of documentation gets, its "// " included.
+// width is the longest a line of documentation can be, including its "// ".
 const width = 78
 
 // comment returns text as a doc comment, its paragraphs wrapped.

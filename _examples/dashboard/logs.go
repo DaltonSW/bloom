@@ -10,13 +10,13 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// logs is the log stream: the last 200 lines logged.
+// logs is the log stream. It keeps the last 200 lines.
 type logs struct {
 	st    styles
 	lines []string
 }
 
-// add logs a line, dropping the oldest past 200.
+// add adds a line to the log, and drops the oldest lines past 200.
 func (l *logs) add(line string) {
 	l.lines = append(l.lines, line)
 	if len(l.lines) > 200 {
@@ -24,7 +24,7 @@ func (l *logs) add(line string) {
 	}
 }
 
-// Layout is the latest lines of the log, kept at the bottom of the panel.
+// Layout shows the latest lines of the log, at the bottom of the panel.
 func (l *logs) Layout(bloom.Context) bloom.Child {
 	recent := l.lines[max(len(l.lines)-60, 0):]
 	return bloom.Text(strings.Join(recent, "\n")).Style(l.st.logText)

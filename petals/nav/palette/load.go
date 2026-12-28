@@ -14,26 +14,27 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// LoadDelay sets how long typing pauses before a page's [Page.Load] is
-// asked for commands, 120ms by default, so it isn't asked for each letter
-// typed.
+// LoadDelay sets how long typing must pause before a page's [Page.Load]
+// is called, so that it isn't called for each letter typed. The default
+// is 120ms.
 func (m *Model) LoadDelay(d time.Duration) *Model { m.loadDelay = max(d, 0); return m }
 
-// LoadingText sets what the palette says while a page's commands load,
-// "Searching…" by default.
+// LoadingText sets what the palette says while a page's commands load. The
+// default is "Searching…".
 func (m *Model) LoadingText(s string) *Model { m.spinner.Label(s); return m }
 
 // Loading reports whether the page on top is loading commands.
 func (m *Model) Loading() bool { return m.loading }
 
-// loadMsg asks for the load seq once typing has paused.
+// loadMsg says that typing has paused, so the load numbered seq can start.
 type loadMsg struct {
 	id  bloom.ID
 	seq int
 }
 
-// streamMsg is commands of the load seq, as they arrive, or its end, with
-// done set, and err, why it failed. next waits for what comes after them.
+// streamMsg carries commands of the load numbered seq as they arrive. done
+// is set when the load has ended, and err is why it failed, if it did. next
+// waits for the commands after these.
 type streamMsg struct {
 	id   bloom.ID
 	seq  int
@@ -43,16 +44,16 @@ type streamMsg struct {
 	next tea.Cmd
 }
 
-// request asks the page on top for its commands, for the query, in place
-// of those it loaded before: at once, as a page opens, or once typing
-// pauses.
+// request drops the commands the top page loaded before, and loads commands
+// for the current query. With now set, as when a page opens, the load starts
+// at once. Otherwise it starts when typing pauses.
 func (m *Model) request(now bool) tea.Cmd {
 	lv := m.top()
 	m.cancelLoad()
 	if n := len(lv.page.Commands); len(lv.cmds) > n {
 		lv.cmds = lv.cmds[:n]
 		if m.command(m.previewed) == nil {
-			// Another command may be loaded in its place.
+			// Another command may be loaded into its row.
 			m.previewed = ""
 		}
 	}
@@ -68,8 +69,8 @@ func (m *Model) request(now bool) tea.Cmd {
 	return tea.Batch(spin, tea.Tick(m.loadDelay, func(time.Time) tea.Msg { return msg }))
 }
 
-// cancelLoad stops the load on its way, if any: what it sends from now on
-// is dropped.
+// cancelLoad stops the load in progress, if there is one. Anything it sends
+// from now on is dropped.
 func (m *Model) cancelLoad() {
 	m.seq++
 	if m.stop != nil {
@@ -83,10 +84,10 @@ func (m *Model) cancelLoad() {
 	m.loadErr = nil
 }
 
-// fetch returns the command that runs the page on top's Load on a
-// goroutine of its own, and waits for the first of what it sends. What's
-// sent faster than the palette takes it arrives together, as the rows are
-// built anew each time.
+// fetch returns a command that runs the top page's Load on its own
+// goroutine, and waits for the first commands it sends. Commands sent faster
+// than the palette takes them are combined into one message, because the
+// rows are rebuilt for every message.
 func (m *Model) fetch() tea.Cmd {
 	lv := m.top()
 	load, query := lv.page.Load, m.in.Value()
@@ -103,7 +104,7 @@ func (m *Model) fetch() tea.Cmd {
 				if msg.done || len(ch) == 0 {
 					break
 				}
-				more := <-ch // there's no one else to take it
+				more := <-ch // can't block, because nothing else receives
 				msg.cmds = append(msg.cmds, more.cmds...)
 				msg.done, msg.err = more.done, more.err
 			}
@@ -137,8 +138,8 @@ func (m *Model) fetch() tea.Cmd {
 	}
 }
 
-// updateLoad handles the messages of the palette's loads, and its
-// spinner's, reporting whether msg was one.
+// updateLoad handles the messages of the palette's loads and of its spinner,
+// and reports whether msg was one of them.
 func (m *Model) updateLoad(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case loadMsg:
@@ -161,8 +162,8 @@ func (m *Model) updateLoad(msg tea.Msg) (tea.Cmd, bool) {
 	return m.spinner.Update(msg)
 }
 
-// arrived adds the commands of msg to the page on top, or ends its load,
-// returning what waits for more.
+// arrived adds the commands of msg to the top page, or ends its load if msg
+// is the last. The command it returns waits for more.
 func (m *Model) arrived(msg streamMsg) tea.Cmd {
 	lv := m.top()
 	lv.cmds = append(lv.cmds, msg.cmds...)

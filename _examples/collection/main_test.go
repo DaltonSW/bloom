@@ -32,36 +32,37 @@ func TestCollection(t *testing.T) {
 	h.Wait("flate").Key("h").Key("h").WaitNot("flate")
 	beat(400)
 
-	// Marks, a branch's with everything inside it, and a range of them
-	// with shift.
+	// Mark items: a branch marks everything inside it, and shift with a move
+	// marks a range.
 	h.Key("space").Wait("5 selected")
 	beat(300)
 	h.Key("shift+down").Key("shift+down").Wait("10 selected")
 	beat(600)
 
-	// A click moves the cursor and marks; the wheel moves the cursor.
+	// A click moves the cursor and marks. The wheel moves the cursor.
 	h.Locate(reel.Contains("embed")).LeftClick().Wait("11 selected")
 	beat(500)
 	h.Locate(reel.Contains("errors")).Wheel(vt.MouseWheelDown)
 	beat(500)
 
-	// The filter matches fuzzily, keeping each match's ancestors. The query
-	// and its matches are drawn together, so the waits are for the query:
-	// the matches are in the tree before it's typed.
+	// The filter matches fuzzily, and keeps each match's ancestors. The
+	// matches are in the tree before anything is typed, so waiting for one
+	// proves nothing. The query is drawn together with its matches, so the
+	// waits are for the query.
 	h.Key("/").Type("htst", reel.Delay(demo.Hold(140*time.Millisecond))).Wait("/ htst")
 	beat(900)
 	h.AssertSnapshot(snapshot.WithSuffix("filter"))
 	h.Key("ctrl+u").Type("cry", reel.Delay(demo.Hold(140*time.Millisecond))).Wait("/ cry")
 	beat(700)
 
-	// Down leaves the filter for the list, where a branch that matched
+	// Down moves from the filter to the list. There, a branch that matched
 	// expands to show all its children.
 	h.Key("down").Key("l").Wait("cipher")
 	beat(500)
 	h.Key("j").Key("j")
 	beat(400)
 
-	// The looks, and a density with room between rows.
+	// Go through the looks, and a density with room between the rows.
 	h.Key("v").Wait("look inverted")
 	beat(900)
 	h.AssertSnapshot(snapshot.WithSuffix("inverted"))
@@ -71,7 +72,7 @@ func TestCollection(t *testing.T) {
 	beat(900)
 	h.Key("v").Key("z").Wait("look bar").Wait("density compact")
 
-	// One item selected at a time, enter opening it.
+	// In this mode only one item is selected at a time, and enter opens it.
 	h.Key("s").Wait("selection single")
 	h.Key("enter").Wait("opened crypto/cipher")
 	beat(900)

@@ -21,10 +21,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Layout implements [bloom.Child]: the face, between its brackets, with
-// its key after it, in a box, one line tall unless the box has a frame, at
-// its own size however much room it's given. It doesn't change the button;
-// the handlers it makes do, when they run.
+// Layout implements [bloom.Child]. It draws the button's face between its
+// brackets, then its key, inside a box. The button is one line tall
+// unless the box has a frame, and it keeps its own size however much room
+// it's given.
+//
+// Layout doesn't change the button. The handlers it makes do, when they run.
 func (b *Button) Layout(ctx bloom.Context) bloom.Child {
 	st := b.styles.In(ctx)
 	sk := b.shortcut.Get()
@@ -46,8 +48,8 @@ func (b *Button) Layout(ctx bloom.Context) bloom.Child {
 		sb.WriteString(lk.Bracket.Render(st.Close))
 	}
 	if k != "" && st.KeyFilled {
-		// Joined to the face, on its own fill, with the status's suffix,
-		// such as unknown's "?", on it too.
+		// The key is joined to the face, on a fill of its own. The status's
+		// suffix, for example unknown's "?", is on the key's fill too.
 		ink := lk.Key.UnsetPadding()
 		sb.WriteString(ink.Render(strings.Repeat(" ", lk.Key.GetPaddingLeft()) + k))
 		if mk := st.Marks.Mark(b.status); mk.Suffix != "" {
@@ -77,17 +79,19 @@ func (b *Button) Layout(ctx bloom.Context) bloom.Child {
 	press := b.pressKey()
 	switch {
 	case b.focus != nil:
-		// A click focuses it, with the model's focus: the Root moves that
-		// as the button goes down, and gives it keys while it has it.
+		// With the model's focus, the Root moves the focus to this node when
+		// the mouse button goes down on it, and gives it keys while it has
+		// the focus.
 		node = node.Keys(press).Focusable()
 	case b.focused:
-		// Without the model's focus, the node can't take it, so it takes
-		// keys wherever the focus is: only while the button is focused.
+		// Without the model's focus, the node can't take focus, so it would
+		// get keys wherever the focus is. It's given keys only while the
+		// button is focused.
 		node = node.Keys(press)
 	}
-	// At its own size, however much room it's given. The key works
-	// wherever the focus is, so it's on a node around the button, which
-	// can't take focus.
+	// Auto keeps the button at its own size, however much room it's given.
+	// The button's own key works wherever the focus is, so it goes on this
+	// slot around the button, which can't take focus.
 	slot := bloom.Auto(node)
 	if b.bindKey && sk.Enabled() {
 		slot = slot.Keys(b.ownKey(*sk))
@@ -95,9 +99,10 @@ func (b *Button) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Row(slot)
 }
 
-// drag follows the mouse button down on the button: pressed while it's
-// down over it, or held, for a hold button, and pressed as it comes up
-// over it.
+// drag handles the mouse button going down on the button, moving, and coming
+// up. The button is drawn pressed while the mouse button is down over it,
+// and pressed when it comes up over it. A hold button is held instead, while
+// the mouse button is down over it.
 func (b *Button) drag(e on.Event) tea.Cmd {
 	holds := b.holdFor > 0 && b.runs()
 	if !b.active() || holds && (e.Done || !e.Inside) {
@@ -109,8 +114,9 @@ func (b *Button) drag(e on.Event) tea.Cmd {
 	}
 	if holds {
 		if b.down {
-			// Once per time it goes down: still down after the hold
-			// pressed it, it doesn't hold it again.
+			// Start one hold each time the mouse button goes down. If
+			// it's still down after the hold pressed the button, don't
+			// start another.
 			return nil
 		}
 		b.down = true
@@ -127,9 +133,10 @@ func (b *Button) drag(e on.Event) tea.Cmd {
 	return b.Press()
 }
 
-// face draws the face into sb: its padding, its mark, glyph and label, and
-// a hold's fill growing across it. m is where the key is in the label, and
-// k the key as it shows after it.
+// face draws the button's face into sb: its padding, status mark, glyph and
+// label, and the fill of a hold growing across it. m is where the key's
+// letter is in the label, and k is the key as text, to draw after the label.
+// k is empty if there is no key to draw there.
 func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m mnemonic, k string) {
 	faceStyle := lk.Face
 	padL, padR := faceStyle.GetPaddingLeft(), faceStyle.GetPaddingRight()
@@ -154,7 +161,7 @@ func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m m
 	if b.loading && st.Spinner.Len() > 0 {
 		spinner = st.Spinner.Text(st.Spinner.Index(b.spin.Elapsed()))
 	}
-	// The glyph keeps a space from the label, if there is one.
+	// A space separates the glyph from the label, if there is a label.
 	gap := " "
 	if label == "" {
 		gap = ""
@@ -165,8 +172,8 @@ func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m m
 	case b.glyph != "":
 		add(b.glyph+gap, nil)
 	case spinner != "":
-		// No glyph to take its place: it's over the label, which keeps its
-		// cells.
+		// There's no glyph to replace, so the spinner is drawn in the middle
+		// of the label's cells, in place of its text.
 		label = center(spinner, ansi.StringWidth(label))
 	}
 
@@ -177,11 +184,11 @@ func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m m
 	} else {
 		add(label, nil)
 	}
-	// The key, in the face after the label, unless it has a fill of its
-	// own, with the status's suffix, such as unknown's "?".
+	// The key goes in the face after the label, unless it has a fill of its
+	// own. The status's suffix follows it, for example unknown's "?".
 	if k != "" && !st.KeyFilled {
 		if label != "" || b.glyph != "" {
-			pad(1) // not underlined, as a link is
+			pad(1) // as padding, so that a link's underline skips it
 		}
 		add(k, &lk.Key)
 		if mk := st.Marks.Mark(b.status); mk.Suffix != "" {
@@ -191,8 +198,9 @@ func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m m
 	}
 	pad(padR)
 
-	// A hold fills the face from its left as it's held, over its track,
-	// with the face's own attributes, such as bold, but not its colors.
+	// While the button is held, a fill grows across the face from the left,
+	// over the hold's track. Both keep the face's attributes, for example
+	// bold, but not its colors.
 	fill, rest := faceStyle, faceStyle
 	cut := -1
 	if b.held() {
@@ -222,13 +230,14 @@ func (b *Button) face(sb *strings.Builder, st *ButtonStyles, lk *ButtonLook, m m
 	}
 }
 
-// plainKeys writes keys in the program's glyphs, without styles, for the
-// button to style as a part of itself.
+// plainKeys writes keys with the program's glyphs but without styles,
+// because the button styles the key itself.
 var plainKeys = key.Kbd{Then: " ", Or: "/"}
 
 // mnemonicAt finds the letter of sk in the label, for a [Button.Mnemonic]
-// button whose key is one letter, with or without modifiers, and in the
-// label: its first, ignoring case.
+// button. It matches only if the key is a single letter or digit, with or
+// without modifiers. It returns the first occurrence in the label,
+// ignoring case.
 func (b *Button) mnemonicAt(sk *key.Binding) mnemonic {
 	if !b.mnemonic || !sk.Enabled() {
 		return mnemonic{}

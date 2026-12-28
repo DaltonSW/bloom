@@ -17,12 +17,12 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// theme is the examples' theme, with motion off, so toasts show at once.
+// theme is used by the examples. Its motion is off, so toasts show at once.
 var theme = style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off))
 
-// Toasts stack in the bottom right corner, the newest nearest the edge,
-// each counting down. Showing one that says the same as one shown counts
-// that one up.
+// Toasts stack in the bottom right corner with the newest nearest the edge,
+// each counting down. Showing a toast that says the same as one that's shown
+// counts that one up.
 func ExampleStack_Show() {
 	ui := bloom.New(bloom.WithTheme(theme))
 	s := toast.New(ui)
@@ -45,14 +45,14 @@ func ExampleStack_Show() {
 	//                ╰──────────────────────────╯
 }
 
-// A toast with an Undo, whose key works wherever the focus is while the
-// toast shows, drawn as a pill: one line, filled with its tone.
+// A toast with an Undo button, whose key works wherever the focus is while
+// the toast shows. It's drawn as a pill: one line, filled with its tone.
 func ExampleToast_Action() {
 	ui := bloom.New(bloom.WithTheme(theme))
 	s := toast.New(ui).Variant(toast.Pill)
 	undo := key.New("app.undo", "undo", "u")
 	s.Show(toast.Neutral("Moved 3 files to the trash").Action("Undo", undo, func() tea.Cmd {
-		return nil // put them back
+		return nil // put the files back
 	}))
 
 	fmt.Println(trim(ui.Render(48, 3, s.Attach(bloom.Text("page")))))
@@ -61,8 +61,8 @@ func ExampleToast_Action() {
 	//        • Moved 3 files to the trash  Undo u
 }
 
-// A toast for work under way spins until the work is done, then shows how
-// it went in its place.
+// A toast for work under way spins until the work is done. The result then
+// takes its place.
 func ExampleStack_Promise() {
 	ui := bloom.New(bloom.WithTheme(theme))
 	s := toast.New(ui)
@@ -71,7 +71,8 @@ func ExampleStack_Promise() {
 	})
 	fmt.Println(trim(ui.Render(40, 6, s.Attach(bloom.Text("page")))))
 
-	// The program runs the work, and gives the stack what it returns.
+	// A program runs the work, and passes the message it returns to
+	// the stack.
 	work := cmd().(tea.BatchMsg)
 	s.Update(work[len(work)-1]())
 	fmt.Println(trim(ui.Render(40, 6, s.Attach(bloom.Text("page")))))

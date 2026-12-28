@@ -2,13 +2,17 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package bloom lays out, composites, and routes input for Bubble Tea
-// views.
+// Package bloom lays out Bubble Tea views, composites them, and routes input
+// to them.
 //
 // A view is described each frame as a tree of nodes built from model state:
-// [Row] and [Column] share space between children, [Box] draws a Lip Gloss
-// frame around one, [Overlay] puts [Layer]s such as dialogs over a base, and
-// a Bubble Tea component is placed with [View].
+//
+//   - [Row] and [Column] share space between children.
+//   - [Box] draws a Lip Gloss frame around a child.
+//   - [Overlay] puts [Layer]s, for example dialogs, over a base.
+//   - [View] places a Bubble Tea component.
+//
+// For example:
 //
 //	bloom.Column(
 //		bloom.Row(
@@ -20,25 +24,30 @@
 //
 // # Who sizes what
 //
-// Constraints go down, sizes come up, and parents place. A parent decides
-// each child's rectangle, whether it is collapsed, and how it is clipped. How
-// a child takes part in sharing space is set where it is placed, by wrapping
-// it in a slot such as [Fixed] or [Fill], not by the child itself. A child
-// only knows the size it was given: a component builds its layout from it
-// in Layout, and one that knows its natural size can implement [Measurer].
+// Constraints go down, sizes come up, and parents place their children. A
+// parent decides each child's rectangle, whether the child is collapsed, and
+// how it is clipped.
+//
+// How a child takes part in sharing space is set where the child is placed,
+// by wrapping it in a slot such as [Fixed] or [Fill]. The child does not set
+// it. A child only knows the size it was given. A component builds its
+// layout from that size in Layout, and a component that knows its natural
+// size can implement [Measurer].
 //
 // # Rendering
 //
 // [Root] turns a tree into a [tea.View] each frame. Leaf strings are parsed
-// into cells once and cached, nodes are composited in tree order with every
-// node clipped to its parent, and [fx] effects run on a node's cells or on
-// the frame beneath a layer. A frame identical to the previous one is not
-// composited again. Mouse events run the handlers of the nodes under the
-// pointer, given with On and made by package [on], using the geometry of
-// the frame on screen.
+// into cells once and cached. Nodes are composited in tree order, each
+// clipped to its parent. [fx] effects run on a node's cells, or on the frame
+// beneath a layer. A frame identical to the previous one is not composited
+// again.
 //
-// Layout is a pure function of the tree, so [Solve] can compute the same
-// rectangles in Update, for components that need their size there.
+// Mouse events run the handlers of the nodes under the pointer, using the
+// geometry of the frame on screen. Handlers are made by package [on] and
+// attached to a node with its On method.
+//
+// Layout is a pure function of the tree. A component that needs its size in
+// Update can therefore call [Solve] there to compute the same rectangles.
 //
 // # Documentation
 //
@@ -63,28 +72,31 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Child is anything that can be placed in a layout: every node of this
-// package, and any component that builds its own layout for the space it
-// is given, which lets it change with its size. A component drawn from a
-// View string, such as a Bubbles component, is placed with [View], and a
-// plain string with [Text].
+// Child is anything that can be placed in a layout. Every node of this
+// package is a Child, and so is any component that builds its own layout for
+// the space it is given, which lets the layout change with the size. Use
+// [View] to place a component drawn from a View string, for example a
+// Bubbles component, and [Text] to place a plain string.
 //
-// Layout must not change the component: it is called while measuring as
-// well as for the final layout, and its result is reused for any space that
-// differs only in a size it did not read from ctx. A node's Layout returns
-// the node itself, as bloom lays nodes out without calling it, so a
-// component can return a node, another component, or nil for nothing.
+// Layout must not change the component. It is called while measuring as well
+// as for the final layout, and its result is reused for any space that
+// differs only in a size it did not read from ctx.
 //
-// A component that is also used where a string is wanted, such as by a
-// program that doesn't use bloom, can draw itself with [Render], or with a
-// [Root] it keeps, which skips drawing a frame that did not change.
+// A component can return a node, another component, or nil to show nothing.
+// Most of this package's nodes return themselves from Layout, because bloom
+// lays them out without calling it.
+//
+// A component may also be used where a string is wanted, for example by a
+// program that doesn't use bloom. It can draw itself there with [Render], or
+// with a [Root] it keeps, which skips drawing a frame that did not change.
 type Child interface {
 	Layout(ctx Context) Child
 }
 
 // LayoutFunc is a function that builds a layout for the space it is given,
-// placed as a [Child]: a responsive piece of a layout that needs no type of
-// its own. A nil LayoutFunc lays out nothing, as a nil child does.
+// used as a [Child]. Use it for a responsive piece of a layout that doesn't
+// need a type of its own. A nil LayoutFunc lays out nothing, like a nil
+// child.
 //
 //	bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 //		if ctx.Width() < 80 {
@@ -102,11 +114,14 @@ func (f LayoutFunc) Layout(ctx Context) Child {
 	return f(ctx)
 }
 
-// Measurer is a component that knows its natural size, so it is not
-// measured from what it lays out or draws. It is checked on a component, on
-// the [Viewer] of a [View], and on the drawable of a [Drawable]. Measure returns the size the component wants within avail; the
-// result is clamped to avail. Return what the component needs, not avail
-// itself: when a layout is drawn at its natural size, avail is unbounded.
+// Measurer is implemented by a component that knows its natural size, so
+// that bloom does not measure what the component lays out or draws. It is
+// checked on a component, on the [Viewer] of a [View], and on the drawable
+// of a [Drawable].
+//
+// Measure returns the size the component wants within avail, and the result
+// is clamped to avail. Return the size the component needs instead of avail,
+// because avail is unbounded when a layout is drawn at its natural size.
 type Measurer interface {
 	Measure(avail Size) Size
 }
@@ -116,40 +131,45 @@ type Size struct {
 	W, H int
 }
 
-// String returns the size as width by height, such as "80x24".
+// String returns the size as width by height, for example "80x24".
 func (s Size) String() string { return strconv.Itoa(s.W) + "x" + strconv.Itoa(s.H) }
 
-// Context is what a component is given to build its layout for: the space
-// it has, and where it is.
+// Context is passed to a component's Layout, and describes the space the
+// component has and where it is.
 //
-// The sizes a component reads are noted, so that bloom calls Layout again
-// only when a size it read changes. A component that never reads its size,
-// such as one that leaves sizing to the nodes it returns, is laid out once a
-// frame wherever it is. A size read later, such as by a component it
-// returned, or by the item builder of a list, is the one the component is
-// laid out in by then.
+// bloom records which sizes a component reads, and calls Layout again only
+// when one of those sizes changes. A component that never reads its size,
+// for example because it leaves sizing to the nodes it returns, is laid out
+// once a frame wherever it is.
+//
+// A size can also be read after Layout returns, by a component it returned
+// or by the item builder of a list. Such a read gives the size of the space
+// the component is being laid out in at that time.
 type Context struct {
 	space  *laidSpace
 	wc     bool          // text is measured with ansi.WcWidth rather than ansi.GraphemeWidth
-	screen func() *Frame // the Root's frame on screen, or nil outside a Root
-	side   Direction     // the side the layer the component is in went on; see Side
-	wheel  int           // rows a step of the mouse wheel scrolls; see WheelStep
-	theme  style.Scope   // what the component draws with; see Theme
+	screen func() *Frame // returns the Root's frame on screen; nil outside a Root
+	side   Direction     // the side of its node that the component's layer is on; see Side
+	wheel  int           // rows scrolled by one step of the mouse wheel; see WheelStep
+	theme  style.Scope   // the styles the component draws with; see Theme
 
 	focused, focusOK bool // how the focus reaches the component; see Focus
 }
 
-// laidSpace is the space a component is laid out in, which the [Context] it
-// was given reads, and the sizes it read, as readW and readH. A size it has
-// not read follows the space its layout is used again in. It is atomic, as
-// a component may keep its Context and read it from anywhere, which only
-// makes its next layout read more.
+// laidSpace is the space a component is laid out in, read through the
+// [Context] the component was given. reads records which sizes were read, as
+// readW and readH. A size that was not read is updated when the layout is
+// reused in another space.
+//
+// The fields are atomic because a component may keep its Context and read it
+// from any goroutine. Such a read only makes the component's next layout
+// depend on more sizes.
 type laidSpace struct {
 	w, h  atomic.Int64
 	reads atomic.Uint32
 }
 
-// The sizes of a [Context] a component read.
+// Bits of laidSpace.reads, set for each size of a [Context] that was read.
 const (
 	readW = 1 << iota
 	readH
@@ -180,16 +200,20 @@ func (c Context) Size() Size {
 	return Size{W: c.Width(), H: c.Height()}
 }
 
-// WheelStep returns how many rows, or columns sideways, a step of the mouse
-// wheel scrolls, as the Root's [WithWheelStep] sets it, [DefaultWheelStep]
-// unless it's set, for a component that scrolls with the wheel itself, as
-// a viewport given [ViewportNode.OnScroll] does.
+// WheelStep returns how many rows, or columns when scrolling sideways, one
+// step of the mouse wheel scrolls. It is for a component that handles the
+// wheel itself, and matches what a viewport given [ViewportNode.OnScroll]
+// does. The value is set on the Root with [WithWheelStep], and defaults to
+// [DefaultWheelStep].
 func (c Context) WheelStep() int { return cmp.Or(c.wheel, DefaultWheelStep) }
 
-// Theme returns the styles to draw the component with: those of the root's
-// theme (see [WithTheme]), for the layer it's drawn on, which the nearest box
-// around it given [BoxNode.Theme] sets, or the page's background with none.
-// Outside a [Root], such as with [Render], it's [style.Default]'s.
+// Theme returns the styles to draw the component with. They come from the
+// root's theme (see [WithTheme]), for the [style.Layer] the component is
+// drawn on. The nearest box around the component given [BoxNode.Theme] sets
+// that layer. Without one, it is the page's background.
+//
+// Outside a [Root], for example in [Render], it returns the scope of
+// [style.Default].
 //
 //	func (s sidebar) Layout(ctx bloom.Context) bloom.Child {
 //		t := ctx.Theme()
@@ -202,31 +226,41 @@ func (c Context) Theme() style.Scope {
 	return c.theme
 }
 
-// Focus reports how the model's focus (see [WithFocus]) reaches the
-// component: ok when a node around it can take the focus (see
-// [BoxNode.Focusable]), and focused when the nearest of them has it, as a
-// cursor inside it is shown only then. Keys reach the component then too,
-// so a part of another component that doesn't take the focus itself, such
-// as the rows of a list or the field of a picker, looks focused while its
-// owner has the focus, whatever it was told. With no such node around it,
-// or no focus, ok is false, and keys reach the component wherever the focus
-// is. A component animating out has no focus.
+// Focus reports whether the component should look focused, based on the
+// model's focus (see [WithFocus]). ok is set when a node around the
+// component can take the focus (see [BoxNode.Focusable]). focused is set
+// when the nearest such node has the focus. A cursor inside the component is
+// shown, and keys reach the component, under the same condition.
+//
+// Use it for a part of another component that doesn't take the focus itself,
+// for example the rows of a list or the field of a picker. The part then
+// looks focused while its owner has the focus, whatever its own focus state
+// says.
+//
+// ok is false when no node around the component can take the focus, or when
+// the Root has no [Focus]. Keys then reach the component wherever the focus
+// is. focused is false for a component that is animating out.
 func (c Context) Focus() (focused, ok bool) { return c.focused, c.focusOK }
 
-// Side returns the side or corner of its node that the layer the component
-// is in was placed against with [LayerNode.AnchorTo], which is the opposite
-// of the one asked for when the layer did not fit there. A menu can use it
-// to draw its edge facing the node. It reports false for a component that
-// is not in a layer, or is in one that is not anchored to a node.
+// Side returns the side or corner of a node that the component's layer was
+// placed against with [LayerNode.AnchorTo]. It is the opposite of the side
+// asked for when the layer did not fit there. A menu can use it to decide
+// which of its edges faces the node.
+//
+// It reports false for a component that is not in a layer, or whose layer is
+// not anchored to a node.
 func (c Context) Side() (Direction, bool) { return c.side, c.side != 0 }
 
-// Frame returns the frame on screen when it is called, rather than when the
-// component was laid out, for the mouse handlers it makes to read where its
-// parts ended up when they run, such as which items of a [List] were shown
-// or whether a node was laid out at all. In a handler, it is the frame the
-// event was found in. Called from Layout itself, it is the frame before the
-// one being laid out. Outside a [Root], such as with [Render], it is nil,
-// which finds nothing.
+// Frame returns the frame on screen at the time it is called, which may be
+// later than when the component was laid out. It is for the mouse handlers a
+// component makes, which can use it to read where the component's parts
+// ended up. For example, a handler can find which items of a [List] were
+// shown, or whether a node was laid out at all.
+//
+// In a handler, it returns the frame the event was found in. Called from
+// Layout itself, it returns the frame before the one being laid out. Outside
+// a [Root], for example in [Render], it returns nil. Lookups on a nil Frame
+// find nothing.
 func (c Context) Frame() *Frame {
 	if c.screen == nil {
 		return nil
@@ -234,11 +268,11 @@ func (c Context) Frame() *Frame {
 	return c.screen()
 }
 
-// unbounded is the space given to content that may be larger than its
-// viewport, such as the content of a [Scroll].
+// unbounded is the size given on an axis to content that may be larger than
+// its viewport, for example the content of a [Scroll].
 const unbounded = 1 << 20
 
-// Align is where a child goes on the cross axis of a [Row] or [Column], or
+// Align sets where a child goes on the cross axis of a [Row] or [Column], or
 // on either axis of a [Layer].
 type Align uint8
 
@@ -256,7 +290,7 @@ const (
 
 var alignNames = [...]string{"stretch", "start", "center", "end"}
 
-// String returns the alignment's name, such as "center".
+// String returns the alignment's name, for example "center".
 func (a Align) String() string {
 	if int(a) < len(alignNames) {
 		return alignNames[a]
@@ -264,7 +298,7 @@ func (a Align) String() string {
 	return "align(" + strconv.Itoa(int(a)) + ")"
 }
 
-// offset returns where a child of size n goes in space of size avail.
+// offset returns where to place a child of size n in a space of size avail.
 func (a Align) offset(n, avail int) int {
 	switch a {
 	case Center:
@@ -276,8 +310,8 @@ func (a Align) offset(n, avail int) int {
 	return 0
 }
 
-// Direction is a side or a corner of a node or of the screen, such as where
-// a layer is anchored to a node, or where an effect starts from.
+// Direction is a side or a corner of a node or of the screen. It says, for
+// example, where a layer is anchored to a node, or where an effect starts.
 type Direction = fx.Direction
 
 // The sides and corners of a node or of the screen.
@@ -292,37 +326,35 @@ const (
 	BottomRight = fx.BottomRight
 )
 
-// meta is what any node can be given for input: an ID for focus and lookups,
-// whether it can be focused, the cursor it shows, its mouse handlers, the
-// style it has while hovered, its tooltip, whether its tooltip is pinned
-// open, and whether the text cut to fit inside it shows none.
+// meta holds the input settings any node can have: its ID, focus, cursor,
+// mouse and key handlers, hover style, tooltip, and theme.
 type meta struct {
 	id         ID
 	focusable  bool
 	scope      bool
 	selectable bool
-	noTip      bool // set on every box inside one as it is built
-	tipOpen    bool // its tooltip is pinned open
+	noTip      bool // text cut to fit in the node shows no tooltip; inherited by every box inside it
+	tipOpen    bool // the node's tooltip is pinned open
 	cursor     *tea.Cursor
 	handlers   []on.Handler
 	keys       []key.Handler
 	hover      *lipgloss.Style
 	tip        *tooltip
-	theme      style.Scope // what a box's content is drawn with; see BoxNode.Theme
+	theme      style.Scope // the styles a box's content is drawn with; see BoxNode.Theme
 }
 
-// with returns handlers with more added, without changing a slice that a
-// copy of the node may share.
+// with returns handlers with more added. It never writes to the backing
+// array of handlers, which a copy of the node may share.
 func with[H any](handlers, more []H) []H {
 	return append(slices.Clip(handlers), more...)
 }
 
-// ID names a node for focus, for lookups such as [Frame.Rect], and for
-// anchoring and layout animation. IDs must be unique in a frame: two nodes
-// with the same one are not told apart.
+// ID names a node, for focus, for lookups such as [Frame.Rect], and for
+// anchoring and layout animation. IDs must be unique in a frame, because two
+// nodes with the same ID can't be told apart.
 //
 // Make the IDs of an application or a component with [NewID], which never
-// returns the same ID twice, however they are named, and the IDs of their
+// returns the same ID twice, even for the same name. Make the IDs of their
 // parts with [ID.Sub]:
 //
 //	var (
@@ -337,41 +369,42 @@ func with[H any](handlers, more []H) []H {
 //	// in Layout, tab i:
 //	bloom.Text(label).ID(t.id.Sub(i))
 //
-// Any string is an ID too, for a small program or a test, where keeping
-// them apart is left to you:
+// Any string is an ID too, which is convenient in a small program or a test.
+// Keeping such IDs unique is up to you:
 //
 //	bloom.Fixed(24, m.sidebar).ID("sidebar")
 //	m.ui.Click("sidebar")
 //
-// The empty ID is no ID; [ID.IsZero] reports it.
+// The empty ID means no ID. [ID.IsZero] reports it.
 type ID string
 
-// IsZero reports whether id is the empty ID, the zero value of ID, which
-// names no node.
+// IsZero reports whether id is the empty ID, which names no node. It is the
+// zero value of ID.
 func (id ID) IsZero() bool { return id == "" }
 
 // ids counts the IDs made by NewID.
 var ids atomic.Uint64
 
-// NewID returns an ID that no other call returns, whatever its name, shown
-// as name followed by a number, such as "select#3". Make it once and keep
-// it: in a package's variables for an application's IDs, or in a component
-// when it is made, for each instance of it to have its own. A component
-// that holds it can be copied.
+// NewID returns an ID that no other call returns, whatever its name. The ID
+// is name followed by a number, for example "select#3".
+//
+// Call it once and keep the result. Keep an application's IDs in package
+// variables. Make a component's ID when the component is made, so that each
+// instance has its own. A component that holds an ID can be copied.
 func NewID(name string) ID {
 	return ID(name + "#" + strconv.FormatUint(ids.Add(1), 10))
 }
 
-// Sub returns the ID of a part of the node with ID id: a named part, such as
-// Sub("title"), or one of many, such as Sub(i) for row i. It is id followed
-// by "/" and the part, so two IDs made by [NewID] from names without a "/"
-// never share a part. Keeping the parts of one ID apart is left to you:
-// Sub(1) and Sub("1") are the same ID, and so are Sub("a/b") and
-// Sub("a").Sub("b").
+// Sub returns the ID of a part of the node with ID id. The part can be
+// named, as in Sub("title"), or one of many, as in Sub(i) for row i.
 //
-// Each call makes a new string. A node drawn every frame can call it in
-// Layout, as it costs as much as an ID made of a struct did; keep the result
-// to make it only once.
+// The result is id followed by "/" and the part. Two IDs made by [NewID]
+// from names without a "/" therefore never share a part. Keeping the parts
+// of one ID apart is up to you: Sub(1) and Sub("1") are the same ID, and so
+// are Sub("a/b") and Sub("a").Sub("b").
+//
+// Each call makes a new string, which is cheap enough to do in Layout for a
+// node drawn every frame. Keep the result to make the string only once.
 func (id ID) Sub[P string | int](part P) ID {
 	if p, ok := any(part).(string); ok {
 		return id + "/" + ID(p)

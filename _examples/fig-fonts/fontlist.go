@@ -13,15 +13,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// fontList is the fonts' names, scrolled to keep the one shown in the
-// middle, as tall as it is given, in a frame. A click picks a font, and the
-// wheel scrolls through them.
+// fontList lists the names of the fonts in a frame. It is as tall as the
+// space it is given, and scrolls to keep the font shown in the middle. A
+// click picks a font, and the wheel steps through them.
 type fontList struct {
 	st   *styles
-	font int // index into gallery, the font shown
+	font int // the font shown, as an index into gallery
 
 	pick func(i int) tea.Cmd  // shows font i
-	step func(by int) tea.Cmd // shows the font by fonts on from the one shown
+	step func(by int) tea.Cmd // shows the font that is by places after the one shown
 }
 
 func (l fontList) Layout(bloom.Context) bloom.Child {
@@ -31,7 +31,7 @@ func (l fontList) Layout(bloom.Context) bloom.Child {
 		On(on.Scroll(func(_, dy int) tea.Cmd { return l.step(dy) }))
 }
 
-// names are the rows of the list, as many as fit.
+// names returns the rows of the list, as many as fit.
 func (l fontList) names(ctx bloom.Context) bloom.Child {
 	n := min(ctx.Height(), len(gallery))
 	first := min(max(l.font-n/2, 0), len(gallery)-n)

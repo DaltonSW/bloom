@@ -2,11 +2,12 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command effects is a gallery of cell effects. Every card runs its effect
-// as a transition, in and out on a loop driven by one animated value; two of
-// them are custom effects written with fx.Func, and one card is a
-// uv.Drawable placed with bloom.Drawable. The backdrops example shows the
-// backdrop effects.
+// Command effects is a gallery of cell effects.
+//
+// Every card runs its effect as a transition, in and out on a loop, all
+// driven by one animated value. Two of the effects are custom ones written
+// with fx.Func, and one card is a uv.Drawable placed with bloom.Drawable.
+// The backdrops example shows the backdrop effects.
 //
 // Keys, bound in keys.go: space pauses, q quits.
 package main
@@ -33,10 +34,10 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar // the keys, in the status line
+	bar  *help.Bar // lists the keys, in the status line
 
 	gallery []galleryCard // the cards, each with its effects
-	t       anim.Sequence // the gallery's progress, in and out, holding at each end
+	t       anim.Sequence // the gallery's progress: in and out, holding at each end
 	phase   anim.Sequence // the plasma's phase
 	paused  bool
 }
@@ -53,8 +54,8 @@ func newModel() *model {
 	}
 	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	m.bar = help.NewBar(m.ui)
-	// The effects blend raw colors, so they take them from the theme's
-	// swatches: the page's text, and the primary tone.
+	// The effects blend raw colors rather than styles. Take the page's text
+	// color and the primary tone from the theme's palette.
 	p := m.st.theme.Palette()
 	m.gallery = newGallery(p.Background.Text.Color, p.Background.Primary.Text.Color)
 	return m
@@ -81,7 +82,7 @@ func (m *model) pause() tea.Cmd {
 	return tea.Batch(m.t.Loop(), m.phase.Loop())
 }
 
-// layout places the cards in a grid, over the status line.
+// layout places the cards in a grid above the status line.
 func (m *model) layout() bloom.Child {
 	t := m.t.Float()
 	cards := make([]bloom.Child, 0, len(m.gallery)+1)
@@ -92,7 +93,8 @@ func (m *model) layout() bloom.Child {
 	drawing := bloom.Drawable(plasma{t: m.phase.Float()})
 	cards = append(cards, m.st.card("Drawable + Fade", bloom.Transition(t, drawing, fx.Fade{})))
 
-	// The keys come from the bindings below, beside the gallery's progress.
+	// The bar lists the keys from the bindings below. The gallery's progress
+	// is shown before it.
 	status := bloom.Row(bloom.Text(fmt.Sprintf(" t = %.2f · ", t)).Style(m.st.status), bloom.Fill(m.bar))
 	return bloom.Column(
 		bloom.Fill(bloom.Grid(3, cards...).Gap(1, 0)),

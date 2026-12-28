@@ -2,16 +2,20 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package fx has cell effects: functions that transform a node's rendered
-// cells, or the frame beneath a dialog, for a progress value.
+// Package fx has cell effects: functions that transform the cells of a
+// rendered node, or of the frame beneath a layer, by a progress value t.
 //
-// The same [Effect] serves two purposes. Given to a transition, it is applied
-// to the node's own cells, and t runs from 0, as the node starts to enter, to
-// 1, when it is fully shown; at 1 a transition effect leaves the cells as
-// they are. Given to a backdrop, it is applied to everything drawn beneath a
-// layer, and t is the strength, following the layer's transition. Given to a
-// box's border effects, it is applied to the box's frame; the effects made
-// for borders, such as [Chase], loop, and t is their phase.
+// An [Effect] can be used in three places, and t means something different
+// in each:
+//
+//   - In a transition, the effect is applied to the node's own cells. t runs
+//     from 0, as the node starts to enter, to 1, when it is fully shown. At
+//     1, a transition effect leaves the cells as they are.
+//   - In a backdrop, the effect is applied to everything drawn beneath a
+//     layer. t is the strength, which follows the layer's transition.
+//   - In a box's border effects, the effect is applied to the box's frame,
+//     which is its border, padding, and background. Effects made for borders,
+//     such as [Chase], loop, and t is their phase.
 //
 // See the [documentation] for guides and examples. It is also available for
 // LLMs and agents as [llms.txt].
@@ -30,27 +34,27 @@ import (
 
 // Effect transforms the cells of a surface for progress t, from 0 to 1.
 //
-// The layout engine skips compositing a frame identical to the previous one,
-// which it decides by comparing effects with ==. Effects should be comparable
-// values, as all of this package's are; effects that are not, and effects
-// behind pointers, which can change in place, are assumed to change on every
-// frame.
+// Effects should be comparable values, as those in this package are, other
+// than [Ease] and [Func]. The layout engine skips compositing a frame that is
+// identical to the previous one, and it compares effects with == to decide
+// that. An effect that is not comparable is assumed to change on every frame.
+// So is an effect behind a pointer, because it can change in place.
 type Effect interface {
 	Apply(s *canvas.Surface, t float64)
 }
 
-// Mover is an effect that moves cells, such as [Fly] and [Slide], rather
-// than changing them where they are, as [Fade] does. Under reduced motion,
-// set with anim.SetMotion, bloom fades a node in place of the effects that
-// move it.
+// Mover is implemented by an effect that can move cells, such as [Fly] or
+// [Slide]. An effect that changes cells where they are, such as [Fade], does
+// not need it. Under reduced motion, set with anim.SetMotion, bloom fades a
+// node instead of applying the effects that move it.
 type Mover interface {
 	Effect
 	// Moves reports whether the effect moves cells.
 	Moves() bool
 }
 
-// Moves reports whether e moves cells: whether it is a [Mover] whose Moves
-// reports true.
+// Moves reports whether e moves cells. It is true only if e is a [Mover]
+// whose Moves method reports true.
 func Moves(e Effect) bool {
 	m, ok := e.(Mover)
 	return ok && m.Moves()
@@ -65,25 +69,29 @@ func (Slide) Moves() bool { return true }
 // Moves implements [Mover].
 func (Shake) Moves() bool { return true }
 
-// Moves implements [Mover]: its rows jitter sideways.
+// Moves implements [Mover]. It reports true because rows jitter sideways.
 func (Glitch) Moves() bool { return true }
 
-// Moves implements [Mover]: its rows move apart.
+// Moves implements [Mover]. It reports true because rows move apart.
 func (Unfold) Moves() bool { return true }
 
-// Moves implements [Mover]: its particles fly.
+// Moves implements [Mover]. It reports true because particles fly.
 func (Burst) Moves() bool { return true }
 
-// Moves implements [Mover], for its effect.
+// Moves implements [Mover]. It reports whether the wrapped effect
+// moves cells.
 func (e Stagger) Moves() bool { return e.Effect != nil && Moves(e.Effect) }
 
-// Moves implements [Mover], for its effect.
+// Moves implements [Mover]. It reports whether the wrapped effect
+// moves cells.
 func (e Delay) Moves() bool { return e.Effect != nil && Moves(e.Effect) }
 
-// Moves implements [Mover], for its effect.
+// Moves implements [Mover]. It reports whether the wrapped effect
+// moves cells.
 func (e Reverse) Moves() bool { return e.Effect != nil && Moves(e.Effect) }
 
-// Moves implements [Mover], for its effect.
+// Moves implements [Mover]. It reports whether the wrapped effect
+// moves cells.
 func (e Ease) Moves() bool { return e.Effect != nil && Moves(e.Effect) }
 
 // Func adapts a function to an [Effect].
@@ -92,14 +100,13 @@ type Func func(s *canvas.Surface, t float64)
 // Apply implements [Effect].
 func (f Func) Apply(s *canvas.Surface, t float64) { f(s, t) }
 
-// Direction is a side or a corner of a node or of the screen, such as where
-// an effect starts from. What a corner means is up to what it is given to,
-// which each documents: a front that sweeps across a node from a corner runs
-// diagonally, at 45 degrees as the terminal draws it, where a cell is twice
-// as tall as it is wide.
+// Direction is a side or a corner of a node or of the screen, for example the
+// side an effect starts from.
 //
-// The zero value is the default of whatever it is given to, which each
-// documents.
+// Everything that takes a Direction documents what a corner means to it, and
+// which default the zero value selects. For example, a front that sweeps
+// across a node from a corner runs diagonally. It runs at 45 degrees as the
+// terminal draws it, where a cell is twice as tall as it is wide.
 type Direction uint8
 
 const (
@@ -136,9 +143,10 @@ func (d Direction) String() string {
 	return "direction(" + strconv.Itoa(int(d)) + ")"
 }
 
-// Vector returns the way from d's side or corner toward the opposite one,
-// as -1, 0, or 1 on each axis, y growing down: (1, 0) from Left, and (-1, -1)
-// from BottomRight. The zero value has no way, (0, 0).
+// Vector returns the direction from d's side or corner toward the opposite
+// one. Each axis is -1, 0, or 1, and y grows downward. For example, Left
+// returns (1, 0) and BottomRight returns (-1, -1). The zero value has no
+// direction and returns (0, 0).
 func (d Direction) Vector() (dx, dy int) {
 	switch d {
 	case Bottom:
@@ -161,21 +169,25 @@ func (d Direction) Vector() (dx, dy int) {
 	return 0, 0
 }
 
-// sweep measures cells of a w×h surface by how far a front starting at a
-// side or corner, and travelling to the opposite one, has to go to reach
-// them. Along a side, a cell is a step; across a corner, a column is a step
-// and a row two, so the front runs at 45 degrees as the terminal draws it.
+// sweep measures how far a front has to travel to reach each cell of a w×h
+// surface. The front starts at a side or corner and travels to the
+// opposite one.
 //
-// Measures are taken from lx and ly, a cell's column and row counted from
-// the side or corner the sweep starts at. Effects that measure in columns,
-// with rows counting double, convert steps and lanes with cols and laneCols.
+// The distance along the direction of travel is counted in steps. From a
+// side, each cell is one step. From a corner, a column is one step and a row
+// is two, so the front runs at 45 degrees as the terminal draws it. A lane is
+// a line of cells that the front reaches one after another.
+//
+// lx and ly are a cell's column and row, counted from the side or corner the
+// sweep starts at. Effects that measure in columns, with a row counting as
+// two, convert steps with cols and lanes with laneCols.
 type sweep struct {
 	dx, dy, w, h int
 	ax, ay       int // along = ax*lx + ay*ly
 	px, py       int // lane = px*lx + py*ly
 
-	// How many columns a step along, and a lane across, are. From a corner
-	// both are already counted in columns.
+	// cols is how many columns wide a step is, and laneCols how many columns
+	// wide a lane is. From a corner, both are already counted in columns.
 	cols, laneCols float64
 }
 
@@ -210,12 +222,14 @@ func (s sweep) local(x, y int) (lx, ly int) {
 	return x, y
 }
 
-// row returns, for the first cell of row y, how many steps from the start
-// it is, ax*lx + ay*ly, and which lane it is on, px*lx + py*ly: its column
-// for a sweep from the top or bottom, its row for one from a side, and its
-// diagonal for one from a corner. It also returns how much each changes from
-// one cell of the row to the next, so that a loop over the row can keep them
-// by adding.
+// row returns the step and lane of the first cell of row y, and how much each
+// changes from one cell of the row to the next. A loop over the row can then
+// update both by adding.
+//
+// along is how many steps the cell is from the start, ax*lx + ay*ly. lane is
+// the cell's lane, px*lx + py*ly. That is its column for a sweep from the top
+// or bottom, its row for one from the left or right, and its diagonal for one
+// from a corner.
 func (s sweep) row(y int) (along, dAlong, lane, dLane int) {
 	lx, ly := s.local(0, y)
 	along, lane = s.ax*lx+s.ay*ly, s.px*lx+s.py*ly
@@ -226,20 +240,20 @@ func (s sweep) row(y int) (along, dAlong, lane, dLane int) {
 	return along, dAlong, lane, dLane
 }
 
-// steps returns how many steps the sweep takes to cover the surface: one
-// more than the farthest cell's.
+// steps returns how many steps the sweep takes to cover the surface, which is
+// one more than the farthest cell's step.
 func (s sweep) steps() int { return s.ax*(s.w-1) + s.ay*(s.h-1) + 1 }
 
 // extent returns how far, in columns, the front travels from the start to
 // the far side of the last cell.
 func (s sweep) extent() float64 { return s.cols * float64(s.ax*s.w+s.ay*s.h) }
 
-// mid returns how far, in columns, the middle of a cell along steps from the
-// start is.
+// mid returns the distance, in columns, from the start to the middle of a
+// cell that is along steps away.
 func (s sweep) mid(along int) float64 { return s.cols * (float64(along) + float64(s.ax+s.ay)/2) }
 
-// laneMid returns where, in columns across the front, the middles of the
-// cells of a lane are.
+// laneMid returns the position across the front, in columns, of the middle of
+// the cells in a lane.
 func (s sweep) laneMid(lane int) float64 {
 	return s.laneCols * (float64(lane) + float64(s.px+s.py)/2)
 }
@@ -259,9 +273,10 @@ func (s sweep) stride() int {
 	return 1
 }
 
-// recolor sets the colors of every shown cell of s from its current colors,
-// resolved to the terminal's defaults when unset. A nil fg or bg leaves that
-// color alone, and keepUnsetBg leaves unset backgrounds unset.
+// recolor replaces the colors of every shown cell of s with the results of fg
+// and bg. Each function is given the cell's current color, or the terminal's
+// default if that is unset. A nil function leaves its color alone. If
+// keepUnsetBg is set, unset backgrounds stay unset.
 func recolor(s *canvas.Surface, fg, bg func(color.Color) color.Color, keepUnsetBg bool) {
 	for _, c := range s.Cells() {
 		if fg != nil {
@@ -287,8 +302,8 @@ func hash(x, y int, seed uint32) float64 {
 // stepSeed returns seed mixed with step, for a pattern that changes in steps.
 func stepSeed(seed, step uint32) uint32 { return seed ^ step*0x9e3779b9 }
 
-// flicker returns one of glyphs, a string of one-byte glyphs, for the cell
-// at x, y in step, the same for the same seed.
+// flicker picks a glyph from glyphs, a string of one-byte glyphs, for the
+// cell at x, y during step. The pick is always the same for the same seed.
 func flicker(glyphs string, x, y int, seed, step uint32) string {
 	i := int(hash(x, y, stepSeed(seed, step)) * float64(len(glyphs)))
 	return glyphs[i : i+1]
@@ -297,7 +312,7 @@ func flicker(glyphs string, x, y int, seed, step uint32) string {
 // smoothstep eases k, from 0 to 1, in and out.
 func smoothstep(k float64) float64 { return k * k * (3 - 2*k) }
 
-// shades are the glyphs of a cell partly filled in, from least to most.
+// shades are the glyphs for a partly filled cell, from least to most filled.
 var shades = [...]string{"░", "▒", "▓"}
 
 func lerpInt(a, b int, t float64) int { return int(math.Round(float64(a) + float64(b-a)*t)) }

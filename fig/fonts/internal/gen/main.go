@@ -2,11 +2,12 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command gen builds package fonts from manifest.json: it downloads each font
-// from the commit the manifest pins, checks it against the manifest's SHA-256,
-// adds an SPDX-License-Identifier comment line to the fonts whose license is
-// known, and writes the fonts gzipped, with fonts.gen.go and LICENSES.md. Run
-// it with go generate, from package fonts.
+// Command gen builds package fonts from manifest.json. For each font, it
+// downloads the file from the commit pinned in the manifest and checks it
+// against the manifest's SHA-256. If the font's license is known, it adds an
+// SPDX-License-Identifier comment line. It then writes the fonts gzipped,
+// along with fonts.gen.go and LICENSES.md. Run it with go generate from
+// package fonts.
 package main
 
 import (
@@ -52,7 +53,8 @@ type font struct {
 	Credit string `json:"-"`
 }
 
-// URL is where the font is on GitHub, at the commit it was taken from.
+// URL returns the address of the font's file on GitHub, at the
+// pinned commit.
 func (f font) URL() string {
 	return "https://github.com/" + f.Source.Repo + "/blob/" + f.Source.Commit + "/" + f.path()
 }
@@ -138,8 +140,8 @@ func fetch(ctx context.Context, client *http.Client, u string) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(resp.Body, 64<<20))
 }
 
-// normalize unzips a zipped font and turns CRLF line endings into LF, which
-// is what the manifest's checksums are of.
+// normalize unzips a zipped font and turns CRLF line endings into LF. The
+// manifest's checksums are of the result.
 func normalize(b []byte) ([]byte, error) {
 	if bytes.HasPrefix(b, []byte("PK\x03\x04")) {
 		zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
@@ -161,9 +163,9 @@ func normalize(b []byte) ([]byte, error) {
 	return bytes.ReplaceAll(b, []byte("\r\n"), []byte("\n")), nil
 }
 
-// annotate reads what the docs say about a font from its header, and adds
-// an SPDX-License-Identifier comment line to the header of a font whose
-// license is known.
+// annotate prepares a font for the package. It reads the height and credit
+// that the docs state from the font's header. If the font's license is
+// known, it also adds an SPDX-License-Identifier comment line to the header.
 func annotate(f *font, b []byte) ([]byte, error) {
 	text := strings.TrimPrefix(string(b), "\ufeff")
 	header, rest, _ := strings.Cut(text, "\n")
@@ -270,11 +272,12 @@ import (
 	"bloomfx.dev/bloom/fig"
 )
 
-// Names are the names of the fonts, as [ByName] knows them.
+// Names holds the name of every font, as [ByName] takes it.
 var Names = []string{ {{- range .}}{{quote .Name}}, {{end -}} }
 
-// ByName returns the font named name, such as "standard" or "doom". Using it
-// puts every font in the program, as the name is not known until it runs.
+// ByName returns the font named name, such as "standard" or "doom", and
+// whether there is one. Using it puts every font in the program, because the
+// linker can't tell which names the program will ask for.
 func ByName(name string) (*fig.Font, bool) {
 	switch name {
 	{{- range .}}

@@ -16,9 +16,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// toastKeys are the toast's bindings. Its layer isn't in the frame while
-// it's hidden, which is most of the time, so they go on the outermost node,
-// as handlers gives them.
+// toastKeys are the toast's bindings. The toast is hidden most of the time,
+// and its layer isn't in the frame then. The model therefore puts these
+// bindings on the outermost node, from toast.handlers.
 type toastKeys struct {
 	Transparency key.Binding
 }
@@ -29,9 +29,9 @@ func defaultToastKeys() toastKeys {
 
 var _ = key.Register(defaultToastKeys())
 
-// toast is a FIGlet toast over the panels, shown for a while after a
-// deploy, sliding in from the top: a transparent layer, so the panels show
-// through between its strokes, or an opaque one.
+// toast is a FIGlet toast that slides in over the panels from the top, and
+// stays for a while after a deploy. Its layer is transparent, so that the
+// panels show through between its strokes, or opaque.
 type toast struct {
 	st       styles
 	keys     toastKeys
@@ -39,32 +39,32 @@ type toast struct {
 	opaque   bool
 }
 
-// newToast makes the toast, hidden.
+// newToast returns the toast, hidden.
 func newToast() toast {
 	return toast{keys: defaultToastKeys(), presence: anim.NewPresence(anim.Duration(450*time.Millisecond), anim.Ease(anim.OutCubic), anim.FPS(60))}
 }
 
-// setStyles sets the styles the toast is drawn with, of which it keeps a copy.
+// setStyles sets the styles the toast is drawn with. The toast keeps a copy.
 func (t *toast) setStyles(st styles) *toast {
 	t.st = st
 	return t
 }
 
-// show shows the toast for a while.
+// show shows the toast for 2.2 seconds.
 func (t *toast) show() tea.Cmd { return t.presence.ShowFor(2200 * time.Millisecond) }
 
-// handlers are the toast's bindings, for a node that's there while the
-// toast is hidden.
+// handlers returns the handlers of the toast's bindings. They must go on a
+// node that is there while the toast is hidden.
 func (t *toast) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(t.keys.Transparency, func() tea.Cmd { t.opaque = !t.opaque; return nil }),
 	}
 }
 
-// Layer is the toast's layer, over the screen.
+// Layer returns the toast's layer, which goes over the whole screen.
 func (t *toast) Layer() bloom.LayerNode {
-	// The toast dims the screen beneath it, which shows through the blanks
-	// between its strokes unless it is opaque.
+	// The toast dims the screen beneath it. Unless the toast is opaque, the
+	// screen shows through the blanks between its strokes.
 	text := fig.Text("Deployed!").Font(fonts.Doom(), fonts.Small(), fonts.Mini()).Paint(t.st.toastPaint)
 	layer := bloom.Layer(text).
 		Anchor(bloom.Center, bloom.Center).
@@ -76,7 +76,7 @@ func (t *toast) Layer() bloom.LayerNode {
 	return layer
 }
 
-// kind says whether the toast is opaque or transparent.
+// kind returns "opaque" or "transparent", for the footer.
 func (t *toast) kind() string {
 	if t.opaque {
 		return "opaque"

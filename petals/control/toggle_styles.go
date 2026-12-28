@@ -14,35 +14,38 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// ToggleLook is how a [Toggle] shows its value: as a checkbox, a mark
-// before its label, or as a switch, a knob that slides along a rail.
+// ToggleLook is how a [Toggle] shows its value: as a checkbox, which is a
+// mark before the label, or as a switch, which is a knob that slides along
+// a rail.
 type ToggleLook uint8
 
 const (
-	// Brackets is a checkbox in plain text: "[x]", "[ ]" and "[-]", for
-	// checked, unchecked and mixed.
+	// Brackets is a checkbox in plain text: "[x]" for checked, "[ ]" for
+	// unchecked and "[-]" for mixed.
 	Brackets ToggleLook = iota
-	// Glyphs is a checkbox of box glyphs: "☑", "☐" and "⊟".
+	// Glyphs is a checkbox drawn with single characters: "☑", "☐" and "⊟".
 	Glyphs
-	// Rail is a switch: a dot on a line, "━━━●" while it's on, heavy and in
-	// the tone, and "○───" while it's off, hollow on a thin quiet line.
-	// Without color, it shows its value three ways: where the dot is,
-	// whether it's filled, and how heavy the line is.
+	// Rail is a switch drawn as a dot on a line. While it's on, it's "━━━●",
+	// with a filled dot on a heavy line, in the tone. While it's off, it's
+	// "○───", with a hollow dot on a thin quiet line. Its value shows
+	// without color in three ways: where the dot is, whether the dot is
+	// filled, and how heavy the line is.
 	Rail
-	// HeavyRail is a switch: a dot on a heavy line, "━━━●", in the tone
-	// while it's on, and quiet while it's off.
+	// HeavyRail is a switch drawn as a dot on a heavy line, "━━━●". It's in
+	// the tone while it's on, and quiet while it's off.
 	HeavyRail
-	// Dots is a switch: a dot on a dotted line, "···●", in the tone while
-	// it's on, and quiet while it's off.
+	// Dots is a switch drawn as a dot on a dotted line, "···●". It's in the
+	// tone while it's on, and quiet while it's off.
 	Dots
-	// Square is a switch: a square that slides between brackets, "[  ■]",
-	// in the tone while it's on.
+	// Square is a switch drawn as a square that slides between brackets,
+	// "[  ■]". It's in the tone while it's on.
 	Square
-	// Round is a switch: a dot that slides between parentheses, "(  ●)",
-	// in the tone while it's on.
+	// Round is a switch drawn as a dot that slides between parentheses,
+	// "(  ●)". It's in the tone while it's on.
 	Round
-	// OnOff is a switch: a word in a well, "ON" on the tone's fill to the
-	// right while it's on, and "OFF" to the left while it's off.
+	// OnOff is a switch drawn as a word on a soft fill, called the well.
+	// While it's on, "ON" is at the right, on the tone's fill. While it's
+	// off, "OFF" is at the left.
 	OnOff
 )
 
@@ -77,97 +80,108 @@ func ToggleLooks() []ToggleLook {
 	return []ToggleLook{Brackets, Glyphs, Rail, HeavyRail, Dots, Square, Round, OnOff}
 }
 
-// ToggleStyles is how a [Toggle] looks: as a checkbox or a switch, in a
-// tone, from [ToggleStylesFor].
+// ToggleStyles holds how a [Toggle] looks, as a checkbox or a switch. Make
+// one for a look and a tone with [ToggleStylesFor].
 type ToggleStyles struct {
 	// Look is how the toggle shows its value.
 	Look ToggleLook
 
-	// On, Off and Mixed show each value: a checkbox's mark, such as "[x]",
-	// "[ ]" and "[-]", the narrower padded to the width of the widest; a
-	// switch's knob, one cell wide, such as "●", "○" and "◐"; or the words
-	// of [OnOff], such as "ON" and "OFF".
+	// On, Off and Mixed are what's drawn for each value:
+	//
+	//   - For a checkbox, they are its marks, for example "[x]", "[ ]" and
+	//     "[-]". Narrower marks are padded to the width of the widest.
+	//   - For a switch, they are its knob, one cell wide, for example "●",
+	//     "○" and "◐".
+	//   - For [OnOff], they are its words, for example "ON" and "OFF".
 	On, Off, Mixed string
 
-	// Open and Close are the ends of a switch, such as "[" and "]", in
-	// Bracket. Empty is none.
+	// Open and Close are the ends of a switch, for example "[" and "]",
+	// drawn in Bracket. Empty draws none.
 	Open, Close string
 	Bracket     lipgloss.Style
-	// RailOn is each cell of a switch's rail, under the knob, while it's
-	// on, such as "━", and RailOff while it's off or mixed, such as "─".
-	// Each is one cell wide.
+	// RailOn and RailOff are the character that fills a switch's rail, for
+	// example "━" and "─". Each is one cell wide. RailOn is drawn behind the
+	// knob while the switch is on. RailOff is drawn everywhere else.
 	RailOn, RailOff string
-	// Width is how many cells a switch's rail is, the knob's among them, or
-	// for [OnOff], how many cells its word slides across.
+	// Width is how many cells wide a switch's rail is, including the knob.
+	// For [OnOff], it's how many cells the word slides across.
 	Width int
 
-	// MarkOn, MarkOff and MarkMixed are a checkbox's mark, or a switch's
-	// rail, for each value, and MarkHover one that's unchecked under the
-	// pointer. MarkDisabled is any value of one that can't be changed.
+	// MarkOn, MarkOff and MarkMixed are the style of a checkbox's mark, or
+	// of a switch's rail, for each value. MarkHover replaces MarkOff under
+	// the pointer. MarkDisabled replaces all of them if the toggle can't
+	// be changed.
 	MarkOn, MarkOff, MarkMixed, MarkHover, MarkDisabled lipgloss.Style
-	// KnobOn and KnobOff are a switch's knob, or the word of [OnOff], on
-	// and otherwise, drawn onto the rail, KnobHover one that's off under the
-	// pointer, and KnobDisabled one that can't be changed.
+	// KnobOn and KnobOff are the style of a switch's knob, or of the word of
+	// [OnOff], drawn onto the rail. KnobOff is also used while the switch is
+	// mixed. KnobHover replaces KnobOff under the pointer, but only while
+	// the switch is off. KnobDisabled replaces all of them if the toggle
+	// can't be changed.
 	KnobOn, KnobOff, KnobHover, KnobDisabled lipgloss.Style
 
-	// Label is the label, LabelFocused while the toggle has the keyboard's
-	// focus, and LabelDisabled while its status keeps it from being
-	// changed: struck through, which a disabled toggle's isn't. Without a
-	// label, the focus shows on the mark, or the switch: underlined, or
-	// italic where it's in reverse video.
+	// Label is the style of the label, and LabelFocused of the label while
+	// the toggle has the keyboard's focus. LabelDisabled is used while the
+	// toggle's status keeps it from being changed, and is struck through. A
+	// disabled toggle uses it without the strikethrough.
+	//
+	// Without a label, the focus shows on the mark or the switch:
+	// underlined, or italic where it's in reverse video.
 	Label, LabelFocused, LabelDisabled lipgloss.Style
-	// Detail is what's under the label, and DetailDisabled that of a toggle
-	// that can't be changed.
+	// Detail is the style of the detail under the label, and DetailDisabled
+	// of the detail of a toggle that can't be changed.
 	Detail, DetailDisabled lipgloss.Style
 
 	// Gap is how many cells there are between the mark and the label.
 	Gap int
 
-	// Slide is how a switch's knob moves to its value: [style.Theme.Motion]
-	// of [style.MotionChange], which may move. Zero, as when motion is
-	// turned off or reduced, is at once.
+	// Slide is how a switch's knob moves to its value. By default it's the
+	// theme's [style.MotionChange] transition (see [style.Theme.Motion]), if
+	// that transition may move. Zero moves the knob at once, and is used
+	// when motion is reduced or off.
 	Slide style.Transition
 
-	// Marks is how a [Toggle.Status] marks the toggle: its mark before the
-	// label, dimmed where the status is, and why it can't be changed in its
-	// tooltip.
+	// Marks holds how a [Toggle.Status] marks the toggle: the mark before
+	// its label, and whether the toggle is dimmed.
 	Marks feedback.Styles
 }
 
-// DefaultCheckboxStyles returns [Brackets] in the [style.Primary] tone, on
-// sc.
+// DefaultCheckboxStyles returns the styles of [Brackets] in the
+// [style.Primary] tone, on sc.
 func DefaultCheckboxStyles(sc style.Scope) ToggleStyles {
 	return ToggleStylesFor(sc, Brackets, style.Primary)
 }
 
-// DefaultSwitchStyles returns a [Rail] in the [style.Primary] tone, on sc.
+// DefaultSwitchStyles returns the styles of a [Rail] in the [style.Primary]
+// tone, on sc.
 func DefaultSwitchStyles(sc style.Scope) ToggleStyles {
 	return ToggleStylesFor(sc, Rail, style.Primary)
 }
 
-// ToggleStylesFor returns a toggle drawn as look, on sc, in tone t:
+// ToggleStylesFor returns the styles of a toggle drawn as look, on sc, in
+// tone t:
 //
-//   - A checkbox, [Brackets] or [Glyphs], marks checked and mixed in the
-//     tone, in bold, and unchecked muted, which takes the tone under the
-//     pointer.
-//   - A switch that slides a knob along a rail, [Rail], [HeavyRail],
-//     [Dots], [Square] and [Round], draws its rail and its knob in the
-//     tone while it's on, and the rail in the quiet line and the knob muted
-//     otherwise, the knob taking the tone under the pointer. Its ends are
-//     in the quiet line. None of them needs a fill, so each looks the same
-//     at any depth.
-//   - [OnOff] is a well of the neutral soft fill, "ON" on the tone's solid
-//     fill while it's on, and "OFF" muted on the well while it's off; where
-//     the well doesn't show apart from sc, as with 16 colors, it's between
-//     brackets.
+//   - A checkbox, [Brackets] or [Glyphs], draws its checked and mixed marks
+//     in bold in the tone. Its unchecked mark is muted, and takes the tone
+//     under the pointer.
+//   - A switch with a knob on a rail, [Rail], [HeavyRail], [Dots], [Square]
+//     or [Round], draws both in the tone while it's on. Otherwise the rail
+//     is in the quiet line's color and the knob is muted, and while it's off
+//     the knob takes the tone under the pointer. The switch's ends are in
+//     the quiet line's color. None of these looks needs a fill, so each
+//     looks the same at any color depth.
+//   - [OnOff] is a well of the neutral soft fill. While it's on, "ON" is on
+//     the tone's solid fill. While it's off, "OFF" is muted on the well.
+//     Where the well doesn't show apart from sc, as with 16 colors, the
+//     switch is between brackets instead.
 //
-// A switch's knob slides as [style.MotionChange] moves: with motion
-// reduced or off, it moves at once. Where colors can't show, the value is
-// still set apart: by the mark, or by where the knob is.
+// A switch's knob slides using the [style.MotionChange] transition. With
+// motion reduced or off, it moves at once. Where colors can't show, the mark
+// or the position of the knob still tells the values apart.
 //
-// The keyboard's focus underlines the label, as [style.Scope.Tone] shows
-// it. A toggle whose status keeps it from being changed is subtle, its
-// label struck through, so neither is shown by color alone.
+// Neither the focus nor a status that prevents changes is shown by color
+// alone. The keyboard's focus underlines the label, as [style.Scope.Tone]
+// shows it. A toggle whose status keeps it from being changed is subtle,
+// with its label struck through.
 func ToggleStylesFor(sc style.Scope, look ToggleLook, t style.Tone) ToggleStyles {
 	text, muted, subtle, line := sc.Text(), sc.Muted(), sc.Subtle(), sc.Line()
 	tone := sc.ToneText(t)
@@ -201,7 +215,8 @@ func ToggleStylesFor(sc style.Scope, look ToggleLook, t style.Tone) ToggleStyles
 		return s
 	}
 
-	// A knob on a rail: in the tone while it's on, and quiet otherwise.
+	// A knob on a rail is in the tone while the switch is on, and
+	// quiet otherwise.
 	s.MarkOn, s.MarkOff, s.MarkMixed, s.MarkHover, s.MarkDisabled = tone, line, line, line, subtle
 	s.KnobOn, s.KnobOff, s.KnobHover, s.KnobDisabled = tone.Bold(true), muted, tone, subtle
 	s.On, s.Off, s.Mixed = "●", "●", "●"
@@ -226,15 +241,15 @@ func ToggleStylesFor(sc style.Scope, look ToggleLook, t style.Tone) ToggleStyles
 	return s
 }
 
-// onOff makes s an [OnOff] switch, on sc, in tone t.
+// onOff sets the styles of an [OnOff] switch, on sc, in tone t.
 func (s *ToggleStyles) onOff(sc style.Scope, t style.Tone) {
 	muted := sc.Muted()
 	s.On, s.Off, s.Mixed = "ON", "OFF", "–"
 	s.Width = 1
-	// The well doesn't change with the value: the word does.
+	// The well looks the same for every value. Only the word changes.
 	well := sc.Tone(style.Neutral, style.Soft, style.Idle)
 	if !sc.SoftShaded(style.Neutral, style.Idle) {
-		// No well shows: brackets stand in for it.
+		// The well wouldn't show, so draw brackets instead of it.
 		well = lipgloss.NewStyle()
 		s.Open, s.Close = "[", "]"
 	}
@@ -245,13 +260,14 @@ func (s *ToggleStyles) onOff(sc style.Scope, t style.Tone) {
 	s.KnobDisabled = sc.Subtle()
 }
 
-// wordWidth is the width of [OnOff]'s word: its widest, with a cell before
-// it.
+// wordWidth returns the width of [OnOff]'s word: that of its widest word,
+// and one more cell before it.
 func (s *ToggleStyles) wordWidth() int {
 	return max(ansi.StringWidth(s.On), ansi.StringWidth(s.Off), ansi.StringWidth(s.Mixed)) + 1
 }
 
-// markWidth is how wide a toggle's mark is, or its switch, ends and all.
+// markWidth returns the width of a checkbox's mark, or of a switch including
+// its ends.
 func (s *ToggleStyles) markWidth() int {
 	if !s.Look.Switch() {
 		return max(ansi.StringWidth(s.On), ansi.StringWidth(s.Off), ansi.StringWidth(s.Mixed))

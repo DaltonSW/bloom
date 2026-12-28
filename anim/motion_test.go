@@ -9,8 +9,9 @@ import (
 	"time"
 )
 
-// setMotion sets the motion until the test ends. Motion is global, so tests
-// using this do not call t.Parallel, and run while the ones that do wait.
+// setMotion sets the motion level until the test ends. The level is global,
+// so tests that use setMotion do not call t.Parallel. Parallel tests wait
+// while they run.
 func setMotion(t *testing.T, l MotionLevel) {
 	t.Helper()
 	prev := Motion()
@@ -78,7 +79,7 @@ func TestMotionOffSequence(t *testing.T) {
 		t.Fatalf("played to %v, animating %v, command %v", s.Float(), s.Animating(), cmd != nil)
 	}
 
-	// Holds still keep time, so a step after one happens when it was due.
+	// Holds still take time, so a step after a hold happens when it was due.
 	s = NewSequence(0, To(1), Hold(time.Second), To(0)).With(Clock(c.Now))
 	if cmd := s.Play(); cmd == nil || s.Step() != 1 || s.Float() != 1 {
 		t.Fatalf("hold: step %d at %v, command %v", s.Step(), s.Float(), cmd != nil)

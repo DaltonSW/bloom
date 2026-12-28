@@ -13,32 +13,36 @@ import (
 )
 
 // Sanitize returns s with only its text, tabs, line breaks, styles, and
-// hyperlinks, for text from outside the program, such as a log or a file,
-// that could hold any escape sequence. Parsing a string drops most
-// sequences other than styles and hyperlinks already, but keeps APC, DCS,
-// SOS, and PM commands in its cells, to be written to the terminal as they
-// are, as images drawn with the Kitty graphics protocol or sixel are, which
-// is safe only for what the program made itself. Sanitize takes those out
-// too, along with C1 control characters and bytes that are not UTF-8,
-// which a terminal may read as the start of one. A string with nothing to
-// take out is returned as it is.
+// hyperlinks. Use it for text from outside the program, such as a log or a
+// file, which could hold any escape sequence. A string with nothing to take
+// out is returned as it is.
+//
+// Parsing a string already drops most sequences other than styles and
+// hyperlinks. It keeps APC, DCS, SOS, and PM commands in its cells, however,
+// and those are written to the terminal unchanged. Images drawn with sixel or
+// the Kitty graphics protocol depend on that, but it is safe only for what
+// the program made itself. Sanitize takes those commands out too.
+//
+// It also takes out C1 control characters and bytes that are not UTF-8,
+// because a terminal may read them as the start of a command.
 func Sanitize(s string) string {
 	for !clean(s) {
 		t := strip(s)
 		if t == s {
 			break
 		}
-		// Taking a sequence out can join what was around it into another,
-		// so the result is looked at again.
+		// Taking a sequence out can join the text around it into another
+		// sequence, so check the result again.
 		s = t
 	}
 	return s
 }
 
-// clean reports whether s has nothing for [strip] to take out, looking at
-// each byte once without decoding sequences. Only text, tabs, line breaks,
-// styles in their plainest form, and hyperlinks without escapes or bytes
-// past ASCII in them are taken as clean; anything else is left for strip.
+// clean reports whether s has nothing for [strip] to take out. It looks at
+// each byte once, without decoding sequences. It accepts only text, tabs,
+// line breaks, styles in their plainest form, and hyperlinks of printable
+// ASCII. It reports false for anything else, and leaves that for strip
+// to decide.
 func clean(s string) bool {
 	for i := 0; i < len(s); {
 		switch c := s[i]; {
@@ -61,9 +65,10 @@ func clean(s string) bool {
 	return true
 }
 
-// cleanSeq returns the index past the sequence at s[i], an ESC, if it is a
-// style (SGR) of only numbers and separators or a hyperlink (OSC 8) of only
-// printable ASCII, and -1 otherwise.
+// cleanSeq returns the index past the sequence that starts at s[i], which
+// must be an ESC. It accepts a style (SGR) of only numbers and separators,
+// and a hyperlink (OSC 8) of only printable ASCII. For any other sequence it
+// returns -1.
 func cleanSeq(s string, i int) int {
 	switch {
 	case strings.HasPrefix(s[i:], "\x1b[") && !escape.Overflows(s[i:]):
@@ -81,8 +86,9 @@ func cleanSeq(s string, i int) int {
 }
 
 // strip returns s with only its text, tabs, line breaks, styles, and
-// hyperlinks, decoded as the canvas decodes s when it parses it. It decodes
-// without a parser, which a sequence with too many parameters makes panic.
+// hyperlinks. It decodes s as the canvas does when it parses s, but without a
+// parser, because a parser can't hold every parameter of a very long
+// sequence.
 func strip(s string) string {
 	var out strings.Builder
 	out.Grow(len(s))
@@ -99,11 +105,11 @@ func strip(s string) string {
 		case isSGR(seq), isLink(seq), seq == "\t", seq == "\n", seq == "\r":
 			out.WriteString(seq)
 		case width > 0, seq != "" && seq[0] >= 0xc0:
-			// A glyph, or one that takes no cells, such as a combining mark
-			// parted from the glyph before it by a sequence. Bytes of it that
-			// are not UTF-8, which a terminal could read as one-byte
-			// introducers, are left out, and a glyph of only those is drawn
-			// as U+FFFD, in the cells it takes.
+			// This is a glyph, or one that takes no cells, such as a
+			// combining mark that a sequence separated from the glyph before
+			// it. Bytes that are not UTF-8 are left out, because a terminal
+			// could read them as one-byte introducers. A glyph made of only
+			// such bytes becomes U+FFFD in each of the cells it takes.
 			if !utf8.ValidString(seq) {
 				if seq = strings.ToValidUTF8(seq, ""); seq == "" && width > 0 {
 					seq = strings.Repeat(string(utf8.RuneError), width)

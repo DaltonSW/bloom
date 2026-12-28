@@ -59,7 +59,7 @@ func TestRectRelativeToOrigin(t *testing.T) {
 	now := time.Unix(1, 0)
 	m := New(func() time.Time { return now })
 	frame(m, 100, 10, func() { m.Rect("a", linear, image.Rect(5, 0, 10, 1), image.Pt(5, 0)) })
-	// Its origin moved with it, so it has not moved.
+	// The box's origin moved with it, so the box has not moved.
 	var got image.Rectangle
 	frame(m, 100, 10, func() { got = m.Rect("a", linear, image.Rect(25, 0, 30, 1), image.Pt(25, 0)) })
 	if got != image.Rect(25, 0, 30, 1) || m.Running() {

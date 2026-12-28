@@ -14,12 +14,12 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The frames are steep snapshots, stored in testdata. To rewrite them, run
+// the tests with UPDATE_SNAPSHOTS=true.
 
-// looks draws tabs of st in each state worth drawing: focused, with the
-// pointer over a tab, and with it over a close mark. Tabs that sit on a
-// border are on a box's; tabs laid out down are side by side.
+// looks draws tabs in the styles st twice: focused with the pointer over a
+// tab, and unfocused with the pointer over a close mark. Tabs for a border
+// are drawn on a box's border, and vertical tabs are drawn side by side.
 func looks(st TabsStyles) bloom.Child {
 	focused := NewTabs(sample()...).Styles(st).Select(1)
 	focused.Focus()
@@ -55,8 +55,9 @@ func TestTabsLooks(t *testing.T) {
 	}
 }
 
-// With motion off, the indicator is drawn under the active tab, rather
-// than on a layer that glides, and looks the same.
+// TestTabsStill checks that with motion off, when the indicator is drawn
+// under the active tab rather than on a layer that glides, the tabs look
+// the same.
 func TestTabsStill(t *testing.T) {
 	t.Parallel()
 
@@ -73,7 +74,8 @@ func TestTabsStill(t *testing.T) {
 	}
 }
 
-// A separator between the tabs, as of an editor's files.
+// TestTabsSeparator checks a separator between the tabs, as an editor's
+// files might have.
 func TestTabsSeparator(t *testing.T) {
 	t.Parallel()
 

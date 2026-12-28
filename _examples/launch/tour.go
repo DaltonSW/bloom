@@ -12,16 +12,16 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// tourSteps are what the tour says about each card.
+// tourSteps holds the title and text the tour shows for each card.
 var tourSteps = [...][2]string{
 	{"Traffic", "Requests served each minute, live."},
 	{"Latency", "How long the slowest 5% of requests take."},
 	{"Errors", "Failed requests in the past hour."},
 }
 
-// tourKeys are the tour's bindings. Its layer isn't in the frame while the
-// tour is off, so they can't go on it: they go on the outermost node, as
-// handlers gives them.
+// tourKeys are the tour's bindings. They can't go on the tour's layer,
+// because it isn't in the frame while the tour is off. The model puts them on
+// the outermost node instead, through handlers.
 type tourKeys struct {
 	Next, End key.Binding
 }
@@ -40,7 +40,7 @@ type tour struct {
 	st   styles
 	keys tourKeys
 
-	step     int // the tour step: 0 is off, then 1 for the first card.
+	step     int // 0 while the tour is off, 1 for the first card, and so on
 	presence anim.Presence
 	text     anim.Value
 }
@@ -60,8 +60,8 @@ func (t *tour) end() tea.Cmd {
 	return t.presence.Hide()
 }
 
-// handlers are the tour's bindings, for a node that's there while the tour
-// is off.
+// handlers returns the tour's bindings, for a node that is there even while
+// the tour is off.
 func (t *tour) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(t.keys.Next, t.next),
@@ -69,10 +69,11 @@ func (t *tour) handlers() []key.Handler {
 	}
 }
 
-// Layer is the tour's: a note at the bottom, over a backdrop that leaves
-// only the card it explains lit, which it finds in frame.
+// Layer returns the tour's layer: a note at the bottom, over a backdrop that
+// dims everything but the card the note explains. It finds that card in
+// frame.
 func (t *tour) Layer(frame *bloom.Frame) bloom.LayerNode {
-	// While the last note animates out, it stays on the last card.
+	// While the last note animates out, keep it on the last card.
 	step := min(max(t.step, 1), len(cards))
 	title, text := tourSteps[step-1][0], tourSteps[step-1][1]
 

@@ -13,8 +13,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// screen is s without its styles, the spaces at the ends of its lines
-// trimmed.
+// screen returns s without its styles or the spaces at the ends of
+// its lines.
 func screen(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -23,8 +23,9 @@ func screen(s string) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// click, middle and wheel are the mouse's buttons at x, y: down, then up
-// for a click.
+// click returns a press and a release of the left button at x, y.
+// middle does the same for the middle button, and wheel returns one
+// turn of the wheel.
 func click(x, y int) []tea.Msg {
 	return []tea.Msg{
 		tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft},
@@ -47,7 +48,7 @@ func wheel(x, y int, down bool) tea.Msg {
 	return tea.MouseWheelMsg{X: x, Y: y, Button: b}
 }
 
-// letter is the key of r pressed.
+// letter returns a press of the key for r.
 func letter(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
 
 var (
@@ -60,8 +61,8 @@ var (
 	ctrlW      = tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl}
 )
 
-// depths are the color depths frames are drawn in: a true color theme of
-// its own, the terminal's 16 colors, and none.
+// depths returns the color depths that frames are drawn in: a true color
+// theme with its own colors, the terminal's 16 colors, and no color.
 func depths() map[string]style.Scope {
 	return map[string]style.Scope{
 		"truecolor": style.New(style.Derive(style.Colors{
@@ -72,15 +73,15 @@ func depths() map[string]style.Scope {
 	}
 }
 
-// still is st with motion off, so the indicator is drawn under the active
-// tab, rather than on a layer that glides.
+// still returns st with motion off, so the indicator is drawn under the
+// active tab rather than on a layer that glides.
 func still(st TabsStyles) TabsStyles {
 	st.Glide = style.Transition{}
 	return st
 }
 
-// sample are the tabs the tests switch between: one with a badge, one
-// with changes that's closable, one closable, and one disabled.
+// sample returns the tabs the tests switch between. One has a badge, one is
+// closable and has changes, one is only closable, and one is disabled.
 func sample() []Tab[string] {
 	return []Tab[string]{
 		{Value: "services", Label: "Services"},

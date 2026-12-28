@@ -23,11 +23,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The benchmarks lay out and draw a dashboard on a 200×60 terminal: a
+// The benchmarks lay out and draw a dashboard on a 200×60 terminal. It has a
 // header, a collapsible sidebar of 30 styled items, four stat cards, a
 // scrolled list of 200 rows, a log panel, and a status bar. At 120 frames a
-// second a frame has 8.3ms; the layout engine's share should stay a small
-// part of that, leaving the rest to the application.
+// second, a frame has 8.3ms. The layout engine should take only a small part
+// of that, and leave the rest to the application.
 
 const benchW, benchH = 200, 60
 
@@ -41,8 +41,8 @@ var (
 	benchSelected = lipgloss.NewStyle().Foreground(lipgloss.Color("#ffffff")).Background(lipgloss.Color("#005f87")).Bold(true)
 	benchHeader   = lipgloss.NewStyle().Foreground(lipgloss.Color("#000000")).Background(lipgloss.Color("#87afd7")).Bold(true)
 	benchList     = benchListView()
-	// benchItemIDs are the sidebar items' IDs, made once, as an
-	// application's constants would be.
+	// benchItemIDs are the IDs of the sidebar's items. They are made once,
+	// like an application's constants.
 	benchItemIDs = func() []ID {
 		ids := make([]ID, 30)
 		for i := range ids {
@@ -68,8 +68,8 @@ func benchLog(frame int) benchView {
 	return benchView{s: b.String()}
 }
 
-// benchTree builds the dashboard for a frame: selected picks the sidebar
-// item, frame changes the log, and dialog, when not negative, is the
+// benchTree builds the dashboard for a frame. selected picks the sidebar
+// item, and frame changes the log. If dialog is not negative, it is the
 // progress of a dialog fading in over a dimmed backdrop.
 func benchTree(selected, frame int, dialog float64) Child {
 	items := make([]Child, 0, 31)
@@ -129,8 +129,8 @@ func BenchmarkSolve(b *testing.B) {
 	}
 }
 
-// BenchmarkRenderUnchanged draws the same frame over and over, which is
-// laid out but not composited again.
+// BenchmarkRenderUnchanged draws the same frame repeatedly. The frame is
+// laid out each time, but not composited again.
 func BenchmarkRenderUnchanged(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	tree := benchTree(3, 0, -1)
@@ -141,7 +141,7 @@ func BenchmarkRenderUnchanged(b *testing.B) {
 }
 
 // BenchmarkRenderChanged draws a frame where the selection, the scroll, the
-// log, and the status bar change every time, as when a key is held down.
+// log, and the status bar change every time, like when a key is held down.
 func BenchmarkRenderChanged(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	b.ReportAllocs()
@@ -191,9 +191,9 @@ func BenchmarkRenderReflow(b *testing.B) {
 	}
 }
 
-// BenchmarkRenderMoving draws three panes trading places at 200×60, flying
-// over with fx.Fly, a turn every half second, so that every frame has panes
-// in flight.
+// BenchmarkRenderMoving draws three panes trading places at 200×60 with
+// fx.Fly. They trade places every half second and take a second to move, so
+// every frame has panes in flight.
 func BenchmarkRenderMoving(b *testing.B) {
 	now := time.Unix(1, 0)
 	r := New(WithClock(func() time.Time { return now }))
@@ -218,9 +218,9 @@ func BenchmarkRenderMoving(b *testing.B) {
 	}
 }
 
-// BenchmarkRenderWrappedText scrolls a text of ten thousand lines, styled
-// and not, wrapped to fit, which is measured once rather than wrapped every
-// frame.
+// BenchmarkRenderWrappedText scrolls a wrapped text of ten thousand lines,
+// styled and unstyled. The text should be wrapped and measured once, not on
+// every frame.
 func BenchmarkRenderWrappedText(b *testing.B) {
 	lines := make([]string, 10_000)
 	for i := range lines {
@@ -241,8 +241,8 @@ func BenchmarkRenderWrappedText(b *testing.B) {
 			}
 		})
 	}
-	// A row that measures the text at its own width and at what is left
-	// beside a sidebar, both of which are kept.
+	// The row measures the text at its own width, and at the width left
+	// beside a sidebar. Both measurements should be kept.
 	b.Run("unstyled beside", func(b *testing.B) {
 		r := New(WithColors(color.White, color.Black))
 		b.ReportAllocs()
@@ -252,9 +252,10 @@ func BenchmarkRenderWrappedText(b *testing.B) {
 	})
 }
 
-// The viewport benchmarks draw a buffer of log lines, styled, of mixed
-// lengths, in a bordered viewport filling a 200×60 terminal, with line
-// numbers. Their cost should not grow with the lines in the buffer.
+// The viewport benchmarks draw a buffer of styled log lines of mixed
+// lengths, in a bordered viewport that fills a 200×60 terminal, with line
+// numbers. Their cost should not grow with the number of lines in the
+// buffer.
 
 const benchLines = 1_000_000
 
@@ -299,9 +300,9 @@ func BenchmarkViewportScroll(b *testing.B) {
 }
 
 // BenchmarkViewportSelectAll selects all of the lines and scrolls through
-// them, three rows a frame, as BenchmarkViewportScroll does, which it should
-// cost about as much as, with the selection drawn over the rows in sight,
-// for a thousand lines and a million alike.
+// them, three rows a frame. The selection is drawn over the rows in sight.
+// It should cost about as much as BenchmarkViewportScroll, for a thousand
+// lines and for a million.
 func BenchmarkViewportSelectAll(b *testing.B) {
 	for _, n := range []int{1000, benchLines} {
 		b.Run(fmt.Sprintf("lines=%d", n), func(b *testing.B) {
@@ -342,8 +343,8 @@ func BenchmarkViewportScrollWrapped(b *testing.B) {
 	}
 }
 
-// BenchmarkViewportTail appends a line a frame to a million, wrapped at
-// words, and follows the end, as tailing a log does.
+// BenchmarkViewportTail appends one line a frame to a million lines wrapped
+// at words, and follows the end, like tailing a log.
 func BenchmarkViewportTail(b *testing.B) {
 	buf := benchBuffer(b, benchLines)
 	r := New(WithColors(color.White, color.Black))
@@ -355,9 +356,9 @@ func BenchmarkViewportTail(b *testing.B) {
 	}
 }
 
-// BenchmarkViewportResize draws a hundred thousand lines wrapped at words
-// at a width that changes every frame, as when the pane it is in animates
-// open, which wraps every line again.
+// BenchmarkViewportResize draws a hundred thousand lines wrapped at words,
+// at a width that changes every frame. This happens, for example, when the
+// pane around the viewport animates open. Every line must be wrapped again.
 func BenchmarkViewportResize(b *testing.B) {
 	buf := benchBuffer(b, benchLines/10)
 	r := New(WithColors(color.White, color.Black))
@@ -367,8 +368,8 @@ func BenchmarkViewportResize(b *testing.B) {
 	}
 }
 
-// BenchmarkViewportSetContent replaces a million lines with SetContent and
-// draws the first frame of them.
+// BenchmarkViewportSetContent replaces a million lines with SetContent, and
+// draws the first frame that shows them.
 func BenchmarkViewportSetContent(b *testing.B) {
 	benchBuffer(b, 0)
 	s := strings.Join(benchLogLines, "\n")
@@ -381,16 +382,17 @@ func BenchmarkViewportSetContent(b *testing.B) {
 	}
 }
 
-// The edit benchmarks change a buffer of a million styled log lines,
-// drawn in a viewport, wrapped at words, before they start, so that what
-// the buffer keeps of its lines is kept as it changes. Each edit is
-// followed by the widths and rows a viewport asks for, which an edit keeps
-// rather than works out again. Their cost should not grow with the lines
-// in the buffer.
+// The edit benchmarks change a buffer of a million styled log lines. The
+// buffer is drawn once before they start, in a viewport wrapped at words, so
+// that it holds what it works out about its lines.
+//
+// After each edit, the benchmark asks for the widths and rows that a
+// viewport needs. The buffer should keep these through an edit, not work
+// them all out again, so the cost should not grow with the number of lines.
 
-// benchEditBuffer returns a buffer of a million lines, drawn once in a
-// viewport by r, and a function that asks it for what the viewport draws
-// from, its widths and rows.
+// benchEditBuffer returns a buffer of a million lines that r has drawn once
+// in a viewport. It also returns a function that asks the buffer for the
+// widths and rows that the viewport draws from.
 func benchEditBuffer(b *testing.B, r *Root) (buf *Buffer, index func()) {
 	b.Helper()
 	buf = benchBuffer(b, benchLines)
@@ -399,19 +401,20 @@ func benchEditBuffer(b *testing.B, r *Root) (buf *Buffer, index func()) {
 	return buf, func() { buf.s.Index(ansi.GraphemeWidth, linebuf.Words, v.Width) }
 }
 
-// benchPair returns two capital letters for edit i, which change the text
-// they replace but for one edit in hundreds of those to the same place.
+// benchPair returns two capital letters for edit i. They differ from the
+// text they replace, except in one of several hundred edits at the same
+// place.
 func benchPair(i int) string {
 	return string([]byte{byte('A' + i%26), byte('A' + i/26%26)})
 }
 
-// BenchmarkBufferEdit makes the edits an editor makes to a million lines.
+// BenchmarkBufferEdit makes typical editor edits to a million lines.
 func BenchmarkBufferEdit(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	buf, index := benchEditBuffer(b, r)
 	rng := rand.New(rand.NewPCG(1, 2))
 	b.Run("char", func(b *testing.B) {
-		// A character changed at a line anywhere.
+		// Change characters on a random line.
 		b.ReportAllocs()
 		for i := 0; b.Loop(); i++ {
 			at := Pos{Line: rng.IntN(benchLines), Col: 20}
@@ -420,7 +423,7 @@ func BenchmarkBufferEdit(b *testing.B) {
 		}
 	})
 	b.Run("type", func(b *testing.B) {
-		// Characters typed at one place, and taken back now and then.
+		// Type characters at one place, and delete them every 64 edits.
 		at := Pos{Line: benchLines / 2, Col: 30}
 		b.ReportAllocs()
 		for i := 0; b.Loop(); i++ {
@@ -434,7 +437,7 @@ func BenchmarkBufferEdit(b *testing.B) {
 		}
 	})
 	b.Run("line", func(b *testing.B) {
-		// A line put in anywhere, and one taken out anywhere.
+		// Insert a line at a random place, and delete another random line.
 		line := benchLogLine(7) + "\n"
 		b.ReportAllocs()
 		for b.Loop() {
@@ -445,7 +448,8 @@ func BenchmarkBufferEdit(b *testing.B) {
 		}
 	})
 	b.Run("half", func(b *testing.B) {
-		// Half of the lines taken out at once, from a snapshot of all.
+		// Delete half of the lines at once, after restoring all of them from
+		// a snapshot.
 		all := buf.Snapshot()
 		b.ReportAllocs()
 		for b.Loop() {
@@ -456,7 +460,7 @@ func BenchmarkBufferEdit(b *testing.B) {
 		buf.Restore(all)
 	})
 	b.Run("snapshot", func(b *testing.B) {
-		// A snapshot taken before each change, as for undo.
+		// Take a snapshot before each change, as an editor does for undo.
 		b.ReportAllocs()
 		for i := 0; b.Loop(); i++ {
 			buf.Snapshot()
@@ -467,10 +471,9 @@ func BenchmarkBufferEdit(b *testing.B) {
 	})
 }
 
-// BenchmarkViewportEdit changes a character of a line in sight of a
-// million lines, and draws the frame, scrolled three rows further each
-// time, as BenchmarkViewportScroll draws it, which it should cost about as
-// much as.
+// BenchmarkViewportEdit changes a character on a line in sight of a million
+// lines, and draws the frame scrolled three rows further each time. It
+// should cost about as much as BenchmarkViewportScroll.
 func BenchmarkViewportEdit(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	buf, _ := benchEditBuffer(b, r)
@@ -482,9 +485,9 @@ func BenchmarkViewportEdit(b *testing.B) {
 	}
 }
 
-// BenchmarkViewportRestore changes a character of a line in sight of a
-// million lines, puts them back to a snapshot taken before, as undo does,
-// and draws the frame, as BenchmarkViewportEdit does.
+// BenchmarkViewportRestore is like BenchmarkViewportEdit, but restores a
+// snapshot taken before the change, like undo does, and then draws the
+// frame.
 func BenchmarkViewportRestore(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	buf, _ := benchEditBuffer(b, r)
@@ -498,11 +501,11 @@ func BenchmarkViewportRestore(b *testing.B) {
 	}
 }
 
-// BenchmarkViewportCaret types a character at the caret of a viewport of a
-// million lines, moves the caret three rows down, keeping its column, keeps
-// it in sight, and draws the frame with the terminal cursor at it, as an
-// editor does for each key, which it should cost about as much as
-// BenchmarkViewportEdit.
+// BenchmarkViewportCaret does what an editor does for each key, in a
+// viewport of a million lines. It types a character at the caret, moves the
+// caret three rows down in the same column, and scrolls to keep the caret in
+// sight. It then draws the frame with the terminal cursor at the caret. It
+// should cost about as much as BenchmarkViewportEdit.
 func BenchmarkViewportCaret(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	buf, _ := benchEditBuffer(b, r)
@@ -527,8 +530,8 @@ func BenchmarkViewportCaret(b *testing.B) {
 	}
 }
 
-// benchListItems are the rows of BenchmarkListSelection's list, made once so
-// that building an item costs no formatting.
+// benchListItems are the rows of BenchmarkListSelection's list. They are
+// made once, so that building an item involves no formatting.
 var benchListItems = func() []string {
 	rows := make([]string, 1000)
 	for i := range rows {
@@ -538,21 +541,23 @@ var benchListItems = func() []string {
 }()
 
 // BenchmarkListSelection scrolls a selectable list of a million items back
-// and forth a row a frame, with nothing selected, and with selections that
-// highlight about the same rows two ways: from an item in sight, and from
-// one scrolled away far above, to the same item in sight; and over all the
-// rows in sight, from items in sight, and with all of it selected. An end
-// scrolled away, or a million items selected, should cost about what the
-// same rows selected in sight do, since a frame builds only the items in
-// sight.
+// and forth, one row a frame. It compares these cases:
+//
+//   - nothing is selected
+//   - some rows in sight are selected, from an item in sight ("in-view") or
+//     from one scrolled out of sight ("anchor-off")
+//   - all rows in sight are selected, from items in sight ("view-all") or by
+//     selecting the whole list ("all")
+//
+// The two cases of a pair should cost about the same, because a frame builds
+// only the items in sight.
 func BenchmarkListSelection(b *testing.B) {
 	const count, first = 1_000_000, 500_005
 	item := func(i int) Child { return Text(benchListItems[i%len(benchListItems)]) }
 	tree := func(offset int) Child {
 		return Box(benchBorder, List(count, item).Offset(offset).ID("list").Selectable())
 	}
-	// drag selects from the cell at x0, y0 to the one at x1, y1 with the list
-	// at offset.
+	// drag selects from cell x0, y0 to cell x1, y1, with the list at offset.
 	drag := func(r *Root, offset, x0, y0, x1, y1 int) {
 		r.ViewSize(benchW, benchH, tree(offset))
 		r.Update(down(x0, y0))
@@ -566,11 +571,13 @@ func BenchmarkListSelection(b *testing.B) {
 		pick func(r *Root)
 	}{
 		{"none", func(*Root) {}},
-		// To column 9 of item 500,029, from the start of item 500,005, which
-		// is in sight, and from item 500,000, which is not.
+		// These end at column 9 of item 500,029. The first starts at item
+		// 500,005, which is in sight, and the second at item 500,000, which
+		// is not.
 		{"in-view", func(r *Root) { drag(r, first, 1, 1, 10, 25) }},
 		{"anchor-off", func(r *Root) { drag(r, first-5, 1, 1, 10, 30) }},
-		// The rows in sight, from item 500,005 to the last, and all of it.
+		// These cover all the rows in sight. The first starts at item
+		// 500,005, and the second selects the whole list.
 		{"view-all", func(r *Root) { drag(r, first, 1, 1, benchW-2, benchH-3) }},
 		{"all", func(r *Root) {
 			r.ViewSize(benchW, benchH, tree(first))
@@ -593,9 +600,9 @@ func BenchmarkListSelection(b *testing.B) {
 	}
 }
 
-// BenchmarkBufferWordAt finds the word at a place in the middle of a line
-// of tens of megabytes, which costs the text around it, rather than the
-// line.
+// BenchmarkBufferWordAt finds the word in the middle of a line of tens of
+// megabytes. The cost should depend on the text around the word, not on the
+// length of the line.
 func BenchmarkBufferWordAt(b *testing.B) {
 	buf := NewBuffer(strings.Repeat("some words-and_more ", 1<<21))
 	mid := Pos{Col: len(buf.Text(0)) / 2}
@@ -609,8 +616,8 @@ func BenchmarkBufferWordAt(b *testing.B) {
 	}
 }
 
-// benchCells are the cells of a table of 60 rows of 5 columns, each too
-// long for its column.
+// benchCells are the cells of a table of 60 rows and 5 columns. Each cell is
+// too long for its column.
 var benchCells = func() [][]string {
 	rows := make([][]string, 60)
 	for y := range rows {
@@ -621,8 +628,8 @@ var benchCells = func() [][]string {
 	return rows
 }()
 
-// benchTable is a table of benchCells, every one of which is cut to fit, with
-// row selected highlighted.
+// benchTable returns a table of benchCells, with row selected highlighted.
+// Every cell is cut to fit.
 func benchTable(selected int) Child {
 	rows := make([]Child, len(benchCells))
 	for y, cells := range benchCells {
@@ -640,8 +647,8 @@ func benchTable(selected int) Child {
 }
 
 // BenchmarkRenderTruncated draws a table of 300 cells cut to fit, with the
-// selection moving every frame, with tooltips off, and on, where each cell
-// cut has a tooltip of its full text.
+// selection moving every frame. It runs with tooltips off and on. With
+// tooltips on, each cut cell has its full text as a tooltip.
 func BenchmarkRenderTruncated(b *testing.B) {
 	for _, tt := range []struct {
 		name string
@@ -661,11 +668,12 @@ func BenchmarkRenderTruncated(b *testing.B) {
 }
 
 // The Drawable benchmarks paint a whole 200×60 terminal from cells kept
-// outside the tree, as a terminal emulator embedded in an application would:
-// a uv.Buffer of half blocks in true color, every cell its own colors.
+// outside the tree, like an application that embeds a terminal emulator. The
+// cells are half blocks in true color in a uv.Buffer, with different colors
+// in every cell.
 
-// benchCellBuffer returns a w×h buffer of half blocks, colored by a
-// gradient shifted by frame.
+// benchCellBuffer returns a w×h buffer of half blocks, colored by a gradient
+// that is shifted by frame.
 func benchCellBuffer(w, h, frame int) *uv.Buffer {
 	buf := uv.NewBuffer(w, h)
 	for y := range h {
@@ -679,11 +687,13 @@ func benchCellBuffer(w, h, frame int) *uv.Buffer {
 	return buf
 }
 
-// BenchmarkRenderDrawable draws a full screen buffer as a Drawable, the same
-// one every frame and a different one every frame, and for comparison, the
-// same cells as a View's string, which bloom parses, and keeps parsed while
-// it is asked for. A changing string is one of more strings than bloom keeps
-// parsed, so each frame parses one.
+// BenchmarkRenderDrawable draws a full screen buffer as a Drawable, with the
+// same buffer every frame and with a different one every frame.
+//
+// For comparison, it draws the same cells as the string of a View. bloom
+// parses such a string, and keeps the result while the string is in use. The
+// changing case cycles through more strings than bloom keeps parsed, so each
+// frame parses one.
 func BenchmarkRenderDrawable(b *testing.B) {
 	bufs := [2]*uv.Buffer{benchCellBuffer(benchW, benchH, 0), benchCellBuffer(benchW, benchH, 1)}
 	strs := make([]benchView, 32)
@@ -709,10 +719,10 @@ func BenchmarkRenderDrawable(b *testing.B) {
 	}
 }
 
-// BenchmarkRenderUnchangedDrawable is BenchmarkRenderUnchanged with a row
-// beneath it holding a small Drawable that doesn't change either. bloom
-// can't tell whether a Drawable would draw the same cells, so the frame is
-// composited again.
+// BenchmarkRenderUnchangedDrawable is BenchmarkRenderUnchanged with an extra
+// row holding a small Drawable that doesn't change either. bloom can't tell
+// whether a Drawable would draw the same cells, so the frame is composited
+// again.
 func BenchmarkRenderUnchangedDrawable(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	tree := Column(Fill(benchTree(3, 0, -1)), Fixed(1, Row(Text("load "), Fixed(20, Drawable(benchCellBuffer(20, 1, 0))))))

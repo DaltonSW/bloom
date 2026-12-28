@@ -14,19 +14,19 @@ import (
 )
 
 const (
-	// minContrast is the least contrast, as WCAG measures it, that a
-	// selected cell's own foreground is kept at against the selection's
+	// minContrast is the lowest contrast, as WCAG measures it, at which a
+	// selected cell keeps its own foreground against the selection's
 	// background.
 	minContrast = 3
-	// selectionTint is how far toward the terminal's default foreground the
-	// default selection background is from its default background.
+	// selectionTint is how far the default selection background is from the
+	// terminal's default background toward its default foreground.
 	selectionTint = 0.3
 )
 
-// Style is how selected cells are drawn, as a style given for it is
-// applied to them: with its foreground and background, those it sets, and
-// its attributes. Without Set, cells get a background between the
-// terminal's default background and foreground.
+// Style is how selected cells are drawn. With Set, a cell takes the
+// foreground and background that are not nil, and the attributes. Without
+// Set, a cell gets a background between the terminal's default background
+// and foreground.
 type Style struct {
 	Set       bool
 	Fg, Bg    color.Color
@@ -35,8 +35,8 @@ type Style struct {
 	Reverse   bool
 }
 
-// NewStyle returns the Style of the cells of style c, or the default one
-// when not set.
+// NewStyle returns the Style that draws selected cells as c, or the default
+// Style when set is false.
 func NewStyle(c uv.Style, set bool) Style {
 	s := Style{Set: set}
 	if !set {
@@ -47,8 +47,8 @@ func NewStyle(c uv.Style, set bool) Style {
 	return s
 }
 
-// Painter draws cells as selected, in Style, in a terminal whose default
-// colors are those of an env, mixing colors with a mixer.
+// Painter draws cells as selected, in Style. Its methods take the default
+// colors of the terminal from an env, and mix colors with a mixer.
 type Painter struct {
 	Style Style
 	memo  readMemo
@@ -79,9 +79,9 @@ func (p *Painter) Highlight(c *uv.Cell, env *canvas.Env, mixer *canvas.Mixer) {
 	p.readable(c, env)
 }
 
-// readable gives cell c the terminal's default foreground or background,
-// whichever reads better, when its own foreground is hard to read on its
-// background.
+// readable replaces the foreground of cell c when it is hard to read on the
+// cell's background. The new foreground is the terminal's default foreground
+// or background, whichever reads better.
 func (p *Painter) readable(c *uv.Cell, env *canvas.Env) {
 	fg, bg := c.Style.Fg, c.Style.Bg
 	if fg == nil {
@@ -110,11 +110,11 @@ func (p *Painter) readable(c *uv.Cell, env *canvas.Env) {
 	}
 }
 
-// readMemo is what [Painter.readable] decided for the colors it was last
-// given, as the cells a selection covers tend to share them, and working out
-// their contrast is slow.
+// readMemo keeps what [Painter.readable] decided for the colors it was last
+// given. Working out contrast is slow, and the cells of a selection tend to
+// share their colors.
 type readMemo struct {
-	key  [4][4]uint32 // the foreground, background, and the terminal's two
+	key  [4][4]uint32 // the cell's foreground and background, then the terminal's
 	swap readSwap
 	ok   bool
 }
@@ -123,7 +123,7 @@ type readMemo struct {
 type readSwap uint8
 
 const (
-	readKeep readSwap = iota // its own
+	readKeep readSwap = iota // the cell's own foreground
 	readFg                   // the terminal's foreground
 	readBg                   // the terminal's background
 )
@@ -133,13 +133,14 @@ func rgbaOf(c color.Color) [4]uint32 {
 	return [4]uint32{r, g, b, a}
 }
 
-// Flash draws cell c, at at, as a band swept across area draws it at t,
-// from 0 to 1, such as over the text just copied: as selected where the
-// band is, fading out to either side. The band runs diagonally, from the
-// top-left of area to its bottom-right.
+// Flash draws cell c, at position at, as part of a band that sweeps
+// diagonally across area, from its top-left to its bottom-right. t is the
+// progress of the sweep, from 0 to 1. A cell under the band is drawn as
+// selected, fading out to either side. It is used for example over text that
+// was just copied.
 func (p *Painter) Flash(c *uv.Cell, at image.Point, t float64, area image.Rectangle, env *canvas.Env, mixer *canvas.Mixer) {
-	// A cell is about twice as tall as it is wide, so a row counts as two
-	// columns for the band to lean at 45 degrees.
+	// A cell is about twice as tall as it is wide. A row therefore counts as
+	// two columns, so that the band leans at 45 degrees.
 	diagonal := func(p image.Point) float64 { return float64(p.X + 2*p.Y) }
 	start, end := diagonal(area.Min), diagonal(area.Max.Sub(image.Pt(1, 1)))
 	width := max((end-start)/4, 4)
@@ -153,7 +154,7 @@ func (p *Painter) Flash(c *uv.Cell, at image.Point, t float64, area image.Rectan
 	if k >= 0.5 {
 		return
 	}
-	// The band's edges blend the background back to the cell's own.
+	// At the band's edges, blend the background back to the cell's own.
 	from, to := plain.Bg, c.Style.Bg
 	if from == nil {
 		from = env.Bg

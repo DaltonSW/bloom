@@ -109,12 +109,9 @@ func TestFocusAll(t *testing.T) {
 	}
 }
 
-// TestFocusSession checks that a session holds until the focus moves, by
-// any of the ways it moves, and that focusing the focused node again, or
-// clearing no focus, doesn't move it.
-// TestFocusVisible checks that a click hides the focus it moves, until a
-// key is pressed, and that a key moving it, or focus set in code after a
-// key, shows it.
+// TestFocusVisible checks that a click hides the focus it moves until a key
+// is pressed. It also checks that the focus shows when a key moves it, or
+// when code sets it after a key press.
 func TestFocusVisible(t *testing.T) {
 	t.Parallel()
 
@@ -130,7 +127,7 @@ func TestFocusVisible(t *testing.T) {
 	if !f.Is("b") || f.Visible() {
 		t.Fatalf("a click focused %q, visible %v", f.Current(), f.Visible())
 	}
-	f.Set("a") // in code, after a click
+	f.Set("a") // set in code, after a click
 	if f.Visible() {
 		t.Fatal("focus set in code after a click shows")
 	}
@@ -145,13 +142,13 @@ func TestFocusVisible(t *testing.T) {
 		t.Fatalf("tab focused %q, visible %v", f.Current(), f.Visible())
 	}
 
-	// A click on nothing that takes focus leaves it as it was.
+	// A click on nothing that takes focus leaves the focus showing.
 	r.ClickAt(9, 0)
 	if !f.Visible() {
 		t.Fatal("a click on nothing hid the focus")
 	}
 
-	// Focus.HandleKey sees keys too.
+	// Focus.HandleKey also makes the focus show.
 	r.ClickAt(0, 0)
 	f.HandleKey(tea.KeyPressMsg{Code: tea.KeyTab}, r.Frame())
 	if !f.Is("b") || !f.Visible() {
@@ -159,16 +156,16 @@ func TestFocusVisible(t *testing.T) {
 	}
 }
 
-// TestFocusVisibleClickHandlers checks that focus the handlers of a click
-// move is hidden as focus the click moves is, whether they run at once or
-// are held back for a double click, and that handlers that leave the focus
-// alone leave it showing.
+// TestFocusVisibleClickHandlers checks that a focus moved by a click's
+// handlers is hidden, like one moved by the click itself. That holds whether
+// the handlers run at once or are held back for a double click. Handlers
+// that don't move the focus leave it showing.
 func TestFocusVisibleClickHandlers(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
 		name    string
-		held    bool // the click waits, as it may be the first of a double click
+		held    bool // the click is held back, because it may be the first of a double click
 		handler func(f *Focus, r *Root) on.Handler
 		want    ID
 		visible bool
@@ -221,6 +218,9 @@ func TestFocusVisibleClickHandlers(t *testing.T) {
 	}
 }
 
+// TestFocusSession checks that a session holds until the focus moves,
+// whichever way it moves. Focusing the focused node again, or clearing the
+// focus when there is none, doesn't move it.
 func TestFocusSession(t *testing.T) {
 	t.Parallel()
 
@@ -272,7 +272,8 @@ func TestFocusSession(t *testing.T) {
 		}
 	}
 
-	// Away and back is a move, though the focus is where it was.
+	// Moving away and back counts as a move, even though the focus ends up
+	// where it was.
 	f.Set("a")
 	s = f.Session()
 	f.Push("dialog")
@@ -282,8 +283,9 @@ func TestFocusSession(t *testing.T) {
 	}
 }
 
-// TestFocusSetScopes checks that a click on a file in another folder can
-// replace the scopes, with Pop then going out through that file's folders.
+// TestFocusSetScopes checks that a click on a file in another folder
+// can replace the scopes, and that Pop then goes out through that
+// file's folders.
 func TestFocusSetScopes(t *testing.T) {
 	t.Parallel()
 
@@ -319,7 +321,7 @@ func TestFocusSetScopes(t *testing.T) {
 		t.Fatalf("the click focused %q in %q, want c1 in in c", f.Current(), f.Scope())
 	}
 
-	// Jumping to the node already focused isn't a move.
+	// Jumping to the node that is already focused isn't a move.
 	s := f.Session()
 	r.ClickAt(0, 4)
 	if !f.Holds(s) {
@@ -340,8 +342,9 @@ func TestFocusSetScopes(t *testing.T) {
 	}
 }
 
-// TestFocusScopes checks that the scopes given and returned are copies, that
-// setting them leaves the focus alone, and that Clear leaves them alone.
+// TestFocusScopes checks that the scopes passed in and returned are copies.
+// It also checks that SetScopes doesn't change the focus, and that Clear
+// doesn't change the scopes.
 func TestFocusScopes(t *testing.T) {
 	t.Parallel()
 
@@ -375,9 +378,9 @@ func TestFocusScopes(t *testing.T) {
 	}
 }
 
-// scrolledForm is fields a to f, one to a row, in a scroll with ID "form"
-// showing from row y, inside the scope "panel", after a field "top" outside
-// it and before "end".
+// scrolledForm returns a form with fields a to f, one per row, in a scroll
+// with ID "form" that shows two rows from row y. The scroll is inside the
+// scope "panel". The field "top" comes before the scope, and "end" after it.
 func scrolledForm(y int) Child {
 	var rows []Child
 	for _, id := range []ID{"a", "b", "c", "d", "e", "f"} {
@@ -390,9 +393,9 @@ func scrolledForm(y int) Child {
 	)
 }
 
-// TestFocusScrolledOut checks that the focus moves to fields a scroll moved
-// out of sight, in their place in the tab order, and that scopes and
-// Within count them.
+// TestFocusScrolledOut checks that the focus moves to fields that a scroll
+// moved out of sight, in their usual place in the tab order. It also checks
+// that scopes and Within include those fields.
 func TestFocusScrolledOut(t *testing.T) {
 	t.Parallel()
 
@@ -428,8 +431,8 @@ func TestFocusScrolledOut(t *testing.T) {
 	}
 }
 
-// TestFrameReveal checks the offsets Reveal gives to bring a node into a
-// scroll's view, from where it was drawn.
+// TestFrameReveal checks the offsets that Reveal returns to bring a node
+// into a scroll's view, starting from where the scroll was drawn.
 func TestFrameReveal(t *testing.T) {
 	t.Parallel()
 
@@ -442,7 +445,7 @@ func TestFrameReveal(t *testing.T) {
 	}{
 		{"c", 2, true}, // in sight already
 		{"d", 2, true},
-		{"e", 3, true}, // below, as little as it can
+		{"e", 3, true}, // below, scrolled as little as possible
 		{"f", 4, true},
 		{"b", 1, true}, // above
 		{"a", 0, true},
@@ -459,15 +462,15 @@ func TestFrameReveal(t *testing.T) {
 		t.Error("Reveal found a scroll in a slot")
 	}
 
-	// Scrolled to where Reveal says, the node is in sight.
+	// After scrolling to the offset from Reveal, the node is in sight.
 	at, _ := r.Frame().Reveal("form", "f")
 	r.Render(10, 5, scrolledForm(at.Y))
 	if rect, ok := r.Frame().Rect("f"); !ok || !rect.In(image.Rect(0, 1, 10, 3)) {
 		t.Fatalf("f is at %v, %v once revealed", rect, ok)
 	}
 
-	// A node taller than the view shows from its top, and one wider, with
-	// X, from its left edge.
+	// A node taller than the view is shown from its top. With X, a node
+	// wider than the view is shown from its left edge.
 	tall := Scroll(Column(Text("x\nx\nx\nx").ID("tall"), Text("y").ID("y")), 1).X(0).ID("s")
 	r.Render(2, 2, tall)
 	at, ok := r.Frame().Reveal("s", "tall")
@@ -479,8 +482,9 @@ func TestFrameReveal(t *testing.T) {
 		t.Fatalf("Reveal(s, wide) = %v, %v; want (0,0)", at, ok)
 	}
 
-	// An outer scroll shows the first two rows of a four-row one, so its
-	// fourth row is two rows past the part in sight.
+	// The outer scroll shows only the first two rows of the four-row inner
+	// one. The inner scroll's fourth row is therefore two rows past the part
+	// in sight.
 	inner := Fixed(4, Scroll(Column(
 		Text("1").ID("1").Focusable(), Text("2").ID("2").Focusable(),
 		Text("3").ID("3").Focusable(), Text("4").ID("4").Focusable(),
@@ -494,8 +498,8 @@ func TestFrameReveal(t *testing.T) {
 		t.Fatalf("Reveal(outer, inner) = %v, %v; want y 0", at, ok)
 	}
 
-	// Wholly out of the outer one's sight, the inner scroll shows its
-	// second row already, wherever the outer one goes.
+	// When the inner scroll is wholly out of the outer one's sight, its own
+	// view already includes its second row, so it doesn't need to scroll.
 	r.Render(10, 1, Fixed(1, Scroll(Column(Text("top"), inner), 0).ID("outer")))
 	if at, ok = r.Frame().Reveal("inner", "2"); !ok || at.Y != 0 {
 		t.Fatalf("Reveal(inner, 2) out of sight = %v, %v; want y 0", at, ok)
@@ -506,9 +510,10 @@ func TestFrameReveal(t *testing.T) {
 	}
 }
 
-// TestFocusScrolledOutNodes checks what the focus finds out of a scroll's
-// sight: a scope wholly out of it, fields drawn through an effect, and not a
-// field that something other than the scroll cuts off.
+// TestFocusScrolledOutNodes checks which nodes out of a scroll's sight the
+// focus can reach. It reaches a scope that is wholly out of sight and fields
+// drawn through an effect, but not a field cut off by something other than
+// the scroll.
 func TestFocusScrolledOutNodes(t *testing.T) {
 	t.Parallel()
 
@@ -543,7 +548,8 @@ func TestFocusScrolledOutNodes(t *testing.T) {
 
 	t.Run("effect", func(t *testing.T) {
 		t.Parallel()
-		// Drawn through an effect, the fields below the view still count.
+		// Fields below the view still count when they are drawn through
+		// an effect.
 		var f Focus
 		r := New(WithFocus(&f))
 		r.Render(10, 2, Fixed(2, Scroll(Transition(1, Column(
@@ -555,7 +561,8 @@ func TestFocusScrolledOutNodes(t *testing.T) {
 			t.Fatalf("tab order through an effect is %v, want %v", got, want)
 		}
 
-		// Like one out of sight outright, c takes no keys of its own.
+		// Like a node out of sight without an effect, c takes no keys of
+		// its own.
 		var used bool
 		x := key.New("test.x", "x", "x")
 		r.Render(10, 2, Fixed(2, Scroll(Transition(1, Column(
@@ -572,9 +579,9 @@ func TestFocusScrolledOutNodes(t *testing.T) {
 
 	t.Run("cut", func(t *testing.T) {
 		t.Parallel()
-		// A one-row list at the top of the scroll's view shows one row of
-		// its two-row item wherever the scroll goes, so the second is cut
-		// off by the list, while c below the view can be scrolled to.
+		// A one-row list at the top of the scroll's view holds a two-row
+		// item. The list always cuts off the item's second row, however far
+		// the scroll moves. c, below the view, can be scrolled to.
 		var f Focus
 		r := New(WithFocus(&f))
 		item := func(int) Child {
@@ -588,7 +595,7 @@ func TestFocusScrolledOutNodes(t *testing.T) {
 			t.Fatalf("tab order past a list's edge is %v, want %v", got, want)
 		}
 
-		// Drawn through an effect, the row is still cut off.
+		// The row is still cut off when it is drawn through an effect.
 		faded := func(i int) Child { return Transition(1, item(i), fx.Fade{}) }
 		r.Render(10, 1, Fixed(1, Scroll(Column(
 			Fixed(1, List(1, faded)),
@@ -601,8 +608,8 @@ func TestFocusScrolledOutNodes(t *testing.T) {
 	})
 }
 
-// TestFocusScrolledOutKeys checks that keys pressed while the focus is out
-// of a scroll's sight go to the nodes it is in.
+// TestFocusScrolledOutKeys checks where keys go while the focused node is
+// out of a scroll's sight: to the nodes around it.
 func TestFocusScrolledOutKeys(t *testing.T) {
 	t.Parallel()
 
@@ -621,9 +628,9 @@ func TestFocusScrolledOutKeys(t *testing.T) {
 	}
 }
 
-// TestFocusScrolledOutHover checks that a node a scroll moves out of sight
-// under the pointer is told the pointer left, as one that leaves the frame
-// is.
+// TestFocusScrolledOutHover checks that a node is told the pointer left when
+// a scroll moves the node out of sight from under it, as when a node leaves
+// the frame.
 func TestFocusScrolledOutHover(t *testing.T) {
 	t.Parallel()
 
@@ -647,9 +654,9 @@ func TestFocusScrolledOutHover(t *testing.T) {
 	}
 }
 
-// TestFocusScrolledOutSelectAll checks that SelectAll doesn't take a node a
-// scroll moved out of sight, which draws none of its text, for the node
-// around it.
+// TestFocusScrolledOutSelectAll checks that SelectAll ignores a node that a
+// scroll moved out of sight, which draws none of its text. It must not
+// select the text of the node around it instead.
 func TestFocusScrolledOutSelectAll(t *testing.T) {
 	t.Parallel()
 
@@ -665,7 +672,7 @@ func TestFocusScrolledOutSelectAll(t *testing.T) {
 }
 
 // TestNewID checks that NewID never returns the same ID twice, even for the
-// same name, and that Sub makes the IDs of parts.
+// same name, and that Sub makes IDs for parts of a node.
 func TestNewID(t *testing.T) {
 	t.Parallel()
 
@@ -744,7 +751,8 @@ func TestFocusHandleKey(t *testing.T) {
 	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, nil); ok {
 		t.Fatal("enter handled without frame")
 	}
-	// Focused, but outside the scope pushed, b can't be pressed.
+	// b is focused, but it is outside the scope pushed, so it can't
+	// be pressed.
 	f.Set("b")
 	f.Push("elsewhere")
 	f.Set("b")
@@ -752,7 +760,8 @@ func TestFocusHandleKey(t *testing.T) {
 		t.Fatal("enter pressed a node outside the scope")
 	}
 
-	// Nor once it is no longer focusable, as a disabled button would be.
+	// It also can't be pressed once it is no longer focusable, like a
+	// disabled button.
 	f.Pop()
 	r.Render(10, 2, Text("b").ID("b").On(on.Press(func() tea.Cmd { pressed++; return nil })))
 	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, r.Frame()); ok || pressed != 2 {
@@ -760,8 +769,8 @@ func TestFocusHandleKey(t *testing.T) {
 	}
 }
 
-// TestFocusPressPasses checks that a key a Press handler passes on with
-// [on.Pass] is left to the program.
+// TestFocusPressPasses checks that a key is left to the program when a Press
+// handler passes it on with [on.Pass].
 func TestFocusPressPasses(t *testing.T) {
 	t.Parallel()
 	var f Focus
@@ -785,8 +794,8 @@ func TestFocusPressPasses(t *testing.T) {
 	}
 }
 
-// TestFocusEveryNode checks that focus moves to node types that could not
-// be focused before every node type was given Focusable.
+// TestFocusEveryNode checks that the focus moves to the node types that got
+// Focusable later than the others.
 func TestFocusEveryNode(t *testing.T) {
 	t.Parallel()
 
@@ -815,22 +824,22 @@ func TestFocusEveryNode(t *testing.T) {
 	}
 }
 
-// TestFocusPicksCursor checks that with a focus, the cursor shown is the
-// one inside the focused node, that one inside a node the focus could move
-// to but has not is never shown, and that cursors the focus has nothing to
-// do with are shown as they are without one.
+// TestFocusPicksCursor checks which cursor is shown when there is a focus.
+// The cursor inside the focused node is shown. A cursor inside another node
+// that can take the focus is never shown. A cursor outside all of these
+// nodes is shown as it would be without a focus.
 func TestFocusPicksCursor(t *testing.T) {
 	t.Parallel()
 
 	panel := lipgloss.NewStyle()
 	cur := tea.NewCursor(2, 0)
 	input := func(id ID) Child {
-		// The cursor's own node has no ID: the box around it is what
-		// takes the focus, as with a Bubbles text input.
+		// The node with the cursor has no ID. The box around it takes the
+		// focus, as with a Bubbles text input.
 		return Box(panel, Text("> "+string(id)).Cursor(cur)).ID(id).Focusable()
 	}
 	viewport := func() Child {
-		// Each test gets its own buffer and range, as they run in parallel.
+		// The tests run in parallel, so each gets its own buffer and range.
 		sel := Range{Anchor: Pos{Col: 1}, Head: Pos{Col: 1}}
 		return Viewport(NewBuffer("text")).Caret(&sel).Cursor(cur).ID("vp").Focusable()
 	}
@@ -870,8 +879,8 @@ func TestFocusPicksCursor(t *testing.T) {
 	}
 }
 
-// TestFocusCursorFollowsClick checks that the cursor moves to the input a
-// click focuses, and that without a focus the cursor drawn last is shown,
+// TestFocusCursorFollowsClick checks that the cursor moves to the input that
+// a click focuses. Without a focus, the cursor drawn last is shown,
 // whichever input the app treats as focused.
 func TestFocusCursorFollowsClick(t *testing.T) {
 	t.Parallel()
@@ -897,9 +906,9 @@ func TestFocusCursorFollowsClick(t *testing.T) {
 	}
 }
 
-// TestFocusCursorUnderEffects checks that moving the focus between cursors
-// inside an effect that has not changed hides or shows each as the effect
-// does, though the frame's cells are kept.
+// TestFocusCursorUnderEffects moves the focus between two cursors inside an
+// effect that does not change. It checks that each cursor is shown or hidden
+// as the effect does it, even though the frame's cells are reused.
 func TestFocusCursorUnderEffects(t *testing.T) {
 	t.Parallel()
 
@@ -923,8 +932,8 @@ func TestFocusCursorUnderEffects(t *testing.T) {
 	}
 }
 
-// TestFocusCoveredCursorGivesWay checks that the focused input's cursor,
-// covered by a layer, gives way to the cursor the layer draws.
+// TestFocusCoveredCursorGivesWay checks that when a layer covers the focused
+// input's cursor, the cursor drawn by the layer is shown instead.
 func TestFocusCoveredCursorGivesWay(t *testing.T) {
 	t.Parallel()
 
@@ -939,8 +948,8 @@ func TestFocusCoveredCursorGivesWay(t *testing.T) {
 	}
 }
 
-// TestFocusLeavingCursor checks that the cursor of an input animating out,
-// which takes no input, is not shown.
+// TestFocusLeavingCursor checks that the cursor of an input that is
+// animating out is not shown, because the input takes no input then.
 func TestFocusLeavingCursor(t *testing.T) {
 	t.Parallel()
 
@@ -959,9 +968,9 @@ func TestFocusLeavingCursor(t *testing.T) {
 }
 
 // TestFocusCursorPickedOnScreen checks that the cursor is picked by where
-// effects and layers leave each one: the focused one, though a layer covers
-// where it was before an effect moved it, and a visible one over the
-// focused one an effect hides.
+// effects and layers leave each one on screen. The focused cursor is shown
+// when an effect moved it out from under a layer. Another visible cursor is
+// shown when an effect hides the focused one.
 func TestFocusCursorPickedOnScreen(t *testing.T) {
 	t.Parallel()
 
@@ -972,8 +981,9 @@ func TestFocusCursorPickedOnScreen(t *testing.T) {
 		want int // the cursor's column
 	}{
 		{
-			// Halfway in from the left, a's cursor at 7 is drawn at 2,
-			// clear of the layer over 6 to 9, which has a cursor at 7.
+			// The slide is halfway in from the left, so a's cursor at 7 is
+			// drawn at 2. That is clear of the layer, which covers 6 to 9
+			// and has a cursor at 7.
 			"moved out from under a layer",
 			Overlay(
 				Transition(0.5, Text("       a").Cursor(tea.NewCursor(7, 0)).ID("a").Focusable(), fx.Slide{From: fx.Left}),
@@ -982,7 +992,7 @@ func TestFocusCursorPickedOnScreen(t *testing.T) {
 			2,
 		},
 		{
-			// The wipe shows the left half, hiding a, at 5.
+			// The wipe shows only the left half, which hides a at column 5.
 			"hidden by an effect beside a free one",
 			Column(
 				Transition(0.5, Row(Fixed(5, Text("")), Fixed(5, Text("a").Cursor(c).ID("a").Focusable())), fx.Wipe{From: fx.Left}),
@@ -1002,8 +1012,8 @@ func TestFocusCursorPickedOnScreen(t *testing.T) {
 		})
 	}
 
-	// Without a focus, the cursor drawn last is the one, so none is shown
-	// while it is covered.
+	// Without a focus, only the cursor drawn last counts, so none is shown
+	// while that one is covered.
 	tree := Overlay(
 		Column(Text("> a").Cursor(tea.NewCursor(2, 0)), Text("> b").Cursor(tea.NewCursor(2, 0))),
 		Layer(Text("over b")).Anchor(Start, End),
@@ -1026,13 +1036,15 @@ func TestContextFocus(t *testing.T) {
 		})
 	}
 	tree := Column(
-		// A part of a node that takes the focus, as a list's rows are, even
-		// in a box between them without an ID.
+		// A part of a node that takes the focus belongs to that node, like
+		// the rows of a list. This holds even through a box between them
+		// that has no ID.
 		Box(lipgloss.NewStyle(), Column(Box(lipgloss.NewStyle(), part("in")).Focusable(), part("in2"))).ID("pane").Focusable(),
-		// One of a node with an ID that can't take the focus is outside it.
+		// A part of a node that has an ID but can't take the focus belongs
+		// to no focus.
 		Box(lipgloss.NewStyle(), part("free")).ID("label"),
-		// One inside another node that can take the focus belongs to the
-		// nearest.
+		// A part inside two nodes that can take the focus belongs to the
+		// nearest one.
 		Box(lipgloss.NewStyle(), Box(lipgloss.NewStyle(), part("inner")).ID("inner").Focusable()).ID("outer").Focusable(),
 	)
 
@@ -1059,7 +1071,7 @@ func TestContextFocus(t *testing.T) {
 		t.Fatalf("inner focused: %v", got)
 	}
 
-	// Without a focus, nothing says.
+	// Without a focus, Focus reports false for ok.
 	Render(20, 6, tree)
 	if got["in"].ok {
 		t.Fatalf("without a focus: %v", got)

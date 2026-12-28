@@ -15,8 +15,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// bannerKeys are the banner's bindings. Its layer isn't in the frame while
-// it's hidden, so they go on the outermost node, as handlers gives them.
+// bannerKeys are the banner's bindings. The banner's layer isn't in the
+// frame while the banner is hidden. The model therefore puts these bindings
+// on the outermost node, from banner.handlers.
 type bannerKeys struct {
 	Show key.Binding
 }
@@ -32,11 +33,11 @@ var _ = key.Register(defaultBannerKeys())
 type banner struct {
 	st       styles
 	keys     bannerKeys
-	presence anim.Presence // the banner, shown for a while
-	alerts   int           // banners shown
+	presence anim.Presence // shows the banner for a while
+	alerts   int           // how many alerts have been shown
 }
 
-// newBanner makes the banner, hidden.
+// newBanner returns the banner, hidden.
 func newBanner() banner {
 	return banner{
 		keys: defaultBannerKeys(),
@@ -48,25 +49,27 @@ func newBanner() banner {
 	}
 }
 
-// setStyles sets the styles the banner is drawn with, of which it keeps a copy.
+// setStyles sets the styles the banner is drawn with. The banner keeps
+// a copy.
 func (b *banner) setStyles(st styles) *banner {
 	b.st = st
 	return b
 }
 
-// show shows the next alert for a while.
+// show shows the next alert for 2.4 seconds.
 func (b *banner) show() tea.Cmd {
 	b.alerts++
 	return b.presence.ShowFor(2400 * time.Millisecond)
 }
 
-// handlers are the banner's bindings, for a node that's there while the
-// banner is hidden.
+// handlers returns the handlers of the banner's bindings. They must go on a
+// node that is there while the banner is hidden.
 func (b *banner) handlers() []key.Handler {
 	return []key.Handler{key.Do(b.keys.Show, b.show)}
 }
 
-// Layer is the banner's layer, with an alert about the stock named name.
+// Layer returns the banner's layer, with an alert about the stock with the
+// given name.
 func (b *banner) Layer(name string) bloom.LayerNode {
 	alert := fmt.Sprintf("◆ Alert %d: %s", b.alerts, name)
 	return bloom.Layer(bloom.Box(b.st.banner, bloom.Text(alert).Style(b.st.alert))).

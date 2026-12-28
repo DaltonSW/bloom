@@ -2,12 +2,12 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package shell is what the petals over a [collection.Model] share around
-// its rows: the filter typed into a line above them, the focus passed on to
-// the rows and the filter, and the frame they're drawn in, with the title,
-// the count of what's selected, the scrollbar, and what shows when there
-// are no rows. A petal keeps its own setters, messages and styles, and
-// passes them on.
+// Package shell is what the petals built on a [collection.Model] share
+// around their rows. It handles the filter typed into a line above the rows,
+// and passes the focus on to the rows and the filter. It also draws the
+// frame around them, with the title, the count of selected items, the
+// scrollbar, and what shows when there are no rows. Each petal keeps its own
+// setters, messages and styles, and passes them on to the shell.
 package shell
 
 import (
@@ -29,49 +29,55 @@ import (
 
 // Keys are a petal's keys for its filter.
 type Keys struct {
-	// Filter opens the filter for typing, Apply closes it, keeping what it
-	// shows, and Clear clears it and closes it.
+	// Filter opens the filter for typing. Apply closes it and keeps what it
+	// shows. Clear clears it and closes it.
 	Filter, Apply, Clear key.Binding
 }
 
-// Styles are what a petal's shell is drawn with, of its own styles.
+// Styles are the parts of a petal's own styles that its shell is drawn with.
 type Styles struct {
-	// Rows are the rows' styles: the scrollbar's, and the room before their
-	// text, which what shows when there are no rows lines up with.
+	// Rows are the rows' styles. The shell takes the scrollbar's styles from
+	// them. It also takes the width of the space before the rows' text, to
+	// line up the text that shows when there are no rows.
 	Rows *collection.Styles
-	// Frame is the box around the petal, and FrameFocused the box while it
-	// has focus, with the title and Count on its top border, if it has one.
+	// Frame is the box around the petal, and FrameFocused is the box while
+	// it has focus. If the box has a top border, the title and the count go
+	// on it.
 	Frame, FrameFocused lipgloss.Style
 	Title, Count        lipgloss.Style
-	// Empty says there are no rows, or that the filter matched none, with
-	// the query in Query, and Hint, under it, what to do about it.
+	// Empty is the style of the text that says there are no rows, or that
+	// the filter matched none. Query is the style of the filter's query in
+	// that text. Hint is the style of the line under it, which says what to
+	// do about it.
 	Empty, Query, Hint lipgloss.Style
 }
 
 // Model is the shell around a petal's rows. Make one with [New].
 type Model struct {
-	// ID is the petal's ID, the ID of its node. Set it with [Model.SetID].
+	// ID is the petal's ID, which is the ID of its node. Set it with
+	// [Model.SetID].
 	ID bloom.ID
-	// Rows are the petal's rows, and Filter the filter's line above them.
+	// Rows are the petal's rows, and Filter is the filter's line above them.
 	Rows   *collection.Model
 	Filter *input.Text
-	// Extra are the program's bindings, after the petal's own.
+	// Extra are the program's bindings, which go after the petal's own.
 	Extra []key.Handler
-	// Selected, when it isn't nil, says how many items are selected, for
-	// the count, in place of how many keys the rows have selected.
+	// Selected, if set, returns how many items are selected, for the count.
+	// Without it, the count is how many keys the rows have selected.
 	Selected func() int
 
-	// Title is the petal's title. Empty is what shows when there are no
-	// items, with EmptyHint under it, and NoMatch before the query when the
-	// filter matches nothing.
+	// Title is the petal's title. Empty is the text that shows when there
+	// are no items, with EmptyHint under it. NoMatch is the text that goes
+	// before the query when the filter matches nothing.
 	Title, Empty, EmptyHint, NoMatch string
 	// NoScrollbar leaves the scrollbar out of the layout.
 	NoScrollbar bool
 
-	// adjust changes the rows' keys before they take them; see AdjustKeys.
+	// adjust changes the rows' keys before the rows get them (see
+	// [Model.AdjustKeys]).
 	adjust func(km *collection.KeyMap)
-	// rowKeys are the rows' keys. typeahead is whether the rows take
-	// letters no key is bound to, while the filter isn't open.
+	// rowKeys are the rows' keys. typeahead is whether the rows take letters
+	// that no key is bound to, while the filter isn't open.
 	rowKeys    key.Keys[collection.KeyMap]
 	mode       collection.SelectionMode
 	typeahead  bool
@@ -83,9 +89,10 @@ type Model struct {
 	suffix     func() string
 }
 
-// New returns the shell around rows, focused, with a filter that / opens,
-// drawn in the styles filterStyles gives; suffix says, while there's a
-// query, how many items it matched.
+// New returns the shell around rows. It starts focused, with a filter that /
+// opens. filterStyles returns the styles of the filter's line. suffix
+// returns the text at the end of that line while there's a query, which says
+// how many items matched.
 func New(rows *collection.Model, filterStyles func(style.Scope) input.Styles, suffix func() string) *Model {
 	s := &Model{
 		Rows:       rows,
@@ -96,7 +103,8 @@ func New(rows *collection.Model, filterStyles func(style.Scope) input.Styles, su
 		focused:    true,
 		suffix:     suffix,
 	}
-	// The filter's enter and esc are the petal's, which apply and clear it.
+	// Turn off the filter's own enter and esc. The petal handles those keys,
+	// to apply and clear the filter.
 	fkm := input.DefaultTextKeyMap()
 	fkm.Submit = fkm.Submit.WithDisabled(true)
 	fkm.Clear = fkm.Clear.WithDisabled(true)
@@ -110,7 +118,8 @@ func New(rows *collection.Model, filterStyles func(style.Scope) input.Styles, su
 	return s
 }
 
-// SetID sets the petal's ID, and those of its rows and its filter under it.
+// SetID sets the petal's ID. It also sets the IDs of its rows and its
+// filter, which are derived from it.
 func (s *Model) SetID(id bloom.ID) {
 	s.ID = id
 	s.Rows.SetID(id.Sub("rows"))
@@ -123,7 +132,7 @@ func (s *Model) RowKeyMap(km collection.KeyMap) {
 	s.applyKeys()
 }
 
-// Rebind has the rows and the filter take their keys from lk.
+// Rebind has the rows and the filter look their keys up in lk by their IDs.
 func (s *Model) Rebind(lk key.Lookup) {
 	s.rowKeys.Use(lk)
 	s.Filter.Rebind(lk)
@@ -137,16 +146,16 @@ func (s *Model) SetSelection(mode collection.SelectionMode) {
 	s.Rows.Selection(mode)
 }
 
-// SetTypeahead sets whether the rows take letters no key is bound to, to
-// move the cursor, while the filter isn't open.
+// SetTypeahead sets whether the rows take letters that no key is bound to,
+// to move the cursor. They do so only while the filter isn't open.
 func (s *Model) SetTypeahead(enabled bool) {
 	s.typeahead = enabled
 	s.applyKeys()
 }
 
-// Hold sets whether the rows and the filter take no keys at all, such as
-// while something in one of the rows takes what's typed, as a cell being
-// edited does.
+// Hold sets whether the rows and the filter stop taking keys. Use it while
+// something in one of the rows takes what's typed, for example a cell being
+// edited.
 func (s *Model) Hold(held bool) {
 	if held != s.held {
 		s.held = held
@@ -154,15 +163,16 @@ func (s *Model) Hold(held bool) {
 	}
 }
 
-// AdjustKeys sets fn to change the rows' keys before they take them, such
-// as to turn off those the petal takes itself.
+// AdjustKeys sets fn to change the rows' keys before the rows get them, for
+// example to turn off keys that the petal handles itself.
 func (s *Model) AdjustKeys(fn func(km *collection.KeyMap)) {
 	s.adjust = fn
 	s.applyKeys()
 }
 
-// applyKeys gives the rows their keys: while the filter is open, only those
-// that don't type, and while they're held, none, as AdjustKeys changes them.
+// applyKeys gives the rows their keys. While the filter is open, they get
+// only the keys that don't type text. While they're held, they get none. The
+// function set with AdjustKeys then changes the result.
 func (s *Model) applyKeys() {
 	km := *s.rowKeys.Get()
 	switch {
@@ -189,20 +199,21 @@ func (s *Model) SetFilterable(enabled bool) {
 	}
 }
 
-// SetFilter filters the rows by query, with the filter's line showing it,
-// without opening it for typing.
+// SetFilter filters the rows by query and shows it in the filter's line,
+// without opening the filter for typing.
 func (s *Model) SetFilter(query string) {
 	s.Filter.SetValue(query)
 	s.setQuery(strings.TrimSpace(query))
 }
 
-// setQuery filters the rows by query, and says how many match.
+// setQuery filters the rows by query, and updates how many match.
 func (s *Model) setQuery(query string) {
 	s.Rows.Filter(query)
 	s.Counted()
 }
 
-// Counted has the filter say, after a query, how many items it matched.
+// Counted updates how many items the filter says it matched, after the
+// query. Call it when the number can have changed.
 func (s *Model) Counted() {
 	suffix := ""
 	if s.query() != "" {
@@ -211,7 +222,7 @@ func (s *Model) Counted() {
 	s.Filter.Suffix(suffix)
 }
 
-// query is the filter's query.
+// query returns the filter's query.
 func (s *Model) query() string { return s.Rows.Query() }
 
 // Filtering reports whether the filter is open for typing.
@@ -235,8 +246,8 @@ func (s *Model) ClearFilter() {
 	}
 }
 
-// setFiltering opens or closes the filter for typing: while it's open, it
-// takes the keys that type, and the rows only those that don't.
+// setFiltering opens or closes the filter for typing. While it's open, it
+// takes the keys that type text, and the rows take only those that don't.
 func (s *Model) setFiltering(open bool) {
 	if open == s.filtering {
 		return
@@ -246,10 +257,13 @@ func (s *Model) setFiltering(open bool) {
 	s.applyKeys()
 }
 
-// focusParts focuses the rows, and the filter while it's open, as the petal
-// is. With the model's focus, they stay focused, and the petal's node,
-// which takes it, decides whether the focus reaches them, as it is laid out
-// (see [bloom.Context.Focus]); with the petal's own, they follow it.
+// focusParts focuses or blurs the rows, and the filter while it's open, to
+// follow the petal.
+//
+// If the petal uses the model's focus, they always stay focused. The petal's
+// node takes the focus, and when they're laid out, that decides whether the
+// focus reaches them (see [bloom.Context.Focus]). If the petal keeps its own
+// focus, they are focused while it is.
 func (s *Model) focusParts() {
 	focused := s.focus != nil || s.focused
 	if focused {
@@ -297,8 +311,8 @@ func (s *Model) Focused() bool {
 	return s.focused
 }
 
-// Handlers are the petal's bindings, for its node: the filter's of k, then
-// own, then the program's.
+// Handlers returns the bindings for the petal's node: the filter's, from k,
+// then own, then the program's.
 func (s *Model) Handlers(k *Keys, own ...key.Handler) []key.Handler {
 	hs := make([]key.Handler, 0, 3+len(own)+len(s.Extra))
 	hs = append(hs,
@@ -314,8 +328,9 @@ func (s *Model) Handlers(k *Keys, own ...key.Handler) []key.Handler {
 	return append(hs, s.Extra...)
 }
 
-// Update handles a message given f, the frame on screen, and reports
-// whether it used it: text the terminal pastes into the open filter.
+// Update handles a message, and reports whether it used it. f is the frame
+// on screen. The only messages it uses are text that the terminal pastes
+// into the open filter.
 func (s *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if s.filtering && s.Focused() {
 		return s.Filter.Update(msg, f)
@@ -323,9 +338,10 @@ func (s *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// HandleKey handles key press k given f, the frame on screen, in the order
-// [bloom.Root.Update] would: the rows, the filter, and the petal's handlers,
-// which hs gives.
+// HandleKey handles key press k, and reports whether it was used. f is the
+// frame on screen. It tries the rows, the filter, and then the petal's
+// handlers, which hs returns. This is the order in which [bloom.Root.Update]
+// would try them.
 func (s *Model) HandleKey(k tea.KeyPressMsg, f *bloom.Frame, hs func() []key.Handler) (tea.Cmd, bool) {
 	if cmd, used := s.Rows.HandleKey(k, f); used {
 		return cmd, true
@@ -338,49 +354,55 @@ func (s *Model) HandleKey(k tea.KeyPressMsg, f *bloom.Frame, hs func() []key.Han
 	return key.Run(k, hs()...)
 }
 
-// Around is what a petal puts around its rows in the shell's frame: lines
-// above them, such as a table's header, and below them, such as its footer,
-// each as wide as the rows, and what shows in place of the rows while there
-// are none.
+// Around is what a petal adds around its rows in the shell's frame. It can
+// add lines above the rows, for example a table's header, and below them,
+// for example its footer. Both are as wide as the rows. It can also replace
+// what shows while there are no rows.
 type Around struct {
-	// Head goes above the rows, HeadLines tall, and Foot below them,
-	// FootLines tall; either shows only when it's at least a line tall.
+	// Head goes above the rows and is HeadLines tall. Foot goes below them
+	// and is FootLines tall. Each shows only when it's at least one line
+	// tall.
 	Head, Foot           bloom.Child
 	HeadLines, FootLines int
-	// Placeholder shows in place of the rows while there are none, rather
-	// than what says there are none, such as a skeleton of rows while
-	// they're read.
+	// Placeholder shows while there are no rows, in place of the text that
+	// says so. An example is a skeleton of rows while the real ones are
+	// being read.
 	Placeholder bloom.Child
-	// Filler goes under the rows, in the room they leave, such as the lines
-	// between a table's columns, carried on down.
+	// Filler goes in the space left under the rows. For example, it can
+	// continue the lines between a table's columns.
 	Filler bloom.Child
-	// Joins, when it isn't nil, joins lines drawn inside the frame to its
-	// border.
+	// Joins, if set, joins lines drawn inside the frame to its border.
 	Joins *Joins
 }
 
 // Joins are the glyphs that join lines drawn inside a frame to its border,
-// and where those lines are. Each goes on a side of the frame with a border,
-// and no padding between it and the lines.
+// and where those lines are. A glyph is drawn only if its side of the frame
+// has a border, with no padding between the border and the lines.
 type Joins struct {
-	// Left and Right go on the left and right borders, where lines run
-	// across: the head's last line, with UnderHead, and the foot's first,
-	// with OverFoot.
+	// Left and Right go on the left and right borders, at lines that run
+	// across the frame. UnderHead is set if the last line of the head is
+	// such a line, and OverFoot if the first line of the foot is.
 	Left, Right         string
 	UnderHead, OverFoot bool
-	// Top goes on the top border, where the lines at Columns, cells from the
-	// rows' left, run down from the head, when it's the first line inside
-	// the frame; Bottom goes on the bottom border, where they run on down
-	// to it, when there's no foot.
+	// Top and Bottom go on the top and bottom borders, at lines that run
+	// down the frame. Columns are where those lines are, in cells from the
+	// left of the rows. Top is drawn only if the head is the first thing
+	// inside the frame. Bottom is drawn only if there is no foot, so that
+	// the lines reach the border.
 	Top, Bottom string
 	Columns     []int
 }
 
-// Layout lays out, in st, the filter's line while it shows, the rows in
-// sight, or what to do when there are none, the title and the count of
-// what's selected, and the scrollbar, in the petal's frame, which has the
-// petal's handlers, hs, and k's Clear, for how to clear the filter, with
-// around around the rows.
+// Layout lays out the petal in its frame, in the styles st. The title and
+// the count of selected items go on the frame's top border, or on a line of
+// their own if it has none. Then come the filter's line while it shows, and
+// the rows in sight, with around's parts around them. When there are no
+// rows, text that says so goes in their place, with what to do about it. The
+// scrollbar goes on the frame's right border, or beside the rows if it has
+// none.
+//
+// hs are the petal's handlers, which go on its node. k gives the key that
+// clears the filter, to tell the user when nothing matches.
 func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler, around Around) bloom.BoxNode {
 	s.Sync()
 	frame := st.Frame
@@ -391,7 +413,7 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 	title, count := s.Title, s.Count()
 
 	parts := make([]bloom.Child, 0, 5)
-	lead := 0 // the lines above the head
+	lead := 0 // how many lines are above the head
 	if !edged && (title != "" || s.mode == collection.SelectMultiple) {
 		parts = append(parts, bloom.Fixed(1, bloom.Row(
 			bloom.Fill(bloom.Text(title).Style(st.Title).Truncate()),
@@ -403,8 +425,8 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 		parts = append(parts, bloom.Fixed(1, line))
 		lead++
 	}
-	// The scrollbar goes on the frame's right border, or without one, in a
-	// column beside the rows.
+	// The scrollbar goes on the frame's right border. If it has none, the
+	// scrollbar goes in a column beside the rows.
 	bar := !s.NoScrollbar && s.Rows.Len() > 0
 	edgeBar := bar && frame.GetBorderRightSize() > 0
 	var body bloom.Child = s.Rows
@@ -419,8 +441,8 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 	case bar && !edgeBar:
 		body = bloom.Row(bloom.Fill(body), bloom.Fixed(1, s.scrollbar(ctx, st.Rows.Scrollbar, nil)))
 	}
-	// What goes above and below the rows is as wide as they are, short of
-	// the scrollbar beside them.
+	// The head and the foot are as wide as the rows, so they leave out the
+	// column of a scrollbar beside the rows.
 	beside := func(c bloom.Child) bloom.Child {
 		if bar && !edgeBar {
 			return bloom.Row(bloom.Fill(c), bloom.Fixed(1, nil))
@@ -461,31 +483,32 @@ func (s *Model) Layout(ctx bloom.Context, st *Styles, k *Keys, hs []key.Handler,
 	return node
 }
 
-// Sync has the rows' keys follow the user's keymap as it changes. Call it
-// as the petal is laid out, before its rows are.
+// Sync updates the rows' keys when the user's keymap has changed. Call it
+// when the petal is laid out, before its rows are.
 func (s *Model) Sync() {
 	if s.rowKeys.Sync() {
 		s.applyKeys()
 	}
 }
 
-// Node is the petal's node, a box in st around child, which has its ID,
-// takes its keys, hs, and with the model's focus, is focused by a click: the
-// Root moves that as the button goes down.
+// Node returns the petal's node: a box in st around child, with the petal's
+// ID and its handlers hs. With the model's focus, a click focuses the node.
+// The Root moves the focus as the button goes down.
 func (s *Model) Node(st lipgloss.Style, child bloom.Child, hs []key.Handler) bloom.BoxNode {
 	node := bloom.Box(st, child).ID(s.ID)
 	if s.focus != nil {
 		return node.Keys(hs...).Focusable()
 	}
 	if s.focused {
-		// With its own focus, blurred, the petal takes no keys.
+		// A petal that keeps its own focus takes no keys while it's blurred.
 		node = node.Keys(hs...)
 	}
 	return node
 }
 
-// FilterLine is the filter's line, which a press opens for typing, or nil
-// while it doesn't show: while it's closed, with no query.
+// FilterLine returns the filter's line, which opens for typing when it's
+// pressed. It returns nil while the line doesn't show, which is when the
+// filter is closed and has no query, or is turned off.
 func (s *Model) FilterLine() bloom.Child {
 	if !s.filterable || (!s.filtering && s.query() == "") {
 		return nil
@@ -493,31 +516,33 @@ func (s *Model) FilterLine() bloom.Child {
 	return bloom.Auto(s.Filter).On(on.Down(func() tea.Cmd { s.OpenFilter(); return nil }))
 }
 
-// ShownFocused reports whether the petal is drawn focused in ctx: while the
-// focus reaches its rows and its filter, inside its node.
+// ShownFocused reports whether the petal is drawn focused in ctx, which is
+// while the focus reaches the rows and the filter inside its node.
 func (s *Model) ShownFocused(ctx bloom.Context) bool {
 	return drawfocus.Shown(ctx, s.Focused(), s.focus)
 }
 
-// edgeBar puts the rows' scrollbar on the right border of node, drawn in
-// frame, beside the rows only, not what's above and below them, with lead
-// lines above the head.
+// edgeBar puts the rows' scrollbar on the right border of node, which is
+// drawn in frame. The scrollbar runs beside the rows only, and not beside
+// what's above and below them. lead is how many lines are above the head.
 func (s *Model) edgeBar(ctx bloom.Context, st *Styles, node bloom.BoxNode, frame lipgloss.Style, around *Around, lead int) bloom.BoxNode {
 	above := lead + max(around.HeadLines, 0)
 	rows := ctx.Height() - frame.GetVerticalFrameSize() - above - max(around.FootLines, 0)
 	if rows <= 0 {
 		return node
 	}
-	// Along the side, from its corner at 0, to the rows' first line.
+	// at is the position of the rows' first line along the side, where the
+	// corner is 0.
 	at := frame.GetBorderTopSize() + frame.GetPaddingTop() + above
 	bar := s.scrollbar(ctx, st.Rows.Scrollbar, &frame)
 	return node.EdgeAt(bloom.Right, at, bloom.Column(bloom.Fixed(rows, bar)))
 }
 
-// filled is the rows, with filler under them in the room they leave.
+// filled returns the rows with filler in the space left under them.
 func (s *Model) filled(st *Styles, filler bloom.Child) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		// Each row is a line tall, or more with something under it.
+		// Each row is at least one line tall, so if the rows and gaps fill
+		// the height at that size, there's no space left for the filler.
 		n, gap := s.Rows.Len(), max(st.Rows.Gap, 0)
 		if n+gap*max(n-1, 0) >= ctx.Height() {
 			return s.Rows
@@ -526,9 +551,10 @@ func (s *Model) filled(st *Styles, filler bloom.Child) bloom.Child {
 	})
 }
 
-// join joins the lines inside node, drawn in frame w wide, to its border,
-// as around's Joins have them, with lead lines above the head, and labels
-// the widths of the title and the count on the top border, if any.
+// join joins the lines inside node to its border, as around's Joins
+// describe. node is drawn in frame and is w cells wide. lead is how many
+// lines are above the head. labels are the widths of the title and the count
+// on the top border, or 0 for one that isn't there.
 func (s *Model) join(node bloom.BoxNode, frame lipgloss.Style, around *Around, lead, w int, labels [2]int) bloom.BoxNode {
 	j := around.Joins
 	glyph := func(g string) bloom.Child { return bloom.Text(g).Style(borderStyle(frame)) }
@@ -557,8 +583,9 @@ func (s *Model) join(node bloom.BoxNode, frame lipgloss.Style, around *Around, l
 		}
 	}
 	if j.Top != "" && lead == 0 && around.HeadLines > 0 && frame.GetBorderTopSize() > 0 && frame.GetPaddingTop() == 0 {
-		// The title and the count on the border, a cell in from its corners,
-		// keep a cell of it either side clear of joins.
+		// The title and the count are on the top border, one cell in from
+		// its corners. Leave out joins that would touch them, so that a cell
+		// of border stays on each side.
 		down(bloom.Top, j.Top, func(x int) bool {
 			return (labels[0] == 0 || x > 2+labels[0]) && (labels[1] == 0 || x < w-3-labels[1])
 		})
@@ -570,20 +597,23 @@ func (s *Model) join(node bloom.BoxNode, frame lipgloss.Style, around *Around, l
 	return node
 }
 
-// borderStyle is the style frame draws its border in, for drawing on it.
+// borderStyle returns the style that frame draws its border in, for drawing
+// on the border.
 func borderStyle(frame lipgloss.Style) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(frame.GetBorderTopForeground()).Background(frame.GetBorderTopBackground())
 }
 
-// Scrollbar is the rows' scrollbar in bars, laid out in ctx, for placing
-// somewhere other than where the shell puts it.
+// Scrollbar returns the rows' scrollbar, drawn in bars, for placing
+// somewhere other than where the shell puts it. ctx is the context of the
+// layout it's placed in.
 func (s *Model) Scrollbar(ctx bloom.Context, bars bloom.ScrollbarStyle) bloom.ScrollbarNode {
 	return s.scrollbar(ctx, bars, nil)
 }
 
-// scrollbar is the rows' scrollbar in bars, laid out in ctx; on frame's
-// right border, when it's given, a thumb with no color of its own takes the
-// border's, so it reads as part of it.
+// scrollbar returns the rows' scrollbar, drawn in bars and laid out in ctx.
+// If it goes on frame's right border, frame isn't nil. A thumb with no color
+// of its own then takes the border's color, so that it looks like part of
+// the border.
 func (s *Model) scrollbar(ctx bloom.Context, bars bloom.ScrollbarStyle, frame *lipgloss.Style) bloom.ScrollbarNode {
 	if _, unset := bars.ThumbStyle.GetForeground().(lipgloss.NoColor); unset && frame != nil {
 		bars.ThumbStyle = bars.ThumbStyle.Foreground(frame.GetBorderRightForeground())
@@ -591,7 +621,8 @@ func (s *Model) scrollbar(ctx bloom.Context, bars bloom.ScrollbarStyle, frame *l
 	return s.Rows.Scrollbar(ctx).Style(bars)
 }
 
-// Count is how many items are selected, in a multiple selection with any.
+// Count returns the text that says how many items are selected. It is empty
+// outside a multiple selection, or when none are.
 func (s *Model) Count() string {
 	if s.mode != collection.SelectMultiple {
 		return ""
@@ -606,8 +637,9 @@ func (s *Model) Count() string {
 	return strconv.Itoa(n) + " selected"
 }
 
-// emptyView says there are no rows, and what to do about it: clear the
-// filter with clearKey, when it matched nothing.
+// emptyView returns what shows when there are no rows, and what to do about
+// it. If the filter matched nothing, it says that clearKey clears the
+// filter.
 func (s *Model) emptyView(st *Styles, clearKey *key.Binding) bloom.Child {
 	text, hint := bloom.Text(s.Empty).Style(st.Empty), s.EmptyHint
 	if q := s.query(); q != "" {

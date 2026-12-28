@@ -27,7 +27,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// mode is a page the first page's query opens by starting with prefix.
+// mode is a page that opens when the first page's query starts with prefix.
 type mode struct {
 	prefix, name string
 	page         func() Page
@@ -36,79 +36,81 @@ type mode struct {
 // level is a page open in the palette.
 type level struct {
 	page Page
-	// prefix is the mode's prefix of a page a mode opened, or "".
+	// prefix is the mode's prefix if a mode opened the page, or "".
 	prefix string
-	// first is set for the palette's first page, of the app's commands
-	// and the keymap's, whose query opens modes.
+	// first is set for the palette's first page, which lists the app's
+	// commands and the keymap's actions, and whose query opens modes.
 	first bool
-	// cmds are the page's own commands, then those it loaded.
+	// cmds are the page's own commands, followed by those it loaded.
 	cmds []Command
-	// recent are the indexes in cmds of the commands run lately, latest
-	// first, on the first page.
+	// recent holds the indexes in cmds of the commands run recently, latest
+	// first. Only the first page has any.
 	recent []int
-	// query is what was typed on the page as the page after it opened,
-	// put back on going back to it.
+	// query is what was typed on the page when another page opened over it.
+	// It is restored on going back.
 	query string
-	// tried is set once a command of the page has previewed, so leaving
-	// it puts back what it showed.
+	// tried is set once a command of the page has previewed, so that leaving
+	// the page reverts the preview.
 	tried bool
 }
 
-// Model is a command palette: every action of the app, searchable from
-// one box, in a layer over the screen. Make one with [New], and put it
+// Model is a command palette. It lists every action of the app, searchable
+// from one box, in a layer over the screen. Make one with [New], and put it
 // over the app's layout with [Model.Attach]:
 //
 //	m.palette = palette.New(m.ui).Commands(goTo...).Recent(5)
 //	...
 //	return m.palette.Attach(page) // : opens it, wherever the focus is
 //
-// Its first page lists the commands run lately, the program's own, and
-// the actions of the keymap in effect, as [bloom.Root.Bindings] has them
-// as it opens: it's modal, so the bindings under it don't reach keys while
-// it's open. An action it runs, it runs once it has closed, in the frame
-// drawn without it, with [bloom.Root.RunNext].
+// The first page lists the commands run recently, the program's own
+// commands, and the actions of the keymap in effect. The actions are those
+// that [bloom.Root.Bindings] returns when the palette opens, because the
+// palette is modal and the bindings under it don't get keys while it's open.
+// It runs an action only after it has closed, in the next frame drawn
+// without it, with [bloom.Root.RunNext].
 type Model struct {
 	id     bloom.ID
 	root   *bloom.Root
 	styles styled.Styles[Styles]
 	shape  Shape
-	drawn  Styles // the styles of the layout drawn last
+	drawn  Styles // the styles of the last layout
 	keys   key.Keys[KeyMap]
-	own    map[string]bool // the IDs of keys
+	own    map[string]bool // the IDs of the bindings in keys
 
-	cmds     []Command // the program's own, on the first page
-	acts     []Command // the keymap's actions, as the palette opened
+	cmds     []Command // the program's own, for the first page
+	acts     []Command // the keymap's actions when the palette opened
 	keymap   bool      // the first page lists the keymap's actions
 	annotate func(*help.Hint)
 	modes    []mode
 	matcher  collection.Matcher
 	keep     int      // how many recent commands to keep
-	recent   []string // the IDs of the commands run lately, latest first
+	recent   []string // the IDs of the commands run recently, latest first
 
-	stack []*level // the pages open, the first first; none while it's closed
+	stack []*level // the open pages, the first at the bottom, or none while closed
 	in    *input.Text
 	list  *list.Model
 	bar   *help.Bar
-	f     match.Func // the query, compiled as the rows were last rebuilt
-	// moved is set once the user moves the cursor, by key or mouse, since
-	// the query last changed, so commands that stream in leave it be.
+	f     match.Func // the query, compiled when the rows were last rebuilt
+	// moved is set once the user moves the cursor, by key or mouse, after
+	// the last change of the query. Commands that load later then don't
+	// move it.
 	moved bool
-	// previewed is the key of the row previewed last on the page on top.
+	// previewed is the key of the top page's row that was previewed last.
 	previewed string
 
 	loadDelay time.Duration
-	seq       int                // the load asked for last
-	stop      context.CancelFunc // cancels the load on its way, or nil
-	loading   bool               // a load is on its way
+	seq       int                // the number of the last load asked for
+	stop      context.CancelFunc // cancels the load in progress, or nil
+	loading   bool               // a load is in progress
 	loadErr   error              // why the last load failed
 	spinner   *feedback.Spinner
-	spin      func() tea.Cmd // the spinner's Start, or its beats left out in tests
+	spin      func() tea.Cmd // the spinner's Start, which tests replace to drop its frames
 
 	onRun func(Command) tea.Cmd
 }
 
-// New returns a palette of the bindings of root, the program's, closed,
-// with the default styles and keys, listing the keymap's actions.
+// New returns a closed palette for root, the program's Root, with the
+// default styles and keys. It lists the actions of the keymap in effect.
 func New(root *bloom.Root) *Model {
 	m := &Model{
 		root:    root,
@@ -128,7 +130,7 @@ func New(root *bloom.Root) *Model {
 		OnMove(func(list.Event) tea.Cmd { m.moved = true; return m.syncPreview() }).
 		OnActivate(func(e list.Event) tea.Cmd { return m.activate(e.Key) }).
 		Empty("", "")
-	// The query takes the keys; the list takes the mouse.
+	// The query takes the keys, and the list takes the mouse.
 	m.list.RowKeyMap(collection.KeyMap{})
 	m.bar = help.NewBar(root).More("").
 		StylesFunc(func(style.Scope) help.BarStyles { return m.drawn.Bar }).
@@ -144,8 +146,8 @@ func New(root *bloom.Root) *Model {
 // ID returns the ID of the palette's layer.
 func (m *Model) ID() bloom.ID { return m.id }
 
-// SetID sets the ID of the palette's layer, from which the IDs of its
-// parts are made, in place of the one [New] made.
+// SetID replaces the ID that [New] made for the palette's layer. The IDs of
+// the palette's parts are made from it.
 func (m *Model) SetID(id bloom.ID) *Model {
 	m.id = id
 	m.in.SetID(id.Sub("query"))
@@ -154,24 +156,24 @@ func (m *Model) SetID(id bloom.ID) *Model {
 	return m
 }
 
-// Shape sets where the palette goes: a [Dialog] unless it's set.
+// Shape sets where the palette goes. The default is [Dialog].
 func (m *Model) Shape(s Shape) *Model {
 	m.shape = s
 	m.styles.Reset()
 	return m
 }
 
-// Styles sets how the palette looks, whatever the theme, in place of those of
-// its [Model.Shape].
+// Styles sets how the palette looks, whatever the theme. It replaces the
+// styles that [Model.Shape] gives.
 func (m *Model) Styles(s Styles) *Model {
 	m.styles.Set(s)
 	return m
 }
 
-// StylesFunc sets fn to give the styles each time the palette is drawn, for
-// the theme it's drawn with, in place of those of its [Model.Shape]. It runs
-// each time, so styles that are slow to make are best kept until what they're
-// made from changes.
+// StylesFunc sets fn to return the styles for the theme the palette is drawn
+// with. It replaces the styles that [Model.Shape] gives. fn runs each time
+// the palette is drawn, so cache styles that are slow to make until what
+// they're made from changes.
 func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
 	m.styles.Func(fn)
 	return m
@@ -186,8 +188,8 @@ func (m *Model) KeyMap(km KeyMap) *Model {
 	return m
 }
 
-// Rebind has the palette take its keys from lk, such as the user's
-// keymap, by their IDs: its own, and its query's.
+// Rebind makes the palette and its query take their keys from lk, such as
+// the user's keymap, by the IDs of their bindings.
 func (m *Model) Rebind(lk key.Lookup) *Model {
 	m.keys.Use(lk)
 	m.in.Rebind(lk)
@@ -195,7 +197,8 @@ func (m *Model) Rebind(lk key.Lookup) *Model {
 	return m
 }
 
-// km returns the palette's keys in effect.
+// km returns the palette's keys in effect. It updates the query's keys first
+// if they changed.
 func (m *Model) km() *KeyMap {
 	if m.keys.Sync() {
 		m.syncInput()
@@ -203,9 +206,10 @@ func (m *Model) km() *KeyMap {
 	return m.keys.Get()
 }
 
-// syncInput gives the query the keys it takes from the palette, before
-// its own: those that move the cursor, run, and go back. Its editing keys
-// go without saying, so the palette's bar leaves them out.
+// syncInput gives the query the palette's keys that it must handle before
+// its own: those that move the cursor, run, complete, and go back. The
+// query's editing keys are hidden from the palette's bar, because users
+// expect them anyway.
 func (m *Model) syncInput() {
 	km := m.keys.Get()
 	m.own = map[string]bool{}
@@ -214,7 +218,7 @@ func (m *Model) syncInput() {
 	}
 	ik := input.DefaultTextKeyMap()
 	ik.Submit = ik.Submit.WithDisabled(true)
-	// Complete takes the ghost text, and more.
+	// The palette's Complete accepts the ghost text, and does more.
 	ik.Accept = ik.Accept.WithDisabled(true)
 	keep := ik.Clear.ID
 	key.Each(&ik, func(b *key.Binding) {
@@ -231,13 +235,14 @@ func (m *Model) syncInput() {
 		key.Do(km.PageUp, func() tea.Cmd { return m.step(-m.list.Collection().Page()) }),
 		key.Do(km.Run, m.runCursor).When(m.runnable),
 		key.Do(km.Complete, m.complete).When(m.completable),
-		// With nothing to complete, it doesn't move the focus either.
+		// With nothing to complete, take the key so that it doesn't move
+		// the focus.
 		key.Do(km.Complete.WithHidden(), func() tea.Cmd { return nil }).When(func() bool { return !m.completable() }),
 	)
 }
 
-// barHint leaves all but the palette's own keys, and clearing the query,
-// to the bar's tooltip, so it reads as what the palette does.
+// barHint keeps the bar to the palette's own keys and the key that clears
+// the query. The other keys go in the bar's tooltip.
 func (m *Model) barHint(h *help.Hint) {
 	closes := m.km().Close.ID
 	h.Secondary = h.Secondary || (!m.own[h.ID] && h.ID != clearID)
@@ -246,38 +251,45 @@ func (m *Model) barHint(h *help.Hint) {
 	}
 }
 
-// clearID is the ID of the query's key that clears it.
+// clearID is the ID of the binding that clears the query.
 var clearID = input.DefaultTextKeyMap().Clear.ID
 
-// Commands sets the program's own commands, listed on the first page,
-// before the keymap's actions.
+// Commands sets the program's own commands. The first page lists them before
+// the keymap's actions.
 func (m *Model) Commands(cmds ...Command) *Model {
 	m.cmds = slices.Clone(cmds)
 	return m
 }
 
 // Keymap sets whether the first page lists the actions of the keymap in
-// effect, as [bloom.Root.Bindings] has them as the palette opens: each a
-// command of its binding's ID, label and key, in the "Actions" group, its
-// detail where it's from, named for its ID up to the first dot, such as
-// "File" for "file.delete". It's on by default.
+// effect, which are what [bloom.Root.Bindings] returns when the palette
+// opens. The default is true.
+//
+// Each action is a command in the "Actions" group, with its binding's ID,
+// label and key. Its detail is where the binding is from, which is its ID up
+// to the first dot, such as "File" for "file.delete".
 func (m *Model) Keymap(show bool) *Model { m.keymap = show; return m }
 
-// Annotate sets fn to fill in each binding the palette lists as an action,
-// as the bindings don't say themselves, such as whether it can run (see
-// [help.Bar.Annotate]); give the bar and the overlay of the help petal the
-// same, so they agree. Setting [key.Binding.Hidden] leaves a binding out of
-// each that fn is given to. To leave one out of the palette alone, such as
-// the keys that move through a list, which go without saying, give the
-// palette a function of its own.
+// Annotate sets fn to fill in what a binding doesn't say itself, such as
+// whether it can run (see [help.Bar.Annotate]). fn is called for each
+// binding the palette lists as an action. Give the help petal's bar and
+// overlay the same function, so they agree.
+//
+// Setting [key.Binding.Hidden] leaves a binding out of everything that fn is
+// given to. To leave one out of the palette alone, give the palette its own
+// function. An example is the keys that move through a list, which users
+// expect anyway.
 func (m *Model) Annotate(fn func(h *help.Hint)) *Model { m.annotate = fn; return m }
 
-// Mode adds a mode to the first page, which typing prefix at the start of
-// the query opens, such as ":" to go to a line, or "@" for a symbol: page
-// is called as it opens, and its commands are matched to what's typed
-// after the prefix. name is what the palette calls it among the modes it
-// lists, such as "go to". Backspace with nothing typed after the prefix
-// leaves it.
+// Mode adds a mode to the first page: a page that opens when prefix is typed
+// at the start of the query. For example, ":" could go to a line, and "@"
+// could find a symbol. page is called when the mode opens, and the page's
+// commands are matched to what's typed after the prefix. name is what the
+// palette calls the mode when it lists the modes, such as "go to". Backspace
+// with nothing typed after the prefix leaves the mode.
+//
+// A second mode with the same prefix replaces the first. An empty prefix or
+// a nil page is ignored.
 func (m *Model) Mode(prefix, name string, page func() Page) *Model {
 	if prefix == "" || page == nil {
 		return m
@@ -287,9 +299,10 @@ func (m *Model) Mode(prefix, name string, page func() Page) *Model {
 	return m
 }
 
-// Matcher sets how the query matches the commands' titles:
-// [collection.Fuzzy], the default, or [collection.Contains], or one of the
-// program's own. The commands that match go best first.
+// Matcher sets how the query matches the commands' titles. The default is
+// [collection.Fuzzy]. Use [collection.Contains], or a matcher of the
+// program's own, to match another way. The commands with the best matches
+// are listed first.
 func (m *Model) Matcher(fn collection.Matcher) *Model {
 	if fn == nil {
 		fn = collection.Fuzzy
@@ -298,38 +311,38 @@ func (m *Model) Matcher(fn collection.Matcher) *Model {
 	return m
 }
 
-// Recent sets how many of the commands run lately from the first page the
-// palette keeps, which it lists first, under a heading, while nothing is
-// typed. Zero, the default, keeps none.
+// Recent sets how many recent commands the palette keeps. Those are the
+// commands last run from the first page, and it lists them first, under a
+// heading, while nothing is typed. Zero, the default, keeps none.
 func (m *Model) Recent(n int) *Model {
 	m.keep = max(n, 0)
 	m.recent = m.recent[:min(len(m.recent), m.keep)]
 	return m
 }
 
-// SetRecent sets the IDs of the commands run lately, latest first, such as
-// those kept from the last time the program ran, up to as many as
-// [Model.Recent] keeps. A command whose ID isn't on the first page as it
-// opens isn't listed.
+// SetRecent sets the IDs of the recent commands, latest first, for example
+// those saved the last time the program ran. Call [Model.Recent] first,
+// because it keeps only as many as that allows. An ID that no command has
+// when the first page opens isn't listed.
 func (m *Model) SetRecent(ids ...string) *Model {
 	m.recent = slices.Clone(ids[:min(len(ids), m.keep)])
 	return m
 }
 
-// RecentIDs returns the IDs of the commands run lately, latest first.
+// RecentIDs returns the IDs of the recent commands, latest first.
 func (m *Model) RecentIDs() []string { return slices.Clone(m.recent) }
 
-// OnRun sets fn to run as the palette runs a command, after the command's
-// own Run, such as to note what the user did.
+// OnRun sets fn to run when the palette runs a command, after the command's
+// own Run. Use it, for example, to record what the user did.
 func (m *Model) OnRun(fn func(Command) tea.Cmd) *Model { m.onRun = fn; return m }
 
 // IsOpen reports whether the palette is open.
 func (m *Model) IsOpen() bool { return len(m.stack) > 0 }
 
-// Query returns what's typed on the page on top, after a mode's prefix.
+// Query returns what's typed on the top page, without a mode's prefix.
 func (m *Model) Query() string { return m.in.Value() }
 
-// Page returns the title of the page on top, "" for the first page.
+// Page returns the title of the top page, or "" for the first page.
 func (m *Model) Page() string {
 	if lv := m.top(); lv != nil {
 		return lv.page.Title
@@ -337,7 +350,7 @@ func (m *Model) Page() string {
 	return ""
 }
 
-// top is the page on top, or nil while the palette is closed.
+// top returns the top page, or nil while the palette is closed.
 func (m *Model) top() *level {
 	if len(m.stack) == 0 {
 		return nil
@@ -345,9 +358,9 @@ func (m *Model) top() *level {
 	return m.stack[len(m.stack)-1]
 }
 
-// Open opens the palette on its first page, listing the commands and the
-// bindings in effect in the frame on screen, as they are as it opens, with
-// the query empty. It does nothing to a palette already open.
+// Open opens the palette on its first page, with the query empty. The page
+// lists the commands, and the bindings in effect in the frame on screen when
+// it opens. Open does nothing if the palette is already open.
 func (m *Model) Open() tea.Cmd {
 	if m.IsOpen() {
 		return nil
@@ -357,9 +370,9 @@ func (m *Model) Open() tea.Cmd {
 	return m.show()
 }
 
-// OpenMode opens the palette in the mode of prefix (see [Model.Mode]), on
-// top of its first page, with query typed after the prefix. It does
-// nothing to a palette already open, or for a prefix of no mode.
+// OpenMode opens the palette in the mode with the given prefix (see
+// [Model.Mode]), over its first page, with query typed after the prefix. It
+// does nothing if the palette is already open, or if no mode has the prefix.
 func (m *Model) OpenMode(prefix, query string) tea.Cmd {
 	if m.IsOpen() {
 		return nil
@@ -373,9 +386,10 @@ func (m *Model) OpenMode(prefix, query string) tea.Cmd {
 	return m.openMode(m.modes[i], query)
 }
 
-// OpenPage opens the palette on p alone, such as a list of themes bound
-// to a key of its own: going back from it closes the palette. It does
-// nothing to a palette already open.
+// OpenPage opens the palette on p alone, without the first page under it.
+// Use it, for example, for a list of themes that has its own key. Going
+// back from p closes the palette. OpenPage does nothing if the palette is
+// already open.
 func (m *Model) OpenPage(p Page) tea.Cmd {
 	if m.IsOpen() {
 		return nil
@@ -384,16 +398,16 @@ func (m *Model) OpenPage(p Page) tea.Cmd {
 	return m.push(p, "", "")
 }
 
-// start readies the palette to open: the bindings as they are, and its
-// query empty and focused.
+// start prepares the palette to open. It reads the bindings in effect, and
+// empties and focuses the query.
 func (m *Model) start() {
 	m.acts = m.actions()
 	m.in.SetValue("")
 	m.in.Focus()
 }
 
-// show fills the palette with the page on top, for the query, the cursor on
-// its first command, and asks it to load.
+// show fills the palette with the rows of the top page for the query, puts
+// the cursor on its starting row, and starts the page's load.
 func (m *Model) show() tea.Cmd {
 	lv := m.top()
 	m.in.Placeholder(m.placeholder(lv))
@@ -404,7 +418,7 @@ func (m *Model) show() tea.Cmd {
 	return tea.Batch(load, m.syncPreview())
 }
 
-// placeholder is what the query shows while it's empty on lv.
+// placeholder returns what the query shows on the page lv while it's empty.
 func (m *Model) placeholder(lv *level) string {
 	switch {
 	case lv.page.Placeholder != "":
@@ -415,8 +429,8 @@ func (m *Model) placeholder(lv *level) string {
 	return m.st().PagePlaceholder
 }
 
-// firstPage is the first page: the program's commands, then the keymap's
-// actions, with those run lately.
+// firstPage returns the first page. It has the program's commands, then the
+// keymap's actions, and the recent commands among them.
 func (m *Model) firstPage() *level {
 	cmds := slices.Clone(m.cmds)
 	if m.keymap {
@@ -432,16 +446,16 @@ func (m *Model) firstPage() *level {
 }
 
 // Actions returns the actions of the keymap in effect in the frame on
-// screen, as commands, as the first page lists them (see [Model.Keymap]),
-// but for those of the program's own commands' IDs, such as for a mode of
-// the actions alone:
+// screen, as the first page lists them (see [Model.Keymap]). It leaves out
+// an action if one of the program's own commands has its ID. Use it, for
+// example, for a mode that lists only the actions:
 //
 //	m.palette.Mode(">", "actions", func() palette.Page {
 //		return palette.Page{Title: "Actions", Commands: m.palette.Actions()}
 //	})
 //
-// While the palette is open, they're those of the frame under it, as it
-// opened.
+// While the palette is open, the actions are those that were in effect in
+// the frame under it when it opened.
 func (m *Model) Actions() []Command {
 	if m.IsOpen() {
 		return slices.Clone(m.acts)
@@ -449,9 +463,9 @@ func (m *Model) Actions() []Command {
 	return m.actions()
 }
 
-// actions are the bindings in effect, as commands, but for those of the
-// palette's own, those help leaves out, and those whose ID one of the
-// program's commands has already.
+// actions returns the bindings in effect as commands. It leaves out the
+// palette's own bindings, those that help leaves out, and those with the ID
+// of one of the program's commands.
 func (m *Model) actions() []Command {
 	m.km()
 	seen := maps.Clone(m.own)
@@ -486,8 +500,8 @@ func (m *Model) actions() []Command {
 	return out
 }
 
-// category is where the binding of id is from, named for id up to its
-// first dot, such as "File" for "file.delete".
+// category returns where the binding with the given id is from, which is the
+// ID up to its first dot, such as "File" for "file.delete".
 func category(id string) string {
 	name, _, ok := strings.Cut(id, ".")
 	if !ok {
@@ -505,7 +519,7 @@ func capitalize(s string) string {
 	return string(unicode.ToUpper(r)) + s[n:]
 }
 
-// Close closes the palette, putting back what its pages previewed.
+// Close closes the palette, and reverts what its pages previewed.
 func (m *Model) Close() tea.Cmd {
 	if !m.IsOpen() {
 		return nil
@@ -515,16 +529,16 @@ func (m *Model) Close() tea.Cmd {
 	return revert
 }
 
-// close closes the palette, leaving what's previewed as it is, and stops
-// what's loading.
+// close closes the palette and stops what's loading. It doesn't
+// revert previews.
 func (m *Model) close() {
 	m.cancelLoad()
 	m.stack, m.acts, m.previewed = nil, nil, ""
 	m.in.Blur()
 }
 
-// unwind leaves the pages over the first n, putting back what each
-// previewed, the one on top first.
+// unwind closes the pages above the first n, from the top down, and reverts
+// what each previewed.
 func (m *Model) unwind(n int) tea.Cmd {
 	var cmds []tea.Cmd
 	for len(m.stack) > n {
@@ -545,9 +559,9 @@ func (m *Model) Toggle() tea.Cmd {
 	return m.Open()
 }
 
-// Back goes back to the page before the one on top, putting back what it
-// previewed, and what was typed on the page before, or closes the palette
-// on its last page.
+// Back goes back to the page under the top one. It reverts what the top page
+// previewed, and restores what was typed on the page under it. If there is
+// only one page, it closes the palette.
 func (m *Model) Back() tea.Cmd {
 	if len(m.stack) <= 1 {
 		return m.Close()
@@ -555,7 +569,8 @@ func (m *Model) Back() tea.Cmd {
 	return m.backTo(len(m.stack) - 1)
 }
 
-// backTo goes back to the last of the first n pages, if it's not on top.
+// backTo goes back to page n, counted from 1 at the bottom. It does nothing
+// if that page is already on top.
 func (m *Model) backTo(n int) tea.Cmd {
 	if n >= len(m.stack) {
 		return nil
@@ -565,8 +580,8 @@ func (m *Model) backTo(n int) tea.Cmd {
 	return tea.Sequence(revert, m.show())
 }
 
-// push opens p on top, for a mode of prefix, or "" for a command's page,
-// with query typed.
+// push opens p on top with query typed. prefix is the mode's prefix, or ""
+// for a command's page.
 func (m *Model) push(p Page, prefix, query string) tea.Cmd {
 	if under := m.top(); under != nil {
 		under.query = m.in.Value()
@@ -576,16 +591,17 @@ func (m *Model) push(p Page, prefix, query string) tea.Cmd {
 	return m.show()
 }
 
-// openMode opens md over the first page, which is left empty, with query
-// typed after its prefix.
+// openMode opens md over the first page, with query typed after its
+// prefix. It empties the first page's query, so going back finds nothing
+// typed there.
 func (m *Model) openMode(md mode, query string) tea.Cmd {
 	m.in.SetValue("")
 	return m.push(md.page(), md.prefix, query)
 }
 
-// edited runs as the user changes the query: on the first page, a mode's
-// prefix at its start opens the mode, and otherwise, the commands are
-// matched to it, and those to load asked for.
+// edited runs when the user changes the query. On the first page, a query
+// that starts with a mode's prefix opens the mode. Otherwise the commands
+// are matched to the query, and the page's load is asked for.
 func (m *Model) edited(input.ChangeMsg) tea.Cmd {
 	lv := m.top()
 	if lv == nil {
@@ -601,9 +617,9 @@ func (m *Model) edited(input.ChangeMsg) tea.Cmd {
 	return m.match("")
 }
 
-// match matches the commands of the page on top to the query, and asks
-// for those to load. The cursor goes to the row with key keep, or to the
-// first where there's none.
+// match matches the commands of the top page to the query, and asks for the
+// page's load. The cursor goes to the row with key keep, or to the page's
+// starting row if there is no such row.
 func (m *Model) match(keep string) tea.Cmd {
 	load := m.request(false)
 	m.rebuild()
@@ -618,9 +634,10 @@ func (m *Model) match(keep string) tea.Cmd {
 // completed reports whether the query is all of the title of c.
 func (m *Model) completed(c *Command) bool { return strings.EqualFold(m.in.Value(), c.Title) }
 
-// completion is the title [KeyMap] Complete would type, or "": that of the
-// command under the cursor, unless it's all there. A command loaded for the
-// query has none, as typing its title would load others in its place.
+// completion returns the title that [KeyMap] Complete would type, which is
+// the title of the command under the cursor. It returns "" if the whole
+// title is typed already. It also returns "" for a command loaded for the
+// query, because typing its title would load other commands in its place.
 func (m *Model) completion() string {
 	i := m.index(m.cursor())
 	if i < 0 || i >= len(m.top().page.Commands) || m.completed(&m.top().cmds[i]) {
@@ -629,15 +646,16 @@ func (m *Model) completion() string {
 	return m.top().cmds[i].Title
 }
 
-// completable reports whether [KeyMap] Complete has something to do: a
-// title to type, or with all of it typed, a page to open.
+// completable reports whether [KeyMap] Complete has something to do: a title
+// to type, or a page to open once the whole title is typed.
 func (m *Model) completable() bool {
 	c := m.command(m.cursor())
 	return m.completion() != "" || c != nil && m.completed(c) && c.Page != nil && c.runs()
 }
 
-// complete types the title of the command under the cursor, which stays
-// under it, or with all of it typed, opens its page, while it's completable.
+// complete types the title of the command under the cursor, and keeps the
+// cursor on that command. If the whole title is typed already, it opens the
+// command's page. Call it only when completable reports true.
 func (m *Model) complete() tea.Cmd {
 	k := m.cursor()
 	if title := m.completion(); title != "" {
@@ -647,8 +665,9 @@ func (m *Model) complete() tea.Cmd {
 	return m.activate(k)
 }
 
-// ghost is the completion, if the query is the start of it, whatever its
-// case, as the query's ghost text shows it.
+// ghost returns the query followed by the rest of the completion, for the
+// query's ghost text. It returns "" unless the completion starts with the
+// query, ignoring case.
 func (m *Model) ghost() string {
 	q, title := m.in.Value(), m.completion()
 	if q == "" || len(title) <= len(q) || !strings.EqualFold(title[:len(q)], q) {
@@ -657,8 +676,9 @@ func (m *Model) ghost() string {
 	return q + title[len(q):]
 }
 
-// switchMode goes to the mode of prefix from the first page, or from
-// another mode, or to the first page for "", keeping what's typed.
+// switchMode goes to the mode with the given prefix, or to the first page
+// for "", and keeps what's typed. It works from the first page and from
+// another mode.
 func (m *Model) switchMode(prefix string) tea.Cmd {
 	lv, q := m.top(), m.in.Value()
 	if lv == nil || lv.prefix == prefix {
@@ -672,9 +692,10 @@ func (m *Model) switchMode(prefix string) tea.Cmd {
 	return tea.Sequence(revert, m.show())
 }
 
-// Update handles the palette's own messages, given f, the frame on screen,
-// reporting whether it used msg: the commands its pages load, and text the
-// terminal pastes into the query, while it's open. Pass it every message.
+// Update handles the palette's own messages, and reports whether it used
+// msg. They are the commands its pages load, and while it's open, text
+// the terminal pastes into the query. f is the frame on screen. Pass it
+// every message.
 func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if cmd, ok := m.updateLoad(msg); ok {
 		return cmd, true
@@ -685,22 +706,24 @@ func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// step moves the cursor n rows.
+// step moves the cursor by n rows.
 func (m *Model) step(n int) tea.Cmd {
 	return m.list.Collection().Step(n)
 }
 
-// runnable reports whether there's a row under the cursor for
-// [KeyMap] Run to take.
+// runnable reports whether there's a command under the cursor for [KeyMap]
+// Run to take.
 func (m *Model) runnable() bool { return m.command(m.cursor()) != nil }
 
 // runCursor runs the command under the cursor, or opens its page.
 func (m *Model) runCursor() tea.Cmd { return m.activate(m.cursor()) }
 
-// activate runs the command of the row with key k, or opens its page. One
-// that doesn't run stays as it is, its row saying why. What its page
-// previewed is left to the command, and what the pages under it did is put
-// back first.
+// activate runs the command whose row has key k, or opens its page. It does
+// nothing for a command that can't run, whose row says why.
+//
+// What the command's own page previewed isn't reverted, because the command
+// decides what happens to it. Previews of the pages under it are reverted
+// before the command's messages arrive.
 func (m *Model) activate(k string) tea.Cmd {
 	c := m.command(k)
 	if c == nil || !c.runs() {
@@ -726,7 +749,7 @@ func (m *Model) activate(k string) tea.Cmd {
 	return tea.Sequence(revert, tea.Batch(cmds...))
 }
 
-// remember puts id first of the recent commands.
+// remember puts id first in the recent commands.
 func (m *Model) remember(id string) {
 	if m.keep == 0 || id == "" {
 		return
@@ -736,8 +759,8 @@ func (m *Model) remember(id string) {
 	m.recent = m.recent[:min(len(m.recent), m.keep)]
 }
 
-// syncPreview previews the command under the cursor, on a page of
-// commands that preview, once the cursor has moved onto another.
+// syncPreview previews the command under the cursor, if the cursor has moved
+// to another command since the last preview and the command has one.
 func (m *Model) syncPreview() tea.Cmd {
 	lv := m.top()
 	k := m.cursor()
@@ -753,16 +776,17 @@ func (m *Model) syncPreview() tea.Cmd {
 	return c.Preview()
 }
 
-// Handlers returns the palette's [KeyMap] Open, which opens it, for a node
-// of the app's, where [Model.Attach] doesn't fit: the app's outermost, so
-// it works wherever the focus is.
+// Handlers returns the handler for [KeyMap] Open, which opens the palette.
+// Use it when [Model.Attach] doesn't fit, on a node of the app's own. Put it
+// on the app's outermost node, so that it works wherever the focus is.
 func (m *Model) Handlers() []key.Handler {
 	return []key.Handler{key.Do(m.km().Open, m.Open).When(func() bool { return !m.IsOpen() })}
 }
 
-// Attach returns page with the palette over it while it's open, and its
-// [KeyMap] Open, which opens it from anywhere in page. Wrap the app's whole
-// layout, its own layers too, so the palette goes over them:
+// Attach returns page with the palette over it while the palette is
+// open, and with [KeyMap] Open bound to open it from anywhere in page.
+// Wrap the app's whole layout, including its own layers, so the palette
+// goes over them:
 //
 //	return m.palette.Attach(bloom.Overlay(page, dialogs...))
 func (m *Model) Attach(page bloom.Child) bloom.Child {
@@ -775,7 +799,7 @@ func (m *Model) Attach(page bloom.Child) bloom.Child {
 	})
 }
 
-// clickOutside closes the palette, as a click outside it does.
+// clickOutside closes the palette for a click outside it.
 func (m *Model) clickOutside() tea.Cmd {
 	if !m.IsOpen() {
 		return on.Pass
@@ -783,5 +807,6 @@ func (m *Model) clickOutside() tea.Cmd {
 	return m.Close()
 }
 
-// loadDelayDefault is how long typing pauses before a page loads.
+// loadDelayDefault is how long typing pauses before a page loads,
+// by default.
 const loadDelayDefault = 120 * time.Millisecond

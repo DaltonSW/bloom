@@ -12,17 +12,19 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// grab is a window being dragged by its title bar, or resized by its corner.
+// grab is the state of a window being dragged by its title bar, or resized by
+// its corner.
 type grab struct {
 	win   *Window
 	from  image.Rectangle // where the window was when the button went down
 	at    image.Point     // where the pointer was last seen
-	moved bool            // the pointer has moved since
-	zone  snap            // where the window goes if dropped now
+	moved bool            // whether the pointer has moved since then
+	zone  snap            // where the window snaps to if dropped now
 }
 
-// zoneAt returns where a window dropped with the pointer at p snaps to: the
-// whole desktop against its top, and half of it against either side.
+// zoneAt returns where a window snaps to if it is dropped with the pointer at
+// p. Against the top of the desktop, it fills the desktop. Against either
+// side, it fills that half.
 func (m *Manager) zoneAt(p image.Point) snap {
 	d := m.desk()
 	switch {
@@ -37,8 +39,8 @@ func (m *Manager) zoneAt(p image.Point) snap {
 	}
 }
 
-// mover returns the drag handler of the title bar of w, which moves it by as
-// much as the pointer has moved since the button went down.
+// mover returns the drag handler of the title bar of w. It moves the window
+// by as much as the pointer has moved since the button went down.
 func (m *Manager) mover(w *Window) on.Handler {
 	return on.Drag(func(e on.Event) tea.Cmd {
 		g := m.grabbed(w, &e)
@@ -46,13 +48,15 @@ func (m *Manager) mover(w *Window) on.Handler {
 			return nil
 		}
 		if w.snap != snapNone {
-			// Dragging a maximized or snapped window tears it off at its own
-			// size, under the pointer as far along its title bar as it was.
+			// Dragging a maximized or snapped window tears it off, at its own
+			// size. Place it so that the pointer stays the same fraction of
+			// the way along the title bar.
 			x := e.Screen.X - (e.Start.X-g.from.Min.X)*w.Rect.Dx()/max(g.from.Dx(), 1)
 			at := image.Pt(x, g.from.Min.Y).Sub(e.Screen.Sub(e.Start))
 			g.from, w.snap = image.Rectangle{Min: at, Max: at.Add(w.Rect.Size())}, snapNone
 		}
-		// A release may be where no motion was seen, as motion is throttled.
+		// Move the window on a release too. Motion is throttled, so the
+		// release can be somewhere that no motion event reported.
 		w.Rect = g.from.Add(e.Screen.Sub(e.Start))
 		if e.Done {
 			g.zone = m.zoneAt(e.Screen)
@@ -63,7 +67,8 @@ func (m *Manager) mover(w *Window) on.Handler {
 	})
 }
 
-// resizer returns the drag handler of the corner of w, which resizes it.
+// resizer returns the drag handler of the corner of w, which resizes the
+// window.
 func (m *Manager) resizer(w *Window) on.Handler {
 	return on.Drag(func(e on.Event) tea.Cmd {
 		g := m.grabbed(w, &e)
@@ -81,18 +86,23 @@ func (m *Manager) resizer(w *Window) on.Handler {
 	})
 }
 
-// grabbed returns the grab of w for drag event e, starting it when the
-// button goes down, or nil while the window should not follow the pointer:
-// not before it has moved, so that a click or a double click on a title bar
-// leaves the window where it is. A drag that ends without a release, which
-// was lost, ends where the pointer was last seen.
+// grabbed returns the grab of w for drag event e. It starts the grab when the
+// button goes down.
+//
+// It returns nil while the window should not follow the pointer, which is
+// until the pointer has moved. A click or a double click on a title bar
+// therefore leaves the window where it is.
+//
+// If a drag ends because its release was lost, grabbed changes e to end where
+// the pointer was last seen.
 func (m *Manager) grabbed(w *Window, e *on.Event) *grab {
 	g := m.grab
 	if g == nil || g.win != w {
 		if !e.Done {
-			// Where the window was drawn, in the frame pressed on, which one
-			// still gliding has not reached, to move it by as much as the
-			// pointer moves.
+			// Start from where the window was drawn in the frame that was
+			// pressed on. A window that is still gliding hasn't reached its
+			// final place. The window then moves by exactly as much as the
+			// pointer does.
 			from, _ := m.frame().Rect(w.id)
 			m.grab = &grab{win: w, from: from, at: e.Start}
 		}
@@ -111,8 +121,8 @@ func (m *Manager) grabbed(w *Window, e *on.Event) *grab {
 	return g
 }
 
-// aim shows the preview of where a dragged window would snap to, or hides
-// it when it would not.
+// aim shows a preview of where a dragged window would snap to if dropped in
+// zone z. It hides the preview if the window wouldn't snap.
 func (m *Manager) aim(z snap) tea.Cmd {
 	if z == m.grab.zone {
 		return nil
@@ -125,8 +135,9 @@ func (m *Manager) aim(z snap) tea.Cmd {
 	return m.preview.Show()
 }
 
-// drop ends the grab of a window that was moved, or resized: it stays where
-// it was let go, snapped to the side it was dropped against, if any.
+// drop ends the grab of a window that was moved or resized. The window stays
+// where it was let go. A window that was moved snaps instead if it was
+// dropped against an edge.
 func (m *Manager) drop(resize bool) tea.Cmd {
 	g := m.grab
 	m.grab = nil

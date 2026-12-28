@@ -15,7 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// topbar is the path to the selected function, and the project.
+// topbar shows the path to the selected function, and the project's module.
 func (m *model) topbar() bloom.Child {
 	right := m.st.muted.Render(m.prog.module) + "  " + m.st.accent.Render("Go Lens")
 	room := m.ui.Size().W - lipgloss.Width(right) - 3
@@ -44,15 +44,17 @@ func (m *model) topbar() bloom.Child {
 	)
 }
 
-// barStyles are the footers' styles: hints split by faint dots.
+// barStyles returns the footers' styles, which separate hints with faint
+// dots.
 func (m *model) barStyles(sc style.Scope) help.BarStyles {
 	st := help.DefaultBarStyles(sc)
 	st.Bar, st.Sep = st.Bar.PaddingLeft(1), "  ·  "
 	return st
 }
 
-// annotate keeps quitting out of the code view's footer, and while search
-// is open, which types q, shows ctrl+c to quit.
+// annotate adjusts the quit hint in the footers. While the code view shows,
+// it makes the hint secondary, which leaves it out of the footer. While
+// search shows, it shows only ctrl+c, because q types into the query.
 func (m *model) annotate(h *help.Hint) {
 	if h.ID != m.keys.app.Quit.ID {
 		return

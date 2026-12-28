@@ -2,19 +2,22 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command borders shows what can be drawn on a box's border: a title,
-// clickable filter tabs, and a position on its edges, clickable icons down
-// its side, scrollbars that can be dragged, which are only there while there
-// is more to scroll to, text running down a side, and looping border
-// effects, each from one phase that runs for as long as the example does.
+// Command borders shows what can be drawn on a box's border.
+//
+// Its boxes have a title, clickable filter tabs, and a position on their
+// edges, clickable icons down a side, and text running down a side. Their
+// scrollbars can be dragged, and are only there while there is more to
+// scroll to. There are also looping border effects, all driven by one phase
+// that loops for as long as the example runs.
 //
 // Keys: up and down, or the mouse wheel, scroll the list; left and right
 // scroll the log; tab changes the filter; space pauses the effects; q quits.
-// Each is a bloom/key binding with an ID: the app's in keys.go, and the
-// list's and the log's in their own files. The styles are made from a
-// bloom/style theme in styles.go.
 // The scrollbars light up under the pointer, and can be dragged, or clicked
 // to jump.
+//
+// Each key is a bloom/key binding with an ID. The app's are in keys.go, and
+// the list's and the log's are in their own files. The styles are made from
+// a bloom/style theme in styles.go.
 package main
 
 import (
@@ -33,7 +36,8 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// The viewports of the list and the log, which their scrollbars follow.
+// The IDs of the list's and the log's viewports, which their
+// scrollbars follow.
 const (
 	paneList = "list"
 	paneLog  = "log"
@@ -93,7 +97,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	v := m.ui.View(m.layout())
-	// The loop slows down while the terminal is not focused.
+	// Focus reports let the loop slow down while the terminal is not
+	// focused.
 	v.ReportFocus = true
 	return v
 }
@@ -108,8 +113,8 @@ func (m *model) pause() tea.Cmd {
 	return m.phase.Loop()
 }
 
-// handlers are the app's bindings, on the outermost node. The list and the
-// log put theirs on their own nodes.
+// handlers returns the handlers of the app's bindings, for the outermost
+// node. The list and the log put theirs on their own nodes.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
@@ -117,8 +122,8 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// layout places the list and the log, the effects beside them, and the
-// status line under them all.
+// layout places the list above the log, the effects beside them, and the
+// status line under everything.
 func (m *model) layout() bloom.Child {
 	t := m.phase.Float()
 	return bloom.Column(
@@ -127,7 +132,8 @@ func (m *model) layout() bloom.Child {
 			bloom.Fixed(34, bloom.Column(
 				bloom.Fill(m.st.effectBox("alert", "fx.Pulse", "draws attention to itself", t, fx.Pulse{Color: m.st.bad})),
 				bloom.Fill(m.st.effectBox("syncing", "fx.Comet", "busy, once around per loop", t, fx.Comet{Color: m.st.warn, Length: 12})),
-				// Marching ants move one run per loop, so they are sped up.
+				// The marching ants move by only one run per loop, so their
+				// phase is sped up.
 				bloom.Fill(m.st.effectBox("selected", "fx.March", "marching ants", 8*t, fx.March{})),
 				bloom.Fill(m.st.effectBox("ripple", "fx.Chase", "three cycles of a gradient", t, fx.Chase{To: m.st.good, Cycles: 3})),
 			)),
@@ -136,8 +142,9 @@ func (m *model) layout() bloom.Child {
 	).Keys(m.handlers()...)
 }
 
-// effectBox is a box with one looping border effect, at phase t, described
-// inside it and named on its border.
+// effectBox returns a box with one looping border effect e, at phase t. Its
+// border shows name and code, and the text inside it says what the effect
+// is for.
 func (st *styles) effectBox(name, code, about string, t float64, e fx.Effect) bloom.Child {
 	return bloom.Box(st.panel, bloom.Text(about).Style(st.item)).
 		Edge(bloom.Top, bloom.Start, bloom.Text(name).Style(st.title)).

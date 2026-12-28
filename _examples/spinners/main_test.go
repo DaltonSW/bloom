@@ -13,14 +13,14 @@ import (
 	"getsteep.dev/steep"
 )
 
-// The tour's spinners and times change with the clock, so it waits on
-// what they say rather than comparing whole frames.
+// TestSpinners plays the tour. The spinners and times change with the clock,
+// so the test waits for text to appear rather than comparing whole frames.
 func TestSpinners(t *testing.T) {
 	h := steep.NewHarness(t, newModel(), demo.Options("spinners", 96, 17)...)
 	t.Cleanup(func() { anim.SetMotion(anim.Full) })
 	beat := func(ms int) { h.Sleep(demo.Hold(time.Duration(ms) * time.Millisecond)) }
 
-	// The build runs a step at a time, each finishing with its mark.
+	// The build runs a step at a time, and each step finishes with its mark.
 	h.Wait("Fetching sources").Wait("✓ Fetched sources")
 	h.Wait("Compiling bloom")
 	beat(2800)
@@ -30,21 +30,21 @@ func TestSpinners(t *testing.T) {
 	h.Wait("✗ Deploy failed: the registry timed out")
 	beat(1200)
 
-	// Reversed, every spinner runs backwards, and back again.
+	// Reverse every spinner, then turn them forward again.
 	h.Key("v").Wait("reversed")
 	beat(2000)
 	h.Key("v").Wait("forward")
 	beat(500)
 
-	// With motion reduced, the spinners stand still, and breathe; with it
-	// off, they're still, and their time still counts.
+	// With motion reduced, the spinners stand still and breathe. With it
+	// off, they are still, but their time still counts up.
 	h.Key("m").Wait("motion: reduced")
 	beat(1800)
 	h.Key("m").Wait("motion: off")
 	beat(1200)
 	h.Key("m").Wait("motion: full")
 
-	// Again, from the start.
+	// Run the build again from the start.
 	h.Key("r").Wait("Fetching sources")
 	h.Wait("✓ Fetched sources")
 	beat(1500)

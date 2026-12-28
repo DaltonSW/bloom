@@ -2,9 +2,9 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package match is how the petals match text to a query, so every petal
-// that filters, finds or suggests matches as the others do: the matchers,
-// [Fuzzy] and [Contains], and [Highlight], which draws where they matched.
+// Package match matches text to a query, so that every petal that filters,
+// finds or suggests matches in the same way. [Fuzzy] and [Contains] are the
+// matchers, and [Highlight] draws the letters they matched.
 package match
 
 import (
@@ -16,16 +16,17 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Func matches text, appending where it matched to pos as byte offsets into
-// it, in order, and reporting whether it matched and how well: higher
-// scores are better matches. A miss returns pos as it was given.
+// Func matches text, and reports whether it matched and how well: a higher
+// score is a better match. It appends the byte offsets in text where it
+// matched to pos, in order. If text doesn't match, it returns pos as it
+// was given.
 type Func func(text string, pos []int) (score int, matched []int, ok bool)
 
-// Matcher compiles a query to match texts with.
+// Matcher compiles a query into a [Func] that matches texts.
 type Matcher func(query string) Func
 
-// Contains matches text that holds every word of query, ignoring case
-// unless the query has capitals, those it holds earlier first.
+// Contains matches text that holds every word of query, ignoring case unless
+// the query has capitals. Texts that hold the words earlier score higher.
 func Contains(query string) Func {
 	words := strings.Fields(query)
 	fold := strings.ToLower(query) == query
@@ -37,8 +38,8 @@ func Contains(query string) Func {
 				return 0, pos[:start], false
 			}
 			score -= at
-			// Where the runes the word matched start, in text: folding case
-			// can match a rune of another width.
+			// Record where each matched rune starts in text, because folding
+			// case can match a rune of another width.
 			for i := range text[at : at+n] {
 				pos = append(pos, at+i)
 			}
@@ -51,8 +52,8 @@ func Contains(query string) Func {
 	}
 }
 
-// index is where w is in s, ignoring case if fold, and how many bytes of s
-// it matched, or -1.
+// index returns where w first appears in s, and how many bytes of s it
+// matched. It ignores case if fold is set. at is -1 if w isn't in s.
 func index(s, w string, fold bool) (at, n int) {
 	if !fold {
 		if at = strings.Index(s, w); at < 0 {
@@ -75,7 +76,7 @@ func HasPrefixFold(s, prefix string) bool {
 }
 
 // PrefixFold reports whether s starts with prefix, ignoring case, and how
-// many bytes of s that is, which can differ from prefix's own.
+// many bytes of s matched. That can differ from the length of prefix.
 func PrefixFold(s, prefix string) (int, bool) {
 	n := 0
 	for _, p := range prefix {
@@ -88,9 +89,9 @@ func PrefixFold(s, prefix string) (int, bool) {
 	return n, true
 }
 
-// Highlight returns text with the letters at pos, byte offsets into it as a
-// [Func] gives them, drawn in match, and the rest in base. Letters matched
-// side by side are drawn as one run.
+// Highlight returns text with the letters at pos drawn in match, and the
+// others in base. pos holds byte offsets into text, as a [Func] returns
+// them. Adjacent matched letters are drawn as one run.
 func Highlight(text string, pos []int, base, match lipgloss.Style) string {
 	if len(pos) == 0 {
 		return base.Render(text)

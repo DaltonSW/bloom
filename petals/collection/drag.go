@@ -17,31 +17,32 @@ import (
 type dragPhase uint8
 
 const (
-	dragIdle    dragPhase = iota // no button down
-	dragPressed                  // down, the cursor not moved yet
-	dragMoved                    // the cursor taken along
+	dragIdle    dragPhase = iota // no button is down
+	dragPressed                  // the button is down, and the cursor hasn't moved yet
+	dragMoved                    // the drag has moved the cursor
 )
 
-// dragState is a drag of the rows, from the press that starts it to the
-// button coming up.
+// dragState is the state of a drag of the rows, from the press that starts
+// it until the button comes up.
 type dragState struct {
-	// key is the item of the row the button last went down on, and at its
-	// row then, noted before the drag starts.
+	// key is the key of the item that the button last went down on, and at
+	// is the row it was on then. Both are set before the drag starts.
 	key string
 	at  int
-	// phase is how far the drag has gone, and jitter is set once the
-	// pointer has moved at all, which keeps the press from being a click.
+	// phase is how far the drag has gone. jitter is set once the pointer has
+	// moved at all, because the press then doesn't count as a click.
 	phase  dragPhase
 	jitter bool
 
-	// move is the drag moving items (see [Model.Movable]) once it has
-	// started, or nil.
+	// move is the state of a drag that moves items (see [Model.Movable]), or
+	// nil until such a drag starts.
 	move *moveState
 }
 
-// moveState is a drag moving the items with keys, also in set, which go to
-// target, as aimed by the row under the pointer, p on screen, and x, its x
-// across the rows.
+// moveState is the state of a drag that moves items. keys are the keys of
+// those items, and set holds the same keys for lookup. target is where the
+// items would go. It is worked out from the pointer: p is its position on
+// screen, and x its x position across the rows.
 type moveState struct {
 	keys   []string
 	set    map[string]struct{}
@@ -50,9 +51,10 @@ type moveState struct {
 	x      int
 }
 
-// dragged follows a drag of the rows, which takes the cursor along: onto
-// the rows the pointer moves over, as their hover tells, and a row at a
-// time past the top or the bottom of them, scrolling them.
+// dragged handles the events of a drag of the rows, which takes the cursor
+// along. While the pointer is over the rows, their hover handlers move the
+// cursor. Past the top or the bottom, dragged moves it a row at a time,
+// which scrolls the rows.
 func (m *Model) dragged(ctx bloom.Context, e on.Event, cols columns, st *Styles) tea.Cmd {
 	switch {
 	case e.Done:
@@ -90,10 +92,10 @@ func (m *Model) dragged(ctx bloom.Context, e on.Event, cols columns, st *Styles)
 	return m.dragMove(func() tea.Cmd { return m.Step(dir) })
 }
 
-// moveDrag follows a drag moving items, which starts once the pointer
-// leaves the line it went down on: it aims where they'd go, and past the top
-// or the bottom of the rows, scrolls them, leaving the cursor on what's
-// moved.
+// moveDrag handles the events of a drag that moves items. The drag starts
+// once the pointer leaves the line it went down on. moveDrag works out where
+// the items would go. Past the top or the bottom of the rows, it scrolls
+// them, and the cursor stays on the item dragged.
 func (m *Model) moveDrag(ctx bloom.Context, e on.Event, cols columns, st *Styles) tea.Cmd {
 	h := &m.held
 	var cmd tea.Cmd
@@ -116,8 +118,8 @@ func (m *Model) moveDrag(ctx bloom.Context, e on.Event, cols columns, st *Styles
 	return cmd
 }
 
-// dragOnto takes the cursor of a drag onto row j, of the item with key k,
-// once it has left the row it started on.
+// dragOnto moves the cursor of a drag to row j, which held the item with key
+// k. It does nothing until the drag leaves the row it started on.
 func (m *Model) dragOnto(ctx bloom.Context, j int, k string) tea.Cmd {
 	m.sync(ctx.Frame())
 	at := m.resolve(j, k)
@@ -127,9 +129,9 @@ func (m *Model) dragOnto(ctx bloom.Context, j int, k string) tea.Cmd {
 	return m.dragMove(func() tea.Cmd { return m.MoveTo(at, 1) })
 }
 
-// dragMove moves the cursor of a drag with move, and in a multiple
-// selection, marks the rows from where the drag started to it, on top of
-// the marks there were then.
+// dragMove moves the cursor of a drag by calling move. In a multiple
+// selection, it also marks the rows from where the drag started to the
+// cursor, on top of the marks there were when it started.
 func (m *Model) dragMove(move func() tea.Cmd) tea.Cmd {
 	var cmds []tea.Cmd
 	if m.held.phase == dragPressed {
@@ -148,9 +150,9 @@ func (m *Model) dragMove(move func() tea.Cmd) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// dragDone ends a drag. One that never left the row it started on, but
-// moved within it, which keeps it from being a click, is the click it
-// would have been.
+// dragDone ends a drag. If the pointer moved but never left the row it
+// started on, the press didn't count as a click. dragDone then handles it as
+// the click it would have been.
 func (m *Model) dragDone(ctx bloom.Context, e on.Event) tea.Cmd {
 	h := m.held
 	if h.phase != dragPressed || !h.jitter || h.key == "" || !e.Inside {

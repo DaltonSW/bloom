@@ -2,63 +2,72 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package collection is the model behind every list-like petal: items, a
-// cursor over them, a selection, a filter, and rows laid out only while
-// they're in sight, so lists, selects, menus, trees, tables and the command
-// palette move, scroll and filter the same way. It is a petal of its own
-// too, a list of the items' text, which the others build on by drawing
-// their own rows with [Model.Render].
+// Package collection is the model behind every list-like petal: lists,
+// selects, menus, trees, tables and the command palette. It holds items, a
+// cursor over them, a selection and a filter, and lays out only the rows in
+// sight. Because those petals share it, they all move, scroll and filter the
+// same way.
+//
+// It is also a petal of its own, which lists the items' text. The other
+// petals build on it by drawing their own rows with [Model.Render].
 //
 //	files := collection.New(collection.Strings("go.mod", "main.go", "README.md")).
 //		Selection(collection.SelectMultiple).FocusFrom(&m.focus)
 //
 // # Items
 //
-// A [Source] is a count of items and each of them, read only as they're
-// needed, so a source can hold far more than is ever built at once. An
-// [Item] has a key, text for typing ahead and filtering, can be disabled
-// with a reason, dangerous, or inert, such as a heading, and can have
-// children, which make it a branch of a tree. [Items], [Strings] and [Of]
-// are sources of what the program has.
+// A [Source] says how many items there are and returns each of them. Items
+// are read only when they're needed, so a source can hold far more than is
+// ever built at once. [Items], [Strings] and [Of] make a source from what
+// the program has.
 //
-// Keys are stable: the cursor, the selection and what's expanded follow
-// them as [Model.SetSource] replaces the items, such as when a listing is
-// read again.
+// An [Item] has a key, and text for filtering and typing ahead. It can be
+// disabled with a reason, dangerous, or inert. A heading, for example, is
+// inert. It can also have children, which make it a branch of a tree.
+//
+// Keys are stable. When [Model.SetSource] replaces the items, for example
+// after a listing is read again, the cursor, the selection and the expanded
+// branches stay with their keys.
 //
 // # The cursor and scrolling
 //
-// One cursor, which keys, clicks, the mouse wheel, the scrollbar and a drag
-// across the rows all move, scrolling the rows as little as it can to keep
-// it in sight. Rows can be any height; only those in sight are laid out,
-// with [bloom.List]. [Model.Drag] turns dragging off.
+// There is one cursor. Keys, clicks, the mouse wheel, the scrollbar and a
+// drag across the rows all move it, and the rows scroll as little as they
+// can to keep it in sight. Rows can be any height. Only those in sight are
+// laid out, with [bloom.List]. [Model.Drag] turns dragging off.
 //
 // # Selection
 //
-// [SelectNone] only activates items, [SelectSingle] selects the one
-// activated, and [SelectMultiple] marks any number, with ranges from shift
-// and a move or a click, or a drag. In a tree, marking a branch marks
-// everything inside it, and a branch with only some of it marked shows
-// [Styles] Partial, unless [Model.Cascade] turns that off.
+// [SelectNone] only activates items. [SelectSingle] selects the item
+// activated. [SelectMultiple] marks any number of items, one at a time or as
+// a range. Shift with a move or a click marks a range, and so does a drag.
+//
+// In a tree, marking a branch marks everything inside it, and a branch with
+// only some of its contents marked shows [Styles] Partial. [Model.Cascade]
+// turns that off.
 //
 // # Filtering
 //
-// [Model.Filter] shows the items whose text matches a query, best first,
-// with where they matched for highlighting. [Fuzzy] is the default
-// [Matcher], and [Contains] the plain one. A heading stays above the
-// matches of its group, which go best first among themselves, unless
-// [Model.FilterHeadings] turns that off. [Model.Typeahead] moves the
-// cursor to the item starting with what's typed.
+// [Model.Filter] shows the items whose text matches a query, best first, and
+// tells where they matched so that rows can highlight it. [Fuzzy] is the
+// default [Matcher], and [Contains] is the plain one.
+//
+// A heading stays above the matches of its group, and they are sorted best
+// first within the group. [Model.FilterHeadings] turns that off.
+//
+// [Model.Typeahead] moves the cursor to the item whose text starts with
+// what's typed.
 //
 // # Moving items
 //
-// [Model.Movable] lets items be dragged to another place, or moved with
-// alt and an arrow, each sending a [DropMsg] that says where they go, for
-// the program to move them in its source. A line shows where a drag would
-// put them as it goes.
+// [Model.Movable] lets items be dragged to another place, or moved with alt
+// and an arrow. Each move sends a [DropMsg] that says where the items go,
+// and the program moves them in its source. During a drag, a line shows
+// where it would put them.
 //
 // # Keys
 //
-// The keys are bound by ID, for [key.Map] to rebind them:
+// The keys are bound by ID, so that a [key.Map] can rebind them:
 //
 //	collection.up               up, k, ctrl+p
 //	collection.down             down, j, ctrl+n
@@ -81,21 +90,22 @@
 //	collection.outdent          alt+left (movable trees)
 //	collection.indent           alt+right (movable trees)
 //
-// They're on the collection's node, for [bloom.Root.Update] to route to it.
-// [Model.HandleKey] handles them as [key.Run] does, for a program that
-// routes keys itself.
+// The bindings are on the collection's node, and [bloom.Root.Update] routes
+// keys to them. For a program that routes keys itself, [Model.HandleKey]
+// handles them as [key.Run] does.
 //
 // # Styles
 //
-// [Styles] is how rows look, given with [Model.Styles] or
-// [Model.StylesFunc], from a [style.Scope]: [DefaultStyles], or [StylesFor]
-// a [Look] (a soft [Bar], [Inverted], or an [Arrow]) at a
-// [Density]. A tree draws its lines in the indent with a [Guide], such as
-// [GuideLines] or [GuideRounded].
+// [Styles] is how rows look. Set it with [Model.Styles], or with
+// [Model.StylesFunc] to build it from a [style.Scope]. [DefaultStyles]
+// returns the default, and [StylesFor] returns the styles of a [Look] at a
+// [Density]. The looks are a soft [Bar], [Inverted], and an [Arrow]. In a
+// tree, a [Guide] draws lines in the indent, for example [GuideLines] or
+// [GuideRounded].
 //
-// With the zero Styles, a collection draws nothing of its own: each row is
-// only what [Model.Render] returns for it, as many lines tall as it is, and
-// the keys and the mouse work on it all the same.
+// With the zero Styles, a collection draws nothing of its own. Each row is
+// only what [Model.Render] returns for it, as many lines tall as that is.
+// The keys and the mouse still work on it.
 //
 // [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope

@@ -17,8 +17,8 @@ const sampleText = "The quick brown fox\njumps over the lazy\ndog. 0123456789 âœ
 
 var items = []string{"Inbox", "Drafts", "Sent", "Archive", "Spam", "Trash"}
 
-// cards are what the gallery's cards show. Body is a list instead of a
-// panel when list is set.
+// cards are the cards in the gallery. A card transitions a list if list is
+// set, and otherwise a panel.
 var cards = []struct {
 	name    string
 	list    bool
@@ -49,7 +49,7 @@ var cards = []struct {
 	{"Blinds from the left", false, []fx.Effect{fx.Blinds{From: fx.Left, Size: 2}}},
 }
 
-// gallery is the grid of cards, each running its transition at t, the
+// gallery is the grid of cards. Each card runs its transition at t, the
 // gallery's progress.
 type gallery struct {
 	st *styles
@@ -67,7 +67,8 @@ func (g gallery) Layout(bloom.Context) bloom.Child {
 	return bloom.Grid(4, kids...).Gap(1, 0)
 }
 
-// body returns what a card transitions: a bordered panel, or a list.
+// body returns the content that a card transitions: a bordered panel, or
+// a list.
 func (g gallery) body(list bool) bloom.Child {
 	if !list {
 		return bloom.Box(g.st.panel, bloom.Text(sampleText))

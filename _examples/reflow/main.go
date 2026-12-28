@@ -2,10 +2,13 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command reflow shows automatic layout animation: a spring sidebar, a
-// sortable list, a percentage split, a details panel, and an anchored layer
-// following the selected item. The model holds only application state;
-// ID'd slots and layers use Animate to follow their layout targets.
+// Command reflow shows automatic layout animation: panes, list items, and
+// layers that move to their new places when the layout changes.
+//
+// It has a sidebar that opens with a spring, a list that can be reversed, a
+// percentage split, a details panel, and an anchored layer that follows the
+// selected item. The model holds only application state. Slots and layers
+// with an ID use Animate to follow their layout targets.
 //
 // Keys, bound in keys.go: b toggles the sidebar, s reverses the list, r
 // cycles the split ratio, d toggles details, up/down select an item, and q
@@ -35,7 +38,7 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar // the keys, made from the bindings
+	bar  *help.Bar // lists the keys, from the bindings
 
 	sidebar  bool
 	details  bool
@@ -65,7 +68,8 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// handlers are the app's bindings, put on the outermost node of the layout.
+// handlers returns the handlers of the app's bindings, for the
+// outermost node.
 func (m *model) handlers() []key.Handler {
 	do := func(b key.Binding, fn func()) key.Handler {
 		return key.Do(b, func() tea.Cmd { fn(); return nil })
@@ -86,8 +90,8 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// layout places the panes, the lines of status and help, and the marker on
-// top of them.
+// layout places the panes, the status and help lines, and the marker on top
+// of them.
 func (m *model) layout() bloom.Child {
 	sidebarWidth, detailsHeight := 0, 0
 	if m.sidebar {
@@ -98,7 +102,7 @@ func (m *model) layout() bloom.Child {
 	}
 
 	// Every pane has an ID and animates, so it glides to its new place and
-	// size, with its content reflowing as it goes.
+	// size. Its content reflows as it goes.
 	sidebar := bloom.Fixed(sidebarWidth, bloom.Box(m.st.panel, bloom.Text(sidebarText))).
 		ID("sidebar").
 		Animate(anim.Spring(16, 0.85))
@@ -140,8 +144,8 @@ func (m *model) layout() bloom.Child {
 	return bloom.Overlay(base, marker).Keys(m.handlers()...)
 }
 
-// list is the items in their current order. Each has an ID and animates, so
-// it slides to its new place when the order changes.
+// list returns the items in their current order. Each item has an ID and
+// animates, so it slides to its new place when the order changes.
 func (m *model) list() bloom.Child {
 	order := []int{0, 1, 2, 3, 4}
 	if m.reversed {

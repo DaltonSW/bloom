@@ -18,16 +18,17 @@ func TestTransitions(t *testing.T) {
 
 	h := steep.NewHarness(t, newModel(), demo.Options("transitions", 124, 34)...)
 
-	// One loop: in, held, and out again.
+	// Wait for one full loop: in, held, and out again.
 	h.Wait("Ease: Slide with OutBack").Wait("t = 1.00").Sleep(demo.Hold(300 * time.Millisecond))
 	h.Wait("t = 0.00").Sleep(demo.Hold(300 * time.Millisecond))
 	h.Wait("t = 1.00")
 
-	// Paused, the gallery settles fully shown, the same every time.
+	// When paused, the gallery settles fully shown, so it is the same
+	// every time.
 	h.Key("space").Wait("t = 1.00").Sleep(500 * time.Millisecond)
 	h.AssertSnapshot(snapshot.WithSuffix("gallery"))
 
-	// The iris opens from the button that was used, then closes again.
+	// The iris opens from its button, then closes again.
 	h.Key("d").Wait("Opened by an iris").Sleep(900 * time.Millisecond)
 	h.AssertSnapshot(snapshot.WithSuffix("iris"))
 	h.Key("esc").WaitNot("Opened by an iris").Sleep(700 * time.Millisecond)

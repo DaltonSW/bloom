@@ -17,12 +17,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// onEveryPace is a moment that falls on a step of each of the package's
-// spins, as they turn on the clock, so on it, they turn as counted from it.
+// onEveryPace is a time at which every spin of the package starts a step,
+// because steps follow the clock. A spinner started then changes at whole
+// multiples of its pace from its start.
 var onEveryPace = time.UnixMilli(2_402_400 * 400)
 
-// clocked returns a spinner of label in st, on a clock that stands still
-// until the returned func moves it on, from onEveryPace.
+// clocked returns a spinner of label in st whose clock starts at onEveryPace
+// and stands still. The returned func moves the clock on.
 func clocked(label string, st SpinnerStyles) (s *Spinner, tick func(time.Duration)) {
 	at := onEveryPace
 	s = NewSpinner(label).Styles(st)
@@ -30,8 +31,8 @@ func clocked(label string, st SpinnerStyles) (s *Spinner, tick func(time.Duratio
 	return s, func(d time.Duration) { at = at.Add(d) }
 }
 
-// line draws n on one line, w cells wide, without its styles or the spaces
-// that end it.
+// line draws n on one line, w cells wide, without styles or the spaces at
+// its end.
 func line(n bloom.Child, w int) string {
 	return strings.TrimRight(ansi.Strip(bloom.Render(w, 1, n)), " ")
 }
@@ -70,8 +71,8 @@ func TestNewSpin(t *testing.T) {
 	}
 }
 
-// Every spin keeps to one width, so what follows it holds still, and lights
-// its cells from 0 to 1.
+// Every frame of a spin has the same width, so what follows it doesn't move,
+// and its cells are lit from 0 to 1.
 func TestSpinsHoldStill(t *testing.T) {
 	t.Parallel()
 
@@ -99,7 +100,7 @@ func TestSpinsHoldStill(t *testing.T) {
 	}
 }
 
-// allSpins is every spin of the package, by name.
+// allSpins returns every spin of the package, by name.
 func allSpins() map[string]Spin {
 	return map[string]Spin{
 		"dots": Dots, "braille": Braille, "line": Line, "arc": Arc, "bounce": Bounce,
@@ -148,7 +149,7 @@ func TestSpinnerLifecycle(t *testing.T) {
 		t.Errorf("finished twice: %s", s.Outcome())
 	}
 
-	// Starting again starts from nothing.
+	// Starting again resets the outcome and the time.
 	s.Start()
 	if s.Outcome() != Running || s.Elapsed() != 0 {
 		t.Errorf("started again: %s, %s", s.Outcome(), s.Elapsed())
@@ -170,7 +171,8 @@ func TestSpinnerOutcomes(t *testing.T) {
 		s, _ := clocked("", SpinnerStylesFor(style.Default().Scope, Scanner(4)))
 		s.Start()
 		s.Finish(o)
-		// The mark keeps the spin's width, so the label holds still.
+		// The mark takes the same width as the spin, so the label
+		// doesn't move.
 		if got := ansi.Strip(bloom.Render(4, 1, s)); got != want+"   " {
 			t.Errorf("%s: %q", o, got)
 		}
@@ -198,7 +200,7 @@ func TestSpinnerElapsed(t *testing.T) {
 		t.Errorf("a minute in: %q", got)
 	}
 
-	// Slow, the time is in the warning tone.
+	// Once it's slow, the time is in the warning tone.
 	slow := s.st().Slow.Render("1m04s")
 	if !strings.Contains(bloom.Render(30, 1, s), slow) {
 		t.Errorf("the time isn't drawn slow: %q", bloom.Render(30, 1, s))
@@ -234,7 +236,7 @@ func TestSpinnerDelay(t *testing.T) {
 		t.Error("hidden once its delay is up")
 	}
 
-	// Done before its delay, it shows how it went.
+	// A spinner that finishes before its delay has passed shows its mark.
 	s.Start()
 	tick(100 * time.Millisecond)
 	s.Finish(Succeeded)
@@ -243,7 +245,7 @@ func TestSpinnerDelay(t *testing.T) {
 	}
 }
 
-// With motion reduced or off, the spin is still: "…", whatever its frame.
+// With motion reduced or off, the spin is replaced by "…" and doesn't move.
 func TestSpinnerStill(t *testing.T) {
 	t.Parallel()
 
@@ -261,7 +263,8 @@ func TestSpinnerStill(t *testing.T) {
 		}
 	}
 
-	// Where colors can be mixed, with motion reduced, it breathes.
+	// Where colors can be mixed, "…" fades in and out while motion
+	// is reduced.
 	st := SpinnerStylesFor(truecolor(), Dots)
 	st.Motion = anim.Reduced
 	s, tick := clocked("", st)
@@ -276,7 +279,7 @@ func TestSpinnerStill(t *testing.T) {
 	}
 }
 
-// The ellipsis counts up, keeping its room.
+// The ellipsis counts up and always takes the same width.
 func TestSpinnerEllipsis(t *testing.T) {
 	t.Parallel()
 
@@ -292,8 +295,8 @@ func TestSpinnerEllipsis(t *testing.T) {
 	}
 }
 
-// The shimmer's band brightens the label where it is, and leaves the rest
-// dull, and its text as it was.
+// The band of the shimmer brightens the part of the label it's on. The rest
+// of the label stays dull, and the text doesn't change.
 func TestShimmer(t *testing.T) {
 	t.Parallel()
 
@@ -312,15 +315,15 @@ func TestShimmer(t *testing.T) {
 		if !strings.Contains(got, "\x1b[1") {
 			t.Errorf("%s: no bright band in the middle: %q", name, got)
 		}
-		// At the start, the band is off the label.
+		// At the start, the band hasn't reached the label.
 		if start := shimmer(&st, label, 0); start != st.Dull.Render(label) {
 			t.Errorf("%s: a band at the start: %q", name, start)
 		}
 	}
 }
 
-// A gradient flows: the same cell changes color over time, and where
-// colors can't be mixed, each cell takes one of the tones' own.
+// With a gradient that flows, the same cell changes color over time. Where
+// colors can't be mixed, each cell takes the color of one of the tones.
 func TestGradient(t *testing.T) {
 	t.Parallel()
 
@@ -398,7 +401,8 @@ func TestSpinnerReverse(t *testing.T) {
 
 	fwd.Shimmer, rev.Shimmer = time.Second, time.Second
 	label := "Thinking about it"
-	// A little way in, the band is near the start, or reversed, the end.
+	// A quarter of the way through, the band is near the start of the label,
+	// or near its end if reversed.
 	early := fwd.Shimmer / 4
 	if at := bandAt(shimmer(&fwd, label, early)); at < 0 || at > 4 {
 		t.Errorf("forward, the band is at %d, want it near the start", at)
@@ -408,8 +412,8 @@ func TestSpinnerReverse(t *testing.T) {
 	}
 }
 
-// bandAt is where the shimmer's band starts in s, the first cell in bold,
-// or -1 for none.
+// bandAt returns the first cell of the shimmer's band in s, which is the
+// first bold cell, or -1 if there's no band.
 func bandAt(s string) int {
 	before, _, found := strings.Cut(s, "\x1b[1")
 	if !found {
@@ -418,9 +422,9 @@ func bandAt(s string) int {
 	return ansi.StringWidth(before)
 }
 
-// With an entrance, each part of the spinner stands as a dim "·" until it
-// comes in, at its own moment, keeping its room, and the whole of it is in
-// by the end of it, counted from when it shows.
+// During an entrance, each part of the spinner is a dim "·" of the same
+// width until its turn comes. All of them are in by the end of the entrance,
+// which is counted from when the spinner shows.
 func TestSpinnerEntrance(t *testing.T) {
 	t.Parallel()
 
@@ -428,7 +432,7 @@ func TestSpinnerEntrance(t *testing.T) {
 	st.Entrance = time.Second
 	s, tick := clocked("Tuning in", st)
 	s.Delay(200 * time.Millisecond).Start()
-	tick(200 * time.Millisecond) // it shows, and starts to come in
+	tick(200 * time.Millisecond) // the spinner shows, and its entrance starts
 	partly := false
 	for range 10 {
 		got := line(s, 30)
@@ -448,7 +452,7 @@ func TestSpinnerEntrance(t *testing.T) {
 		t.Errorf("once in: %q", got)
 	}
 
-	// Without full motion, it's all in at once.
+	// Without full motion, everything shows at once.
 	st.Motion = anim.Reduced
 	s, _ = clocked("Tuning in", st)
 	s.Start()
@@ -476,8 +480,8 @@ func TestScrambleOf(t *testing.T) {
 	}
 }
 
-// Halfway between two bright colors, the mix stays bright, as it doesn't
-// pass through gray.
+// The mix halfway between two bright colors is still bright, because it
+// doesn't pass through gray.
 func TestMixKeepsColor(t *testing.T) {
 	t.Parallel()
 

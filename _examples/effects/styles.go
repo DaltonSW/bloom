@@ -10,8 +10,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles. The model keeps them, so that nothing is a package global.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, and the model keeps them, so that no style is
+// a package global.
 type styles struct {
 	theme *style.Theme
 
@@ -22,9 +23,11 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light. The text the effects run on is on a raised panel, so the effects
-// that blend toward the background show it.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light.
+//
+// The text the effects run on is on a raised panel. Effects that blend
+// toward the background are visible against it.
 func newStyles(t *style.Theme) styles {
 	return styles{
 		theme:  t,
@@ -35,7 +38,8 @@ func newStyles(t *style.Theme) styles {
 	}
 }
 
-// card is a frame with the name of its effect, around body.
+// card returns a frame around body, with title, the name of its effect, at
+// the top.
 func (st *styles) card(title string, body bloom.Child) bloom.Child {
 	return bloom.Box(st.frame, bloom.Column(
 		bloom.Text(title).Style(st.name),

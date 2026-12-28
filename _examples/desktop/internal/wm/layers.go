@@ -15,18 +15,18 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// previewID is the ID of the outline showing where a window would snap.
+// previewID is the ID of the outline that shows where a window would snap.
 var previewID = bloom.NewID("snap-preview")
 
-// Layers returns the windows as layers of the desktop's overlay, in the
-// order they stack in, with the window in front last.
+// Layers returns the windows as layers of the desktop's overlay. They are in
+// stacking order, with the window in front last.
 func (m *Manager) Layers() []bloom.LayerNode {
 	layers := make([]bloom.LayerNode, 0, len(m.windows)+1)
 	top := m.Top()
 	for i, w := range m.windows {
 		if i == len(m.windows)-1 {
-			// The outline of where a window would snap goes beneath the window
-			// in front, which is the one being dragged.
+			// The outline of where a window would snap goes just beneath the
+			// window in front, because that is the one being dragged.
 			layers = append(layers, bloom.Layer(bloom.Box(m.st.Outline, bloom.Space())).
 				ID(previewID).Transparent().Place(m.target).
 				Presence(m.preview, fx.Fade{}))
@@ -36,7 +36,8 @@ func (m *Manager) Layers() []bloom.LayerNode {
 	return layers
 }
 
-// window returns the layer of window w, placed where the manager says it is.
+// window returns the layer of window w, at the place the manager keeps for
+// it.
 func (m *Manager) window(w *Window, focused bool) bloom.LayerNode {
 	r := m.place(w)
 	st, ti, gr := m.st.Frame, m.st.Title, m.st.Grip
@@ -47,9 +48,10 @@ func (m *Manager) window(w *Window, focused bool) bloom.LayerNode {
 	if w.snap != snapNone {
 		glyph = "❐"
 	}
-	// The title bar, the title and the border beside it, drags the window,
-	// and a double click on it maximizes the window. It is one edge child, as
-	// the cell between two of them belongs to the box.
+	// The title bar is the title and the border beside it. Dragging it moves
+	// the window, and a double click maximizes the window. It is a single
+	// edge child because a cell between two edge children would belong to the
+	// box, and wouldn't take the drag.
 	bar := bloom.Row(
 		bloom.Auto(bloom.Text(" "+w.Glyph+" "+w.Title+" ").Style(ti).Truncate()),
 		bloom.Fill(bloom.Text(strings.Repeat("─", max(r.Dx(), 0))).Style(gr)),
@@ -68,13 +70,13 @@ func (m *Manager) window(w *Window, focused bool) bloom.LayerNode {
 
 	layer := bloom.Layer(box).ID(w.id).Place(r).
 		Shadow(2, 1, fx.Dim{Amount: 0.6}).
-		// Any press on a window brings it to the front, including one on a
-		// button or on its title bar as a drag starts.
+		// A press anywhere on a window brings it to the front. That includes
+		// a press on a button, and one on the title bar that starts a drag.
 		On(on.Down(func() tea.Cmd { m.Raise(w); return nil }))
-	// A window follows the pointer cell for cell while it is dragged, and
-	// glides otherwise: to where it is maximized, snapped, or moved with the
-	// keyboard, and from where it was dropped, should that be against an
-	// edge, or off the screen.
+	// While dragged, a window follows the pointer cell for cell, so it isn't
+	// animated. Otherwise it glides: to its new place when it is maximized,
+	// snapped, or moved with the keyboard, and back into place when it is
+	// dropped against an edge or off the screen.
 	if g := m.grab; g == nil || g.win != w || !g.moved {
 		layer = layer.Animate(anim.Spring(22, 1))
 	}
@@ -87,7 +89,7 @@ func (m *Manager) window(w *Window, focused bool) bloom.LayerNode {
 	return layer.Presence(w.pres, fx.Fade{})
 }
 
-// button is a control on a title bar.
+// button returns a control for a title bar, which calls fn when clicked.
 func (m *Manager) button(glyph string, hover lipgloss.Style, fn func() tea.Cmd) bloom.Child {
 	return bloom.Text(" " + glyph + " ").Style(m.st.Control).HoverStyle(hover).On(on.Click(fn))
 }

@@ -2,8 +2,9 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package dropdown holds the fields that open a menu of options. [Select]
-// is a field showing a value, which opens a menu to pick another from:
+// Package dropdown holds fields that open a menu of options.
+//
+// [Select] is a field that shows a value and opens a menu to pick another:
 //
 //	region := dropdown.New(
 //		dropdown.Option[string]{Value: "eu-west-1", Label: "Dublin", Detail: "eu-west-1", Group: "Europe"},
@@ -11,32 +12,35 @@
 //		dropdown.Option[string]{Value: "ap-northeast-2", Label: "Seoul", Group: "Asia Pacific", Disabled: true, Why: "no quota"},
 //	).Label("Region").FocusFrom(&m.focus).OnPreview(m.showRegion)
 //
-// [Combo] is a text input whose menu suggests the options matching what's
-// typed, a combobox, or an autocomplete (see Combos, below):
+// [Combo] is a text input whose menu suggests the options that match what's
+// typed. It works as a combobox or an autocomplete (see Combos, below):
 //
 //	service := dropdown.NewCombo(services...).Placeholder("Search services").
 //		Recent(5).OnCreate(m.addService).FocusFrom(&m.focus)
 //
-// What follows is said of a Select, until Combos.
+// The sections below describe a Select, up to the section on Combos.
 //
 // # The menu
 //
 // The menu floats in a layer of the select's own layout, from
-// [bloomfx.dev/petals/overlay], so it hangs past the edges of a dialog the
-// select is in, and the program does nothing to show it. It opens below
-// the field, at least as wide as it, or above it where there's no room
-// below, and is no taller than [MenuStyles] MenuRows rows of options, or
-// the room it has, past which they scroll, with a scrollbar beside them,
-// or on the menu's line where it has one. [Select.HideScrollbar] leaves it
-// out.
+// [bloomfx.dev/petals/overlay]. It can therefore extend past the edges of a
+// dialog the select is in, and the program does nothing to show it.
 //
-// Options next to each other with the same [Option.Group] go under its
-// heading, and a line goes between one group and the next. An option's
-// [Option.Detail] is beside its label, the details lined up in a column,
-// and its [Option.Hint] on a line under the options while the cursor is on
-// it. A [Option.Disabled] option shows, struck through, with
-// [Option.Why] in place of its detail; the cursor can rest on it, but it
-// can't be picked. The value picked is checked.
+// The menu is at least as wide as the field. It opens below the field, or
+// above it where there's no room below. It shows at most [MenuStyles]
+// MenuRows rows of options, or as many as fit in the room it has, and the
+// rest scroll. While they scroll, a scrollbar is drawn beside them, or on
+// the menu's border where it has one. [Select.HideScrollbar] leaves the
+// scrollbar out.
+//
+// Options next to each other with the same [Option.Group] go under a heading
+// with the group's name, and a line separates one group from the next. An
+// option's [Option.Detail] is beside its label, and the details line up in a
+// column. Its [Option.Hint] shows on a line under the options while the
+// cursor is on it. The value picked has a check mark.
+//
+// A [Option.Disabled] option is struck through, and shows [Option.Why] in
+// place of its detail. The cursor can rest on it, but it can't be picked.
 //
 //	Region  Paris              ▴
 //	          Europe
@@ -50,97 +54,116 @@
 //
 // # Picking
 //
-// Enter, space, down or a click opens the menu, with the cursor on the
-// value picked. The arrows move the cursor, and enter, space or a click
-// picks the option under it, closing the menu. Typing the first letters of
-// an option's label moves the cursor to it, opening the menu if it's
-// closed, with the letters typed marked on it, and on the menu's top line
-// where it has one; space goes on what's being typed, so "New York" can be
-// found. [Select.Typeahead] turns it off.
+// Enter, space, down or a click opens the menu, with the cursor on the value
+// picked. The arrows move the cursor. Enter, space or a click picks the
+// option under it and closes the menu.
 //
-// Esc, a click outside the menu, or the focus moving out of it closes it
-// without a pick.
+// Typing the first letters of an option's label moves the cursor to that
+// option, and opens the menu if it's closed. The letters typed are marked in
+// the option's label, and shown on the menu's top border where it has one.
+// While letters are being typed, space adds to them, so "New York" can be
+// found. [Select.Typeahead] turns this off.
 //
-// [Select.Preview] or [Select.OnPreview] turns on previewing: while the
-// menu is open, the field shows the option under the cursor, and the
-// select sends a [PreviewMsg] as it changes, so the page can show it too,
-// such as a theme: trying a value is free. Closing the menu without a pick
-// puts the value back, with a PreviewMsg that says it's Restored, and the
-// menu says which key does it.
+// Esc, a click outside the menu, or moving the focus out of it closes the
+// menu without picking.
 //
-// Picked by the user, the select runs [Select.OnChange], or sends a
-// [ChangeMsg], and [Select.OnPreview] for a PreviewMsg. [Select.SetValue],
-// [Select.Select] and [Select.Clear] set the value for a program, sending
-// nothing.
+// [Select.Preview] or [Select.OnPreview] turns on previewing, so that the
+// user can try a value before picking it. While the menu is open, the field
+// shows the option under the cursor, and the select sends a [PreviewMsg]
+// each time that changes. The page can then show the option too, for example
+// a theme. Closing the menu without picking puts the value back, and sends a
+// PreviewMsg with Restored set. The menu says which key does this.
+//
+// When the user picks another option, the select runs [Select.OnChange], or
+// sends a [ChangeMsg] if OnChange isn't set. It runs [Select.OnPreview] in
+// place of sending a PreviewMsg. A program sets the value with
+// [Select.SetValue], [Select.Select] and [Select.Clear], which send nothing.
 //
 // # The field
 //
-// [Select.Placeholder] shows while nothing is picked. [Select.Clearable]
-// adds a button that clears the value, for a value that's optional, and
-// backspace and delete clear it too. [Select.Required] makes the select
-// invalid while nothing is picked, with [ErrRequired], which
-// [Select.Check] shows under the field.
+// [Select.Placeholder] sets the text shown while nothing is picked.
+// [Select.Clearable] is for an optional value: it adds a button that clears
+// the value, and makes backspace and delete clear it too. [Select.Required]
+// makes the select invalid while nothing is picked. Its error is then
+// [ErrRequired], which [Select.Check] shows under the field.
 //
 // [Select.Disabled] dims the select and takes it out of the focus order.
-// [Select.Status] marks one that can't be changed as
-// [bloomfx.dev/petals/feedback] marks an action everywhere: its value
-// struck through, its mark in place of the arrow, and why in its tooltip.
-// It still takes focus, so the keyboard reaches why, and a key or a click
-// that would open it shows why for a while.
+//
+// [Select.Status] marks a select that can't be changed the way
+// [bloomfx.dev/petals/feedback] marks actions everywhere. The value is
+// struck through, the status's mark takes the place of the arrow, and the
+// tooltip says why. The select still takes focus, so that keyboard users can
+// reach the reason. A key or a click that would open the menu shows the
+// reason for a while instead.
 //
 // # Routing
 //
-// The field's node has the select's keys, for [bloom.Root.Update] to route
-// to it while it has focus, and while the menu is open, it captures every
-// key, so the options take the arrows before the nodes around the select
-// do, and letters find options before the program's keys run. Give it the
-// model's focus with [Select.FocusFrom], and tab and a click move the
-// focus to it, and the menu closes as the focus leaves it. Pass the select
-// every message, with the frame on screen, after the Root has had it:
+// The field's node carries the select's keys, and [bloom.Root.Update] routes
+// keys to it while it has focus. While the menu is open, the field captures
+// every key. The options therefore take the arrows before the nodes around
+// the select do, and letters find options before the program's keys run.
+//
+// Give the select the model's focus with [Select.FocusFrom]. Tab and a click
+// can then move the focus to it, and the menu closes when the focus leaves
+// it. Pass the select every message, with the frame on screen, after the
+// Root has handled the message:
 //
 //	cmd, _ := m.region.Update(msg, m.ui.Frame())
 //
-// A program that routes keys itself, without the Root, gives them to
+// A program that routes keys itself, without the Root, passes them to
 // [Select.HandleKey], which handles them as [key.Run] does.
 //
 // # Keys
 //
-// The select's own bindings, in [DefaultSelectKeyMap], by ID:
+// The select's own bindings are in [DefaultSelectKeyMap], with these IDs:
 //
 //	select.open   enter, space, down, alt+down  open the menu
 //	select.close  esc                           close the menu, restoring the value
 //	select.clear  backspace, delete             clear a clearable select's value
 //
-// The options of the open menu take the collection's keys, by its IDs, as
-// [DefaultRowKeyMap] sets them (see [Select.RowKeyMap]): up, down, ctrl+p
-// and ctrl+n to move, the paging keys, home and end, and
-// collection.activate, enter and space, to pick. j and k are left to type.
+// The options of the open menu take the collection's keys, with the
+// collection's IDs, as [DefaultRowKeyMap] sets them (see
+// [Select.RowKeyMap]). Up, down, ctrl+p, ctrl+n, the paging keys, home and
+// end move the cursor. Enter and space pick, with the ID
+// collection.activate. The letters j and k don't move, because they are
+// for typing.
 //
 // # Styles
 //
-// [Select.Look] is how its field is set apart, one of the looks of a text
-// input, so a select matches one beside it: a filled [Inset] well, [Boxed]
-// in a line with the label on it, an [Underline], or [Inline] with no frame
-// at all. For anything else, give [Select.Styles] or [Select.StylesFunc] a
-// [SelectStyles], from [SelectStylesFor] a look. The menu, in [MenuStyles],
-// is on the
-// [style.Overlay] layer, set apart by its shade, or in a line where the
-// shade can't show, as with 16 colors or none, and its options are a
-// [bloomfx.dev/petals/collection/list]'s, in its [list.Styles]. It fades in
-// and out with the theme's motion.
+// [Select.Look] sets how the field is framed. The looks are those of a text
+// input, so a select matches an input beside it:
+//
+//   - [Inset] is a filled well.
+//   - [Boxed] is a box with the label on its top border.
+//   - [Underline] is a line under the field.
+//   - [Inline] has no frame.
+//
+// For any other look, give [Select.Styles] or [Select.StylesFunc] a
+// [SelectStyles], starting from [SelectStylesFor] a look.
+//
+// The menu's styles are [MenuStyles]. The menu is on the [style.Overlay]
+// layer, and its shade sets it apart. Where the shade can't show, as with 16
+// colors or none, it's in a box instead. Its options are drawn by a
+// [bloomfx.dev/petals/collection/list], with its [list.Styles]. The menu
+// fades in and out with the theme's motion.
 //
 // # Combos
 //
-// A [Combo]'s field is a [bloomfx.dev/petals/input] text input: typing,
-// editing, the caret and the mouse in it are the input's, and
-// [Combo.Input] sets what the combo doesn't, such as a prefix or
-// validation. Typing opens the menu, with the options matching what's
-// typed, best first, as fzf ranks them, the letters that matched lit up;
-// [Combo.Matcher] matches otherwise, such as by the words typed. Down, or
-// a button going down on the field, opens it with every option, in their
-// groups, the value picked checked, and under a heading first, the options
-// picked last, which [Combo.Recent] keeps. The cursor passes over options
-// that can't be picked. Esc closes it, until what's typed changes.
+// The field of a [Combo] is a [bloomfx.dev/petals/input] text input,
+// which handles its typing, editing, caret and mouse. [Combo.Input] gives
+// access to it, for what the combo doesn't set itself, for example a
+// prefix or validation.
+//
+// Typing opens the menu with the options that match what's typed, best match
+// first, as fzf ranks them. The letters that matched are highlighted.
+// [Combo.Matcher] sets another way to match, for example by the words typed.
+//
+// Down, or pressing the mouse button on the field, opens the menu with every
+// option in its group, and the value picked checked. [Combo.Recent] keeps
+// the options picked last, and the menu shows those first, under a heading
+// of their own. The cursor passes over options that can't be picked. Esc
+// closes the menu, which stays closed until what's typed changes or the user
+// opens it again.
 //
 //	kbn
 //	╭──────────────────────────────╮
@@ -150,40 +173,54 @@
 //	│    + Create "kbn"            │
 //	╰──────────────────────────────╯
 //
-// The rest of the label of the option under the cursor, where it starts
-// with what's typed, shows after it as ghost text, with the key that takes
-// it: tab, or right or end at the end of the text, picks it.
-// [Combo.GhostOnly] leaves the menu closed, and suggests with the ghost
-// text alone, going through what completes what's typed with down and up,
-// as a shell does.
+// If the label of the option under the cursor starts with what's typed, the
+// rest of the label shows after it as ghost text, along with the key that
+// accepts it. Tab picks that option, and so does right or end at the end of
+// the text.
 //
-// Enter picks the option under the cursor, closing the menu. A strict
-// combo, the default, has one of the options as its value: as the focus
-// leaves, or enter is pressed with no option to pick, text that is an
-// option's label, in any case, picks it, other text is put back to the
-// label of the value picked, and none picks none. [Combo.Strict] off takes
-// free text: the value is what's typed, and the option whose label it is,
-// if any, and enter takes the text as it is until the cursor moves onto an
-// option. The combo runs [Combo.OnChange], or sends a [ChangeMsg], as the
-// user changes the value, with Text, what the field shows.
+// [Combo.GhostOnly] keeps the menu closed and suggests with ghost text
+// alone, as a shell does. Down and up then go through the options that
+// complete what's typed.
 //
-// [Combo.Creatable] adds a row after the options, while none of them is
-// what's typed, which runs [Combo.OnCreate], or sends a [CreateMsg], for
-// the program to add an option of it, and pick it with [Combo.SetValue].
+// Enter picks the option under the cursor and closes the menu.
 //
-// [Combo.Load] gives the options from a function of what's typed, such as
-// a server's search, asked once typing pauses, in a command of its own.
-// While they're on their way, a row says so, under the options it had,
-// matched to what's typed; they show as given once they arrive, and an
-// error on that row in their place. Only the answer to the last request
-// counts, and the context of those before it is canceled. Pass the combo
-// every message, with the frame on screen, after the Root, as a select
-// is, which it needs for those it loads too:
+// A combo is strict by default, which means its value is one of the options,
+// or none. When the focus leaves, or enter is pressed with no option to
+// pick, a strict combo settles what's typed:
+//
+//   - The label of an option, in any case, picks that option.
+//   - Any other text is replaced by the label of the value picked before.
+//   - Empty text clears the value.
+//
+// With [Combo.Strict] off, the combo takes free text. The value is what's
+// typed, and also the option with that label, if there is one. Enter takes
+// the text as it is, until the cursor moves onto an option.
+//
+// When the user changes the value, the combo runs [Combo.OnChange], or sends
+// a [ChangeMsg] if OnChange isn't set. Its Text is what the field shows.
+//
+// [Combo.Creatable] adds a row after the options for creating what's typed,
+// while no option has that label. Picking the row runs [Combo.OnCreate], or
+// sends a [CreateMsg] if OnCreate isn't set. The program then adds an option
+// for the text, and picks it with [Combo.SetValue].
+//
+// [Combo.Load] gets the options for what's typed from a function, for
+// example one that searches a server. The function runs in a command of its
+// own once typing pauses. While options are loading, a row says so, under
+// the options the combo already had, matched to what's typed. Once the new
+// options arrive, they show in the order given. If loading fails, the error
+// shows in place of the loading row.
+//
+// Only the answer to the last request counts, and the contexts of earlier
+// requests are canceled. Pass the combo every message, with the frame on
+// screen, after the Root has handled the message, as for a select. A combo
+// that loads options needs this to receive them:
 //
 //	cmd, _ := m.service.Update(msg, m.ui.Frame())
 //
-// The combo's bindings, in [DefaultComboKeyMap], by ID, before those of
-// its input (see [input.DefaultTextKeyMap]):
+// The combo's bindings come before those of its input (see
+// [input.DefaultTextKeyMap]). They are in [DefaultComboKeyMap], with
+// these IDs:
 //
 //	combo.down       down, ctrl+n     next option, opening the menu
 //	combo.up         up, ctrl+p       option before
@@ -193,9 +230,10 @@
 //	combo.accept     tab, right, end  pick the option whose ghost text shows
 //	combo.close      esc              close the menu
 //
-// A combo has the same looks, with [Combo.Look]. [ComboStyles], from
-// [ComboStylesFor] a [Look], is its input's styles, the menu's, as a
-// select's, and the rows of the menu that aren't options.
+// A combo has the same looks, set with [Combo.Look]. [ComboStyles] holds
+// the styles of its input, of its menu, which are the same as a select's,
+// and of the menu's rows that aren't options. Make it with [ComboStylesFor]
+// a [Look].
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [style.Overlay]: https://pkg.go.dev/bloomfx.dev/bloom/style#Overlay

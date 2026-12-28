@@ -8,32 +8,36 @@ import "bloomfx.dev/bloom/key"
 
 // KeyMap is the keys of a palette.
 type KeyMap struct {
-	// Open opens the palette, wherever the focus is, from the node
-	// [Model.Attach] wraps, unless something takes the key first, such as
-	// a text input typing it.
+	// Open opens the palette. It is bound on the node that [Model.Attach]
+	// wraps, so it works wherever the focus is, unless something takes the
+	// key first, such as a text input typing it.
 	Open key.Binding
-	// Close closes the palette. With text in the query, the query's clear
-	// key takes it first, so the first press clears it, and on a page, it
-	// goes back to the page before.
+	// Close closes the palette, or on a later page, goes back to the page
+	// before. With text in the query, the query's own clear key takes the
+	// press first, so the first press clears the text.
 	Close key.Binding
-	// Back goes back to the page before, or leaves a mode, while the query
-	// is empty.
+	// Back goes back to the page before, or leaves a mode. It works only
+	// while the query is empty.
 	Back key.Binding
 	// Run runs the command under the cursor, or opens its page.
 	Run key.Binding
-	// Complete types the rest of the title of the command under the
-	// cursor into the query. With all of it there, it opens the command's
-	// page, if it has one, so pressing it again goes on into it.
+	// Complete completes the title of the command under the cursor in the
+	// query. Once the whole title is typed, it opens the command's page, if
+	// it has one, so a second press opens the page.
 	Complete key.Binding
-	// Down and Up move the cursor through the commands, and PageDown and
-	// PageUp a page of them at a time.
+	// Down and Up move the cursor by one command, and PageDown and PageUp by
+	// a page of commands.
 	Down, Up, PageDown, PageUp key.Binding
 }
 
-// DefaultKeyMap returns : to open the palette, from inside a modal layer
-// too, as a [key.Binding.Priority] binding, esc to close it, or go back a
-// page, backspace to go back a page with the query empty, enter to run,
-// tab to complete, and the arrows, ctrl+n and ctrl+p, and the page keys to move.
+// DefaultKeyMap returns the palette's default keys:
+//
+//   - : opens the palette. It is a [key.Binding.Priority] binding, so it
+//     works in a modal layer too.
+//   - esc goes back a page, or closes the palette.
+//   - backspace goes back a page while the query is empty.
+//   - enter runs a command, and tab completes its title.
+//   - the arrows, ctrl+n, ctrl+p, pgup and pgdown move the cursor.
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Open:     key.New("palette.open", "commands", ":").WithPriority(),
@@ -48,5 +52,5 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the palette's IDs.
+// Registered so that a [key.Map] knows the palette's IDs.
 var _ = key.Register(DefaultKeyMap())

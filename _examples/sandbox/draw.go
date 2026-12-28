@@ -15,14 +15,14 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// sandShades is how many shades of each of sand's hues there are, so that a
-// band of one hue looks grainy.
+// sandShades is how many shades each of sand's hues has, so that a band of
+// one hue looks grainy.
 const sandShades = 3
 
-// palette is the colors of each material's shades, made once, as colors in
-// interfaces, so that drawing a frame doesn't allocate one for every cell.
-// They're the materials' own colors, whatever the theme: sand sweeps the
-// hues, and water is blue.
+// palette holds the colors of each material's shades. They are made once and
+// stored as interface values, so that drawing a frame doesn't allocate one
+// for every cell. The colors belong to the materials and don't come from the
+// theme: sand sweeps the hues, and water is blue.
 var palette = func() (p [steam + 1][]color.Color) {
 	for h := range hues {
 		for _, l := range [sandShades]float64{0.62, 0.55, 0.48} {
@@ -39,12 +39,13 @@ var palette = func() (p [steam + 1][]color.Color) {
 // shadesOf returns how many shades material m has.
 func shadesOf(m material) int { return max(len(palette[m]), 1) }
 
-// worldView draws a world as half blocks: each cell is two pixels, the top
+// worldView draws a world as half blocks. Each cell is two pixels: the top
 // one in the cell's foreground and the bottom one in its background. Empty
-// pixels are left alone, so what is behind the world, here the panel's
-// background, shows through. It draws whatever size it is given, and has
-// no natural size of its own, so it goes in a slot that sizes it, such as
-// Fill.
+// pixels are left alone, so that what is behind the world shows through. Here
+// that is the panel's background.
+//
+// A worldView draws at whatever size it is given, and has no natural size.
+// Place it in a slot that sizes it, for example Fill.
 type worldView struct {
 	w     *world
 	brush brush
@@ -52,8 +53,8 @@ type worldView struct {
 	took  *time.Duration // set to how long Draw took, for the meters
 }
 
-// brush is the pointer over the world, in pixels, drawn as a ring of radius
-// r while shown.
+// brush is the pointer's position over the world, in pixels. While shown is
+// set, it is drawn as a ring of radius r.
 type brush struct {
 	x, y, r int
 	shown   bool
@@ -83,8 +84,9 @@ func (v worldView) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 }
 
-// color returns the color of the pixel at x, y, or nil for none: an empty
-// pixel, or one past the world's edge, as it is before it is first sized.
+// color returns the color of the pixel at x, y. It returns nil for an empty
+// pixel, unless the brush's ring covers it. It also returns nil for a pixel
+// past the world's edge, as every pixel is before the world is first sized.
 func (v worldView) color(x, y int) color.Color {
 	wd := v.w
 	if x >= wd.w || y >= wd.h {
@@ -102,14 +104,17 @@ func (v worldView) color(x, y int) color.Color {
 	return nil
 }
 
-// graphScale is the frame time at the top of the graph. A slower frame's
-// bar is clipped to it, so the scale stays put.
+// graphScale is the frame time at the top of the graph. A slower frame's bar
+// is clipped to the graph's height, so that the scale never changes.
 const graphScale = 4 * time.Millisecond
 
-// graph draws the last frame times as bars, the newest on the right, on a
-// scale from nothing to graphScale at its full height. The bars are drawn
-// over a gradient up the graph, from ramp's first color at the bottom to
-// its last at the top, so a slow frame's bar reaches the hotter colors.
+// graph draws the last frame times as bars, with the newest on the right. A
+// bar's height runs from nothing at 0 to the graph's full height at
+// graphScale.
+//
+// A gradient runs up the graph, from ramp's first color at the bottom to its
+// last at the top. Each bar shows the part of the gradient it covers, so a
+// slow frame's bar reaches the hotter colors.
 type graph struct {
 	samples []time.Duration // oldest first
 	ramp    []color.Color   // bottom to top, made once
@@ -117,8 +122,9 @@ type graph struct {
 
 var _ bloom.Measurer = graph{}
 
-// Measure asks for a column for each sample, and four rows: 32 levels of
-// bar, in eighths of a cell. Given more rows, it draws taller bars.
+// Measure asks for one column for each sample, and four rows. A cell holds
+// eight levels of bar, so four rows give 32 levels. Given more rows, the
+// graph draws taller bars.
 func (g graph) Measure(avail bloom.Size) bloom.Size {
 	return bloom.Size{W: min(avail.W, len(g.samples)), H: min(avail.H, 4)}
 }
@@ -131,15 +137,15 @@ func (g graph) Draw(scr uv.Screen, area uv.Rectangle) {
 	x0 := area.Max.X - len(samples)
 	cell := uv.Cell{Width: 1}
 	for i, d := range samples {
-		// At least a sliver, so a fast frame still shows.
+		// Draw at least one level, so that a fast frame still shows.
 		level := min(max(int(math.Round(float64(d)/float64(graphScale)*float64(h*8))), 1), h*8)
 		for row := range h {
 			n := min(max(level-row*8, 0), 8)
 			if n == 0 {
 				break
 			}
-			// A cell takes one color: the ramp's at the middle of what of
-			// the bar it holds.
+			// A cell can have only one foreground color. Use the ramp's color
+			// at the middle of the part of the bar in this cell.
 			cell.Style.Fg = g.ramp[(16*row+n)*(len(g.ramp)-1)/(16*h)]
 			cell.Content = eighths[n]
 			scr.SetCell(x0+i, area.Max.Y-1-row, &cell)
@@ -147,9 +153,9 @@ func (g graph) Draw(scr uv.Screen, area uv.Rectangle) {
 	}
 }
 
-// heat returns n colors for the frame time graph, from 0 to graphScale,
-// from the theme's tones: success to 1ms, then through warning at 2ms, and
-// halfway to danger at 3ms, to danger at 4ms.
+// heat returns n colors for the frame time graph, from 0 to graphScale. They
+// come from the theme's tones: success up to 1ms, warning at 2ms, halfway
+// from warning to danger at 3ms, and danger at 4ms.
 func heat(t *style.Theme, n int) []color.Color {
 	g := t.Palette().Background
 	good, warn, bad := g.Success.Text.Color, g.Warning.Text.Color, g.Danger.Text.Color

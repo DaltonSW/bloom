@@ -23,8 +23,8 @@ func TestFold(t *testing.T) {
 
 	m := newTable().GroupBy(byRegion).Footer(true)
 	u := newUI(t, m, 60, 14)
-	// z on a row folds its group, onto its heading; the footer still counts
-	// the rows inside.
+	// z on a row folds its group and moves the cursor to the group's heading.
+	// The footer still counts the rows inside.
 	u.keys("z")
 	screen := u.draw()
 	if g, ok := m.onHeading(); !ok || g != "eu-west" || !m.Folded("eu-west") {
@@ -34,8 +34,8 @@ func TestFold(t *testing.T) {
 		!strings.Contains(screen, "6 rows") || !strings.Contains(screen, "Σ 247%") {
 		t.Fatalf("eu-west isn't folded, or the footer lost its rows:\n%s", screen)
 	}
-	// Right on the heading shows its rows, and left folds it again; enter
-	// toggles it.
+	// On the heading, right shows the group's rows, left folds it again, and
+	// enter toggles it.
 	u.keys("right")
 	if m.Folded("eu-west") || !strings.Contains(u.draw(), "billing-worker") {
 		t.Fatalf("right didn't show eu-west's rows:\n%s", u.draw())
@@ -48,7 +48,7 @@ func TestFold(t *testing.T) {
 	if m.Folded("eu-west") {
 		t.Fatal("enter didn't show eu-west's rows")
 	}
-	// Z folds them all, and again shows them all.
+	// Z folds every group, and a second Z shows them all.
 	u.keys("Z")
 	if got := names(m); len(got) != 0 {
 		t.Fatalf("Z left rows shown: %v", got)
@@ -63,8 +63,8 @@ func TestFold(t *testing.T) {
 	if !m.Folded("us-east") || strings.Contains(u.draw(), "auth-service") {
 		t.Fatalf("a click didn't fold us-east:\n%s", u.draw())
 	}
-	// A second click straight after shows its rows again, with a selection
-	// of many too, where two clicks are also the rows' double click.
+	// A second click straight after shows its rows again. This also holds with
+	// SelectMultiple, where two quick clicks count as a double click on a row.
 	m.Selection(SelectMultiple)
 	x, y = at(u.draw(), "us-east · 2")
 	u.click(x, y)
@@ -75,14 +75,14 @@ func TestFold(t *testing.T) {
 	if !m.Folded("us-east") {
 		t.Fatalf("a third click didn't fold us-east:\n%s", u.draw())
 	}
-	// The filter shows the rows it matches in a folded group, under their
+	// The filter shows the rows it matches in a folded group, under the group's
 	// heading.
 	m.Filter("notif")
 	if got := names(m); !slices.Equal(got, []string{"notifier"}) {
 		t.Fatalf("filter shows %v, want notifier", got)
 	}
 	m.ClearFilter()
-	// Folded stays folded as the rows are given again.
+	// The group stays folded when the rows are given again.
 	m.SetRows(svcs())
 	if !m.Folded("us-east") || slices.Contains(names(m), "auth-service") {
 		t.Fatalf("us-east unfolded with new rows: %v", names(m))
@@ -92,8 +92,8 @@ func TestFold(t *testing.T) {
 func TestFoldKeysOnly(t *testing.T) {
 	t.Parallel()
 
-	// Left and right on a heading are the table's: the rows' own, which
-	// expand and collapse, are off, and so out of the help.
+	// On a heading, left and right are the table's own keys. The collection's
+	// expand and collapse keys must be off, so help doesn't list them.
 	m := newTable().GroupBy(byRegion)
 	u := newUI(t, m, 60, 14)
 	u.keys("up")
@@ -122,7 +122,8 @@ func TestMarkGroup(t *testing.T) {
 	m := newTable().GroupBy(byRegion).Selection(SelectMultiple).
 		OnSelect(func(msg SelectMsg) tea.Cmd { sel = msg; return nil })
 	u := newUI(t, m, 60, 14)
-	// Space on a heading marks its rows, which is all that's counted.
+	// Space on a heading marks its rows. Only the rows count as selected, not
+	// the heading.
 	u.keys("up")
 	if g, ok := m.onHeading(); !ok || g != "eu-west" {
 		r, _ := m.Collection().Cursor()
@@ -139,7 +140,7 @@ func TestMarkGroup(t *testing.T) {
 	if screen := u.draw(); !strings.Contains(screen, "3 selected") || !strings.Contains(screen, "■  ▾ eu-west") {
 		t.Fatalf("not 3 selected, with the heading marked:\n%s", screen)
 	}
-	// One of them unmarked leaves the heading partly marked.
+	// Unmarking one of the rows leaves the heading partly marked.
 	u.keys("down", "space")
 	if screen := u.draw(); !strings.Contains(screen, "▪  ▾ eu-west") || !strings.Contains(screen, "2 selected") {
 		t.Fatalf("heading not partly marked:\n%s", screen)
@@ -150,7 +151,7 @@ func TestMeasure(t *testing.T) {
 	t.Parallel()
 
 	rows := big(10)
-	rows[9].Name = strings.Repeat("x", 40) // past a sample of 5
+	rows[9].Name = strings.Repeat("x", 40) // past the first 5 rows, which are measured
 	m := New(columns()...).Key(func(s *svc) string { return s.Name }).Measure(5).SetRows(rows)
 	if w := m.natural[0]; w >= 40 {
 		t.Fatalf("measured %d from 5 rows, want the 10th left out", w)
@@ -172,19 +173,20 @@ func TestJoined(t *testing.T) {
 		!strings.HasPrefix(foot, "├") || !strings.Contains(foot, "┴") {
 		t.Fatalf("lines not joined to the box:\n%s", strings.Join(lines, "\n"))
 	}
-	// The lines between columns run on down under the rows to the footer.
+	// The lines between columns continue under the last row, down to the
+	// footer.
 	if under := lines[len(lines)-4]; strings.Count(under, "│") < 4 {
 		t.Fatalf("lines stop under the rows: %q", under)
 	}
 
-	// Without Joined, the box stays as it is.
+	// Without Joined, the lines don't connect to the box.
 	m.Joined(false)
 	if screen := newUI(t, m, 60, 14).draw(); strings.ContainsAny(screen, "├┤┬") {
 		t.Fatalf("joined without Joined:\n%s", screen)
 	}
 }
 
-// clock is a clock a test moves on.
+// clock is a clock that a test moves forward by hand.
 type clock struct {
 	mu  sync.Mutex
 	now time.Time
@@ -219,7 +221,7 @@ func TestShimmer(t *testing.T) {
 	if strings.Contains(u.draw(), "▒") {
 		t.Fatal("shining before a frame")
 	}
-	// A frame on, the band has come in from the left.
+	// After one frame, the band has come in from the left.
 	c.add(400 * time.Millisecond)
 	next, used := m.Update(cmd(), nil)
 	if !used || next == nil {
@@ -228,7 +230,7 @@ func TestShimmer(t *testing.T) {
 	if screen := u.draw(); !strings.Contains(screen, "▒") {
 		t.Fatalf("no shine:\n%s", screen)
 	}
-	// With rows, it stops.
+	// Once there are rows, the shimmer stops.
 	m.SetRows(svcs())
 	c.add(50 * time.Millisecond)
 	if last, _ := m.Update(next(), nil); last != nil {
@@ -275,7 +277,7 @@ func TestContext(t *testing.T) {
 		t.Fatalf("footer: %+v", e)
 	}
 	x, y = at(screen, "6 rows")
-	u.rightClick(x, y-3) // the room under the rows
+	u.rightClick(x, y-3) // the empty room under the rows
 	last(TargetEmpty)
 
 	// With a cell cursor, a right click on a cell moves the cursor to it.
@@ -285,14 +287,15 @@ func TestContext(t *testing.T) {
 	if e := last(TargetCell); e.Key != "auth-service" || e.Column != 2 || m.CursorColumn() != 2 {
 		t.Fatalf("cell: %+v, column %d", e, m.CursorColumn())
 	}
-	// The key asks for the menu of the cell under the cursor, under it,
-	// from the start of the cell: its pad, before the text.
+	// The menu key opens the menu of the cell under the cursor. The menu goes
+	// on the line below, at the start of the cell, which is its padding rather
+	// than its text.
 	u.keys("shift+f10")
 	if e := last(TargetCell); e.Key != "auth-service" || e.Column != 2 || e.X != x-1 || e.Y != y+1 {
 		t.Fatalf("key: %+v, want under %d,%d", e, x-1, y)
 	}
 
-	// Without OnContext, a right click goes on.
+	// Without OnContext, a right click and the menu key do nothing.
 	m.OnContext(nil)
 	n := len(got)
 	u.rightClick(x, y)
@@ -308,7 +311,8 @@ func TestScrollbar(t *testing.T) {
 	m := New(columns()...).Key(func(s *svc) string { return s.Name }).SetRows(big(8)).Footer(true).
 		Ruled(true).Boxed(true).Joined(true)
 	u := newUI(t, m, 50, 10)
-	// right is the last cell of each line, where the bar is on the border.
+	// right returns the last character of each line, where the border and its
+	// scrollbar are.
 	right := func() []string {
 		lines := strings.Split(u.draw(), "\n")
 		out := make([]string, len(lines))
@@ -318,14 +322,14 @@ func TestScrollbar(t *testing.T) {
 		}
 		return out
 	}
-	// The bar's on the border beside the rows, lines 3 to 6, and not by the
-	// header or the footer.
+	// The scrollbar is on the border only beside the rows, lines 3 to 6, and
+	// not beside the header or the footer.
 	want := []string{"╮", "│", "┤", "┃", "┃", "│", "│", "┤", "│", "╯"}
 	if got := right(); !slices.Equal(got, want) {
 		t.Fatalf("right border %q, want %q:\n%s", got, want, u.draw())
 	}
 
-	// Where it's scrolled to is the program's to read, and set.
+	// The program can read where the rows are scrolled to, and set it.
 	v, ok := m.Scrolled(u.root.Frame())
 	if !ok || v.First != 0 || v.Visible != 4 || v.Count != 8 {
 		t.Fatalf("scrolled %+v, %v; want the first 4 of 8", v, ok)
@@ -339,7 +343,7 @@ func TestScrollbar(t *testing.T) {
 		t.Fatalf("scrolled %+v, cursor on %q; want from 4, the cursor along", end, cursorKey(m))
 	}
 
-	// Hidden, it's the program's to place.
+	// When hidden, the scrollbar is left out, for the program to place.
 	m.HideScrollbar(true)
 	if strings.Contains(u.draw(), "┃") {
 		t.Fatalf("a scrollbar while hidden:\n%s", u.draw())
@@ -349,7 +353,7 @@ func TestScrollbar(t *testing.T) {
 func TestFooterOptional(t *testing.T) {
 	t.Parallel()
 
-	// CPU has a footer of its own, so it shows until told otherwise.
+	// The CPU column has a footer, so the line shows until it's turned off.
 	m := newTable()
 	if !strings.Contains(newUI(t, m, 60, 12).draw(), "Σ 247%") {
 		t.Fatal("no footer for CPU's")
@@ -357,7 +361,7 @@ func TestFooterOptional(t *testing.T) {
 	if screen := newUI(t, m.Footer(false), 60, 12).draw(); strings.Contains(screen, "Σ") || strings.Contains(screen, "6 rows") {
 		t.Fatalf("a footer, turned off:\n%s", screen)
 	}
-	// Without a column's, it shows only once asked for.
+	// If no column has a footer, the line shows only when it's turned on.
 	plain := New(columns()[:2]...).Key(func(s *svc) string { return s.Name }).SetRows(svcs())
 	if strings.Contains(newUI(t, plain, 60, 12).draw(), "6 rows") {
 		t.Fatal("a footer not asked for")

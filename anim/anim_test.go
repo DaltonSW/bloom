@@ -78,7 +78,7 @@ func TestValueIgnoresOtherFrames(t *testing.T) {
 	b.To(1)
 	stale := a.frameMsg()
 	a.Set(5)
-	a.To(6) // a frame of the animation before Set is stale in this one too
+	a.To(6) // the frame from before Set is still stale after another To
 	c.advance(50 * time.Millisecond)
 	if a.Update(stale) != nil || a.Float() != 5 {
 		t.Fatal("a frame from before Set moved the value")
@@ -183,7 +183,8 @@ func TestPresenceShowFor(t *testing.T) {
 		t.Fatal("not hidden once its time was up")
 	}
 
-	// Showing it again cancels the timer, and ShowFor restarts it.
+	// Showing the presence again cancels the timer, and ShowFor starts a
+	// new one.
 	p.ShowFor(time.Second)
 	stale := hideMsg{id: p.v.id, gen: p.hide}
 	p.Show()
@@ -264,7 +265,8 @@ func TestUpdate(t *testing.T) {
 }
 
 // delay runs cmd and returns how long its tick waited. Call it inside a
-// synctest bubble, whose clock moves only once everything waits.
+// synctest bubble, whose clock moves only once every goroutine in it
+// is waiting.
 func delay(cmd tea.Cmd) time.Duration {
 	start := time.Now()
 	cmd()
@@ -289,7 +291,7 @@ func TestUnfocusedFPS(t *testing.T) {
 			t.Fatalf("refocused frame waited %v", d)
 		}
 
-		// The unfocused rate never speeds a value up.
+		// The unfocused rate never raises a value's frame rate.
 		slow := NewValue(0, Duration(time.Hour), FPS(4), UnfocusedFPS(1000), Clock(c.Now))
 		slow.Update(tea.BlurMsg{})
 		if d := delay(slow.To(1)); d != 250*time.Millisecond {

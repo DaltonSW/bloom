@@ -13,8 +13,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// flyLayer returns a surface for text drawn at node, in a w-column frame,
-// moving there from from.
+// flyLayer returns a surface for text drawn at node, in a frame w columns
+// wide. The node is moving there from from.
 func flyLayer(text string, node, from image.Rectangle, w int) *canvas.Surface {
 	frame := canvas.New(w, node.Max.Y, ansi.GraphemeWidth)
 	cells := canvas.New(w, node.Max.Y, ansi.GraphemeWidth)
@@ -63,8 +63,7 @@ func TestFly(t *testing.T) {
 		}
 	}
 
-	// A node with nothing left of it, such as a slot shrunk to nothing, has
-	// nothing to fly.
+	// An empty node, such as a slot shrunk to nothing, has nothing to fly.
 	empty := flyLayer("", image.Rect(4, 1, 4, 3), from, 10)
 	before := reached(empty)
 	Fly{}.Apply(empty, 0.5)
@@ -72,7 +71,7 @@ func TestFly(t *testing.T) {
 		t.Fatalf("an empty node changed %q to %q", before, got)
 	}
 
-	// It starts out whole where it was, and ends where it is.
+	// The node starts out whole where it was, and ends where it is.
 	s := flyLayer(text, node, from, 10)
 	Fly{Seed: 1}.Apply(s, 0)
 	if got, want := reached(s), "~~~~~~~~~~\n~~~~~~abcd\n~~~~~~efgh"; got != want {
@@ -84,8 +83,8 @@ func TestFly(t *testing.T) {
 		t.Fatalf("t=1:\n%s\nwant:\n%s", got, want)
 	}
 
-	// The trailing column waits until the others are on their way, and the
-	// leading one lands before the last have.
+	// The trailing column waits until the others are on their way. The
+	// leading column lands before the trailing one does.
 	s = flyLayer(text, node, from, 10)
 	Fly{Seed: 1}.Apply(s, 0.44)
 	got := reached(s)
@@ -95,13 +94,13 @@ func TestFly(t *testing.T) {
 	if strings.Trim(strings.ReplaceAll(got, "\n", ""), "~dh") == "" {
 		t.Fatalf("t=0.44 shows nothing in flight:\n%s", got)
 	}
-	// What is in flight is not yet where it lands.
+	// Cells in flight are not yet where they land.
 	for x := range 4 {
 		if rows := strings.Split(got, "\n"); rows[1][x] == "abcd"[x] || rows[2][x] == "efgh"[x] {
 			t.Fatalf("t=0.44, column %d has landed:\n%s", x, got)
 		}
 	}
-	// Plain, what is in flight is the node's own glyphs.
+	// With Plain, the glyphs in flight are the node's own.
 	s = flyLayer(text, node, from, 10)
 	Fly{Seed: 1, Plain: true}.Apply(s, 0.44)
 	if plain := reached(s); strings.Trim(strings.ReplaceAll(plain, "\n", ""), "~abcdefgh") != "" || plain == got {
@@ -114,8 +113,8 @@ func TestFly(t *testing.T) {
 		t.Fatalf("t=0.56, want a and e landed, and d and h not yet:\n%s", got)
 	}
 
-	// A node that changed size starts out filling where it was, and nothing
-	// else, whether it grew or shrank.
+	// A node that changed size starts out filling exactly the area it was in,
+	// whether it grew or shrank.
 	for _, was := range []image.Rectangle{image.Rect(6, 1, 8, 2), image.Rect(4, 0, 10, 3)} {
 		s = flyLayer(text, node, was, 10)
 		Fly{Seed: 1}.Apply(s, 0)
@@ -129,7 +128,8 @@ func TestFly(t *testing.T) {
 		}
 	}
 
-	// Wide glyphs stay whole, landed, waiting, or flown as a narrow glyph.
+	// Wide glyphs stay whole while waiting and once landed, and fly as a
+	// narrow glyph.
 	for i := range 21 {
 		w := flyLayer("世界ab\nc世界d", image.Rect(0, 1, 6, 3), image.Rect(8, 1, 14, 3), 14)
 		Fly{Seed: 2}.Apply(w, float64(i)/20)
@@ -149,7 +149,7 @@ func TestFly(t *testing.T) {
 }
 
 func BenchmarkFlyFullScreen(b *testing.B) {
-	// A 100×60 node, half a 200-column screen, flying across it.
+	// A 100×60 node, half of a 200-column screen, flies across the screen.
 	node, from := image.Rect(0, 0, 100, 60), image.Rect(100, 0, 200, 60)
 	text := strings.TrimSuffix(strings.Repeat(strings.Repeat("abcdefghij", 10)+"\n", 60), "\n")
 	frame := canvas.New(200, 60, ansi.GraphemeWidth)
@@ -174,7 +174,7 @@ func TestFlyFrom(t *testing.T) {
 	tests := []struct {
 		name string
 		from Origin
-		at   image.Point // the cell it all starts out in
+		at   image.Point // the cell the whole node starts out in
 	}{
 		{"middle", Middle, image.Pt(4, 2)},
 		{"top", Side(Top), image.Pt(4, 1)},
@@ -183,8 +183,8 @@ func TestFlyFrom(t *testing.T) {
 		{"a cell off it", At(image.Pt(0, 9)), image.Pt(2, 2)},
 	}
 	for _, tt := range tests {
-		// It flies out of its spot whether it moved or not, starting out
-		// squeezed into the one cell.
+		// The node flies out of its spot whether or not it moved. It starts
+		// out squeezed into that one cell.
 		for _, was := range []image.Rectangle{{}, image.Rect(6, 1, 10, 3)} {
 			s := flyLayer(text, node, was, 10)
 			Fly{From: tt.from, Seed: 1}.Apply(s, 0)

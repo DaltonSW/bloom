@@ -12,7 +12,7 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// big returns n items, as a listing of files would have them.
+// big returns n items with keys and texts like those of a listing of files.
 func big(n int) Items {
 	out := make(Items, n)
 	for i := range out {
@@ -45,7 +45,8 @@ func BenchmarkFilter(b *testing.B) {
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
-		// A query a letter longer each time, as typed, and back.
+		// The query grows by a letter each time, as if typed, then starts
+		// over.
 		q := "pkg9cfg"[:1+i%7]
 		m.Filter(q)
 		i++

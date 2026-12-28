@@ -2,20 +2,26 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command progress is a tour of the feedback petal's progress bars: a
-// download with its rate and the time left, a glint passing over it, a
-// gradient across what's done, drawn in half cells, and one across the
-// whole bar, the percent drawn inside a bar, segments for the steps of a
-// deploy, a thin line, a bar whose total isn't known yet, which sweeps
-// until it is, and disks colored by how full they are. Each bar springs to
-// its new value as the work moves on, its edge moving in eighths of a
-// cell. The bars have no labels of their own: the tour lines them up after
-// labels in a column of their own.
+// Command progress is a tour of the feedback petal's progress bars.
+// It shows:
 //
-// m steps the motion down, from full to reduced, where the bars jump to
-// each value and the sweep stands still and breathes, to off, where it's
-// still, and back. The line at the bottom shows the keys that work now,
-// from the help petal.
+//   - a download, with its rate, the time left, and a glint passing over it
+//   - a gradient across the finished part, drawn in half cells, and a
+//     gradient across the whole bar
+//   - a bar with the percent drawn inside it
+//   - segments for the steps of a deploy
+//   - a thin line
+//   - a bar whose total isn't known at first, which sweeps until it is
+//   - disks colored by how full they are
+//
+// Each bar springs to its new value as the work advances, and its edge moves
+// in eighths of a cell. The bars have no labels of their own, so the tour
+// puts labels in a column before them, to line the bars up.
+//
+// m steps the motion down from full to reduced to off, then back to full.
+// With reduced motion, the bars jump to each value, and the sweep stands
+// still and breathes. With motion off, the sweep is still. The line at the
+// bottom shows the keys that work now, listed by the help petal.
 //
 // Keys: r runs it all again, m changes the motion, and q or ctrl+c quits.
 package main
@@ -55,13 +61,13 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// every is how often the work moves on.
+// every is how often the work advances.
 const every = 200 * time.Millisecond
 
-// tickMsg moves the work of run on.
+// tickMsg advances the work. run is the run that the tick belongs to.
 type tickMsg struct{ run int }
 
-// The work the bars follow, each at its own pace.
+// The work that the bars follow, each at its own pace.
 const (
 	downloadSize = 160e6 // bytes
 	deploySteps  = 10
@@ -69,7 +75,8 @@ const (
 	packages     = 140
 )
 
-// disks are the disks, how full each starts, and how fast it fills.
+// disks are the disks, with how full each one starts and how much it fills
+// per tick, as fractions from 0 to 1.
 var disks = []struct {
 	name        string
 	from, speed float64
@@ -88,7 +95,7 @@ type model struct {
 	disks                                                   []*feedback.Progress
 	all                                                     []*feedback.Progress
 
-	run    int // the run, so a tick of an old one is dropped
+	run    int // the current run, so that ticks of an older run are dropped
 	ticks  int // ticks of the run so far
 	motion anim.MotionLevel
 	bar    *help.Bar
@@ -117,7 +124,7 @@ func newModel() *model {
 	return m
 }
 
-// add returns a progress bar that m updates.
+// add returns a new progress bar, which m updates.
 func (m *model) add() *feedback.Progress {
 	p := feedback.NewProgress()
 	m.all = append(m.all, p)
@@ -150,16 +157,17 @@ func (m *model) tick() tea.Cmd {
 	return tea.Tick(every, func(time.Time) tea.Msg { return msg })
 }
 
-// step moves the work on by a tick.
+// step advances the work by one tick.
 func (m *model) step() tea.Cmd {
 	m.ticks++
 	n := float64(m.ticks)
 	at := time.Duration(m.ticks) * every
 	cmds := make([]tea.Cmd, 0, len(m.all)+1)
 
-	// A download whose speed rises and falls, as downloads do.
+	// The download's speed rises and falls, as a real one's does.
 	speed := 9e6 + 6e6*math.Sin(n/7)
-	// The rest move at their own paces, in steps, so the fill springs.
+	// The other bars advance at their own paces. Each change is a step, so
+	// the springs are visible.
 	cmds = append(cmds,
 		m.download.Add(speed*every.Seconds()),
 		m.gradient.To(math.Min(n/90, 1)),
@@ -170,7 +178,7 @@ func (m *model) step() tea.Cmd {
 	if m.ticks%6 == 0 {
 		cmds = append(cmds, m.deploy.Add(1))
 	}
-	// The total is known only after a while: until then, it sweeps.
+	// The bar sweeps until its total is known, which takes a while.
 	switch {
 	case at >= resolveAfter && !m.resolve.Known():
 		m.resolve.Total(packages)
@@ -178,7 +186,7 @@ func (m *model) step() tea.Cmd {
 	case m.resolve.Known():
 		cmds = append(cmds, m.resolve.Add(2))
 	default:
-		m.resolve.Set(m.resolve.Value() + 3) // found so far
+		m.resolve.Set(m.resolve.Value() + 3) // the packages found so far
 	}
 	for i, d := range disks {
 		cmds = append(cmds, m.disks[i].To(math.Min(d.from+d.speed*n, 1)))
@@ -195,8 +203,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, tea.Batch(cmd, m.step())
 	}
-	// The rest go to the bars, for the frames of their springs, and their
-	// beats.
+	// Pass everything else to the bars, for the frames of their springs and
+	// their other animations.
 	for _, p := range m.all {
 		if pcmd, used := p.Update(msg); used {
 			cmd = tea.Batch(cmd, pcmd)
@@ -205,8 +213,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// cycleMotion steps the program's motion down, from full to reduced to
-// off, and back to full.
+// cycleMotion steps the program's motion down from full to reduced to off,
+// then back to full.
 func (m *model) cycleMotion() tea.Cmd {
 	m.motion = (m.motion + 1) % (anim.Off + 1)
 	anim.SetMotion(m.motion)
@@ -223,7 +231,8 @@ func (m *model) layout() bloom.Child {
 	caption := func(s string) {
 		rows = append(rows, bloom.Fixed(1, bloom.Text(s).Style(sc.Subtle().Italic(true))))
 	}
-	// Each bar after a label, in a column of their own, so the bars line up.
+	// bar adds a row with a bar after its label. The labels have a column of
+	// their own, so that the bars line up.
 	bar := func(label string, p *feedback.Progress) {
 		rows = append(rows, bloom.Fixed(1, bloom.Row(
 			bloom.Fixed(12, bloom.Text(label).Style(sc.Muted()).Truncate()),

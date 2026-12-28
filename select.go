@@ -23,231 +23,265 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// SelectionMsg is sent when text is selected with the mouse in a node made
-// selectable: when a drag that selected some ends, or once a double click
-// can no longer become a triple click. The selection stays until the next
-// click, [Root.ClearSelection], or [Root.CopySelection].
+// SelectionMsg is sent when the mouse has selected text in a selectable
+// node. For a drag, it is sent when a drag that selected some text ends. For
+// a double click, it is sent once the double click can no longer become a
+// triple click. The selection stays until the next click,
+// [Root.ClearSelection], or [Root.CopySelection].
 type SelectionMsg struct {
-	// ID is the ID of the node the text was selected in, or of its nearest
-	// ancestor with one, such as the slot a component is placed in.
+	// ID is the ID of the node the text was selected in. If that node has
+	// none, it is the ID of the nearest node around it that has one, such as
+	// the slot a component is placed in.
 	ID ID
 	// Text is the text selected.
 	Text string
 }
 
-// CopyMsg is sent once [Root.CopySelection] has copied the text selected.
+// CopyMsg is sent once [Root.CopySelection] has copied the selected text.
 type CopyMsg struct {
 	// ID is the ID of the node the text was selected in, as in
 	// [SelectionMsg].
 	ID ID
 	// Text is the text copied.
 	Text string
-	// Err is what the function given with [WithClipboard] returned, such as
-	// when the system clipboard did not take the text. The text was sent to
-	// the terminal's clipboard with OSC 52 either way, which terminals do not
-	// answer, so a nil Err cannot promise the text arrived there.
+	// Err is the error returned by the function given to [WithClipboard],
+	// for example when the system clipboard did not take the text. The text
+	// was sent to the terminal's clipboard with OSC 52 either way. Terminals
+	// do not answer OSC 52, so a nil Err cannot promise that the text
+	// arrived there.
 	Err error
 }
 
-// TextSource is a component that knows its own text, which selecting text
-// in it with the mouse reads instead of its cells as drawn: such as to copy
-// a secret it shows masked, or to leave out what it draws around its text.
-// A component that implements it is selectable without being made so, as
-// with [SlotNode.Selectable]. It is checked on a component laid out by its
-// Layout, and on the [Viewer] of a [View].
+// TextSource is implemented by a component that knows its own text. When
+// text in the component is selected with the mouse, the text is read from
+// the TextSource instead of from the cells drawn. Implement it, for example,
+// to copy a secret that is shown masked, or to leave out what the component
+// draws around its text.
+//
+// A component that implements TextSource is selectable without
+// [SlotNode.Selectable]. TextSource is looked for on a component laid out by
+// its Layout, and on the [Viewer] of a [View].
 type TextSource interface {
-	// SelectedText returns the text of the component in span.
+	// SelectedText returns the text of the component that span covers.
 	SelectedText(span Span) string
 }
 
-// TextMap is a component that shows part of its text, or lays it out
-// itself, and tells where in that text its cells are, such as one that
-// scrolls its own lines or wraps them, or draws a gutter beside them. A
-// selection in it is kept as positions in its text rather than as cells, so
-// that it stays on the text as the component scrolls, and takes the text
-// scrolled out of sight. The root keeps the selection, draws it over the
-// cells Cells reports, after the component draws, in the selection's style
-// (see [WithSelectionStyle]), and reads the text copied from Text.
+// TextMap is implemented by a component that lays out its own text, to
+// report which position in the text each cell shows. Implement it for a
+// component that scrolls or wraps its own lines, or draws a gutter
+// beside them.
 //
-// A component that implements it is selectable without being made so, as
-// with [SlotNode.Selectable], and may also be inside a larger node made
-// selectable, which a selection then runs into and through, as it does
-// through a [Text]. Dragging in it selects the character under the pointer,
-// as a terminal does; a double click selects the word there, as drawn, and
-// a triple click the whole line of the text. Holding alt as the drag starts
-// selects as a drag does, since a rectangle of cells is more than the
-// methods tell. Dragging past its edge scrolls it through the [on.Scroll]
-// handler under the pointer, as the wheel would, for as long as the pointer
-// is held there, since the root cannot know how much text is out of sight.
+// A selection in the component is kept as positions in its text rather than
+// as cells. The selection therefore stays on the same text while the
+// component scrolls, and can include text scrolled out of sight. The root
+// keeps the selection. After the component draws, the root draws the
+// selection over the cells that Cells reports, in the selection's style (see
+// [WithSelectionStyle]). It reads the text to copy from Text.
 //
-// A selection in it ends when it leaves the frame. When its text changes
-// under a selection, clearing the selection, with [Root.ClearSelection], is
-// the program's to do.
+// A component that implements TextMap is selectable without
+// [SlotNode.Selectable]. It may also be inside a larger selectable node. A
+// selection in that node then runs into and through the component, as it
+// does through a [Text].
 //
-// It is for a component that draws its own cells, with View, and is
-// checked on the [Viewer] of a [View]. A component laid out by its Layout is
-// drawn by the nodes it lays out, whose text the root reads from them, and
-// is not taken as a TextMap, or as an [Editable].
+// Dragging selects the characters under the pointer, as a terminal does. A
+// double click selects the word under the pointer, as drawn, and a triple
+// click the whole line of the text. Holding alt when a drag starts makes no
+// difference here, because the methods can't describe a rectangle of cells.
+//
+// Dragging past the component's edge scrolls it, for as long as the pointer
+// is held there. The root runs the [on.Scroll] handler under the pointer, as
+// the wheel would, because it cannot know how much text is out of sight.
+//
+// A selection in the component ends when the component leaves the frame.
+// When the text changes under a selection, the program must clear the
+// selection itself, with [Root.ClearSelection].
+//
+// TextMap is for a component that draws its own cells, with View, and is
+// looked for on the [Viewer] of a [View]. A component laid out by its Layout
+// is never used as a TextMap or an [Editable]. It is drawn by the nodes it
+// lays out, and the root reads the text from those.
 type TextMap interface {
-	// PosAt returns the position in the text of the character drawn at
-	// cell, relative to the component's top-left, laid out at size: the end
-	// of the row for a cell past its text, including one just past the
-	// component's right edge, the start of the row for one before its text,
-	// such as in a gutter, and the start of the text for a cell above it, and
-	// its end for one below it.
+	// PosAt returns the position in the text of the character drawn at cell.
+	// cell is relative to the component's top-left, with the component laid
+	// out at size.
+	//
+	// Cells without text map to the nearest end. A cell past the text of its
+	// row, including one just past the component's right edge, is at the end
+	// of the row. A cell before the text of its row, such as in a gutter, is
+	// at the start of the row. A cell above the component is at the start of
+	// the text, and one below it at the end.
 	PosAt(cell image.Point, size Size) Pos
-	// Cells calls row for each row in sight, laid out at size, that the text
-	// from from up to to covers, with the cells of it it takes, from x0 up to
-	// x1, relative to the component's top-left. Either position may be past
-	// the end of its line, or of the text, which the root gives for "to the
-	// end": the component clamps them.
+	// Cells calls row once for each row in sight that shows part of the text
+	// between from and to, with the component laid out at size. The part
+	// covers the cells from x0 up to x1 of row y, relative to the
+	// component's top-left. Either position may be past the end of its line
+	// or of the text, which is how the root asks for everything to the end.
+	// The component must clamp them.
 	Cells(from, to Pos, size Size, row func(y, x0, x1 int))
-	// Text returns the text from from up to to, which may be past the end of
-	// their lines or of the text, as for Cells.
+	// Text returns the text between from and to. As for Cells, either may be
+	// past the end of its line or of the text.
 	Text(from, to Pos) string
 }
 
-// Editable is a [TextMap] that keeps its own selection, such as an editor
-// or an input, whose caret is the selection's Head. It keeps the range
-// itself because its caret outlives the selection and is wanted while it
-// handles a key, which may make or move the selection as often as the mouse
-// does. The root does everything else: it sets the range from the mouse,
-// draws it, copies it, and keeps one selection at a time across the screen.
+// Editable is a [TextMap] that keeps its own selection, such as an editor or
+// an input. The caret is the selection's Head.
 //
-// A press puts the caret under the pointer, and with shift held moves the
-// Head there and keeps the Anchor. The Root leaves [Range.EndOfRow] unset in
-// the ranges it gives, since the methods of a TextMap tell positions in the
-// text, not which side of a wrap a caret is drawn on. A drag moves the Head,
-// running the range from where the caret went at the press to where it is
-// under the pointer. A double click selects the word, and a triple click the
-// line. Holding alt as the drag starts selects as a drag does. The positions
-// given to Select may be past the end of a line or of the text: the
-// component clamps them.
+// The component keeps the range itself because the caret exists even without
+// a selection. The component also needs the range while it handles a key,
+// and keys may make or move the selection as often as the mouse does. The
+// root does everything else. It sets the range from the mouse, draws it,
+// copies it, and keeps one selection at a time across the screen.
 //
-// Every frame the root reads Selection and draws a range that holds text
-// over the cells Cells reports, as it draws its own selection: the component
-// draws no highlight of its own. A selection started anywhere else collapses
-// the range to its Head. A range the component makes itself, such as with
-// shift and an arrow key, becomes the selection as soon as the root sees it,
-// in [Root.Selection] or [Root.CopySelection] in the same Update, or in the
-// next frame, and any other is cleared. [SelectionMsg] is sent for what the
-// mouse selects in it, and not for what the component selects.
+// The mouse sets the range as follows:
 //
-// [Root.CopySelection] copies Text of the range and leaves the range as it
-// is, [Root.ClearSelection] collapses it to its Head, and [Root.SelectAll],
-// given the ID of the node the component is in, selects all of it.
+//   - A press puts the caret under the pointer.
+//   - A press with shift held moves the Head there and keeps the Anchor.
+//   - A drag moves the Head, so the range runs from where the press put the
+//     caret to the caret under the pointer.
+//   - A double click selects the word, and a triple click the line.
+//   - Holding alt when a drag starts makes no difference.
 //
-// The component must be placed in the tree by pointer, such as
+// The positions given to Select may be past the end of a line or of the
+// text. The component must clamp them. The Root leaves [Range.EndOfRow]
+// unset in these ranges, because the methods of a TextMap report positions
+// in the text, not which side of a wrap the caret is drawn on.
+//
+// The root reads Selection every frame. When the range holds text, the root
+// draws it over the cells that Cells reports, as it draws its own selection.
+// The component must not draw a highlight itself. When a selection starts
+// anywhere else, the root collapses the range to its Head.
+//
+// A range that the component makes itself, for example with shift and an
+// arrow key, becomes the selection as soon as the root sees it, and any
+// other selection is cleared. The root sees it in the next frame, or earlier
+// when [Root.Selection] or [Root.CopySelection] is called in the same
+// Update. [SelectionMsg] is sent for what the mouse selects in the
+// component, but not for what the component selects.
+//
+// [Root.CopySelection] copies the Text of the range and leaves the range as
+// it is. [Root.ClearSelection] collapses the range to its Head.
+// [Root.SelectAll], given the ID of the node the component is in, selects
+// all of its text.
+//
+// Place the component in the tree by pointer, for example with
 // bloom.Fixed(1, &m.input), so that Select reaches the model's copy of it.
 //
-// To edit the lines of a [Buffer], give a [Viewport] a caret with
-// [ViewportNode.Caret] rather than implementing Editable: it behaves as one.
+// To edit the lines of a [Buffer], don't implement Editable. Give a
+// [Viewport] a caret with [ViewportNode.Caret] instead, which makes it
+// behave like an Editable.
 type Editable interface {
 	TextMap
-	// Selection returns what is selected, an empty range at the caret when
-	// nothing is.
+	// Selection returns the selected range, or an empty range at the caret
+	// when nothing is selected.
 	Selection() Range
-	// Select sets what is selected, from the mouse.
+	// Select sets the selected range. The root calls it for the mouse.
 	Select(r Range)
 }
 
-// Span is the part of a node selected with the mouse, in cells relative to
-// its top-left as laid out. Inside a [Scroll], that is the top-left of all
-// of it, not of what is in sight.
+// Span is the part of a node selected with the mouse. Its cells are relative
+// to the node's top-left as laid out. Inside a [Scroll], that is the
+// top-left of the whole node, not of the part in sight.
 type Span struct {
-	// Start and End are the first and last cells selected, inclusive: every
-	// cell from Start to End in reading order, or with Block, the rectangle
-	// with them at its top-left and bottom-right corners. A selection that
-	// takes a row to its end ends at the node's last column, which may be
-	// past the end of the row's text.
+	// Start and End are the first and last cells selected, inclusive. The
+	// span is every cell from Start to End in reading order. With Block, it
+	// is the rectangle with Start at its top-left corner and End at its
+	// bottom-right. A selection that takes a row to its end ends at the
+	// node's last column, which may be past the end of the row's text.
 	Start, End image.Point
 	Block      bool
-	// Size is the size the node was laid out at, such as for a component
-	// that wraps its text to its width, to wrap it the same way again.
+	// Size is the size the node was laid out at. A component that wraps its
+	// text to its width can use it to wrap the text the same way again.
 	Size Size
 }
 
-// WithSelectionStyle sets how text selected with the mouse is drawn: with
+// WithSelectionStyle sets how text selected with the mouse is drawn. It uses
 // the style's foreground and background, and its bold, italic, faint,
-// underline, strikethrough, and reverse. A color the style leaves unset is
-// kept from each cell, such as a background alone to keep the colors of
-// highlighted code; a foreground kept that would be hard to read on the
-// background, such as a dim one, takes the terminal's default foreground
-// or background instead, whichever reads better.
+// underline, strikethrough, and reverse.
 //
-// Without it, selected cells get a background between the terminal's
-// default background and foreground, and keep their own foregrounds where
-// they can be read on it.
+// A color that the style leaves unset is kept from each cell. For example,
+// setting only a background keeps the colors of highlighted code. A
+// foreground that is kept but would be hard to read on the background, such
+// as a dim one, is replaced with the terminal's default foreground or
+// background, whichever reads better.
+//
+// Without WithSelectionStyle, selected cells get a background between the
+// terminal's default background and foreground. They keep their own
+// foregrounds where those can be read on it.
 func WithSelectionStyle(style lipgloss.Style) Option {
 	return func(c *config) { c.selStyle, c.selStyled = style, true }
 }
 
-// WithWordChars sets the characters other than letters and digits that a
-// double click takes into a word. Words are found as Unicode text
-// segmentation (UAX #29) finds them, and are joined across these
-// characters, so that the default, "@-./_~?&=%+#", keeps a path, a URL, or
-// an email address one word. With "", words are as Unicode finds them.
+// WithWordChars sets which characters, besides letters and digits, a double
+// click treats as part of a word. Words are found by Unicode text
+// segmentation (UAX #29), and are then joined across these characters. The
+// default, "@-./_~?&=%+#", keeps a path, a URL, or an email address one
+// word. With "", words are exactly those Unicode finds.
 //
-// A double click in a [Viewport] finds the word in its buffer's text, so
-// that a word its lines wrap across rows is selected whole, with the
-// characters the buffer was given with [Buffer.SetWordChars], and these
-// when it was given none: such a buffer takes these for [Buffer.WordAt],
-// [Buffer.NextWord], and [Buffer.PrevWord] too, once it is shown. Elsewhere,
-// such as in a [Text] or a [TextMap], it finds the word in the cells drawn
-// on the row, with these.
+// A double click in a [Viewport] finds the word in the text of its buffer,
+// so a word that wraps across rows is selected whole. It uses the characters
+// set with [Buffer.SetWordChars], or these when the buffer was given none.
+// Such a buffer also uses these for [Buffer.WordAt], [Buffer.NextWord], and
+// [Buffer.PrevWord], once it is shown.
+//
+// Elsewhere, such as in a [Text] or a [TextMap], a double click finds the
+// word in the cells drawn on the row, with these characters.
 func WithWordChars(chars string) Option {
 	return func(c *config) { c.wordChars = &chars }
 }
 
-// WithClipboard sets the function [Root.CopySelection] writes text to the
-// system clipboard with, such as one that runs xclip or wl-copy. It runs
-// first, and the text then goes to the terminal's clipboard with OSC 52,
-// which also reaches a terminal over SSH; what it returns is sent in
-// [CopyMsg]. A function that cannot reach a system clipboard at all, such as
-// over SSH, should return nil, leaving the copy to OSC 52.
+// WithClipboard sets the function that [Root.CopySelection] calls to write
+// text to the system clipboard, for example one that runs xclip or wl-copy.
+// The function runs first. The text then goes to the terminal's clipboard
+// with OSC 52, which also reaches a terminal over SSH. The error the
+// function returns is sent in [CopyMsg]. A function that cannot reach a
+// system clipboard at all, for example over SSH, should return nil and leave
+// the copy to OSC 52.
 func WithClipboard(write func(text string) error) Option {
 	return func(c *config) { c.clipboard = write }
 }
 
 // WithCopyFlash sets whether [Root.CopySelection] sweeps a band of the
-// selection's color across the text it copied, to show what went. It is on
-// by default, and the band only sweeps while [anim.Motion] is on.
+// selection's color across the copied text, to show what was copied. It is
+// on by default. The band only sweeps while [anim.Motion] is on.
 func WithCopyFlash(enabled bool) Option {
 	return func(c *config) { c.noFlash = !enabled }
 }
 
-// WithClickDelay sets whether a click inside a node made selectable waits
-// until it can no longer become a double click before its click handlers
-// run, so that double clicking to select a word does not also click what
-// it is in. A double or triple click there selects rather than clicks. It
-// is on by default; off, clicks run at once, and a double click is two.
+// WithClickDelay sets whether a click inside a selectable node waits before
+// its click handlers run, until it can no longer become a double click.
+// Double clicking to select a word then does not also click the node the
+// word is in, because a double or triple click there selects instead of
+// clicking. The delay is on by default. When it is off, clicks run at once,
+// and a double click counts as two clicks.
 func WithClickDelay(enabled bool) Option {
 	return func(c *config) { c.noClickDelay = !enabled }
 }
 
 const (
-	// defaultWordChars are those of kitty, so that a path is one word.
+	// defaultWordChars are the characters kitty uses. They keep a path
+	// one word.
 	defaultWordChars = "@-./_~?&=%+#"
-	// clickSlop is how far, in columns on the same row, a click may land
-	// from the last one and still be part of a double or triple click.
+	// clickSlop is how far a click may land from the last one, in columns on
+	// the same row, and still be part of a double or triple click.
 	clickSlop = 1
-	// scrollEvery is how often the node text is selected in scrolls while
-	// the pointer is held past its edge.
+	// scrollEvery is how often the node being selected in scrolls while the
+	// pointer is held past its edge.
 	scrollEvery = 50 * time.Millisecond
-	// flashFor is how long the band [Root.CopySelection] sweeps takes.
+	// flashFor is how long the band of [Root.CopySelection] takes to sweep
+	// across the text.
 	flashFor = 300 * time.Millisecond
 )
 
-// The ticks a Root sends itself while selecting.
+// These are the ticks a Root sends itself while selecting.
 type (
 	// selScrollMsg scrolls the text being selected.
 	selScrollMsg struct{ root *Root }
-	// selDoneMsg ends a double click selecting.
+	// selDoneMsg ends the wait after a double click selected a word.
 	selDoneMsg struct {
 		root *Root
 		seq  int
 	}
-	// clickMsg runs a click held back.
+	// clickMsg runs a click that was held back.
 	clickMsg struct {
 		root *Root
 		seq  int
@@ -256,27 +290,32 @@ type (
 	flashMsg struct{ root *Root }
 )
 
-// selPos is where a selection starts or ends: a cell of a text leaf, found
-// from the pointer once the frame is laid out, and followed from frame to
-// frame by the leaf's key, so that it stays on the text as the leaf moves,
-// such as inside a [Scroll]. In a leaf of text, a viewport or a [TextMap],
-// it is the text there instead, which stays the same as the leaf scrolls
-// and wraps it differently. In an item of a [List], it also keeps the item,
-// so that it is kept while the list does not build the item.
+// selPos is where a selection starts or ends. It is found from the pointer
+// once the frame is laid out, and then followed from frame to frame by the
+// key of its text leaf. It therefore stays on the text as the leaf moves,
+// for example inside a [Scroll].
+//
+// In most leaves it is a cell. In a leaf of text, which is a viewport or a
+// [TextMap], it is a position in the text instead, which stays the same
+// while the leaf scrolls or wraps differently. In an item of a [List], it
+// also records the item, so that the end is kept while the list does not
+// build the item.
 type selPos struct {
-	// Place is the list items the leaf is in, or the start or end of all of
-	// the text of the node selected in, as [Root.SelectAll] selects it,
-	// whatever leaves it has.
+	// Place holds the list items that the leaf is in. For a selection made
+	// by [Root.SelectAll], it is instead the start or end of all the text of
+	// the selected node, whatever leaves the node has.
 	textsel.Place
 
 	leaf nodeKey
 	at   image.Point // the cell, in a leaf of cells
-	// In a leaf of text, the text the end takes whole, from from up to to:
-	// the character, word, or line, or a caret, where from is to.
+	// from and to are for a leaf of text. They bound the text that this
+	// end takes whole: the character, word, or line. For a caret, they
+	// are equal.
 	from, to Pos
-	// In a viewport, the row of the cell, by where the row starts, and its
-	// column, for a corner of a block, and the buffer the positions are in,
-	// at revision rev, to follow them through its edits.
+	// These are for a viewport. corner and col are a corner of a block:
+	// corner is where the row of the cell starts in the text, and col is the
+	// cell's column. buf is the buffer the positions are in, at revision
+	// rev, so that they can be followed through its edits.
 	corner Pos
 	col    int
 	buf    *Buffer
@@ -284,68 +323,74 @@ type selPos struct {
 	ok     bool
 }
 
-// selection is what a Root keeps of the text being selected, in the node
-// with key, which bounds it.
+// selection is what a Root keeps about the text being selected. The
+// selection stays inside the node with key.
 type selection struct {
 	ok      bool
 	key     nodeKey
 	id      ID
-	seq     int         // counts selections, for the ticks of one to know it
-	press   image.Point // where the drag started, until anchor is found there
-	pointer image.Point // where the pointer is while dragging, which head follows
+	seq     int         // counts selections, so that a tick can tell whether its selection is still current
+	press   image.Point // where the drag started, used until anchor is found there
+	pointer image.Point // where the pointer is while dragging; head follows it
 	anchor  selPos
 	head    selPos
-	// headFirst is whether head came before anchor when that could last be
-	// told, for when it cannot, as with both in an item that is not built.
+	// headFirst is whether head came before anchor when that was last known.
+	// It is used when their order can't be told, for example when both are
+	// in an item that is not built.
 	headFirst bool
 	unit      textsel.Unit
 	block     bool // a rectangle of cells, rather than a run of text
-	// held is set for a selection whose range is kept outside the Root, by
-	// the [Editable] with key, which anchor and head only follow while the
-	// mouse selects in it.
+	// held is set when the range of the selection is kept outside the Root,
+	// by the [Editable] with key. anchor and head then only follow the range
+	// while the mouse selects in it.
 	held bool
-	// active is set once something is selected: when the pointer moves
-	// after the press, or the press is a double or triple click. A click
-	// alone selects nothing.
+	// active is set once something is selected. That is when the pointer
+	// moves after the press, or when the press is a double or triple click.
+	// A single click selects nothing.
 	active    bool
-	moved     bool // the pointer moved since the press, so its release is no click
+	moved     bool // the pointer moved since the press, so the release is not a click
 	dragging  bool
 	scrolling bool // a selScrollMsg is due
 }
 
-// selLeaf is a node inside the selected node that has text: a [Text], a
-// component, or a [TextSource], drawn at clip, which is empty when it is
-// out of sight.
+// selLeaf is a node with text inside the selected node: a [Text], a
+// component, or a [TextSource]. clip is the part of it that is drawn, which
+// is empty when the leaf is out of sight.
 type selLeaf struct {
 	key        nodeKey
 	rect, clip image.Rectangle
 	box        int
-	src        *canvas.Canvas // its cells, all of them; nil for a TextSource drawn by its layout
-	lazy       bool           // src is parsed only once wanted, for a leaf out of sight
-	view       string         // what a component out of sight showed this frame, to parse then
-	text       string         // the string of a text node that wraps, to find where it did, or of one cut to fit
+	src        *canvas.Canvas // all of its cells; nil for a TextSource drawn by its layout
+	lazy       bool           // src is parsed only when wanted, for a leaf out of sight
+	view       string         // what a component out of sight showed this frame, to parse when wanted
+	text       string         // the string of a text node that wraps, to find where it wrapped, or of one cut to fit
 	truncated  bool           // text was cut to fit, with "…"
 	source     TextSource
-	inner      bool      // cells drawn by a TextSource's layout, which are not text of their own
+	inner      bool      // cells drawn by the layout of a TextSource, which are not text of their own
 	vp         *vpLayout // the layout of a viewport, whose rows are drawn from its buffer when wanted
-	tm         TextMap   // a component that tells where in its text its cells are
+	tm         TextMap   // a component that reports which position in its text each cell shows
 	rev        uint64    // the revision of the viewport's buffer when the leaf was noted
 }
 
-// selEnd is an end of a selection and where it is in the leaves noted.
+// selEnd is an end of a selection, and where that end is among the
+// leaves noted.
 type selEnd struct {
 	pos  selPos
 	stop textsel.Stop
 }
 
-// selRange is a selection as laid out in a frame: from leaf a at pa to
-// leaf b at pb, in the order the leaves were drawn, or with block, the
-// corners of a rectangle. In a leaf of text, it starts at qa in leaf a, and
-// ends before qb in leaf b. An end in an item of a list that the list did
-// not build is at the start of the first leaf after it, or the end of the
-// last before it, and a is past b when no leaf is between the ends. It is
-// comparable, so a frame whose selection did not change is not composited
-// again.
+// selRange is a selection as laid out in a frame. It runs from cell pa of
+// leaf a to cell pb of leaf b, in the order the leaves were drawn. With
+// block, those are the corners of a rectangle. When leaf a is a leaf of
+// text, the selection starts at qa in it instead, and when leaf b is, it
+// ends before qb.
+//
+// An end may be in a list item that the list did not build. The selection
+// then starts at the first leaf after that item, or ends at the last leaf
+// before it. a is past b when no leaf is between the ends.
+//
+// selRange is comparable, so that a frame whose selection did not change is
+// not composited again.
 type selRange struct {
 	a, b   int
 	pa, pb image.Point
@@ -354,8 +399,8 @@ type selRange struct {
 	show   bool
 }
 
-// cellStyle returns the colors and attributes of a Lip Gloss style, as a
-// cell is drawn in them.
+// cellStyle returns the colors and attributes of a Lip Gloss style as a
+// cell style.
 func cellStyle(style lipgloss.Style) uv.Style {
 	var s uv.Style
 	s.Fg, s.Bg = colorOf(style.GetForeground()), colorOf(style.GetBackground())
@@ -384,27 +429,31 @@ func colorOf(c color.Color) color.Color {
 	return c
 }
 
-// selected reports whether box b is the node the Root is selecting in.
+// selected reports whether box b is the node in which the Root is selecting.
+// It is false for a selection kept outside the Root.
 func (r *renderer) selected(b *box) bool {
 	return r.sel.ok && !r.sel.held && b.meta.selectable && !b.inert && b.key() == r.sel.key
 }
 
-// noteLeaves notes the text leaves of box i, the node selected in, at path,
-// clipped to clip, and the lists among them, in place of those noted
-// before.
+// noteLeaves records the text leaves of box i, the node selected in, and the
+// lists among them. They replace those recorded before. path is the box's
+// path, and clip is what it is clipped to.
 func (r *renderer) noteLeaves(i int, clip image.Rectangle, path uint64) {
 	r.leaves = r.leaves[:0]
 	r.outline.Reset()
 	r.collectLeaves(i, clip, path, false)
 }
 
-// collectLeaves notes the text leaves of box i, the selected node or a box
-// inside it at path, clipped to clip: every [Text], component, and
-// [TextSource] in it, including those out of sight, such as scrolled away,
-// so that a selection takes them too. What a [BoxNode] draws on its edges
-// is decoration, and the layout of a TextSource draws cells but no text of
-// its own, which inner marks. A [List] has only the items it built, and is
-// noted with marks around them, for those it did not.
+// collectLeaves records the text leaves of box i, which is the selected node
+// or a box inside it. path is the box's path, and clip is what it is clipped
+// to. The leaves are every [Text], component, and [TextSource] in the box.
+// Those out of sight, for example scrolled away, are included, so that a
+// selection takes them too.
+//
+// What a [BoxNode] draws on its edges is decoration and is left out. The
+// layout of a TextSource draws cells that are not text of their own, which
+// inner marks. A [List] has only the items it built, so it is recorded with
+// marks around them that stand for the items it did not build.
 func (r *renderer) collectLeaves(i int, clip image.Rectangle, path uint64, inner bool) {
 	if i < 0 || r.boxes[i].hidden {
 		return
@@ -423,8 +472,8 @@ func (r *renderer) collectLeaves(i int, clip image.Rectangle, path uint64, inner
 		r.collectLeaves(k, in, childPath(path, r.boxes[k].slot), inner)
 	}
 	leaf := func(cells bool) *selLeaf {
-		// A leaf is known by where it is in the selected node, rather than
-		// in the tree, so that the selection stays on it as the node moves.
+		// A leaf is identified by its place in the selected node, not in the
+		// tree, so that the selection stays on it when the node moves.
 		key := nodeKey{path: path}
 		if !b.meta.id.IsZero() {
 			key = nodeKey{id: b.meta.id}
@@ -432,12 +481,13 @@ func (r *renderer) collectLeaves(i int, clip image.Rectangle, path uint64, inner
 		l := selLeaf{key: key, box: i, rect: b.rect, clip: vis, inner: inner}
 		switch {
 		case cells && !vis.Empty():
-			// Drawn this frame, so its cells are already parsed.
+			// The leaf was drawn this frame, so its cells are
+			// already parsed.
 			l.src = r.leafCanvas(i)
 		case cells:
 			l.lazy = true
-			// A component may change before its cells are wanted, so what
-			// it shows is taken now, as paint would, and parsed then.
+			// A component may change before its cells are wanted. Take what
+			// it shows now, as paint would, and parse it when wanted.
 			if _, text := b.child.(TextNode); !text {
 				l.view = r.viewOf(i)
 			}
@@ -492,9 +542,9 @@ func (r *renderer) collectLeaves(i int, clip image.Rectangle, path uint64, inner
 	}
 }
 
-// textOfLeaf returns the TextMap or the TextSource that tells the text of
-// a leaf drawn by c: the [Viewer] of a [View], or a component laid out by
-// its Layout, which is only taken as a TextSource.
+// textOfLeaf returns the TextMap or the TextSource that reports the text of
+// a leaf drawn by c. For a [View], that is its [Viewer]. A component laid
+// out by its Layout is only used as a TextSource.
 func textOfLeaf(c Child) (TextMap, TextSource) {
 	if n, ok := c.(ViewNode); ok {
 		switch v := n.v.(type) {
@@ -509,9 +559,10 @@ func textOfLeaf(c Child) (TextMap, TextSource) {
 	return nil, src
 }
 
-// noteList notes list n, box i at path, and the leaves of the items it
-// built, with kid, between its marks. Inside the layout of a [TextSource],
-// whose cells are not text of their own, it notes the leaves alone.
+// noteList records list n, which is box i at path, and the leaves of the
+// items it built, between the list's marks. kid records the leaves of one
+// item. Inside the layout of a [TextSource], whose cells are not text of
+// their own, noteList records only the leaves.
 func (r *renderer) noteList(i int, n ListNode, path uint64, inner bool, kid func(k int, inner bool)) {
 	if inner {
 		for _, k := range r.kidsOf(i) {
@@ -553,8 +604,8 @@ func (r *renderer) leafCanvas(i int) *canvas.Canvas {
 	return r.cache.Sanitized(text)
 }
 
-// cells returns the cells of leaf l, parsing those of a leaf out of sight
-// the first time they are wanted, rather than every frame.
+// cells returns the cells of leaf l. The cells of a leaf out of sight are
+// parsed the first time they are wanted, instead of every frame.
 func (r *renderer) cells(l *selLeaf) *canvas.Canvas {
 	if l.lazy {
 		if _, text := r.boxes[l.box].child.(TextNode); text {
@@ -577,9 +628,10 @@ func (r *renderer) findLeaf(k nodeKey) int {
 	return -1
 }
 
-// leafAt returns the cell of a leaf that the pointer at p selects to: the
-// one under it, or else the end of the nearest before it in reading order,
-// preferring one above or below it, or else the start of the first.
+// leafAt returns the place in a leaf that the pointer at p selects to. That
+// is the cell under the pointer. Failing that, it is the end of the nearest
+// leaf before the pointer in reading order, preferring one directly above
+// it. Failing that, it is the start of the first leaf.
 func (r *renderer) leafAt(p image.Point) selPos {
 	i, at := r.outline.LeafAt(p)
 	if i < 0 {
@@ -588,9 +640,10 @@ func (r *renderer) leafAt(p image.Point) selPos {
 	return r.posIn(i, at)
 }
 
-// posIn returns the cell of leaf i nearest at: its start above it, its end
-// below it, and the nearest of the row otherwise. In a leaf of text, it is
-// the text there, as the selection's unit takes it.
+// posIn returns the cell of leaf i that is nearest to at. For a point above
+// the leaf, that is its first cell, and for one below it, its last.
+// Otherwise it is the nearest cell of the row. In a leaf of text, posIn
+// returns the text there instead, in the selection's unit.
 func (r *renderer) posIn(i int, at image.Point) selPos {
 	l := &r.leaves[i]
 	var e selPos
@@ -612,8 +665,9 @@ func (r *renderer) posIn(i int, at image.Point) selPos {
 	return e
 }
 
-// stopOf returns where end e is in the leaves noted, from level of its
-// items on, as [textsel.Outline.StopOf] finds it.
+// stopOf returns where end e is among the leaves noted, as found by
+// [textsel.Outline.StopOf]. level is the first of the end's items to
+// look at.
 func (r *renderer) stopOf(e *selPos, level int) textsel.Stop {
 	leaf := -1
 	if e.Edge == 0 {
@@ -623,8 +677,9 @@ func (r *renderer) stopOf(e *selPos, level int) textsel.Stop {
 }
 
 // before reports whether end p, at stop a, comes before end q, at stop b,
-// and whether that can be told, as [textsel.Outline.Before] tells it, and
-// for two ends in the same leaf, by where they are in it.
+// and whether that can be told. It decides as [textsel.Outline.Before]
+// does, except that two ends in the same leaf are compared by where they
+// are in it.
 func (r *renderer) before(p *selPos, a textsel.Stop, q *selPos, b textsel.Stop) (before, known bool) {
 	if a.Kind == textsel.StopLeaf && b.Kind == textsel.StopLeaf && a.I == b.I {
 		return r.endBefore(a.I, p, q), true
@@ -632,20 +687,24 @@ func (r *renderer) before(p *selPos, a textsel.Stop, q *selPos, b textsel.Stop) 
 	return r.outline.Before(&p.Place, a, &q.Place, b)
 }
 
-// clampAt returns at inside leaf i.
+// clampAt returns at, moved inside leaf i if it is outside.
 func (r *renderer) clampAt(i int, at image.Point) image.Point {
 	l := &r.leaves[i]
 	return image.Pt(min(max(at.X, 0), l.rect.Dx()-1), min(max(at.Y, 0), l.rect.Dy()-1))
 }
 
-// resolveSel finds the selection in the leaves noted for this frame, from
-// where the pointer pressed and is now, and widens it to the words or
-// lines it takes whole. The text of a leaf of text was taken whole as its
-// ends were found; positions in a viewport follow the edits to its buffer,
-// and when they cannot, the selection is lost. An end in an item of a list
-// that the list did not build is at the list's mark before or after the
-// items it built, so that what is in sight between the ends is drawn, and
-// the text of the items it did not build is read there.
+// resolveSel finds the selection among the leaves noted for this frame, from
+// where the pointer was pressed and where it is now. It widens the selection
+// to the words or lines it takes whole. In a leaf of text, that was already
+// done when the ends were found.
+//
+// Positions in a viewport follow the edits to its buffer. When they cannot,
+// the selection is lost.
+//
+// An end may be in a list item that the list did not build. The end is then
+// at the list's mark before or after the items it built. What is in sight
+// between the ends is still drawn, and the text of the items not built is
+// read at the mark.
 func (r *renderer) resolveSel() (selRange, bool) {
 	s := &r.sel
 	if len(r.leaves) == 0 {
@@ -670,11 +729,11 @@ func (r *renderer) resolveSel() (selRange, bool) {
 		return selRange{}, false
 	}
 	if s.block {
-		// A rectangle is of cells in sight.
+		// A rectangle can only be made of cells in sight.
 		if a.Kind != textsel.StopLeaf || b.Kind != textsel.StopLeaf {
 			return selRange{}, false
 		}
-		// A rectangle of cells is more than a TextMap tells of.
+		// A TextMap can't describe a rectangle of cells.
 		if r.leaves[a.I].tm == nil && r.leaves[b.I].tm == nil {
 			g := selRange{a: a.I, b: b.I, block: true, show: s.active}
 			g.pa, g.pb = r.corner(a.I, &s.anchor), r.corner(b.I, &s.head)
@@ -694,11 +753,12 @@ func (r *renderer) resolveSel() (selRange, bool) {
 	return g, true
 }
 
-// rangeOf returns the selection from end ea to end eb, which does not come
-// before it, as laid out in the leaves noted: from the first leaf at or
-// after ea to the last at or before eb, which take from where an end is in
-// them, as unit takes text there, and are otherwise taken whole. When no
-// leaf is between them, its a is past its b.
+// rangeOf returns the selection from end ea to end eb, as laid out in the
+// leaves noted. eb must not come before ea. The selection runs from the
+// first leaf at or after ea to the last leaf at or before eb. A leaf that
+// holds an end is taken from or up to that end, in whole units of unit. The
+// other leaves are taken whole. When no leaf is between the ends, a of the
+// result is past b.
 func (r *renderer) rangeOf(ea, eb *selEnd, unit textsel.Unit) selRange {
 	g := selRange{a: r.outline.FirstAfter(ea.stop), b: r.outline.LastBefore(eb.stop), show: true}
 	if g.a > g.b {
@@ -735,7 +795,8 @@ func (r *renderer) rangeOf(ea, eb *selEnd, unit textsel.Unit) selRange {
 			g.pb.X = lb.rect.Dx() - 1
 		}
 	case textsel.UnitWord:
-		// An end in a leaf of text took its word as it was found.
+		// In a leaf of text, the end already took its word when it
+		// was found.
 		okA := false
 		if atA && !la.isText() {
 			var x0 int
@@ -755,14 +816,14 @@ func (r *renderer) rangeOf(ea, eb *selEnd, unit textsel.Unit) selRange {
 	case textsel.UnitCell:
 	}
 	if atA && atB && la.isText() && g.a == g.b && !g.qa.Before(g.qb) {
-		// Nothing of the text is taken, such as past the end of a row.
+		// No text is taken, for example past the end of a row.
 		g.show = false
 	}
 	return g
 }
 
-// endBefore reports whether end p of a selection in leaf i comes before
-// end q in it.
+// endBefore reports whether end p of a selection comes before end q, when
+// both are in leaf i.
 func (r *renderer) endBefore(i int, p, q *selPos) bool {
 	if r.leaves[i].isText() {
 		return p.from.Before(q.from)
@@ -772,8 +833,8 @@ func (r *renderer) endBefore(i int, p, q *selPos) bool {
 }
 
 // corner returns the cell of leaf i that end e of a block selection is at,
-// as laid out: in a viewport, the column of the row that e's row starts in
-// is wrapped to now.
+// as laid out now. In a viewport, that is e's column, on the row where the
+// start of e's row is now shown.
 func (r *renderer) corner(i int, e *selPos) image.Point {
 	l := &r.leaves[i]
 	if l.vp == nil {
@@ -786,10 +847,12 @@ func (r *renderer) corner(i int, e *selPos) image.Point {
 	return image.Pt(max(e.col, 0), row)
 }
 
-// leafCell returns the cell at x, y of leaf i, or nil where it has none.
+// leafCell returns the cell at x, y of leaf i, or nil if the leaf has
+// none there.
 func (r *renderer) leafCell(i, x, y int) *uv.Cell { return r.leafCellOf(&r.leaves[i], x, y) }
 
-// leafCellOf returns the cell at x, y of leaf l, or nil where it has none.
+// leafCellOf returns the cell at x, y of leaf l, or nil if the leaf has
+// none there.
 func (r *renderer) leafCellOf(l *selLeaf, x, y int) *uv.Cell {
 	if l.vp != nil {
 		return r.cache.Get(r.vpRowCells(l.vp, y)).CellAt(x, 0)
@@ -800,7 +863,7 @@ func (r *renderer) leafCellOf(l *selLeaf, x, y int) *uv.Cell {
 	return r.cellAt(l.rect.Min.Add(image.Pt(x, y)))
 }
 
-// cellAt returns the cell of the leaves at p, as laid out, or nil.
+// cellAt returns the cell that the leaves have at p, as laid out, or nil.
 func (r *renderer) cellAt(p image.Point) *uv.Cell {
 	for i := len(r.leaves) - 1; i >= 0; i-- {
 		if l := &r.leaves[i]; p.In(l.rect) {
@@ -815,14 +878,14 @@ func (r *renderer) cellAt(p image.Point) *uv.Cell {
 	return nil
 }
 
-// wordAt returns the columns of the word at p in leaf i, inclusive, and
-// whether there is one there.
+// wordAt returns the first and last columns of the word at p in leaf i, and
+// whether there is a word there.
 func (r *renderer) wordAt(i int, p image.Point) (x0, x1 int, ok bool) {
 	return r.wordIn(&r.leaves[i], p)
 }
 
 // paintSelection finds the selection in the leaves of box i, the selected
-// node, clipped to clip, and adds the op that draws it over them.
+// node, clipped to clip. It adds the op that draws the selection over them.
 func (r *renderer) paintSelection(i int, clip image.Rectangle) {
 	if !r.parse {
 		return
@@ -835,12 +898,13 @@ func (r *renderer) paintSelection(i int, clip image.Rectangle) {
 	b := &r.boxes[i]
 	vis := b.rect.Intersect(clip)
 	if b.hidden || vis.Empty() || !g.show || g.a > g.b {
-		// Nothing selected is in sight, such as when both ends are in items
-		// of a list scrolled away on the same side.
+		// Nothing selected is in sight, for example because both ends are in
+		// items of a list that were scrolled away on the same side.
 		return
 	}
-	// The cells its positions are drawn at may change with the text of a
-	// viewport though nothing drawn of it does, as when a tab becomes spaces.
+	// An edit to a viewport's text may move the cells of a position without
+	// changing anything drawn, for example when a tab becomes spaces. The
+	// revisions of the buffers make the op differ in that case.
 	var rev uint64
 	for k := g.a; k <= g.b; k++ {
 		rev += r.leaves[k].rev
@@ -848,8 +912,8 @@ func (r *renderer) paintSelection(i int, clip image.Rectangle) {
 	r.ops = append(r.ops, op{kind: opSelect, rect: b.rect, clip: vis, sel: g, t: r.flashT, rev: rev})
 }
 
-// settle finds the selection in the leaves noted as the range that is drawn
-// and copied for it, until the next frame.
+// settle finds the selection in the leaves noted. It keeps the range found,
+// which is drawn and copied for the selection until the next frame.
 func (r *renderer) settle() (selRange, bool) {
 	r.selMemo.Reset()
 	g, ok := r.resolveSel()
@@ -860,17 +924,20 @@ func (r *renderer) settle() (selRange, bool) {
 	return g, ok
 }
 
-// selectAll selects as s all the text of its node, selectable and shown at
-// vis in the last frame, and reports whether it has any. It runs from the
-// start of the node's text to its end, rather than from its first leaf to
-// its last, so that it takes every item of a list in it, and costs no more
-// for a list of many items: their text is read only when it is wanted.
+// selectAll makes s select all the text of its node, and reports whether the
+// node has any. The node is selectable, and vis is where it was shown in the
+// last frame.
+//
+// The selection runs from the start of the node's text to its end, not from
+// its first leaf to its last. It therefore takes every item of a list in the
+// node. It costs no more for a list of many items, because their text is
+// read only when it is wanted.
 func (r *renderer) selectAll(s *selection, vis image.Rectangle) bool {
 	r.rngSeq = -1
 	box := -1
 	for k := range r.boxes {
-		// A box never laid out, such as one built for a side its layer did not go
-		// on, is not the node on screen.
+		// A box that was never laid out is not the node on screen. An
+		// example is a box built for a side that its layer did not go on.
 		if b := &r.boxes[k]; b.meta.selectable && !b.hidden && !b.rect.Empty() && b.key() == s.key {
 			box = k
 			break
@@ -889,7 +956,7 @@ func (r *renderer) selectAll(s *selection, vis image.Rectangle) bool {
 	return ok
 }
 
-// executeSelect draws the selection over the cells of t it covers.
+// executeSelect draws the selection over the cells of t that it covers.
 func (r *renderer) executeSelect(o *op, t target) {
 	if o.t < 0 {
 		r.eachSelected(o, func(p image.Point) {
@@ -899,7 +966,7 @@ func (r *renderer) executeSelect(o *op, t target) {
 		})
 		return
 	}
-	// The flash crosses the cells copied, so it first finds their bounds.
+	// The flash sweeps across the copied cells, so find their bounds first.
 	var area image.Rectangle
 	r.eachSelected(o, func(p image.Point) {
 		area = area.Union(image.Rectangle{Min: p, Max: p.Add(image.Pt(1, 1))})
@@ -914,7 +981,7 @@ func (r *renderer) executeSelect(o *op, t target) {
 // eachSelected calls fn with each cell on screen that the selection of op
 // o covers.
 func (r *renderer) eachSelected(o *op, fn func(p image.Point)) {
-	// Only what is in sight is visited, however much is selected.
+	// Only cells in sight are visited, however much is selected.
 	g := &o.sel
 	if o.held > 0 {
 		l := &r.helds[o.held-1].leaf
@@ -970,8 +1037,8 @@ func (r *renderer) leafSpan(g *selRange, i int) (from, to image.Point) {
 	return from, to
 }
 
-// textSpan returns where the text of leaf i, a leaf of text, that g selects
-// starts and ends.
+// textSpan returns the start and end of the text that g selects in leaf i,
+// which is a leaf of text.
 func (r *renderer) textSpan(g *selRange, i int) (from, to Pos) {
 	l := &r.leaves[i]
 	to = textEndPos(l)
@@ -990,14 +1057,14 @@ func (r *renderer) blockRect(g *selRange) image.Rectangle {
 }
 
 // selectedText returns the text of the selection found in the last frame,
-// and whether it is still there: the positions in a viewport are followed
-// through the edits made to its buffer since, which may have lost them.
-// The items of lists that the frame did not build are built now, apart from
-// it, for their text.
+// and whether the selection is still there. Positions in a viewport are
+// followed through the edits made to its buffer since the frame, and those
+// edits may have removed the text. List items that the frame did not build
+// are built now for their text, separately from the frame.
 //
-// The text is kept, for reading it again, until the next frame or the
-// selection is found again, while the buffers it was read from are not
-// edited.
+// The text is cached for reading it again. The cache lasts until the next
+// frame, until the selection is found again, or until a buffer the text was
+// read from is edited.
 func (r *renderer) selectedText() (string, bool) {
 	m, key := &r.selMemo, textKey{seq: r.rngSeq}
 	if text, ok := m.Get(key); ok {
@@ -1028,27 +1095,27 @@ func (r *renderer) selectedText() (string, bool) {
 	return text, true
 }
 
-// textKey is what the text of a selection is kept by: the selection, and
-// for one kept outside the Root, its range.
+// textKey is the cache key for the text of a selection. seq identifies the
+// selection. rg is its range, for a selection kept outside the Root.
 type textKey struct {
 	seq int
 	rg  Range
 }
 
-// selText is the text of a selection being read, leaf by leaf, as unit
-// takes it, and what it was read from.
+// selText collects the text of a selection as it is read, leaf by leaf, in
+// whole units of unit. It also records what the text was read from.
 type selText struct {
 	textsel.Joiner
 
 	unit textsel.Unit
-	// revs are the buffers of the viewports read, and live is set once a
-	// [TextMap] or [TextSource] is, whose text may change without the Root
-	// knowing.
+	// revs are the buffers of the viewports that were read. live is set once
+	// a [TextMap] or [TextSource] is read, because its text may change
+	// without the Root knowing.
 	revs []textsel.StoreRev
 	live bool
 }
 
-// from notes that the text of leaf l is read.
+// from records that the text of leaf l is read.
 func (t *selText) from(l *selLeaf) {
 	switch {
 	case l.vp != nil:
@@ -1060,18 +1127,19 @@ func (t *selText) from(l *selLeaf) {
 	}
 }
 
-// writeSel adds to t the text of the selection from end ea to end eb, in
-// order, whose range in the leaves noted is g: of the leaves between them,
-// and, at the marks between them, of the items selected that the lists did
-// not build. It reports false when the text cannot be read: when an end is
-// not in the item built to find it in.
+// writeSel adds the text of the selection from end ea to end eb to t. The
+// ends are in order, and g is the selection's range in the leaves noted. The
+// text is that of the leaves between the ends and, at each mark between
+// them, of the selected items that the list did not build. writeSel returns
+// false when the text cannot be read, because an end is not found in the
+// item that was built to find it in.
 func (r *renderer) writeSel(t *selText, g *selRange, ea, eb *selEnd) bool {
 	return r.outline.Walk(ea.stop, eb.stop,
 		func(i int) { r.writeLeaf(t, g, i) },
 		func(m int) bool { return r.writeItems(t, m, ea, eb) })
 }
 
-// writeLeaf adds to t the text of leaf i that g selects.
+// writeLeaf adds the text that g selects in leaf i to t.
 func (r *renderer) writeLeaf(t *selText, g *selRange, i int) {
 	l := &r.leaves[i]
 	if l.inner {
@@ -1087,10 +1155,10 @@ func (r *renderer) writeLeaf(t *selText, g *selRange, i int) {
 	t.Add(r.leafText(l, from, to), l.rect.Min.Y+from.Y, l.rect.Min.Y+to.Y)
 }
 
-// writeItems adds to t the text of the items selected at mark m of a list
-// that it did not build: those before the first it built, or after the
-// last, from the item ea is in when ea is at m, and up to the one eb is in
-// when eb is.
+// writeItems adds to t the text of the selected items that a list did not
+// build at mark m. Those are the items before the first one it built, or
+// after the last. They start with the item ea is in when ea is at m, and end
+// with the item eb is in when eb is at m.
 func (r *renderer) writeItems(t *selText, m int, ea, eb *selEnd) bool {
 	l := &r.outline.Lists[r.outline.Marks[m].List]
 	from, to, in, out := r.outline.Unbuilt(m, ea.stop, &ea.pos.Place, eb.stop, &eb.pos.Place)
@@ -1116,9 +1184,10 @@ func (r *renderer) writeItems(t *selText, m int, ea, eb *selEnd) bool {
 	return true
 }
 
-// writeItem adds to t the text of item j of list n, noted as l, which it
-// did not build, built now as the list would build it: all of it, or from
-// end ea, and up to end eb, of those given. Each item is on rows of its own.
+// writeItem adds the text of item j of list n to t. l is the list as noted.
+// The list did not build the item, so writeItem builds it now, as the list
+// would. ea and eb may be nil. The text starts at ea when it is given, and
+// ends at eb when it is given. Each item is on rows of its own.
 func (r *renderer) writeItem(t *selText, l *textsel.List, n ListNode, j int, ea, eb *selEnd) bool {
 	c := itemApart(n.count, j, n.item)
 	if c == nil || absent(c) {
@@ -1144,9 +1213,9 @@ func (r *renderer) writeItem(t *selText, l *textsel.List, n ListNode, j int, ea,
 	return ok
 }
 
-// endIn finds end e, which is in an item that r built apart from the
-// frame, in the leaves r noted of it, as at, and reports whether it is
-// there.
+// endIn finds end e in the leaves that r noted for an item it built
+// separately from the frame. It stores the end in at, and reports whether
+// the end is there.
 func (r *renderer) endIn(e, at *selEnd) bool {
 	at.pos = e.pos
 	at.stop = r.stopOf(&at.pos, e.stop.Level+1)
@@ -1160,8 +1229,8 @@ func (r *renderer) endIn(e, at *selEnd) bool {
 	return false
 }
 
-// asideOf returns the renderer that builds the items of lists that r did
-// not build, made the first time it is wanted.
+// asideOf returns the renderer that builds the list items that r did not
+// build. It is made the first time it is wanted.
 func (r *renderer) asideOf() *renderer {
 	if r.aside == nil {
 		a := newRenderer(r.method)
@@ -1171,12 +1240,13 @@ func (r *renderer) asideOf() *renderer {
 	return r.aside
 }
 
-// buildAside lays out c, an item of a list w cells wide, as the list lays
-// out the items it builds, as wide as the list and as tall as it wants, in
-// place of what r built before. It is for reading the text of an item that
-// a frame did not build, apart from the frame: r is not the frame's
-// renderer, keeps no state for the frame, and animates nothing, and what it
-// builds is not drawn.
+// buildAside lays out c, an item of a list w cells wide, and returns its
+// box. The item is laid out as the list would do it: as wide as the list,
+// and as tall as it wants. It replaces what r built before.
+//
+// buildAside is for reading the text of an item that a frame did not build.
+// r is therefore not the frame's renderer. It keeps no state for the frame
+// and animates nothing, and what it builds is not drawn.
 func (r *renderer) buildAside(w int, c Child) int {
 	clear(r.boxes)
 	clear(r.memo)
@@ -1192,12 +1262,12 @@ func (r *renderer) buildAside(w int, c Child) int {
 	return root
 }
 
-// rangeNow returns the range of the selection from end ea to end eb as it
-// is now, rather than as the last frame found it: an end in a viewport is
-// followed through the edits made to its buffer since, and the range found
-// again from the ends, as the next frame would find it, so that the text
-// read before that frame is the text read after it. It reports false when
-// an end could not be followed.
+// rangeNow returns the range of the selection from end ea to end eb as it is
+// now, not as the last frame found it. An end in a viewport is followed
+// through the edits made to its buffer since. The range is then found again
+// from the ends, as the next frame would do it, so that the text read before
+// that frame is the same as after it. rangeNow returns false when an end
+// could not be followed.
 func (r *renderer) rangeNow(ea, eb *selEnd) (selRange, bool) {
 	for _, e := range [2]*selEnd{ea, eb} {
 		if e.stop.Kind == textsel.StopLeaf && !follow(&r.leaves[e.stop.I], &e.pos) {
@@ -1207,8 +1277,8 @@ func (r *renderer) rangeNow(ea, eb *selEnd) (selRange, bool) {
 	return r.rangeOf(ea, eb, r.sel.unit), true
 }
 
-// leafText returns the text of leaf l, a leaf of cells, from from to to, in
-// reading order.
+// leafText returns the text of leaf l, a leaf of cells, between the cells
+// from and to, inclusive, in reading order.
 func (r *renderer) leafText(l *selLeaf, from, to image.Point) string {
 	if l.source != nil {
 		return l.source.SelectedText(Span{Start: from, End: to, Size: Size{W: l.rect.Dx(), H: l.rect.Dy()}})
@@ -1229,10 +1299,11 @@ func (r *renderer) leafText(l *selLeaf, from, to image.Point) string {
 	return textsel.SpanText(src.CellAt, l.rect.Dx(), from, to, joins)
 }
 
-// blockText returns the text of block selection g, a line to a row, noting
-// in t what it is read from, and whether it is still there: the corners of
-// a rectangle in a viewport are followed through the edits made to its
-// buffer since the frame, which may have lost them.
+// blockText returns the text of block selection g, one line for each row,
+// and whether the selection is still there. It records in t what it reads
+// the text from. In a viewport, the corners of the rectangle are followed
+// through the edits made to its buffer since the frame. Those edits may have
+// removed the text the corners were in.
 func (r *renderer) blockText(t *selText, g *selRange) (string, bool) {
 	a, b := r.sel.anchor, r.sel.head
 	if !follow(&r.leaves[g.a], &a) || !follow(&r.leaves[g.b], &b) {
@@ -1244,7 +1315,7 @@ func (r *renderer) blockText(t *selText, g *selRange) (string, bool) {
 	t.from(lb)
 	switch {
 	case g.a == g.b && la.vp != nil:
-		// A viewport's own rows are read as they are now.
+		// The rows of a viewport on its own are read as they are now.
 		return vpBlockText(la.vp, area.Min.Sub(la.rect.Min), area.Max.Sub(la.rect.Min).Sub(image.Pt(1, 1))), true
 	case g.a == g.b && la.source != nil:
 		return la.source.SelectedText(Span{
@@ -1252,9 +1323,9 @@ func (r *renderer) blockText(t *selText, g *selRange) (string, bool) {
 			Size: Size{W: la.rect.Dx(), H: la.rect.Dy()},
 		}), true
 	}
-	// The rest is read from cells as the last frame laid them out, which an
-	// edit since to a viewport the rectangle has a corner in, or runs over,
-	// has left out of date.
+	// Otherwise the text is read from cells as the last frame laid them out.
+	// Those cells are out of date when a viewport under the rectangle, or at
+	// one of its corners, was edited since.
 	edited := func(l *selLeaf) bool { return l.vp != nil && l.vp.view.buf != nil && l.vp.view.buf.Rev() != l.rev }
 	if edited(la) || edited(lb) {
 		return "", false
@@ -1270,21 +1341,23 @@ func (r *renderer) blockText(t *selText, g *selRange) (string, bool) {
 	return textsel.RectText(func(x, y int) *uv.Cell { return r.cellAt(image.Pt(x, y)) }, area), true
 }
 
-// heldLeaf is a selection whose range is kept outside the Root, such as by
-// an [Editable]: read each frame with get, and set from the mouse with set,
-// whose command the Root returns. It is drawn over its leaf, the text it is
-// a selection of, which is where the mouse finds positions in it.
+// heldLeaf is a selection whose range is kept outside the Root, for example
+// by an [Editable]. The Root reads the range each frame with get, and sets
+// it from the mouse with set, whose command it returns. leaf is the text the
+// selection is in. The range is drawn over leaf, and the mouse finds
+// positions in leaf.
 type heldLeaf struct {
 	leaf selLeaf
 	get  func() Range
 	set  func(Range) tea.Cmd
-	// last is the range as the Root last saw it, for a range made outside
-	// the Root to become the selection when it sees it change.
+	// last is the range when the Root last saw it. When the range
+	// has changed since, it was changed outside the Root, and
+	// becomes the selection.
 	last Range
 }
 
-// paintHeld notes box i, an [Editable] drawn at vis, which keeps its own
-// selection, and adds the op that draws its range over it.
+// paintHeld records box i, an [Editable] drawn at vis that keeps its own
+// selection. It adds the op that draws the selected range over the box.
 func (r *renderer) paintHeld(i int, ed Editable, vis image.Rectangle) {
 	b := &r.boxes[i]
 	r.addHeld(heldLeaf{
@@ -1294,9 +1367,10 @@ func (r *renderer) paintHeld(i int, ed Editable, vis image.Rectangle) {
 	}, b.rect, vis)
 }
 
-// addHeld notes h, the selection kept outside the Root of a node laid out
-// at rect and drawn at vis, and adds the op that draws its range over it,
-// as the copy flash while that runs over it, when the range holds text.
+// addHeld records h, a selection kept outside the Root. rect is where its
+// node is laid out, and vis where it is drawn. When the range holds text,
+// addHeld adds the op that draws it over the node. While the copy flash runs
+// over the range, the op draws the flash instead.
 func (r *renderer) addHeld(h heldLeaf, rect, vis image.Rectangle) {
 	for k := range r.prevHelds {
 		if r.prevHelds[k].leaf.key == h.leaf.key {
@@ -1323,14 +1397,15 @@ func (r *renderer) addHeld(h heldLeaf, rect, vis image.Rectangle) {
 	})
 }
 
-// isText reports whether leaf l keeps its selection as positions in its
-// text, rather than as cells: a viewport, or a [TextMap].
+// isText reports whether leaf l is a leaf of text, which is a viewport
+// or a [TextMap]. A selection in it is kept as positions in its text,
+// not as cells.
 func (l *selLeaf) isText() bool { return l.vp != nil || l.tm != nil }
 
 func (l *selLeaf) size() Size { return Size{W: l.rect.Dx(), H: l.rect.Dy()} }
 
 // textPosAt returns the position in the text of leaf l, a leaf of text, of
-// the character at cell at, relative to its top-left.
+// the character at cell at. The cell is relative to the leaf's top-left.
 func (r *renderer) textPosAt(l *selLeaf, at image.Point) Pos {
 	if l.vp != nil {
 		if v := &l.vp.view; v.buf != nil {
@@ -1341,9 +1416,10 @@ func (r *renderer) textPosAt(l *selLeaf, at image.Point) Pos {
 	return l.tm.PosAt(at, l.size())
 }
 
-// textAfter returns the position after the character at cell at of leaf l:
-// the next that the cells to its right are at, which steps over a wide
-// character, or its own for a cell past the text of its row.
+// textAfter returns the position after the character at cell at of leaf l.
+// That is the next position shown by a cell to the right, so a wide
+// character is stepped over. For a cell past the text of its row, it is the
+// position of the cell itself.
 func (r *renderer) textAfter(l *selLeaf, at image.Point) Pos {
 	if l.vp != nil {
 		if v := &l.vp.view; v.buf != nil {
@@ -1361,7 +1437,8 @@ func (r *renderer) textAfter(l *selLeaf, at image.Point) Pos {
 	return p
 }
 
-// textLine returns the start and end of line of the text of leaf l.
+// textLine returns the start and end of the given line in the text of
+// leaf l.
 func textLine(l *selLeaf, line int) (from, to Pos) {
 	if l.vp != nil && l.vp.view.buf != nil {
 		buf := l.vp.view.buf
@@ -1370,11 +1447,13 @@ func textLine(l *selLeaf, line int) (from, to Pos) {
 	return Pos{Line: line}, Pos{Line: line, Col: math.MaxInt}
 }
 
-// textEnd returns where leaf l, a leaf of text, has an end of a selection
-// at cell at, relative to its top-left, as unit takes text there: the
-// character, or with caret, the place before it, or the word or line. A
-// cell above the leaf is at its start, one below it at its end, and one
-// past either side of a row at that end of the row.
+// textEnd returns the end of a selection at cell at of leaf l, a leaf of
+// text. The cell is relative to the leaf's top-left. The end takes the whole
+// word or line at the cell, as given by unit, or else the character there.
+// With caret, it takes no character, and is the place before it.
+//
+// A cell above the leaf is at the leaf's start, and one below it at its end.
+// A cell past either side of a row is at that end of the row.
 func (r *renderer) textEnd(l *selLeaf, at image.Point, unit textsel.Unit, caret bool) selPos {
 	w, h := l.rect.Dx(), l.rect.Dy()
 	switch {
@@ -1404,8 +1483,8 @@ func (r *renderer) textEnd(l *selLeaf, at image.Point, unit textsel.Unit, caret 
 		}
 	}
 	if l.vp != nil {
-		// A corner of a block is kept as the row it is on, by where the row
-		// starts, and its column.
+		// A corner of a block is kept as its row, given by where the row
+		// starts in the text, and its column.
 		e.corner, e.col = r.textPosAt(l, image.Pt(0, at.Y)), at.X
 		e.buf = l.vp.view.buf
 		if e.buf != nil {
@@ -1415,8 +1494,9 @@ func (r *renderer) textEnd(l *selLeaf, at image.Point, unit textsel.Unit, caret 
 	return e
 }
 
-// textEndPos returns the end of the text of leaf l: that of a viewport's
-// buffer, or for a [TextMap], a position past any, which it clamps.
+// textEndPos returns the end of the text of leaf l. For a viewport, that is
+// the end of its buffer. For a [TextMap], it is a position past any text,
+// which the TextMap clamps.
 func textEndPos(l *selLeaf) Pos {
 	if l.vp != nil {
 		if l.vp.view.buf == nil {
@@ -1428,9 +1508,9 @@ func textEndPos(l *selLeaf) Pos {
 }
 
 // follow moves the positions of e, an end of a selection in leaf l, through
-// the changes made to the text of l since they were found, and reports
-// whether they could be: not when the text was set again, or the leaf shows
-// another buffer.
+// the edits made to the leaf's text since they were found. It reports
+// whether it could. It can't when the text was set again, or when the leaf
+// now shows another buffer.
 func follow(l *selLeaf, e *selPos) bool {
 	if l.vp == nil {
 		return true
@@ -1454,9 +1534,9 @@ func follow(l *selLeaf, e *selPos) bool {
 	return true
 }
 
-// heldRange returns the range an [Editable] is given for a selection from
-// end a to end b: from where the caret goes at a to where it goes at b,
-// taking in all of what a and b take whole, such as words.
+// heldRange returns the range to give an [Editable] for a selection from end
+// a to end b. It runs from the caret at a to the caret at b, and includes
+// all of what the ends take whole, such as words.
 func heldRange(a, b selPos) Range {
 	if b.from.Before(a.from) {
 		return Range{Anchor: a.to, Head: b.from}
@@ -1464,11 +1544,11 @@ func heldRange(a, b selPos) Range {
 	return Range{Anchor: a.from, Head: b.to}
 }
 
-// heldCaret returns the range h is given for a selection from end a to end
-// b, as heldRange has it. In a viewport, its caret is drawn on the row the
-// pointer at b is on: EndOfRow is set when the Head is the place its line
-// wraps after that row. A [TextMap] tells positions only, so the range of
-// an [Editable] has EndOfRow unset.
+// heldCaret returns the range to give h for a selection from end a to end b,
+// as heldRange does. In a viewport, it also makes the caret show on the row
+// that the pointer at b is on. It sets EndOfRow when the Head is where the
+// line wraps after that row. A [TextMap] reports only positions, so EndOfRow
+// stays unset in the range of an [Editable].
 func (r *renderer) heldCaret(h *heldLeaf, a, b selPos) Range {
 	rg := heldRange(a, b)
 	if l := h.leaf.vp; l != nil && l.view.buf != nil {
@@ -1477,14 +1557,14 @@ func (r *renderer) heldCaret(h *heldLeaf, a, b selPos) Range {
 	return rg
 }
 
-// wordIn returns the columns of the word at cell at of leaf l, inclusive,
-// and whether there is one there.
+// wordIn returns the first and last columns of the word at cell at of leaf
+// l, and whether there is a word there.
 func (r *renderer) wordIn(l *selLeaf, at image.Point) (x0, x1 int, ok bool) {
 	return r.words.At(l.rect.Dx(), at.X, func(x int) *uv.Cell { return r.leafCellOf(l, x, at.Y) })
 }
 
-// textCells calls fn with each cell on screen inside clip that the text of
-// leaf l from from up to to takes.
+// textCells calls fn with each cell on screen, inside clip, that shows the
+// text of leaf l between from and to.
 func (r *renderer) textCells(l *selLeaf, from, to Pos, clip image.Rectangle, fn func(p image.Point)) {
 	if !from.Before(to) || clip.Empty() {
 		return
@@ -1505,7 +1585,8 @@ func (r *renderer) textCells(l *selLeaf, from, to Pos, clip image.Rectangle, fn 
 	})
 }
 
-// leafTextOf returns the text of leaf l from from up to to.
+// leafTextOf returns the text of leaf l, a leaf of text, between from
+// and to.
 func leafTextOf(l *selLeaf, from, to Pos) string {
 	if l.vp != nil {
 		if l.vp.view.buf == nil {
@@ -1516,8 +1597,8 @@ func leafTextOf(l *selLeaf, from, to Pos) string {
 	return l.tm.Text(from, to)
 }
 
-// heldAt returns the selection kept outside the Root, in the last frame,
-// of the node with key k, or nil.
+// heldAt returns the selection that the node with key k keeps outside the
+// Root, as of the last frame, or nil.
 func (r *Root) heldAt(k nodeKey) *heldLeaf {
 	for i := range r.r.helds {
 		if h := &r.r.helds[i]; h.leaf.key == k {
@@ -1527,8 +1608,8 @@ func (r *Root) heldAt(k nodeKey) *heldLeaf {
 	return nil
 }
 
-// setHeld sets the range of h from the mouse, noting it as seen, and keeps
-// its command for the Root to return.
+// setHeld sets the range of h from the mouse and records it as seen. It
+// keeps the resulting command for the Root to return.
 func (r *Root) setHeld(h *heldLeaf, rg Range) {
 	if cmd := h.set(rg); cmd != nil {
 		r.heldCmds = append(r.heldCmds, cmd)
@@ -1537,7 +1618,7 @@ func (r *Root) setHeld(h *heldLeaf, rg Range) {
 }
 
 // takeHeldCmds returns the commands of the ranges set from the mouse since
-// it was last called.
+// its last call.
 func (r *Root) takeHeldCmds() tea.Cmd {
 	if len(r.heldCmds) == 0 {
 		return nil
@@ -1547,8 +1628,8 @@ func (r *Root) takeHeldCmds() tea.Cmd {
 	return cmd
 }
 
-// collapseHeld collapses the ranges kept outside the Root to their carets,
-// but for that of the node with key except, if keep.
+// collapseHeld collapses the ranges kept outside the Root to their carets.
+// With keep, it leaves out the range of the node with key except.
 func (r *Root) collapseHeld(except nodeKey, keep bool) {
 	for i := range r.r.helds {
 		h := &r.r.helds[i]
@@ -1561,9 +1642,9 @@ func (r *Root) collapseHeld(except nodeKey, keep bool) {
 	}
 }
 
-// checkHeld makes the selection a range kept outside the Root that changed
-// to hold text since the Root last saw it, such as one made with the
-// keyboard, clearing any other.
+// checkHeld looks for ranges kept outside the Root that changed since the
+// Root last saw them, for example from the keyboard. If such a range holds
+// text, it becomes the selection, and any other selection is cleared.
 func (r *Root) checkHeld() {
 	for i := range r.r.helds {
 		h := &r.r.helds[i]
@@ -1590,14 +1671,14 @@ func (r *Root) checkHeld() {
 	}
 }
 
-// heldEnd returns the end of a selection in h that the pointer at p, on
-// screen, is at, as unit takes text there.
+// heldEnd returns the end of a selection in h for the pointer at p on
+// screen. The end takes text in whole units of unit.
 func (r *Root) heldEnd(h *heldLeaf, p image.Point, unit textsel.Unit) selPos {
 	return r.r.textEnd(&h.leaf, p.Sub(h.leaf.rect.Min), unit, true)
 }
 
-// startHeld starts selecting in h, kept outside the Root, of entry i of
-// frame f, which the left button went down on at p.
+// startHeld starts selecting in h, a selection kept outside the Root. The
+// left button went down at p on entry i of frame f, the node of h.
 func (r *Root) startHeld(f *Frame, i int, h *heldLeaf, p image.Point, unit textsel.Unit, mod tea.KeyMod) {
 	key := h.leaf.key
 	r.collapseHeld(key, true)
@@ -1605,7 +1686,7 @@ func (r *Root) startHeld(f *Frame, i int, h *heldLeaf, p image.Point, unit texts
 	anchor := end
 	extend := mod.Contains(tea.ModShift) && unit == textsel.UnitCell
 	if extend {
-		// The caret moves, and the Anchor stays.
+		// Shift moves the caret and keeps the Anchor.
 		at := h.get().Anchor
 		anchor = selPos{leaf: key, from: at, to: at, ok: true}
 	}
@@ -1617,8 +1698,9 @@ func (r *Root) startHeld(f *Frame, i int, h *heldLeaf, p image.Point, unit texts
 	r.setHeld(h, r.r.heldCaret(h, anchor, end))
 }
 
-// dragHeld moves the Head of the range kept outside the Root that is being
-// dragged, if any, to under the pointer, in the last frame.
+// dragHeld moves the Head of the range being dragged to the text under the
+// pointer, in the last frame. It does nothing unless a range kept outside
+// the Root is being dragged.
 func (r *Root) dragHeld() {
 	s := &r.sel
 	if !s.ok || !s.held || !s.dragging {
@@ -1634,8 +1716,8 @@ func (r *Root) dragHeld() {
 	}
 }
 
-// heldSelection returns the text of the selection kept outside the Root
-// that is the selection, and whether it holds any.
+// heldSelection returns the text of the current selection when it is one
+// kept outside the Root, and whether it holds any text.
 func (r *Root) heldSelection() (string, bool) {
 	h := r.heldAt(r.sel.key)
 	if h == nil {
@@ -1656,9 +1738,9 @@ func (r *Root) heldSelection() (string, bool) {
 	return text, true
 }
 
-// heldIn returns the selection kept outside the Root, in the last frame, of
-// entry i of frame f, or of a node inside it when the entry is not
-// selectable itself, or nil.
+// heldIn returns the selection that entry i of frame f keeps outside the
+// Root, as of the last frame. When the entry isn't selectable itself, heldIn
+// returns that of a node inside it. It returns nil when there is none.
 func (r *Root) heldIn(f *Frame, i int) *heldLeaf {
 	if h := r.heldAt(f.entries[i].key); h != nil || f.entries[i].selectable {
 		return h
@@ -1674,8 +1756,8 @@ func (r *Root) heldIn(f *Frame, i int) *heldLeaf {
 	return nil
 }
 
-// selectAllHeld selects all of the text of h, kept outside the Root, of
-// entry i of frame f, and reports whether it has any.
+// selectAllHeld selects all the text of h, a selection that entry i of frame
+// f keeps outside the Root. It reports whether there is any text.
 func (r *Root) selectAllHeld(f *Frame, i int, h *heldLeaf) bool {
 	key := h.leaf.key
 	r.collapseHeld(key, true)
@@ -1690,26 +1772,33 @@ func (r *Root) selectAllHeld(f *Frame, i int, h *heldLeaf) bool {
 	return true
 }
 
-// Selection returns the text selected with the mouse and whether any is
-// selected, as laid out in the last frame. Text is read from the nodes
-// inside the node selected in: all of a [Text] or component, including what
-// is scrolled out of sight, with the lines that a text wrapped to fit
-// joined again, and from a [TextSource], what it says it shows. Text
-// drawn around them, such as a [Box]'s border, is not selected. Every item
-// of a [List] that the selection covers is read, including those the last
-// frame did not build, which are built now to read, as the list would build
-// them, or read with [ListNode.ItemText]. The text is kept until the next
-// frame, so reading it again costs nothing, unless it was read from a
-// [TextMap] or [TextSource], which is asked again.
+// Selection returns the text selected with the mouse, as laid out in the
+// last frame, and whether any is selected.
 //
-// The selection may be the range of an [Editable], or of a viewport given
-// [ViewportNode.Caret], made with the mouse or by the program, which is
-// read from it: a range made since the last frame is seen at once.
+// The text is read from the nodes inside the selected node. A [Text] or
+// component is read in full, including what is scrolled out of sight, and
+// lines that were wrapped to fit are joined again. A [TextSource] is asked
+// for its text. What is drawn around these nodes, such as a [Box]'s border,
+// is not part of the text.
 //
-// Called while a frame is laid out, such as by a [key.Handler.When] that
-// help lists, it reports the selection of the frame on screen, with its
-// text only if that was read since the frame was drawn, as the text is
-// read from a frame being replaced then.
+// Every item of a [List] that the selection covers is read, including items
+// the last frame did not build. Those are built now, as the list would build
+// them, or read with [ListNode.ItemText].
+//
+// The text is cached until the next frame, so reading it again costs
+// nothing. Text that came from a [TextMap] or [TextSource] is not cached,
+// and is asked for again.
+//
+// The selection may also be the range of an [Editable], or of a viewport
+// given [ViewportNode.Caret], made with the mouse or by the program.
+// Selection reads the current range, so a range made since the last frame is
+// seen at once.
+//
+// Selection can be called while a frame is laid out, for example by a
+// [key.Handler.When] that help lists. It then reports the selection of
+// the frame on screen. The text is included only if it was already read
+// since that frame was drawn, because the frame it would be read from is
+// being replaced.
 func (r *Root) Selection() (string, bool) {
 	if r.drawSel.on {
 		return r.drawSel.text, r.drawSel.ok
@@ -1725,8 +1814,8 @@ func (r *Root) Selection() (string, bool) {
 	return r.r.selectedText()
 }
 
-// shownSelection reports whether the frame on screen has a selection, and
-// its text where it was read already, without reading it.
+// shownSelection reports whether the frame on screen has a selection. It
+// returns the text only if it was already read, and doesn't read it.
 func (r *Root) shownSelection() (string, bool) {
 	r.checkHeld()
 	s := &r.sel
@@ -1749,9 +1838,9 @@ func (r *Root) shownSelection() (string, bool) {
 	return text, true
 }
 
-// ClearSelection clears the text selected with the mouse, if any, such as
-// when escape is pressed. The range of an [Editable], or of a viewport's
-// caret, that is the selection is collapsed to its Head.
+// ClearSelection clears the selected text, if any, for example when escape
+// is pressed. When the selection is the range of an [Editable] or of a
+// viewport's caret, the range is collapsed to its Head.
 func (r *Root) ClearSelection() {
 	r.checkHeld()
 	if r.sel.ok && r.sel.held {
@@ -1764,22 +1853,26 @@ func (r *Root) ClearSelection() {
 	r.sel = selection{}
 }
 
-// SelectAll selects all the text of the node with ID id, or of its nearest
-// ancestor made selectable, including what is scrolled out of sight and
-// every item of a [List] in it, such as for ctrl+a, and reports whether
-// there is such a node in the last frame with any text. One without text
-// clears the selection. It can be copied at once, with
-// [Root.CopySelection]. No [SelectionMsg] is sent for it. It costs no more
-// for a list of many items: their text is read only when it is wanted.
+// SelectAll selects all the text of the node with ID id, for example for
+// ctrl+a. If that node isn't selectable, it uses the nearest selectable node
+// around it. It includes text scrolled out of sight and every item of a
+// [List] in the node.
 //
-// The ID of an [Editable]'s node, or of a node it is in that is not made
-// selectable itself, selects all of the Editable's text, as its range, and
-// so does that of a viewport given [ViewportNode.Caret], of its buffer.
+// It reports whether the last frame has such a node with any text. A
+// node without text clears the selection. The selection can be copied at
+// once with [Root.CopySelection], and no [SelectionMsg] is sent for it.
+// A list of many items costs no more, because their text is read only
+// when it is wanted.
+//
+// For an [Editable], SelectAll sets the Editable's range to all of its text.
+// id is then the ID of the Editable's node, or of a node around it that
+// isn't selectable itself. The same goes for a viewport given
+// [ViewportNode.Caret] and the text of its buffer.
 func (r *Root) SelectAll(id ID) bool {
 	f := r.r.frame
 	i := f.index(id)
 	if i < 0 || f.entries[i].offscreen {
-		// One a scroll moved out of sight draws none of its text.
+		// A node that a scroll moved out of sight draws none of its text.
 		return false
 	}
 	r.checkHeld()
@@ -1797,8 +1890,8 @@ func (r *Root) SelectAll(id ID) bool {
 	r.flash = selection{}
 	r.selSeq++
 	r.sel = selection{ok: true, key: e.key, id: f.nearestID(i), seq: r.selSeq, active: true}
-	// It is found in the last frame now, rather than in the next, so that
-	// it can be copied before that is drawn.
+	// Find the selection in the last frame now, instead of in the next one,
+	// so that it can be copied before the next frame is drawn.
 	if !r.r.selectAll(&r.sel, e.vis) {
 		r.ClearSelection()
 		return false
@@ -1806,11 +1899,12 @@ func (r *Root) SelectAll(id ID) bool {
 	return true
 }
 
-// CopySelection copies the text selected with the mouse to the clipboard,
-// with the function given with [WithClipboard] and with OSC 52, clears the
-// selection, and sweeps a band across the text copied (see
-// [WithCopyFlash]). It returns nil when nothing is selected, so ctrl+c can
-// copy, or quit with nothing to copy:
+// CopySelection returns a command that copies the text selected with the
+// mouse to the clipboard, with the function given to [WithClipboard] and
+// with OSC 52. It clears the selection, and sweeps a band across the copied
+// text (see [WithCopyFlash]). It returns nil when nothing is selected.
+// ctrl+c can therefore copy when there is a selection, and quit when there
+// is none:
 //
 //	case "ctrl+c":
 //		if cmd := m.ui.CopySelection(); cmd != nil {
@@ -1821,8 +1915,9 @@ func (r *Root) SelectAll(id ID) bool {
 // A [CopyMsg] is sent once the text is copied.
 //
 // The range of an [Editable], or of a viewport's caret, is copied and left
-// as it is, and the band sweeps across it in place of the selection's color
-// until the band has crossed it, or the range changes.
+// as it is. While the band sweeps across it, the band is drawn in place of
+// the selection's color. That ends when the band has crossed the range, or
+// when the range changes.
 func (r *Root) CopySelection() tea.Cmd {
 	text, ok := r.Selection()
 	if !ok || text == "" {
@@ -1844,9 +1939,9 @@ func (r *Root) CopySelection() tea.Cmd {
 		r.ClearSelection()
 	}
 	copyText := func() tea.Msg {
-		// The system clipboard goes first: the terminal writes the same
-		// clipboard for OSC 52 on its own schedule, and a write that checks
-		// what landed would read it mid-way.
+		// Write the system clipboard first. For OSC 52, the terminal writes
+		// the same clipboard on its own schedule, and a write function that
+		// checks what landed would read it midway.
 		var err error
 		if write != nil {
 			err = write(text)
@@ -1856,8 +1951,8 @@ func (r *Root) CopySelection() tea.Cmd {
 	return tea.Batch(copyText, flash)
 }
 
-// flashFrame keeps the copy flash drawing, for a tick of msg, until it is
-// over, or motion is turned off.
+// flashFrame keeps the copy flash drawing when msg is its tick, until the
+// flash is over or motion is turned off.
 func (r *Root) flashFrame(msg tea.Msg) tea.Cmd {
 	if f, ok := msg.(flashMsg); !ok || f.root != r || !r.flash.ok {
 		return nil
@@ -1869,9 +1964,9 @@ func (r *Root) flashFrame(msg tea.Msg) tea.Cmd {
 	return r.after(r.interval, func(time.Time) tea.Msg { return flashMsg{root: r} })
 }
 
-// startSelect starts selecting text in the node of entry i, which the left
-// button went down on at p, and reports whether it did. A double click
-// selects a word, and a triple click a line.
+// startSelect starts selecting text in the node of entry i, where the left
+// button went down at p, and reports whether it did. A double click selects
+// a word, and a triple click a line.
 func (r *Root) startSelect(f *Frame, i int, p image.Point, mod tea.KeyMod) bool {
 	e := &f.entries[i]
 	if !p.In(e.vis) {
@@ -1883,7 +1978,7 @@ func (r *Root) startSelect(f *Frame, i int, p image.Point, mod tea.KeyMod) bool 
 		r.startHeld(f, i, h, p, unit, mod)
 		return true
 	}
-	// Another selection starting ends that of an Editable.
+	// A selection starting elsewhere collapses the range of any Editable.
 	r.collapseHeld(nodeKey{}, false)
 	block := mod.Contains(tea.ModAlt)
 	if block {
@@ -1904,17 +1999,18 @@ func (r *Root) continuesClick(k nodeKey, p image.Point) bool {
 	return m.selKey == k && m.clicks.Next(p, r.now(), clickSlop, doubleClick)
 }
 
-// selectUnit counts the presses at p on the node with key k quick enough
-// after each other to be a double or triple click, returning what they
-// select.
+// selectUnit counts a press at p on the node with key k. Presses that follow
+// each other quickly enough make a double or triple click. It returns the
+// unit of text that the press selects.
 func (r *Root) selectUnit(k nodeKey, p image.Point) textsel.Unit {
 	next := r.continuesClick(k, p)
 	r.mouse.selKey = k
 	return r.mouse.clicks.Press(next, p, r.now())
 }
 
-// moveSelect moves the end of the selection being dragged to p, in frame f,
-// returning the command that scrolls the node while p is past its edge.
+// moveSelect moves the end of the selection being dragged to p, in frame
+// f. While p is past the node's edge, it returns the command that scrolls
+// the node.
 func (r *Root) moveSelect(f *Frame, p image.Point) tea.Cmd {
 	s := &r.sel
 	if !s.dragging {
@@ -1927,24 +2023,24 @@ func (r *Root) moveSelect(f *Frame, p image.Point) tea.Cmd {
 	s.pointer = p
 	if p != s.press && !s.moved {
 		s.active, s.moved = true, true
-		// A press after a drag starts counting clicks again.
+		// A press after a drag starts a new count of clicks.
 		r.mouse.clicks.Reset()
 	}
 	r.dragHeld()
 	return r.autoScroll(f)
 }
 
-// endSelect ends the drag selecting text, if any, returning a command
-// sending a [SelectionMsg] if it selected any. After a double click that
-// did not drag, the message waits until a third click could no longer
-// widen the selection to the line.
+// endSelect ends the drag that is selecting text, if any. When the drag
+// selected some text, it returns a command that sends a [SelectionMsg].
+// After a double click without a drag, the message waits until a third click
+// can no longer widen the selection to the line.
 func (r *Root) endSelect() tea.Cmd {
 	s := &r.sel
 	if !s.dragging {
 		return nil
 	}
-	// The release may be somewhere the last frame did not follow the pointer
-	// to, such as when motion is throttled: the end is found there now.
+	// The button may come up where the last frame did not see the pointer,
+	// for example when motion is throttled. Find the end there now.
 	r.dragHeld()
 	if rr := r.r; !s.held && rr.rngSeq == s.seq {
 		rr.sel, rr.selLost = *s, false
@@ -1971,8 +2067,8 @@ func (r *Root) endSelect() tea.Cmd {
 	return r.after(wait, func(time.Time) tea.Msg { return selDoneMsg{root: r, seq: seq} })
 }
 
-// selectionDone sends the [SelectionMsg] of a double click, for a tick of
-// msg, if no further click widened or ended it.
+// selectionDone sends the [SelectionMsg] of a double click when msg is its
+// tick and no later click widened or ended the selection.
 func (r *Root) selectionDone(msg tea.Msg) tea.Cmd {
 	d, ok := msg.(selDoneMsg)
 	if !ok || d.root != r || d.seq != r.sel.seq || r.sel.dragging {
@@ -1986,16 +2082,17 @@ func (r *Root) selectionDone(msg tea.Msg) tea.Cmd {
 	return func() tea.Msg { return out }
 }
 
-// checkSelect drops the selection when its node left frame f or is
-// animating out in it.
+// checkSelect drops the selection when its node is no longer in frame f, or
+// is animating out in it.
 func (r *Root) checkSelect(f *Frame) {
 	if i := f.find(r.sel.key); r.sel.ok && (i < 0 || f.entries[i].leaving) {
 		r.sel = selection{}
 	}
 }
 
-// autoScroll returns the command for the next tick scrolling the node text
-// is selected in, if the pointer is past its edge and none is due.
+// autoScroll returns the command for the next tick that scrolls the node
+// being selected in. It returns nil when the pointer is not past the node's
+// edge, when nothing there can scroll, or when a tick is already due.
 func (r *Root) autoScroll(f *Frame) tea.Cmd {
 	if r.sel.scrolling {
 		return nil
@@ -2007,19 +2104,23 @@ func (r *Root) autoScroll(f *Frame) tea.Cmd {
 	return r.after(scrollEvery, func(time.Time) tea.Msg { return selScrollMsg{root: r} })
 }
 
-// scrollStep returns which way the text being selected in should scroll,
-// in frame f, for the pointer past the edge of what is shown of it to be
-// over it, and the entries under the pointer just inside that edge, from
-// the innermost with an [on.Scroll] handler outward, which the wheel's
-// steps go to as they would there, or nil when none has one.
+// scrollStep returns the direction, dx and dy, in which to scroll the text
+// being selected in. When the pointer is past an edge of the part of the
+// text in sight, that direction brings more text into sight at that edge.
+//
+// chain holds the entries that take the scroll, as they would for the wheel.
+// They are those of frame f under the point just inside that edge, from the
+// innermost with an [on.Scroll] handler outward. chain is nil when no entry
+// has such a handler.
 func (r *Root) scrollStep(f *Frame) (dx, dy int, chain []int) {
 	s := &r.sel
 	if !s.dragging || f == nil || !s.held && r.r.rngSeq != s.seq {
 		return 0, 0, nil
 	}
-	// What is shown of the text, and all of it, as laid out. How much of a
-	// TextMap is out of sight is not known, so it is taken to go on, as is
-	// a list at the edge of what is shown past the items it built.
+	// shown is the part of the text in sight, and all is the whole text, as
+	// laid out. How much of a TextMap is out of sight is not known, so its
+	// text is taken to go on without end. The same goes for a list at the
+	// edge of the part in sight that has more items there than it built.
 	var shown, all image.Rectangle
 	if s.held {
 		if l := r.heldAt(s.key); l != nil {
@@ -2050,11 +2151,12 @@ func (r *Root) scrollStep(f *Frame) (dx, dy int, chain []int) {
 	return 0, 0, nil
 }
 
-// scrollSelection scrolls the text under the end of the selection a step,
-// for a tick of msg, with the [on.Scroll] handlers the wheel would, while
-// the pointer is held past its edge: when the innermost can't scroll that
-// way, such as a viewport at its end partly scrolled out of the page it is
-// in, the next one out takes the step.
+// scrollSelection scrolls the text under the end of the selection by a step
+// when msg is its tick, while the pointer is held past the edge. It runs
+// the [on.Scroll] handlers that the wheel would. When the innermost can't
+// scroll that way, the next one out takes the step. That happens, for
+// example, for a viewport that is at its end but partly scrolled out of the
+// page around it.
 func (r *Root) scrollSelection(msg tea.Msg) tea.Cmd {
 	if t, ok := msg.(selScrollMsg); !ok || t.root != r {
 		return nil

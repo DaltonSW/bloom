@@ -14,9 +14,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// fileKeys are the file list's bindings: the collection's, with IDs of the
-// list's own, so a keymap rebinds this list apart from any other, and a key
-// to delete the file under the cursor.
+// fileKeys are the file list's bindings. They are the collection's, with IDs
+// of the list's own, so that a keymap can rebind this list without affecting
+// any other. There is also a key to delete the file under the cursor.
 type fileKeys struct {
 	List   collection.KeyMap
 	Delete key.Binding
@@ -32,18 +32,19 @@ func defaultFileKeys() fileKeys {
 	return fileKeys{List: km, Delete: key.New("files.delete", "delete", "d")}
 }
 
-// Registered, so a key.Map can rebind the list's keys by ID.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultFileKeys())
 
 // openMsg asks the app to open a file.
 type openMsg struct{ name string }
 
-// statusMsg is something to tell the user, in the footer.
+// statusMsg is a message for the user, shown in the footer.
 type statusMsg string
 
-// fileList is a list of files, filtered by a query, in a panel. Its
-// bindings are on the list's own node, which takes the focus, so they work
-// only while it has it.
+// fileList is a list of files in a panel, filtered by a query. Its bindings
+// are on the list's own node, which takes the focus, so they work only while
+// the list has focus.
 type fileList struct {
 	look  *look
 	files []string
@@ -79,8 +80,8 @@ func (l *fileList) remove() tea.Cmd {
 	return func() tea.Msg { return statusMsg("deleted " + r.Key) }
 }
 
-// Layout implements [bloom.Child]: the list in a panel, its scrollbar on
-// the panel's right border.
+// Layout implements [bloom.Child]. It returns the list in a panel, with the
+// list's scrollbar on the panel's right border.
 func (l *fileList) Layout(ctx bloom.Context) bloom.Child {
 	sc := l.look.theme.On(style.Surface)
 	title := bloom.Text("Files").Style(sc.Heading())

@@ -27,13 +27,13 @@ func TestScrollbarThumb(t *testing.T) {
 		{total: 20, visible: 10, offset: 10, h: 10, top: 5, bottom: 10},   // at the bottom
 		{total: 20, visible: 10, offset: 99, h: 10, top: 5, bottom: 10},   // past the bottom
 		{total: 20, visible: 10, offset: -3, h: 10, top: 0, bottom: 5},    // above the top
-		{total: 1000, visible: 10, offset: 500, h: 10, top: 5, bottom: 6}, // at least a row
+		{total: 1000, visible: 10, offset: 500, h: 10, top: 5, bottom: 6}, // the thumb is at least a row
 		{total: 20, visible: 6, offset: 3, h: 6, top: 1, bottom: 3},       // rounded
 		{total: 20, visible: 10, offset: 5},                               // no room
 		{total: 20, offset: 5, h: 10},                                     // nothing in view
-		{total: 100, visible: 99, h: 10, top: 0, bottom: 9},               // leaves a cell to move in
-		{total: 100, visible: 99, offset: 1, h: 10, top: 1, bottom: 10},   // and moves into it
-		{total: 100, visible: 99, offset: 1, h: 1, top: 0, bottom: 1},     // unless there is only one
+		{total: 100, visible: 99, h: 10, top: 0, bottom: 9},               // the thumb leaves a cell to move into
+		{total: 100, visible: 99, offset: 1, h: 10, top: 1, bottom: 10},   // the thumb moves into that cell
+		{total: 100, visible: 99, offset: 1, h: 1, top: 0, bottom: 1},     // no cell to leave on a one-cell track
 	} {
 		top, bottom := Scrollbar(tc.total, tc.visible, tc.offset).thumbSpan(tc.h)
 		if top != tc.top || bottom != tc.bottom {
@@ -50,8 +50,8 @@ func TestScrollbarOf(t *testing.T) {
 		return Box(rounded, Scroll(Text(text).ID("body"), offset)).
 			Edge(Right, Stretch, ScrollbarOf("body").Style(ScrollbarStyle{Thumb: "#"}))
 	}
-	// 4 of 20 rows in view, from row 10: a thumb of one row, 10/16 of the
-	// way down the rest of the track.
+	// 4 of 20 rows are in view, from row 10. The thumb is one row tall,
+	// 10/16 of the way down the rest of the track.
 	got := ansi.Strip(Render(8, 6, tree(lines, 10)))
 	want := strings.Join([]string{
 		"╭──────╮",
@@ -68,13 +68,14 @@ func TestScrollbarOf(t *testing.T) {
 	if fits := ansi.Strip(Render(8, 6, tree("line", 0))); strings.Contains(fits, "#") {
 		t.Fatalf("a scrollbar was drawn for content that fits:\n%s", fits)
 	}
-	// No such node, no scrollbar.
+	// There is no scrollbar when no node has the ID.
 	missing := Box(rounded, Text("x")).Edge(Right, Stretch, ScrollbarOf("nope"))
 	if none := ansi.Strip(Render(8, 6, missing)); strings.Contains(none, "┃") {
 		t.Fatalf("a scrollbar was drawn for a missing node:\n%s", none)
 	}
 
-	// Nor for a scroll clipped out of view, here below the outer scroll's.
+	// There is none for a scroll clipped out of view either. This one is
+	// below the bottom of the outer scroll.
 	clipped := Box(rounded, Scroll(Column(
 		Fixed(3, Text("a\nb\nc")),
 		Fixed(2, Scroll(Text(lines).ID("in"), 0)),
@@ -83,14 +84,14 @@ func TestScrollbarOf(t *testing.T) {
 		t.Fatalf("a scrollbar was drawn for a scroll out of view:\n%s", out)
 	}
 
-	// In a row, it takes a column, and draws its track.
+	// In a row, the scrollbar takes a column, and draws its track.
 	row := Row(Fill(Text("x")), Scrollbar(4, 2, 2).Style(ScrollbarStyle{Track: "."}))
 	if inRow := ansi.Strip(Render(3, 4, row)); inRow != "x .\n  .\n  ┃\n  ┃" {
 		t.Fatalf("got:\n%q", inRow)
 	}
 }
 
-// scrollLayout is a Layouter that builds a scroll, which is built again for
+// scrollLayout is a Layouter that returns a scroll. It is called again for
 // each size it is given while measuring and arranging.
 type scrollLayout struct {
 	lines string
@@ -101,8 +102,8 @@ func (l scrollLayout) Layout(Context) Child { return Scroll(Text(l.lines).ID("bo
 func TestScrollbarOfLayouter(t *testing.T) {
 	t.Parallel()
 
-	// The box is measured at its natural width before it is arranged, so
-	// the layouter's scroll is built more than once; the scrollbar follows
+	// The box is measured at its natural width before it is arranged, so the
+	// layouter's scroll is built more than once. The scrollbar must follow
 	// the one on screen.
 	lines := strings.TrimSuffix(strings.Repeat("line\n", 20), "\n")
 	box := Box(rounded, scrollLayout{lines: lines}).Edge(Right, Stretch, ScrollbarOf("body").Style(ScrollbarStyle{Thumb: "#"}))
@@ -130,8 +131,9 @@ func TestScrollX(t *testing.T) {
 func TestScrollbarHorizontal(t *testing.T) {
 	t.Parallel()
 
-	// 16 columns, 6 in view from column 5: the bottom edge's 4 cells, kept a
-	// cell from the corners, have a thumb of 2 cells, 5/10 of the way along.
+	// 6 of 16 columns are in view, from column 5. The track is the 4 cells
+	// of the bottom edge that are at least a cell from the corners. The
+	// thumb is 2 cells long, 5/10 of the way along.
 	text := Text("0123456789abcdef").ID("text")
 	box := Box(rounded, Scroll(text, 0).X(5)).
 		Edge(Bottom, Stretch, ScrollbarOf("text").Horizontal().Style(ScrollbarStyle{Thumb: "#"}))
@@ -139,7 +141,7 @@ func TestScrollbarHorizontal(t *testing.T) {
 	if want := "╭──────╮\n│56789a│\n╰──##──╯"; got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
 	}
-	// In a column, it takes a row.
+	// In a column, the scrollbar takes a row.
 	col := Column(Fill(Text("x")), Scrollbar(4, 2, 2).Horizontal())
 	if inCol := ansi.Strip(Render(4, 2, col)); inCol != "x   \n  ━━" {
 		t.Fatalf("got %q", inCol)
@@ -161,8 +163,8 @@ func TestScrollbarOnScroll(t *testing.T) {
 	r := New()
 	frame := func() { r.Render(8, 6, tree()) }
 
-	// The track is the right border's 4 rows, from y=1; 4 of 20 rows in view
-	// make a thumb of one row, at the top.
+	// The track is the 4 rows of the right border, from y=1. With 4 of 20
+	// rows in view, the thumb is one row tall, at the top.
 	frame()
 	r.Update(down(7, 1)) // on the thumb: grabbed, nothing moves yet
 	if calls != 0 {
@@ -181,8 +183,8 @@ func TestScrollbarOnScroll(t *testing.T) {
 	r.Update(release(7, 9))
 	frame()
 
-	// Pressing and releasing the thumb leaves an offset it cannot show
-	// exactly as it is, and so does dragging away and back.
+	// An offset that the thumb cannot show exactly stays as it is when the
+	// thumb is pressed and released, or dragged away and back.
 	offset, calls = 1, 0
 	frame()
 	r.Update(down(7, 1))
@@ -198,7 +200,7 @@ func TestScrollbarOnScroll(t *testing.T) {
 		t.Fatalf("a press on the thumb, and a drag back to it, moved offset 1 to %d", offset)
 	}
 
-	// A press on the track jumps there, with the thumb centered on it.
+	// A press on the track jumps there, centering the thumb on it.
 	offset = 0
 	frame()
 	r.Update(down(7, 3))
@@ -207,7 +209,8 @@ func TestScrollbarOnScroll(t *testing.T) {
 		t.Fatalf("clicking the track scrolled to %d, want 11", offset)
 	}
 
-	// A scrollbar with nothing to scroll takes no clicks, which reach the box.
+	// A scrollbar with nothing to scroll takes no clicks, so they reach the
+	// box.
 	clicked := false
 	fits := Box(rounded, Scroll(Text("x").ID("body"), 0)).
 		On(on.Click(func() tea.Cmd { clicked = true; return nil })).
@@ -231,9 +234,10 @@ func TestScrollbarLook(t *testing.T) {
 		{sb: Scrollbar(2, 1, 0), hovered: true, thumb: "┃"},
 		{sb: Scrollbar(2, 1, 0).Horizontal(), thumb: "━"},
 		{sb: Scrollbar(2, 1, 0).Horizontal(), hovered: true, thumb: "━"},
-		// A glyph of its own stays, without a hover style.
+		// Without a hover style, the scrollbar's own glyph stays.
 		{sb: Scrollbar(2, 1, 0).Style(ScrollbarStyle{Thumb: "#", Track: "."}), hovered: true, thumb: "#", track: "."},
-		// A hover style is used whole, its empty thumb the default.
+		// A hover style replaces the whole style, so its empty thumb is the
+		// default.
 		{sb: Scrollbar(2, 1, 0).Style(ScrollbarStyle{Thumb: "#", Track: "."}).HoverStyle(ScrollbarStyle{}), hovered: true, thumb: "┃"},
 		{sb: Scrollbar(2, 1, 0).HoverStyle(ScrollbarStyle{Thumb: "█"}), hovered: true, thumb: "█"},
 		{sb: Scrollbar(2, 1, 0).Style(ScrollbarStyle{Thumb: "#"}).HoverStyle(ScrollbarStyle{Thumb: "@"}), thumb: "#"},
@@ -253,7 +257,8 @@ func TestScrollbarHover(t *testing.T) {
 	tree := func(sb ScrollbarNode) Child {
 		return Box(rounded, Scroll(Text(lines).ID("body"), offset)).Edge(Right, Stretch, sb)
 	}
-	// The right border's column, from y=1, under the top corner.
+	// edge returns the right border's column, from y=1, under the top
+	// corner.
 	edge := func(out string) string {
 		var col strings.Builder
 		for _, line := range strings.Split(ansi.Strip(out), "\n")[1:5] {
@@ -264,7 +269,7 @@ func TestScrollbarHover(t *testing.T) {
 	}
 
 	r := New()
-	// With no hover style, it looks the same under the pointer.
+	// With no hover style, the scrollbar looks the same under the pointer.
 	plain := ScrollbarOf("body").OnScroll(scroll)
 	r.Render(8, 6, tree(plain))
 	r.Update(move(7, 3))
@@ -277,7 +282,8 @@ func TestScrollbarHover(t *testing.T) {
 	if got := edge(r.Render(8, 6, tree(sb))); got != "┃│││" {
 		t.Fatalf("before hover: %q", got)
 	}
-	// Over the track, the thumb grows; off the scrollbar, it shrinks back.
+	// The thumb grows when the pointer is over the track, and shrinks back
+	// when it leaves the scrollbar.
 	r.Update(move(7, 3))
 	if got := edge(r.Render(8, 6, tree(sb))); got != "█│││" {
 		t.Fatalf("hovered: %q", got)
@@ -287,8 +293,9 @@ func TestScrollbarHover(t *testing.T) {
 		t.Fatalf("after hover: %q", got)
 	}
 
-	// Dragged off the scrollbar, two rows down to offset 11, it keeps its
-	// hover look until released.
+	// The drag goes two rows down, to offset 11, with the pointer off the
+	// scrollbar. The scrollbar keeps its hover look until the button is
+	// released.
 	r.Update(down(7, 1))
 	r.Update(dragTo(2, 3))
 	if got := edge(r.Render(8, 6, tree(sb))); got != "││█│" {
@@ -299,7 +306,7 @@ func TestScrollbarHover(t *testing.T) {
 		t.Fatalf("after the drag: %q", got)
 	}
 
-	// A hover style is used in place of its own style, whole.
+	// A hover style replaces the whole of the scrollbar's own style.
 	offset = 0
 	styled := sb.Style(ScrollbarStyle{Thumb: "#", Track: "."}).HoverStyle(ScrollbarStyle{Thumb: "@"})
 	r.Update(move(7, 3))
@@ -315,8 +322,8 @@ func TestScrollbarHover(t *testing.T) {
 	}
 }
 
-// TestScrollbarOn checks that a scrollbar's own handlers run beside the
-// drag of OnScroll, and only on the cells it draws.
+// TestScrollbarOn checks that a scrollbar's own handlers run as well as the
+// drag of OnScroll, and only on the cells the scrollbar draws.
 func TestScrollbarOn(t *testing.T) {
 	t.Parallel()
 
@@ -334,7 +341,7 @@ func TestScrollbarOn(t *testing.T) {
 	}
 	r := New()
 	r.Render(8, 4, tree())
-	r.ClickAt(6, 3) // on the track: jumps there, and runs the click
+	r.ClickAt(6, 3) // on the track: jumps there, and runs the click handler
 	if offset == 0 {
 		t.Fatal("a click on the track did not scroll")
 	}

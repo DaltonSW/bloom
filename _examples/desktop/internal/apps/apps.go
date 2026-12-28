@@ -2,11 +2,11 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package apps has the desktop's apps, what their windows show, and the
-// desktop's icons to launch them from. The apps don't open windows or
-// change the theme themselves: they send a message, such as [OpenMsg] or a
-// [theme.ChangeMsg], for the desktop to handle, so that each stays a
-// component of its own.
+// Package apps has the desktop's apps, which are what the windows show, and
+// the desktop's icons, which launch them. The apps don't open windows or
+// change the theme themselves. They send a message for the desktop to handle,
+// for example [OpenMsg] or [theme.ChangeMsg], so that none of them depends on
+// the desktop.
 package apps
 
 import "image"
@@ -21,12 +21,13 @@ const (
 	Settings
 )
 
-// All are the apps, in the order the icons and the start menu list them.
+// All lists the apps, in the order that the icons and the start menu show
+// them.
 var All = []App{Files, Notes, Calc, Settings}
 
-// spec is what an app is: its name and its icon, on its title bar, the
-// taskbar, and the desktop, where its window first opens, and the smallest
-// its window can be resized to.
+// spec describes an app. name and glyph are its name and icon, shown on its
+// title bar and the taskbar, and as its desktop icon. place is where its
+// window first opens, and min is the smallest size the window can have.
 type spec struct {
 	name  string
 	glyph string
@@ -50,11 +51,12 @@ func (a App) Glyph() string { return specs[a].glyph }
 // Place returns where the app's window first opens.
 func (a App) Place() image.Rectangle { return specs[a].place }
 
-// Min returns the smallest the app's window can be resized to.
+// Min returns the smallest size the app's window can be resized to.
 func (a App) Min() image.Point { return specs[a].min }
 
-// LaunchMsg launches an app, from its icon or the start menu.
+// LaunchMsg asks the desktop to launch an app. The app's icon and the start
+// menu send it.
 type LaunchMsg struct{ App App }
 
-// OpenMsg opens a file in a notes window of its own.
+// OpenMsg asks the desktop to open a file in its own notes window.
 type OpenMsg struct{ File string }

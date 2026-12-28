@@ -19,21 +19,23 @@ import (
 // Reason is why a [Float] closed.
 type Reason uint8
 
-// Reasons a float closes.
+// The reasons a float closes.
 const (
-	// Closed is the owner closing it, with [Float.Close], such as once an
-	// option is picked.
+	// Closed means that the owner closed the float with [Float.Close], for
+	// example once an option was picked.
 	Closed Reason = iota
-	// Escape is its close key, esc by default.
+	// Escape means that the user pressed the float's close key, esc
+	// by default.
 	Escape
-	// ClickOutside is a click anywhere but on it, or on what it's attached
-	// to.
+	// ClickOutside means that the user clicked anywhere except on the float
+	// or what it's attached to.
 	ClickOutside
-	// AnchorGone is what it hangs from leaving the screen, such as when it
-	// is scrolled out of sight.
+	// AnchorGone means that the float's anchor left the screen, for example
+	// by being scrolled out of sight.
 	AnchorGone
-	// FocusLeft is the focus moving out of it, and off what had the focus
-	// when it opened, such as with tab, or onto a field clicked elsewhere.
+	// FocusLeft means that the focus moved to something other than the float
+	// and what had the focus when the float opened. Tab can do that, as can
+	// a click on a field elsewhere.
 	FocusLeft
 )
 
@@ -54,40 +56,43 @@ func (r Reason) String() string {
 	return "unknown"
 }
 
-// ClosedMsg is sent when a [Float] closes, with why.
+// ClosedMsg is sent when a [Float] closes, and says why.
 type ClosedMsg struct {
-	// ID is the float's, from [Float.ID].
+	// ID is the ID of the float, from [Float.ID].
 	ID     bloom.ID
 	Reason Reason
 }
 
 // Float is something that floats next to something else, such as a
-// dropdown's list, a menu or a submenu, a popover, or completions: one way
-// to place them all, keeping them on screen.
+// dropdown's list, a menu or a submenu, a popover, or completions. It places
+// all of them in the same way, and keeps them on screen.
 //
-// It is placed against a side of a node, its anchor, or of a cell of it,
-// such as where text is typed or where a menu was right clicked, and lined
-// up along that side. Where it doesn't fit, it flips to the other side, and
-// shifts along the side to stay on screen. Where it fits on neither side, it
-// goes on the one with more room, and is no bigger than that room, so a long
-// list in it scrolls rather than spilling. It follows its anchor as the
-// anchor moves or scrolls, and it can point at it with an arrow on its edge.
+// A float is placed against a side of its anchor, and lined up along that
+// side. The anchor is a node, or a cell in it, such as where text is typed
+// or where the user right clicked. If the float doesn't fit on that side,
+// it flips to the other, and it shifts along the side to stay on screen. If
+// it fits on neither side, it goes on the one with more room, and gets no
+// bigger than that room, so a long list in it scrolls. It follows its
+// anchor when the anchor moves or scrolls. An arrow on its edge can point
+// at the anchor.
 //
-// While open, it closes on esc, on a click anywhere else, and, given each
-// message with [Float.Update], once its anchor leaves the screen, and it
-// gives the focus back to what had it when it opened. Given the model's
-// focus with [Float.Focus] too, it also closes once the focus moves out of
-// it, and off what had the focus when it opened, however the focus moved,
-// leaving the focus where it went. Each close sends a [ClosedMsg].
+// An open float closes on esc and on a click anywhere else. It also closes
+// when its anchor leaves the screen, if [Float.Update] is given each
+// message. With the model's focus from [Float.Focus], closing the float
+// gives the focus back to what had it when the float opened. The float then
+// also closes when the focus moves, by any means, to something other than
+// the float and what had the focus when it opened. In that case the focus
+// stays where it went. Each close sends a [ClosedMsg].
 //
 // A float is not itself a child of a layout. Its owner, such as a select or
-// a menu, puts its layer in its own layout: [Float.Attach] returns what
-// opens it together with its layer, and [Float.Layer] the layer alone, for
-// an overlay of the owner's. Either way, the layer floats over the whole
-// screen, so it hangs past the edges of a dialog it is in.
+// a menu, puts the float's layer in its own layout. [Float.Attach] returns
+// the node that opens the float together with the layer. [Float.Layer]
+// returns only the layer, for an overlay of the owner's. Either way, the
+// layer floats over the whole screen, so it can extend past the edges of a
+// dialog it is in.
 type Float struct {
 	id     bloom.ID
-	root   *bloom.Root // for its theme, or nil
+	root   *bloom.Root // used for its theme, or nil
 	anchor bloom.ID
 	cell   image.Rectangle
 	inCell bool
@@ -100,16 +105,16 @@ type Float struct {
 	maxH   int
 
 	focus   *bloom.Focus
-	trigger bloom.ID           // what had the focus when it opened
-	held    bloom.FocusSession // the focus, as it was last found on trigger or in the float
+	trigger bloom.ID           // what had the focus when the float opened
+	held    bloom.FocusSession // the focus when it was last found on trigger or in the float
 
 	open   bool
-	seen   bool         // its layer was in a frame drawn since it opened
-	opened *bloom.Frame // the frame on screen as it opened, which shows an earlier opening, if any
+	seen   bool         // the layer was in a frame drawn since the float opened
+	opened *bloom.Frame // the frame on screen when it opened, which can show an earlier opening
 
-	// screen returns the frame on screen, from the Context its layer was
-	// last laid out with, for Close to tell where the focus is; nil until
-	// then.
+	// screen returns the frame on screen, so that Close can tell where the
+	// focus is. It comes from the Context that the float's layer was last
+	// laid out with, and is nil until then.
 	screen    func() *bloom.Frame
 	decorate  func(bloom.LayerNode) bloom.LayerNode
 	onDismiss func(Reason) bool
@@ -118,9 +123,10 @@ type Float struct {
 	keys   key.Keys[KeyMap]
 }
 
-// New returns a closed float that hangs below the node with ID anchor,
-// lined up with its start, flush against it, with the [DefaultStyles] of
-// root's theme, or of [style.Default] if it's nil, and the [DefaultKeyMap].
+// New returns a closed float that goes below the node with ID anchor,
+// lined up with its start and flush against it. It has the
+// [DefaultKeyMap], and the [DefaultStyles] of root's theme. If root is
+// nil, it uses the theme of [style.Default].
 func New(root *bloom.Root, anchor bloom.ID) *Float {
 	return &Float{
 		id:     bloom.NewID("overlay.float"),
@@ -136,87 +142,99 @@ func New(root *bloom.Root, anchor bloom.ID) *Float {
 // scope returns the ID of the focus scope the float's content is in.
 func (f *Float) scope() bloom.ID { return f.id + "/content" }
 
-// ID returns the float's ID, which its layer has, and which a [ClosedMsg]
-// it sends carries.
+// ID returns the float's ID. Its layer has this ID, and so does each
+// [ClosedMsg] it sends.
 func (f *Float) ID() bloom.ID { return f.id }
 
-// SetID sets the float's ID, for one an app looks up in its frames, in
-// place of the one New made.
+// SetID replaces the ID that [New] made. Use it to give the float an ID that
+// the app looks up in its frames.
 func (f *Float) SetID(id bloom.ID) *Float { f.id = id; return f }
 
-// Anchor sets the node the float hangs from, and anchors it to all of it.
+// Anchor sets the node that the float is placed against, and uses the whole
+// node, which undoes [Float.At].
 func (f *Float) Anchor(id bloom.ID) *Float {
 	f.anchor, f.inCell = id, false
 	return f
 }
 
-// At anchors the float to r inside its anchor, relative to the anchor's
-// top-left cell, rather than to all of it, as [bloom.LayerNode.AnchorIn]
-// does: a cell, such as where text is typed, or an empty r for the point
-// at the top-left corner of the cell at r.Min, such as where a menu was
-// right clicked, which a menu at BottomRight has its own top-left corner
-// on.
+// At places the float against r, a rectangle inside its anchor, instead of
+// the whole anchor. r is relative to the anchor's top-left cell, as in
+// [bloom.LayerNode.AnchorIn]. It can be a single cell, such as where text
+// is typed.
+//
+// An empty r stands for the point at the top-left corner of the cell at
+// r.Min. Use it for a menu at BottomRight, whose own top-left corner then
+// goes where the user right clicked.
 func (f *Float) At(r image.Rectangle) *Float {
 	f.cell, f.inCell = r, true
 	return f
 }
 
-// Side sets the side of its anchor the float goes on, and where it lines up
-// along it: Bottom and Start is below the anchor, from its left edge;
-// Right and Start is beside it, from its top. A corner, such as
-// BottomRight, places it beyond that corner, and ignores align. Stretch
-// makes it at least as long as the side, such as a select's list as wide as
-// its field. See [bloom.LayerNode.AnchorTo] and [bloom.LayerNode.AnchorAlign].
+// Side sets the side of the anchor that the float goes on, and how it lines
+// up along that side. Bottom and Start puts it below the anchor, from the
+// anchor's left edge. Right and Start puts it to the right, from the
+// anchor's top. A corner, such as BottomRight, puts it beyond that corner,
+// and ignores align. Stretch makes the float at least as long as the side,
+// for example to make a select's list as wide as its field.
+//
+// See [bloom.LayerNode.AnchorTo] and [bloom.LayerNode.AnchorAlign].
 func (f *Float) Side(side bloom.Direction, align bloom.Align) *Float {
 	f.side, f.align = side, align
 	return f
 }
 
-// Gap sets how many cells the float keeps from its anchor, zero by default,
-// for a float flush against it. It is kept on whichever side the float
-// goes.
+// Gap sets how many cells are kept between the float and its anchor. The
+// default is zero, which puts the float flush against the anchor. The gap is
+// kept on whichever side the float goes.
 func (f *Float) Gap(cells int) *Float { f.gap = cells; return f }
 
-// Shift moves the float along the side of its anchor by cells, such as -1
-// for a submenu whose first item lines up with the item that opened it,
-// across the submenu's border.
+// Shift moves the float along the side of its anchor by cells. For example,
+// -1 lines up the first item of a submenu with the item that opened it, by
+// making up for the submenu's border.
 func (f *Float) Shift(cells int) *Float { f.shift = cells; return f }
 
-// Arrow sets whether the float points at its anchor with an arrow on its
-// edge, drawn in its [Styles.Framed] box, whose line always shows. With a
-// [Float.Gap], the arrow's stem crosses it, joining the float to its anchor.
-// It is drawn only on a float against a side of its anchor, not a corner,
-// and points best from the middle: Side(bloom.Bottom, bloom.Center).
+// Arrow sets whether an arrow on the float's edge points at its anchor. The
+// float is then drawn in its [Styles.Framed] box, whose line always shows.
+// If there is a [Float.Gap], the arrow's stem crosses it and joins the float
+// to its anchor.
+//
+// The arrow is drawn only if the float is against a side of its anchor, not
+// a corner. It looks best from the middle: Side(bloom.Bottom, bloom.Center).
 func (f *Float) Arrow(show bool) *Float { f.arrow = show; return f }
 
-// Max sets the largest the float gets, its box included, as
-// [bloom.LayerNode.Max] does: content of its natural size up to w×h, which
-// text wraps to and a list scrolls in, such as Max(40, 0) for a popover
-// whose help wraps at 40 cells, or Max(0, 12) for at most 10 rows of a
-// list in a bordered box. Zero for either is no limit on that axis but the
-// room beside its anchor.
+// Max sets the largest size of the float, including its box, as
+// [bloom.LayerNode.Max] does. Content has its natural size up to w×h. Beyond
+// that, text wraps and a list scrolls. For example, Max(40, 0) wraps a
+// popover's help at 40 cells, and Max(0, 12) shows at most 10 rows of a list
+// in a bordered box. If w or h is zero, only the room beside the anchor
+// limits that axis.
 func (f *Float) Max(w, h int) *Float {
 	f.maxW, f.maxH = w, h
 	return f
 }
 
-// OnDismiss sets fn to decide whether the float closes when the user asks
-// it to, with its close key ([Escape]), a click outside it
-// ([ClickOutside]), or by moving the focus out of it ([FocusLeft]): fn
-// returns false to keep it open, such as a popover with unsaved input,
-// which can ask first, and then call [Float.Close]. A close key it keeps
-// the float open on is still used, so it doesn't go on to what is around
-// the float, such as a dialog, and the focus stays where it is; a click
-// outside still reaches what it was on, and the focus stays where the
-// click moved it, without fn being asked again about that move. [Float.Close], and its anchor
-// leaving the screen ([AnchorGone]), always close it.
+// OnDismiss sets fn to decide whether the float closes when the user asks it
+// to. The user can press its close key ([Escape]), click outside it
+// ([ClickOutside]), or move the focus out of it ([FocusLeft]). fn returns
+// false to keep the float open. For example, a popover with unsaved input
+// can ask first, and then call [Float.Close].
+//
+// If fn keeps the float open:
+//
+//   - The close key is still used, so it doesn't go on to what is around the
+//     float, such as a dialog. The focus stays where it is.
+//   - A click outside still reaches what it was on. The focus stays where
+//     the click moved it, and fn isn't asked again about that move.
+//
+// [Float.Close] always closes the float, and so does its anchor leaving the
+// screen ([AnchorGone]).
 func (f *Float) OnDismiss(fn func(Reason) bool) *Float {
 	f.onDismiss = fn
 	return f
 }
 
-// Decorate sets fn to finish the float's layer each time it is built, for
-// what Float doesn't set on it, such as a shadow:
+// Decorate sets fn to change the float's layer each time it is built. Use it
+// for what Float has no option for, such as a shadow:
 //
 //	f.Decorate(func(l bloom.LayerNode) bloom.LayerNode { return l.Shadow(1, 1, fx.Dim{Amount: 0.6}) })
 func (f *Float) Decorate(fn func(bloom.LayerNode) bloom.LayerNode) *Float {
@@ -224,19 +242,20 @@ func (f *Float) Decorate(fn func(bloom.LayerNode) bloom.LayerNode) *Float {
 	return f
 }
 
-// Focus sets the model's focus, which the float gives back to what had it
-// when it opened, as it closes, and which closes the float as it moves out
-// of it, with [FocusLeft], found by [Float.Update], leaving the focus
-// where it moved. Without it, the float leaves the focus be.
+// Focus sets the model's focus. When the float closes, it gives the focus
+// back to what had it when the float opened. When the focus moves out of
+// the float, [Float.Update] closes the float with [FocusLeft], and leaves
+// the focus where it moved. Without Focus, the float doesn't read or change
+// the focus.
 func (f *Float) Focus(fc *bloom.Focus) *Float { f.focus = fc; return f }
 
-// Styles sets how the float looks, whatever the theme, in place of
+// Styles sets how the float looks, whatever the theme. It replaces
 // [DefaultStyles].
 func (f *Float) Styles(st Styles) *Float { f.styles.Set(st); return f }
 
-// StylesFunc sets fn to give the styles each time the float is drawn, for the
-// theme it's drawn with, in place of [DefaultStyles]. It runs each time, so
-// styles that are slow to make are best kept until what they're made from
+// StylesFunc sets fn to return the styles for the theme the float is drawn
+// with. It replaces [DefaultStyles]. fn runs each time the float is drawn,
+// so cache styles that are slow to make until what they're made from
 // changes.
 func (f *Float) StylesFunc(fn func(sc style.Scope) Styles) *Float {
 	f.styles.Func(fn)
@@ -246,12 +265,12 @@ func (f *Float) StylesFunc(fn func(sc style.Scope) Styles) *Float {
 // KeyMap sets the float's bindings.
 func (f *Float) KeyMap(km KeyMap) *Float { f.keys.Set(km); return f }
 
-// Rebind has the float take its keys from lk, such as an app's [key.Map],
-// replacing them by ID.
+// Rebind makes the float take its keys from lk, such as an app's [key.Map],
+// by the IDs of its bindings.
 func (f *Float) Rebind(lk key.Lookup) *Float { f.keys.Use(lk); return f }
 
-// st returns the float's styles, for its root's theme, or without a root, the
-// [style.Default] one.
+// st returns the float's styles for its root's theme, or for the
+// [style.Default] theme if it has no root.
 func (f *Float) st() Styles {
 	if f.root == nil {
 		return f.styles.Get()
@@ -259,7 +278,7 @@ func (f *Float) st() Styles {
 	return f.styles.On(f.root.Theme().Scope)
 }
 
-// km returns the float's bindings, as its app has them.
+// km returns the float's bindings in effect, with any that Rebind changes.
 func (f *Float) km() *KeyMap {
 	f.keys.Sync()
 	return f.keys.Get()
@@ -268,12 +287,16 @@ func (f *Float) km() *KeyMap {
 // IsOpen reports whether the float is open.
 func (f *Float) IsOpen() bool { return f.open }
 
-// focusLeft reports whether the focus has moved out of the float, as frame
-// shows it, since it was last found on what had it when the float opened,
-// or inside the float, noting where it is now when it hasn't. Until a frame
-// drawn since it opened shows it, a focus on a node frame doesn't have, such
-// as its own first item, is left for that frame to tell; after, such a
-// node, as in a dialog just opened, is outside it.
+// focusLeft reports whether the focus has moved out of the float, according
+// to frame. The focus is still in place if it's inside the float, or on what
+// had it when the float opened. In that case focusLeft remembers it, so that
+// the check is skipped until the focus moves again.
+//
+// frame may not have the node with the focus. If no frame drawn since the
+// float opened has shown the float, that node can be one of the float's
+// own, such as its first item, so the answer waits for a later frame.
+// After that, such a node is outside the float, for example in a dialog
+// that just opened.
 func (f *Float) focusLeft(frame *bloom.Frame) bool {
 	if f.focus == nil || f.focus.Holds(f.held) {
 		return false
@@ -289,8 +312,8 @@ func (f *Float) focusLeft(frame *bloom.Frame) bool {
 	return true
 }
 
-// Open opens the float, noting what has the focus, to give it back to as it
-// closes. It does nothing to a float already open.
+// Open opens the float, and remembers what has the focus, to give the focus
+// back on closing. It does nothing if the float is already open.
 func (f *Float) Open() tea.Cmd {
 	if f.open {
 		return nil
@@ -314,10 +337,10 @@ func (f *Float) Toggle() tea.Cmd {
 	return f.Open()
 }
 
-// Close closes the float, giving the focus back to what had it when it
-// opened, unless something outside the float has it now, and returns a
-// command sending a [ClosedMsg] for [Closed]. It does nothing to a float
-// already closed.
+// Close closes the float, and returns a command that sends a [ClosedMsg]
+// with [Closed]. It gives the focus back to what had it when the float
+// opened, unless something outside the float has the focus now. It does
+// nothing if the float is already closed.
 func (f *Float) Close() tea.Cmd {
 	var frame *bloom.Frame
 	if f.screen != nil {
@@ -326,27 +349,28 @@ func (f *Float) Close() tea.Cmd {
 	return f.dismiss(Closed, frame)
 }
 
-// dismiss closes the float for reason, unless the user asked and the
-// float's OnDismiss keeps it open. The focus goes back to what had it
-// when the float opened while it is still there to have gone back from:
-// nothing has it, what is inside the float in frame does, or what has it is
-// not in frame at all, such as an item of a float hidden with its anchor.
-// Something else having it, such as a field a click outside focused, keeps
-// it.
+// dismiss closes the float for reason. If the user asked for it, OnDismiss
+// can keep the float open.
+//
+// The focus goes back to what had it when the float opened in three cases:
+// nothing has the focus, something inside the float in frame has it, or what
+// has it isn't in frame at all, such as an item of a float that was hidden
+// with its anchor. If something else has the focus, such as a field that a
+// click outside focused, that keeps it.
 func (f *Float) dismiss(reason Reason, frame *bloom.Frame) tea.Cmd {
 	if !f.open {
 		return nil
 	}
 	if reason != Closed && reason != AnchorGone && f.onDismiss != nil && !f.onDismiss(reason) {
-		// Kept open, the focus a click outside moved isn't asked about
-		// again as the focus leaving, nor the focus that left again.
+		// Remember the focus where it is now, so that Update doesn't ask fn
+		// again about a move it has already been asked about.
 		if f.focus != nil {
 			f.held = f.focus.Session()
 		}
 		return nil
 	}
 	f.open = false
-	// The focus that left it stays where it went.
+	// If the focus left the float, it stays where it went.
 	if fc := f.focus; fc != nil && reason != FocusLeft {
 		cur := fc.Current()
 		back := cur.IsZero()
@@ -362,9 +386,10 @@ func (f *Float) dismiss(reason Reason, frame *bloom.Frame) tea.Cmd {
 	return func() tea.Msg { return ClosedMsg{ID: id, Reason: reason} }
 }
 
-// HandleKey closes the float if k is its close key, given frame, the frame
-// on screen, reporting whether it is. It's for a program that routes keys
-// itself: with [bloom.Root.Update], the float's layer has the key.
+// HandleKey closes the float if k is its close key, and reports whether
+// it is. frame is the frame on screen. It's for a program that routes
+// keys itself. With [bloom.Root.Update], the Root gives the key to the
+// float's layer.
 func (f *Float) HandleKey(k tea.KeyPressMsg, frame *bloom.Frame) (tea.Cmd, bool) {
 	if !f.open || !f.km().Close.Matches(k) {
 		return nil, false
@@ -372,29 +397,31 @@ func (f *Float) HandleKey(k tea.KeyPressMsg, frame *bloom.Frame) (tea.Cmd, bool)
 	return f.dismiss(Escape, frame), true
 }
 
-// Update closes the float once its anchor has left frame, the frame on
-// screen, and, given the model's focus, once the focus has moved out of it.
-// Pass it every message, after [bloom.Root.Update] and the rest of the
-// app's Update have handled it, so it closes as the focus moves before the
-// next frame is drawn. It uses none of them, so it always reports false. A
-// float whose Update isn't called is only hidden while its anchor is off
-// screen, and shows again with it, and doesn't close as the focus leaves.
+// Update closes the float when its anchor isn't in frame, the frame on
+// screen. With the model's focus from [Float.Focus], it also closes the
+// float when the focus has moved out of it.
 //
-// Once a frame drawn since the float opened shows it, a focus on a node no
-// frame has shown yet is outside it, such as a field of a dialog just opened, so a float
-// whose content changes while it is open, with the focus moved onto a node
-// of the new content in the same Update, closes.
+// Pass it every message, after [bloom.Root.Update] and the rest of the app's
+// Update have handled it, so that a float whose focus moved closes before
+// the next frame is drawn. Update uses no messages itself, so it always
+// reports false. If Update isn't called, the float doesn't close when the
+// focus leaves, and is only hidden while its anchor is off screen.
+//
+// Once the float has been drawn, a focus on a node that no frame has shown
+// yet counts as outside it, for example a field of a dialog that just
+// opened. The float therefore also closes if its content changes and the
+// focus moves to a node of the new content in the same Update.
 func (f *Float) Update(_ tea.Msg, frame *bloom.Frame) (tea.Cmd, bool) {
 	if !f.open || frame == nil {
 		return nil, false
 	}
-	// A frame from before it opened, with an earlier opening's layer in it,
-	// doesn't show this one.
+	// A frame from before the float opened can contain the layer of an
+	// earlier opening, and doesn't count.
 	if _, ok := frame.Rect(f.id); ok && frame != f.opened {
 		f.seen = true
 	} else if f.seen {
-		// Drawn since it opened, and not now: bloom hides a layer whose
-		// anchor isn't on screen.
+		// The float was drawn since it opened, but isn't in this frame.
+		// Bloom hides a layer whose anchor isn't on screen.
 		return f.dismiss(AnchorGone, frame), false
 	}
 	if f.focusLeft(frame) {
@@ -403,23 +430,24 @@ func (f *Float) Update(_ tea.Msg, frame *bloom.Frame) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// Layer returns the float's layer, showing content in its box, to put in an
-// overlay while the float is open, such as a context menu in an app's own
-// overlay. A click anywhere but on it closes it. It floats against the whole
-// screen, as [bloom.LayerNode.Float] does, and is a [bloom.LayerNode], so
-// more can be set on it, such as a shadow.
+// Layer returns the float's layer, with content in its box. Put it in an
+// overlay while the float is open, for example a context menu in an app's
+// own overlay. A click anywhere except on the layer closes the float. The
+// layer floats over the whole screen, as with [bloom.LayerNode.Float]. More
+// can be set on the returned [bloom.LayerNode], such as a shadow.
 //
-// For a float that opens from a node that toggles it, such as a button,
-// use [Float.Attach], which keeps a click on that node from closing the
-// float before the node toggles it.
+// If a node toggles the float, such as a button, use [Float.Attach]
+// instead. Otherwise a click on that node closes the float before the node
+// toggles it.
 func (f *Float) Layer(content bloom.Child) bloom.LayerNode {
 	return f.layer(content, true)
 }
 
-// Attach returns trigger, what opens the float, with the float's layer,
-// showing content, over it while the float is open, in an overlay of their
-// own, for the layout of a component such as a select or a menu button. A
-// click on neither closes the float, so a click on trigger can toggle it.
+// Attach returns trigger, the node that opens the float, in an overlay with
+// the float's layer, which shows content while the float is open. Use it in
+// the layout of a component such as a select or a menu button. A click
+// outside both trigger and the float closes the float, so a click on trigger
+// can toggle it.
 func (f *Float) Attach(trigger, content bloom.Child) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		var layers []bloom.LayerNode
@@ -432,8 +460,8 @@ func (f *Float) Attach(trigger, content bloom.Child) bloom.Child {
 	})
 }
 
-// layer returns the float's layer, showing content, closing on a click
-// outside it if outside is set.
+// layer returns the float's layer, showing content. If outside is set, a
+// click outside the layer closes the float.
 func (f *Float) layer(content bloom.Child, outside bool) bloom.LayerNode {
 	st := f.st()
 	box := st.Box
@@ -448,8 +476,8 @@ func (f *Float) layer(content bloom.Child, outside bool) bloom.LayerNode {
 		off.Y = f.shift
 	}
 
-	// The handlers are on the box, made in its layout, for the frame on
-	// screen as they run.
+	// Make the handlers in the box's layout, so that when they run they can
+	// use ctx to get the frame on screen.
 	body := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		f.screen = ctx.Frame
 		handlers := make([]on.Handler, 0, 1)
@@ -458,7 +486,8 @@ func (f *Float) layer(content bloom.Child, outside bool) bloom.LayerNode {
 				return f.dismiss(ClickOutside, ctx.Frame())
 			}))
 		}
-		// A scope, for telling whether the focus is inside it.
+		// Make the box a focus scope, to tell whether the focus is
+		// inside it.
 		return bloom.Auto(bloom.Box(box, content).On(handlers...).Keys(
 			key.Do(f.km().Close, func() tea.Cmd { return f.dismiss(Escape, ctx.Frame()) }),
 		)).ID(f.scope()).Scope()

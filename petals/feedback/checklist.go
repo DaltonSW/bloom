@@ -23,16 +23,16 @@ type StepState uint8
 const (
 	// StepPending hasn't started: ○.
 	StepPending StepState = iota
-	// StepRunning is under way: a spinner.
+	// StepRunning is under way: it shows a spinner.
 	StepRunning
 	// StepDone finished as it should: ✓.
 	StepDone
 	// StepFailed didn't finish: ✗. The checklist stops there.
 	StepFailed
-	// StepSkipped didn't run, such as one after a step that failed: ⊘.
+	// StepSkipped didn't run, for example because an earlier step failed: ⊘.
 	StepSkipped
-	// StepWarned finished, but with warnings, which don't stop the
-	// checklist: !.
+	// StepWarned finished with a warning, !, which doesn't stop the
+	// checklist.
 	StepWarned
 )
 
@@ -53,31 +53,41 @@ func (s StepState) Finished() bool { return s >= StepDone && int(s) < len(stepSt
 // Step is one step of a [Checklist], as given to [NewChecklist] and
 // [Checklist.SetSteps].
 type Step struct {
-	// Key names the step for the calls that move it on, such as
-	// [Checklist.Start], unique in the checklist. Empty is its label.
+	// Key identifies the step in calls such as [Checklist.Start]. It must be
+	// unique in the checklist. If it's empty, Label is used.
 	Key string
 	// Label is what the step does, such as "Run tests".
 	Label string
-	// Steps are its sub-steps, drawn under it. A step with sub-steps stands
-	// as they do: running while any of them is, or while some are done and
-	// others yet to run, failed once one fails, and done once they're all
-	// finished, or warned, if one of them warned. Its time runs from when
-	// the first starts to when the last ends.
+	// Steps are its sub-steps, drawn under it. The state of a step with
+	// sub-steps comes from theirs:
+	//
+	//   - Failed once one of them fails, and running while one of them
+	//     is running. If both are true, the first of the two in the
+	//     list decides.
+	//   - Pending until one of them starts.
+	//   - Running while some are done and others haven't started.
+	//   - Done once they have all finished, or warned if one of them warned.
+	//   - Skipped if they were all skipped.
+	//
+	// Its time runs from when the first sub-step starts to when the last
+	// one ends.
 	Steps []Step
 }
 
-// openState is whether a step's output, and its sub-steps, show under it.
+// openState is whether a step's output and sub-steps show under it.
 type openState uint8
 
 const (
-	// openAuto shows them as suits its state: see [Checklist.Expanded].
+	// openAuto shows or hides them by the step's state: see
+	// [Checklist.Expanded].
 	openAuto openState = iota
 	openShown
 	openHidden
 )
 
-// step is a step as the checklist keeps it, in the order it's drawn: each
-// before its sub-steps.
+// step is a [Step] as the checklist keeps it. The checklist keeps all
+// steps in one slice, in the order they're drawn, with each step before
+// its sub-steps.
 type step struct {
 	progress
 
@@ -90,15 +100,17 @@ type step struct {
 	out *bloom.Buffer
 }
 
-// progress is where a step stands in a run, which [Checklist.SetSteps]
-// keeps for a step it had, and [Checklist.Reset] starts over.
+// progress is what changes about a step during a run. [Checklist.SetSteps]
+// keeps it for a step the checklist already had, and [Checklist.Reset]
+// clears it.
 type progress struct {
-	// state is a step without sub-steps' own. A step with them stands as
-	// they do, but for StepFailed or StepWarned, once it failed or warned
-	// itself, and is StepPending otherwise.
+	// state is the step's own state. For a step with sub-steps, it's only
+	// ever StepFailed or StepWarned, set when the step itself was failed or
+	// warned, or else StepPending. The state of such a step otherwise comes
+	// from its sub-steps: see stateOf.
 	state          StepState
 	started, ended time.Time
-	at             bloom.ViewportPos // where its output is scrolled to, expanded
+	at             bloom.ViewportPos // where its expanded output is scrolled to
 	err            string            // why it failed
 	warning        string            // what it warned of
 	open           openState
@@ -107,14 +119,16 @@ type progress struct {
 // notRun is the progress of a step that hasn't run.
 var notRun = progress{at: bloom.ViewportEnd}
 
-// group reports whether the step has sub-steps.
+// group reports whether the step, which is at index i, has sub-steps.
 func (s *step) group(i int) bool { return s.end > i+1 }
 
-// Checklist is steps that run in the open: each shows where it stands,
-// pending, running, done, warned, failed or skipped, how long it took, and what it
-// printed. Steps can have sub-steps. The first step that fails stops it
-// there: the steps yet to run are skipped, and what's done stays done. Make
-// one with [NewChecklist].
+// Checklist shows a list of steps as they run. Each step shows its state,
+// how long it took, and what it printed. Its state is pending, running,
+// done, warned, failed or skipped. Steps can have sub-steps. Make a
+// checklist with [NewChecklist].
+//
+// The first step that fails stops the checklist: the steps that haven't
+// started are skipped, and finished steps stay as they are.
 //
 //	✓ Checkout             0.6s
 //	✓ Install dependencies 8.2s
@@ -125,17 +139,19 @@ func (s *step) group(i int) bool { return s.end > i+1 }
 //	  ○ bloom/fx
 //	○ Publish
 //
-// The program runs the steps, and says how each goes, with
+// The program runs the steps and reports how each one goes, with
 // [Checklist.Start], [Checklist.Done], [Checklist.Warn], [Checklist.Fail]
-// and [Checklist.Skip], and what each prints, with [Checklist.Print]. A step
-// that's running shows the last line it printed, one that warned, what it
-// warned of, and one that failed, its last lines and why it failed. A click
-// on a step, or enter on it while the checklist has focus, shows what it
-// printed, scrolled to its end, or hides it; on a step with sub-steps, it
-// shows or hides them. [Checklist.Detail] shows something else in its
-// place.
+// and [Checklist.Skip]. It adds what a step prints with [Checklist.Print].
 //
-// Pass it every message, for its spinners and times, which move on beats
+// A running step shows the last line it printed. A step that warned shows
+// its warning. A failed step shows its last lines and why it failed.
+//
+// A click on a step, or enter on it while the checklist has focus, shows or
+// hides everything it printed, scrolled to the end. On a step with
+// sub-steps, it shows or hides the sub-steps. Use [Checklist.Detail] to show
+// something else in place of the output.
+//
+// Pass the checklist every message. Its spinners and times move on beats
 // shared with the program's other spinners (see [Metronome]).
 type Checklist struct {
 	beats
@@ -146,13 +162,13 @@ type Checklist struct {
 	index   map[string]int
 	styles  styled.Styles[ChecklistStyles]
 	look    ChecklistLook
-	outRows int // 0 for the styles' own
+	outRows int // 0 to use [ChecklistStyles.Open]
 	keys    key.Keys[ChecklistKeyMap]
 
 	focus   *bloom.Focus
 	focused bool
 	cursor  int // the step under the cursor, or -1 for none
-	hovered int // the step under the pointer, or -1
+	hovered int // the step under the pointer, or -1 for none
 
 	detail func(k string, out *bloom.Buffer) bloom.Child
 	frame  func() *bloom.Frame // the frame on screen, from the last layout
@@ -160,7 +176,7 @@ type Checklist struct {
 	now func() time.Time
 }
 
-// NewChecklist returns a checklist of steps, each pending, with the default
+// NewChecklist returns a checklist of steps, all pending, with the default
 // styles and keys.
 func NewChecklist(steps ...Step) *Checklist {
 	c := &Checklist{
@@ -174,22 +190,25 @@ func NewChecklist(steps ...Step) *Checklist {
 	return c.SetSteps(steps...)
 }
 
-// ID returns the checklist's ID, the ID of its node in the frame, which
+// ID returns the checklist's ID. It's the ID of the node in the frame that
 // takes focus.
 func (c *Checklist) ID() bloom.ID { return c.id }
 
-// SetID sets the checklist's ID, such as one of the program's for
-// [bloom.Focus] to focus, in place of the one [NewChecklist] made.
+// SetID sets the checklist's ID, in place of the one [NewChecklist] made.
+// Use it to give the checklist an ID the program already has, for example
+// one it focuses with [bloom.Focus].
 func (c *Checklist) SetID(id bloom.ID) *Checklist { c.id = id; return c }
 
-// Title sets the checklist's title, such as the name of what it runs,
-// drawn above its steps with where the whole of it stands, or on the
-// border of a [ChecklistBoxed] one. Empty is none.
+// Title sets the checklist's title, such as the name of what it runs. The
+// title is drawn above the steps, beside the state of the whole checklist.
+// With [ChecklistBoxed], both are drawn on the border. An empty title, the
+// default, shows neither above the steps, though a boxed checklist still
+// shows its state.
 func (c *Checklist) Title(title string) *Checklist { c.title = title; return c }
 
-// SetSteps replaces the steps. A step whose key the checklist had keeps
-// where it stood, its times and its output, while it still has sub-steps,
-// or still has none.
+// SetSteps replaces the steps. A step whose key was already in the checklist
+// keeps its state, times and output, unless it gained sub-steps or lost all
+// of them.
 func (c *Checklist) SetSteps(steps ...Step) *Checklist {
 	old, oldIndex := c.steps, c.index
 	c.steps = make([]step, 0, len(steps))
@@ -207,8 +226,8 @@ func (c *Checklist) SetSteps(steps ...Step) *Checklist {
 	return c
 }
 
-// add appends steps, the sub-steps of parent, at depth, before each its own
-// sub-steps.
+// add appends steps to the checklist at depth, as sub-steps of the step at
+// index parent. Each step goes before its own sub-steps.
 func (c *Checklist) add(steps []Step, parent, depth int) {
 	for n, st := range steps {
 		k := st.Key
@@ -228,35 +247,37 @@ func (c *Checklist) add(steps []Step, parent, depth int) {
 	}
 }
 
-// Detail sets fn to make what shows under a step that's expanded, such as
-// by a click on it, in place of what it printed, in a viewport: given the
-// step's key, and what it printed, it returns what to show, such as a log
-// viewer of the program's own, with a search, or nil for the viewport. It's
-// drawn under the step's label, as tall as it is, with the lines that join
-// sub-steps to their step beside it. Nil goes back to the viewport for
-// every step.
+// Detail sets fn to make what shows under an expanded step, in place of the
+// viewport of what it printed. For example, fn can return a log viewer with
+// a search. A click on a step expands it.
+//
+// fn is given the step's key and what it printed. If it returns nil, the
+// step shows the viewport. What it returns is drawn under the step's label
+// at its own height, beside the lines that join sub-steps to their step. A
+// nil fn goes back to the viewport for every step.
 func (c *Checklist) Detail(fn func(k string, out *bloom.Buffer) bloom.Child) *Checklist {
 	c.detail = fn
 	return c
 }
 
-// Look sets how the checklist is laid out: [ChecklistPlain] unless it's set, a
-// tree, or in a box.
+// Look sets how the checklist is laid out: as a plain list, a tree, or in a
+// box. The default is [ChecklistPlain].
 func (c *Checklist) Look(l ChecklistLook) *Checklist { c.look = l; c.styles.Reset(); return c }
 
-// OutputRows sets how many rows tall what a step printed is, at most, once
-// it's expanded, scrolling through the rest, in place of what its styles say:
-// 12 unless it's set.
+// OutputRows sets the most rows an expanded step's output takes.
+// Longer output scrolls. It overrides [ChecklistStyles.Open], which is
+// 12 by default.
 func (c *Checklist) OutputRows(n int) *Checklist { c.outRows = n; return c }
 
-// Styles sets how the checklist looks, whatever the theme, in place of those
-// of its [Checklist.Look].
+// Styles sets how the checklist looks, whatever the theme. It replaces the
+// styles of its [Checklist.Look].
 func (c *Checklist) Styles(st ChecklistStyles) *Checklist { c.styles.Set(st); return c }
 
-// StylesFunc sets fn to give the styles each time the checklist is drawn, for
-// the theme and the layer it's drawn on (see [bloom.Context.Theme]), in place
-// of those of its [Checklist.Look]. It runs each time, so styles that are slow
-// to make are best kept until what they're made from changes.
+// StylesFunc sets fn to return the checklist's styles, in place of those of
+// its [Checklist.Look]. It's called each time the checklist is drawn, with
+// the scope of the theme and layer the checklist is drawn on (see
+// [bloom.Context.Theme]). If the styles are slow to make, have fn keep them
+// until what they're made from changes.
 func (c *Checklist) StylesFunc(fn func(sc style.Scope) ChecklistStyles) *Checklist {
 	c.styles.Func(fn)
 	return c
@@ -265,25 +286,29 @@ func (c *Checklist) StylesFunc(fn func(sc style.Scope) ChecklistStyles) *Checkli
 // KeyMap sets the keys the checklist handles while it has focus.
 func (c *Checklist) KeyMap(km ChecklistKeyMap) *Checklist { c.keys.Set(km); return c }
 
-// Rebind has the checklist take its keys from lk, such as the user's keymap,
-// by the IDs of its [ChecklistKeyMap].
+// Rebind makes the checklist take its keys from lk, such as the user's
+// keymap. They're looked up by the IDs of the bindings in its
+// [ChecklistKeyMap].
 func (c *Checklist) Rebind(lk key.Lookup) *Checklist { c.keys.Use(lk); return c }
 
 func (c *Checklist) km() *ChecklistKeyMap { return c.keys.Get() }
 
-// Metronome has the checklist move on m's beats, which it shares with the
-// spinners and bars given m, rather than with the rest of the program's.
-// Nil goes back to sharing those.
+// Metronome makes the checklist move on m's beats. It then shares beats only
+// with the spinners and bars that were also given m, not with the rest of
+// the program's. Nil goes back to sharing the program's beats.
 func (c *Checklist) Metronome(m *Metronome) *Checklist { c.setMetronome(m); return c }
 
-// FocusFrom has the checklist take focus from f, the model's focus: it's
-// focused while f has its ID, and its node can be focused, so tab and a
-// click focus it, with [bloom.WithFocus]. Without it, it keeps its own,
-// which only [Checklist.Focus] and [Checklist.Blur] move.
+// FocusFrom makes the checklist take its focus from f, the model's
+// focus. The checklist is focused while f holds its ID. Its node also
+// becomes focusable, so tab and a click focus it when the program
+// uses [bloom.WithFocus].
+//
+// Without FocusFrom, the checklist keeps its own focus, which only
+// [Checklist.Focus] and [Checklist.Blur] change.
 func (c *Checklist) FocusFrom(f *bloom.Focus) *Checklist { c.focus = f; return c }
 
-// Focus focuses the checklist, its cursor on the step running, or else the
-// first, if it had none.
+// Focus focuses the checklist. If its cursor isn't on a step yet, the cursor
+// goes to the running step, or to the first step if none is running.
 func (c *Checklist) Focus() tea.Cmd {
 	if c.focus != nil {
 		c.focus.Set(c.id)
@@ -314,8 +339,9 @@ func (c *Checklist) lookup(k string) (int, bool) {
 	return i, ok
 }
 
-// leaves calls fn with each step without sub-steps of the step at i, or
-// the step itself, if it has none.
+// leaves calls fn with each step under the step at i, at any depth, that
+// has no sub-steps. If the step at i has none itself, it calls fn with
+// that step.
 func (c *Checklist) leaves(i int, fn func(s *step)) {
 	for j := i; j < c.steps[i].end; j++ {
 		if !c.steps[j].group(j) {
@@ -324,11 +350,12 @@ func (c *Checklist) leaves(i int, fn func(s *step)) {
 	}
 }
 
-// Start starts step k, from no time spent, and without what it printed
-// before, whether or not it ran before, such as to run it again: the steps
-// it's under no longer fail or warn themselves. A step with sub-steps runs
-// as they do, so starting it does nothing. Return the command, which moves
-// its spinner and its time.
+// Start starts step k, with its time at zero and its output cleared. It can
+// also be called to run a step again.
+//
+// Starting a step clears any failure or warning set on the steps it's under.
+// A step with sub-steps runs when they do, so calling Start on one does
+// nothing. Return the command, which moves the step's spinner and time.
 func (c *Checklist) Start(k string) tea.Cmd {
 	i, ok := c.lookup(k)
 	if !ok || c.steps[i].group(i) {
@@ -347,7 +374,8 @@ func (c *Checklist) Start(k string) tea.Cmd {
 	return c.metronome().want()
 }
 
-// end ends s in state st, now, from now, if it never started.
+// end ends s now, in state st. If s never started, it's also given now as
+// its start time.
 func (c *Checklist) end(s *step, st StepState) {
 	now := c.now()
 	if s.started.IsZero() {
@@ -356,8 +384,8 @@ func (c *Checklist) end(s *step, st StepState) {
 	s.state, s.ended = st, now
 }
 
-// Done finishes step k as it should. For a step with sub-steps, it
-// finishes each of them that hasn't finished.
+// Done finishes step k successfully. For a step with sub-steps, it finishes
+// each sub-step that hasn't finished.
 func (c *Checklist) Done(k string) *Checklist {
 	if i, ok := c.lookup(k); ok {
 		c.leaves(i, func(s *step) {
@@ -369,12 +397,13 @@ func (c *Checklist) Done(k string) *Checklist {
 	return c
 }
 
-// Warn finishes step k, but with a warning, which shows under it, such as
-// "2 tests skipped". It doesn't stop the checklist. A step that's done
-// already, such as one whose warnings are known only once it's finished,
-// takes the warning too; one that failed or was skipped doesn't. For a step
-// with sub-steps, the step warns itself, and finishes each of its sub-steps
-// that hasn't finished as done.
+// Warn finishes step k with a warning, which shows under it, such as "2
+// tests skipped". It doesn't stop the checklist.
+//
+// Warn also adds the warning to a step that's already done, for warnings
+// known only after it finishes. It does nothing to a step that failed or was
+// skipped. For a step with sub-steps, the warning is set on the step itself,
+// and each sub-step that hasn't finished is finished as done.
 func (c *Checklist) Warn(k, warning string) *Checklist {
 	i, ok := c.lookup(k)
 	if !ok {
@@ -401,12 +430,13 @@ func (c *Checklist) Warn(k, warning string) *Checklist {
 	return c
 }
 
-// Fail fails step k, for err, which shows under it, or for no reason given,
-// for nil, and stops the checklist there: every step yet to start is
-// skipped, and what's done stays done. A step that's running keeps running,
-// for the program to finish, such as one run beside it. For a step with
-// sub-steps, the step fails itself, with those of its sub-steps that are
-// running.
+// Fail fails step k and stops the checklist. The step shows err under it, or
+// no reason if err is nil. Every step that hasn't started is skipped, and
+// finished steps stay as they are.
+//
+// A step running beside k keeps running, and the program still has to finish
+// it. For a step with sub-steps, the step itself fails, and so do its
+// sub-steps that are running.
 func (c *Checklist) Fail(k string, err error) *Checklist {
 	i, ok := c.lookup(k)
 	if !ok {
@@ -434,8 +464,8 @@ func (c *Checklist) Fail(k string, err error) *Checklist {
 	return c
 }
 
-// Skip skips step k, which doesn't run, or stops running. For a step with
-// sub-steps, it skips each of them that hasn't finished.
+// Skip skips step k, whether it hasn't started or is running. For a step
+// with sub-steps, it skips each sub-step that hasn't finished.
 func (c *Checklist) Skip(k string) *Checklist {
 	if i, ok := c.lookup(k); ok {
 		c.leaves(i, func(s *step) {
@@ -451,9 +481,9 @@ func (c *Checklist) Skip(k string) *Checklist {
 	return c
 }
 
-// Reset puts every step back as it was before it ran, pending, without its
-// times and output, and showing what's under it by default, as
-// [Checklist.Expanded] tells, so the checklist can run again.
+// Reset makes every step pending again, so the checklist can run again. It
+// clears their times and output. What shows under each step goes back to the
+// default described in [Checklist.Expanded].
 func (c *Checklist) Reset() *Checklist {
 	for i := range c.steps {
 		c.steps[i].progress = notRun
@@ -462,12 +492,14 @@ func (c *Checklist) Reset() *Checklist {
 	return c
 }
 
-// Print adds text to what step k printed, a line for each line of it, such
-// as a line of a command's output, as [bloom.Buffer.Write] writes it, and
-// ends its last line. A carriage return starts its line over, as a progress
-// meter's does in a terminal. Its colors are kept, for where it's expanded,
-// and dropped from the lines shown under a step that's running or failed.
-// To write a line in parts, write to [Checklist.Output] instead.
+// Print adds text, of one line or more, to what step k printed, then ends
+// the line. Use it, for example, for each line of a command's output. To
+// write a line in parts, write to [Checklist.Output] instead.
+//
+// The text is written as by [bloom.Buffer.Write]: a carriage return starts
+// its line over, as for a progress meter in a terminal. Colors in the text
+// show when the step is expanded. They're dropped from the last lines shown
+// under a running or failed step.
 func (c *Checklist) Print(k, text string) *Checklist {
 	if i, ok := c.lookup(k); ok {
 		_, _ = c.steps[i].out.WriteString(strings.TrimSuffix(text, "\n") + "\n")
@@ -475,8 +507,8 @@ func (c *Checklist) Print(k, text string) *Checklist {
 	return c
 }
 
-// tail returns the last n lines of what s printed, without their styles,
-// their tabs spaced out.
+// tail returns the last n lines of what s printed, without their styles and
+// with each tab replaced by spaces.
 func (s *step) tail(n int) []string {
 	from := max(s.out.Len()-n, 0)
 	out := make([]string, 0, s.out.Len()-from)
@@ -486,11 +518,11 @@ func (s *step) tail(n int) []string {
 	return out
 }
 
-// Output returns what step k printed, which the program can write to, as an
-// [io.Writer], or show elsewhere, such as in a viewport of its own, or nil
-// for a key the checklist doesn't have. Starting the step, or resetting the
-// checklist, clears it. Write to it in Update, as with the rest of the
-// checklist.
+// Output returns what step k printed, or nil for a key the checklist doesn't
+// have. The program can write to it as an [io.Writer], or show it elsewhere,
+// for example in a viewport of its own. Write to it in Update, as with every
+// other change to the checklist. Starting the step or resetting the
+// checklist clears it.
 func (c *Checklist) Output(k string) *bloom.Buffer {
 	if i, ok := c.lookup(k); ok {
 		return c.steps[i].out
@@ -514,9 +546,9 @@ func (c *Checklist) Warning(k string) string {
 	return ""
 }
 
-// State returns where step k stands. A step with sub-steps stands as they
-// do (see [Step.Steps]). A key the checklist doesn't have is
-// [StepPending].
+// State returns the state of step k, or [StepPending] for a key the
+// checklist doesn't have. The state of a step with sub-steps comes from
+// theirs (see [Step.Steps]).
 func (c *Checklist) State(k string) StepState {
 	if i, ok := c.lookup(k); ok {
 		return c.stateOf(i)
@@ -524,7 +556,9 @@ func (c *Checklist) State(k string) StepState {
 	return StepPending
 }
 
-// stateOf returns where the step at i stands.
+// stateOf returns the state of the step at i. For a step with sub-steps,
+// that's the combined state of its sub-steps, unless the step itself failed.
+// It's StepWarned if the step itself warned and its sub-steps are done.
 func (c *Checklist) stateOf(i int) StepState {
 	s := &c.steps[i]
 	if !s.group(i) {
@@ -540,11 +574,16 @@ func (c *Checklist) stateOf(i int) StepState {
 	return st
 }
 
-// combine is where the steps from i to end, at the same depth with their
-// sub-steps, stand together: failed once one has, running while one is, or
-// while some are done and others are yet to start, pending until one is
-// done or starts, skipped while they all are, and once they've all finished,
-// warned if one warned, and done otherwise.
+// combine returns the combined state of the steps at one depth, starting at
+// index from and ending before index to. The state of a step with sub-steps
+// comes from theirs.
+//
+//   - Failed or running, if any step is. The first such step decides.
+//   - Running, if some are done and others are pending.
+//   - Pending, if any is pending and none is done, or if there are no steps.
+//   - Skipped, if all of them are.
+//   - Warned, if they have all finished and one warned.
+//   - Done otherwise.
 func (c *Checklist) combine(from, to int) StepState {
 	var pending, done, warned, skipped, n int
 	for j := from; j < to; j = c.steps[j].end {
@@ -578,8 +617,8 @@ func (c *Checklist) combine(from, to int) StepState {
 	return StepDone
 }
 
-// Status returns where the whole checklist stands, as a step whose
-// sub-steps are its steps does (see [Step.Steps]).
+// Status returns the state of the whole checklist. It's worked out from the
+// steps in the way a step's state is from its sub-steps (see [Step.Steps]).
 func (c *Checklist) Status() StepState { return c.combine(0, len(c.steps)) }
 
 // running reports whether any step is running.
@@ -592,8 +631,8 @@ func (c *Checklist) running() bool {
 	return false
 }
 
-// Stopped reports whether a step failed, which stopped the checklist, until
-// it's [Checklist.Reset], or the step runs again.
+// Stopped reports whether the checklist stopped because a step failed. It's
+// true until [Checklist.Reset], or until the failed step is started again.
 func (c *Checklist) Stopped() bool {
 	for i := range c.steps {
 		if c.steps[i].state == StepFailed {
@@ -603,9 +642,10 @@ func (c *Checklist) Stopped() bool {
 	return false
 }
 
-// Next returns the key of the first step yet to start, without sub-steps,
-// for running them one after another, and whether there's one: there's none
-// once all have started, or once the checklist has stopped.
+// Next returns the key of the first step that hasn't started, so the
+// program can run steps one after another. It only returns steps without
+// sub-steps. It returns false once no step is left to start, or once the
+// checklist has stopped.
 func (c *Checklist) Next() (string, bool) {
 	if c.Stopped() {
 		return "", false
@@ -618,9 +658,9 @@ func (c *Checklist) Next() (string, bool) {
 	return "", false
 }
 
-// Elapsed returns the time step k took, or has taken so far, while it's
-// running. A step with sub-steps took from when the first started to when
-// the last ended.
+// Elapsed returns how long step k took, or how long it has run so far. For a
+// step with sub-steps, that's from when the first one started to when the
+// last one ended.
 func (c *Checklist) Elapsed(k string) time.Duration {
 	if i, ok := c.lookup(k); ok {
 		d, _ := c.elapsed(i)
@@ -629,7 +669,7 @@ func (c *Checklist) Elapsed(k string) time.Duration {
 	return 0
 }
 
-// elapsed returns the time the step at i took, and whether it started.
+// elapsed returns how long the step at i took, and whether it started.
 func (c *Checklist) elapsed(i int) (time.Duration, bool) {
 	var from, to time.Time
 	running := false
@@ -655,8 +695,9 @@ func (c *Checklist) elapsed(i int) (time.Duration, bool) {
 	return max(to.Sub(from), 0), true
 }
 
-// Expand shows or hides what step k printed, and its sub-steps, as a click
-// on it does, in place of what shows by default (see [Checklist.Expanded]).
+// Expand shows or hides what step k printed and its sub-steps, as a click on
+// the step does. It overrides what shows by default (see
+// [Checklist.Expanded]).
 func (c *Checklist) Expand(k string, open bool) *Checklist {
 	if i, ok := c.lookup(k); ok {
 		c.steps[i].open = pick(open, openShown, openHidden)
@@ -664,12 +705,16 @@ func (c *Checklist) Expand(k string, open bool) *Checklist {
 	return c
 }
 
-// Expanded reports whether what step k printed, and its sub-steps, show
-// under it. They show as [Checklist.Expand] says, or else by where it
-// stands: a running step's last line, what a step that warned warned of,
-// and a failed step's last lines and why it failed, but not what one that's
-// done printed, and the sub-steps of a step, but for one that's done, which
-// folds them away; one that warned keeps them, to show which warned.
+// Expanded reports whether what's under step k shows: its output or its
+// sub-steps. [Checklist.Expand], [Checklist.Toggle] or a click decides that.
+// Until one of them does, it depends on the step's state:
+//
+//   - A running step shows the last line it printed.
+//   - A step that warned shows its warning.
+//   - A failed step shows its last lines and why it failed.
+//   - A step that's pending, done or skipped shows nothing.
+//   - A step with sub-steps shows them until it's done. If it warned, they
+//     still show, so the one that warned can be seen.
 func (c *Checklist) Expanded(k string) bool {
 	if i, ok := c.lookup(k); ok {
 		return c.opened(i)
@@ -677,7 +722,8 @@ func (c *Checklist) Expanded(k string) bool {
 	return false
 }
 
-// opened reports whether what's under the step at i shows.
+// opened reports whether what's under the step at i shows. See
+// [Checklist.Expanded].
 func (c *Checklist) opened(i int) bool {
 	s := &c.steps[i]
 	switch s.open {
@@ -704,8 +750,8 @@ func (c *Checklist) expandable(i int) bool {
 	return s.group(i) || s.out.Len() > 0 || s.err != "" || s.warning != ""
 }
 
-// Toggle shows what's under step k, its output and its sub-steps, if it's
-// hidden, or hides it, as a click on it does.
+// Toggle shows what's under step k, or hides it if it shows, as a click on
+// the step does. That's its output and its sub-steps.
 func (c *Checklist) Toggle(k string) *Checklist {
 	if i, ok := c.lookup(k); ok {
 		c.toggle(i)
@@ -719,9 +765,9 @@ func (c *Checklist) toggle(i int) {
 	}
 }
 
-// Update handles the checklist's beats, reporting whether it used msg. Pass
-// it every message: it leaves key presses, which reach the checklist's node
-// with [bloom.Root.Update], or [Checklist.HandleKey].
+// Update handles the checklist's beats, and reports whether it used msg.
+// Pass it every message. It ignores key presses, which reach the checklist
+// through [bloom.Root.Update] or [Checklist.HandleKey].
 func (c *Checklist) Update(msg tea.Msg) (tea.Cmd, bool) {
 	if !c.beat(msg) || !c.running() {
 		return nil, false
@@ -729,9 +775,9 @@ func (c *Checklist) Update(msg tea.Msg) (tea.Cmd, bool) {
 	return c.metronome().want(), true
 }
 
-// HandleKey handles the checklist's keys while it has focus, as [key.Run]
-// does, for a program that routes keys itself rather than with
-// [bloom.Root.Update].
+// HandleKey handles the checklist's keys while it has focus, as
+// [key.Run] does. Use it in a program that routes keys itself rather
+// than with [bloom.Root.Update].
 func (c *Checklist) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !c.Focused() {
 		return nil, false

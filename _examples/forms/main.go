@@ -2,31 +2,36 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command forms is a profile form with stacked confirmation dialogs, in the
-// style of vex. Inputs are focusable and show the terminal cursor, the
-// language field is a combo, the dropdown petal's, which suggests the
-// languages matching what's typed in a menu that floats below it, and
-// saving asks for confirmation in a modal dialog, then again in a second one
-// stacked on top when a profile was saved before. Each dialog is a focus
-// scope: tab only moves between its buttons, and closing it gives focus
-// back to where it was. The top dialog recolors everything beneath it, as
-// vex does, and the second one springs into place.
+// Command forms shows a profile form with stacked confirmation dialogs, in
+// the style of vex.
 //
-// The inputs are the input petal's, which edit, place the cursor, and take
-// the mouse themselves; text the terminal pastes goes to the focused one.
-// The combo keeps its menu in a layer of its own layout, so the program
-// never gathers it into its overlay.
-// The buttons are the control petal's, which take enter, space and a click
-// themselves, and flash as they're pressed.
+// The inputs are focusable and show the terminal cursor. The language field
+// is a combo, from the dropdown petal. It suggests the languages that match
+// what is typed, in a menu that floats below it.
 //
-// Keys: tab and shift+tab move focus, typing edits the focused input, enter
-// or space presses the focused button, up and down move through the
-// languages suggested, enter or a click picks one, tab takes the ghost text,
-// esc closes the top dialog, ctrl+c quits. A click outside a dialog closes
-// it. Each key is a binding with an ID, on the node it belongs to: the
-// app's in keys.go, on the outermost node and the dialogs, and the
-// petals' own on their fields and buttons. The styles are made from a bloom/style theme in
-// styles.go.
+// Saving asks for confirmation in a modal dialog. If a profile was saved
+// before, a second dialog is stacked on top and asks again. Each dialog is a
+// focus scope: tab only moves between its buttons, and closing it gives the
+// focus back to where it was. The top dialog recolors everything beneath it,
+// as vex does, and the second one springs into place.
+//
+// The inputs are the input petal's, which handle editing, the cursor, and
+// the mouse themselves. Text pasted in the terminal goes to the focused
+// one. The combo keeps its menu in a layer of its own layout, so the
+// program never gathers the menu into its overlay. The buttons are the
+// control petal's, which handle enter, space, and clicks themselves, and
+// flash when pressed.
+//
+// Keys: tab and shift+tab move focus, typing edits the focused input, and
+// enter or space presses the focused button. Up and down move through the
+// suggested languages, enter or a click picks one, and tab takes the ghost
+// text. Esc closes the top dialog, and ctrl+c quits. A click outside a
+// dialog closes it.
+//
+// Each key is a binding with an ID, on the node it belongs to. The app's are
+// in keys.go, and go on the outermost node and the dialogs. The petals' own
+// are on their fields and buttons. The styles are made from a bloom/style
+// theme in styles.go.
 package main
 
 import (
@@ -49,8 +54,8 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// The IDs of the form's inputs and buttons, the nodes that can take focus. A
-// button shows its ID as its label.
+// The IDs of the form's inputs and of all the buttons, which are the nodes
+// that can take focus. A button shows its ID as its label.
 const (
 	fieldName     bloom.ID = "name"
 	fieldEmail    bloom.ID = "email"
@@ -64,8 +69,9 @@ const (
 	buttonOverwrite bloom.ID = "overwrite"
 )
 
-// The IDs of the focus scopes, which are never shown. NewID keeps them apart
-// from the buttons', although a dialog and its button share a name.
+// The IDs of the focus scopes, which are never shown. The confirm and
+// overwrite dialogs share a name with one of their buttons, and NewID keeps
+// the IDs distinct.
 var (
 	scopeForm      = bloom.NewID("form")
 	scopeConfirm   = bloom.NewID("confirm")
@@ -86,7 +92,7 @@ type model struct {
 
 	confirm   anim.Presence
 	overwrite anim.Presence // fades the overwrite dialog and its backdrop
-	drop      anim.Presence // a spring, so it overshoots, for where it sits
+	drop      anim.Presence // moves the overwrite dialog into place with a spring, which overshoots
 }
 
 func newModel() *model {
@@ -97,11 +103,12 @@ func newModel() *model {
 		overwrite: anim.NewPresence(anim.Duration(200 * time.Millisecond)),
 		drop:      anim.NewPresence(anim.Spring(9, 0.35)),
 	}
-	// Clicks move the focus, before the handler of what was clicked runs,
-	// and tab moves it, after the layout's bindings.
+	// A click moves the focus before the handler of the clicked node runs.
+	// Tab moves it only if no binding in the layout takes the key first.
 	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithFocus(&m.focus))
 	m.form = newForm(m.st, &m.focus, m.askToSave)
-	// Each dialog's button that backs out of it has esc, which shows on it.
+	// In each dialog, esc belongs to the button that backs out, and is shown
+	// on it.
 	m.buttons.cancel = newButton(style.Neutral, &m.focus, buttonCancel, m.closeTop).Key(m.keys.Close)
 	m.buttons.confirm = newButton(style.Primary, &m.focus, buttonConfirm, m.confirmSave)
 	m.buttons.back = newButton(style.Neutral, &m.focus, buttonBack, m.closeTop).Key(m.keys.Close)
@@ -115,8 +122,9 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	// Text the terminal pastes goes to the input with focus, and the
-	// language sees the focus leave, which the keys above may have moved.
+	// Text pasted in the terminal goes to the focused input. The language
+	// combo also has to notice when the focus has left it, which the keys
+	// handled above may have done.
 	tcmd, _ := m.toasts.Update(msg)
 	cmds = append(cmds, m.form.Update(msg, m.ui.Frame()), tcmd, anim.Update(msg, &m.confirm, &m.overwrite, &m.drop))
 	return m, tea.Batch(cmds...)
@@ -133,8 +141,8 @@ func (m *model) askToSave() tea.Cmd {
 	return m.confirm.Show()
 }
 
-// confirmSave saves the profile, or, when it was saved before, opens a
-// second dialog on top that asks to overwrite it.
+// confirmSave saves the profile. If a profile was saved before, it instead
+// opens a second dialog on top, which asks whether to overwrite it.
 func (m *model) confirmSave() tea.Cmd {
 	if m.saved == 0 {
 		return m.save()
@@ -144,7 +152,8 @@ func (m *model) confirmSave() tea.Cmd {
 	return tea.Batch(m.overwrite.Show(), m.drop.Show())
 }
 
-// closeTop closes the topmost dialog, giving focus back to where it was.
+// closeTop closes the topmost dialog, and gives the focus back to where
+// it was.
 func (m *model) closeTop() tea.Cmd {
 	switch m.focus.Scope() {
 	case scopeOverwrite:
@@ -173,9 +182,9 @@ func (m *model) dialogs() int {
 	return n
 }
 
-// layout places the form, with the status line below it, the dialogs over
-// them, and the toasts over everything. The app's bindings go on the
-// outermost node of its own.
+// layout places the form above the status line, the dialogs over them, and
+// the toasts over everything. The app's bindings go on the outermost node of
+// the app's own layout, inside the toasts.
 func (m *model) layout() bloom.Child {
 	status := fmt.Sprintf(
 		" focus: %s · in the form: %v · dialogs open: %d · saved %d times",
@@ -190,9 +199,10 @@ func (m *model) layout() bloom.Child {
 	return m.toasts.Attach(page)
 }
 
-// layers are the dialogs. Each dialog is a modal layer, which
-// keys stop at, so each closes with esc on its own button. The language's
-// menu is a layer of its own, in the combo's layout.
+// layers returns the dialogs. Each one is a modal layer, which stops
+// keys from going further, so esc is a key of a button in each dialog.
+// The language's menu isn't here, because it is a layer in the combo's
+// own layout.
 func (m *model) layers() []bloom.LayerNode {
 	profile := fmt.Sprintf("%s <%s>, %s",
 		m.form.value(fieldName), m.form.value(fieldEmail), m.form.value(fieldLanguage))
@@ -211,8 +221,9 @@ func (m *model) layers() []bloom.LayerNode {
 		Shadow(1, 1, fx.Dim{Amount: 0.7}).
 		Presence(m.confirm, fx.Fade{}, fx.Slide{From: fx.Bottom})
 
-	// The spring overshoots 1, which bounces the dialog past its place. It
-	// only moves the dialog: its fade and backdrop follow an eased presence.
+	// The spring overshoots 1, which bounces the dialog past its place. The
+	// spring only moves the dialog. The dialog's fade and backdrop follow a
+	// separate, eased presence.
 	drop := int(math.Round((1 - m.drop.Float()) * -10))
 	overwriteBody := bloom.Column(
 		bloom.Text("Overwrite the saved profile?").Style(m.st.headingWarn),
@@ -232,10 +243,10 @@ func (m *model) layers() []bloom.LayerNode {
 	return []bloom.LayerNode{confirm, overwrite}
 }
 
-// newButton returns a button with ID id, labeled with it, in tone: neutral,
-// such as cancel, primary for the one that does what the form or dialog is
-// for, or danger for the one that overwrites. It takes focus from focus and
-// runs press when pressed.
+// newButton returns a button with ID id, which is also its label. It shares
+// focus, and runs press when pressed. tone is neutral for a button such as
+// cancel, primary for the main action of the form or dialog, and danger for
+// the button that overwrites.
 func newButton(tone style.Tone, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) *control.Button {
 	return control.NewButton(string(id)).SetID(id).Tone(tone).FocusFrom(focus).OnPress(press)
 }

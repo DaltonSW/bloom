@@ -15,15 +15,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Store holds the lines of a buffer, and what it works out about them, such
-// as how wide each is, so that appending a line to a store of a million
-// costs about as much as appending one to a store of ten. A style left open
-// at the end of a line carries on into the next.
+// Store holds the lines of a buffer, and caches what it computes about them,
+// such as how wide each line is. Appending a line to a store of a million
+// therefore costs about as much as appending one to a store of ten. A style
+// left open at the end of a line carries on into the next.
 //
-// The lines are kept in a balanced tree, whose nodes keep what they sum up
-// about their lines, such as how many rows they wrap to, so that finding a
-// line or a row costs a node a level, and keep what is worked out about
-// their lines, so that a change works out again only the lines it changed.
+// The lines are kept in a balanced tree. Each node keeps sums of its lines,
+// such as how many rows they wrap to, so finding a line or a row reads one
+// node per level. Each node also caches what was computed about its lines,
+// so a change recomputes only the lines it changed.
 //
 // The zero value is an empty store, ready to use. A Store is not safe for
 // use by more than one goroutine at a time.
@@ -32,33 +32,39 @@ type Store struct {
 	tok  *token       // owns the nodes that may be changed in place
 	rev  uint64       // counts changes
 	fin  cursor       // the leaf last looked up, valid while finOK
-	work work         // scratch for working out what the nodes keep
-	pool []*work      // and for each processor sharing the work
-	todo []*node      // scratch for the subtrees they share
+	work work         // scratch for computing what the nodes cache
+	pool []*work      // the same scratch, for each processor sharing the work
+	todo []*node      // scratch for listing the subtrees they share
 	long [4]*longLine // the long lines last shown, most recent first
 	rows [2]rowKey    // how the rows last asked for were wrapped, most recent first
 
-	// The storage of the tree last built, and of one cleared, which the
-	// next tree built may take over.
+	// slab is the storage of the tree last built. spare is the storage of a
+	// cleared tree, which the next tree built may reuse.
 	slab, spare *slabs
 
 	snapped *node // the root last shared with a snapshot
 
-	// most is the most bytes the lines were before an edit, since the tree
-	// was last copied whole, to copy it again once most of them are
-	// removed; see compact.
+	// most is the most bytes the lines held before any edit since the tree
+	// was last copied whole. Once most of those bytes are removed, the tree
+	// is copied again. See compact.
 	most int
 
 	finOK bool
 }
 
-// longLine is what a buffer keeps of a line at least LongLineBytes long
-// that a viewport shows: its checkpoints, measured with method, as far
-// along it as they were wanted, or to its end once done, and the cells its
-// rows start at when last wrapped, to width with mode. It is found by the
-// line's text, wherever the line is, so that it is kept as lines are added
-// and removed before it, and by the style the line starts in, its first
-// checkpoint's.
+// longLine is what a store keeps about a line that a viewport shows and that
+// is at least LongLineBytes long.
+//
+//   - cps are checkpoints along the line, measured with method. They reach
+//     only as far as they were needed, or to the line's end once done is
+//     set.
+//   - starts are the cells its rows start at, as last wrapped to width in
+//     mode.
+//
+// A longLine is found by the memory that the line's text is in, data and
+// size, not by the line's index. It therefore stays valid while lines are
+// added and removed before it. It must also match the style the line starts
+// in, which is the style of its first checkpoint.
 type longLine struct {
 	data   *byte
 	size   int
@@ -70,11 +76,11 @@ type longLine struct {
 	starts []int
 }
 
-// reach adds checkpoints to l, of line s, until there is one within
-// CheckpointEvery cells before cell a, or the line ends, scanning on from
-// the last one rather than from the line's start. With byText, a is a byte
-// of the line's text rather than a cell, and checkpoints are added until
-// one is past it.
+// reach adds checkpoints to l, for line s, until one is within
+// CheckpointEvery cells before cell a, or the line ends. It scans on from
+// the last checkpoint rather than from the line's start. With byText set, a
+// is a byte of the line's text rather than a cell, and checkpoints are added
+// until one is past it.
 func (l *longLine) reach(s string, a int, byText bool) {
 	last := l.cps[len(l.cps)-1]
 	enough := func(cp checkpoint) bool {
@@ -89,8 +95,8 @@ func (l *longLine) reach(s string, a int, byText bool) {
 	p := ansi.GetParser()
 	defer ansi.PutParser(p)
 	sc := last.scanner(s, l.method, p)
-	// A checkpoint starts at the first command before its glyph, if there
-	// is one, so that a trusted viewport draws it with the glyph.
+	// A checkpoint starts at the first command before its glyph, if there is
+	// one. A trusted viewport then draws the command with the glyph.
 	sc.pass = true
 	cmd, cmdText := -1, 0
 	var cmdPen pen
@@ -121,8 +127,8 @@ func (l *longLine) reach(s string, a int, byText bool) {
 	l.done = true
 }
 
-// longLine returns what the buffer keeps of line i, a long line, measured
-// with method, working it out the first time it is asked for.
+// longLine returns what the store keeps about line i, which must be a long
+// line, measured with method. It is created the first time it is asked for.
 func (b *Store) longLine(i int, method ansi.Method) *longLine {
 	s, start := b.Line(i), b.penOf(i)
 	data := unsafe.StringData(s)
@@ -139,8 +145,9 @@ func (b *Store) longLine(i int, method ansi.Method) *longLine {
 	return l
 }
 
-// cutFrom returns where to scan line i from, measured with method, to reach
-// cell a: its start, or the checkpoint before a of a long line.
+// cutFrom returns the checkpoint to scan line i from to reach cell a,
+// measured with method. It is the start of the line, or for a long line the
+// last checkpoint at or before a.
 func (b *Store) cutFrom(i int, method ansi.Method, a int) checkpoint {
 	s := b.Line(i)
 	if len(s) < LongLineBytes || a < CheckpointEvery {
@@ -152,9 +159,10 @@ func (b *Store) cutFrom(i int, method ansi.Method, a int) checkpoint {
 	return l.cps[max(k-1, 0)]
 }
 
-// RowStarts returns the cells the rows of line i start at, wrapped to w
-// with mode and measured with method: worked out in scratch, or kept for a
-// long line, which must not be changed.
+// RowStarts returns the cells that the rows of line i start at, when wrapped
+// to w with mode and measured with method. For a long line, the result is
+// kept by the store and must not be changed. For any other line, it is
+// computed in scratch.
 func (b *Store) RowStarts(i int, method ansi.Method, w int, mode Mode, scratch *[]int) []int {
 	s := b.Line(i)
 	if len(s) < LongLineBytes {
@@ -169,7 +177,7 @@ func (b *Store) RowStarts(i int, method ansi.Method, w int, mode Mode, scratch *
 	return l.starts
 }
 
-// changed notes a change to the lines.
+// changed records that the lines were changed.
 func (b *Store) changed() {
 	b.rev++
 	b.finOK = false
@@ -188,13 +196,15 @@ func (b *Store) Clear() {
 	b.changed()
 }
 
-// AppendText adds the lines of s, split at its newlines, which is one
-// empty line for "". A newline at the end of s ends its last line.
+// AppendText adds the lines of s, split at its newlines. An empty s adds one
+// empty line. A newline at the end of s ends its last line, and does not
+// start another.
 func (b *Store) AppendText(s string) { b.AppendLines(s) }
 
-// AppendLines adds the lines of each of texts in turn, as [Store.AppendText]
-// does: a few a line at a time, and many made into a tree of their own,
-// joined to the end of the lines.
+// AppendLines adds the lines of each of texts in order, as
+// [Store.AppendText] does. A few lines are added one at a time. Many lines
+// are made into a tree of their own, which is joined to the end of the
+// store's.
 func (b *Store) AppendLines(texts ...string) {
 	b.changed()
 	count := 0
@@ -225,9 +235,9 @@ func (b *Store) AppendLines(texts ...string) {
 	b.root = b.join(b.root, b.build(lines))
 }
 
-// splitLines returns the lines of s, split at its newlines, which is one
-// empty line for "", without the carriage return before a newline. A
-// newline at the end of s ends its last line.
+// splitLines returns the lines of s, split at its newlines. An empty s gives
+// one empty line. A carriage return at the end of a line is dropped. A
+// newline at the end of s ends its last line, and does not start another.
 func splitLines(s string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		rest := strings.TrimSuffix(s, "\n")
@@ -271,12 +281,13 @@ func (b *Store) Line(i int) string {
 // String returns the lines, joined with newlines.
 func (b *Store) String() string { return joinLines(b.root) }
 
-// Rev counts the changes to the store, for those that keep what they worked
-// out from its lines.
+// Rev returns how many times the store has changed. Callers that keep
+// results computed from the lines use it to tell when those are out of date.
 func (b *Store) Rev() uint64 { return b.rev }
 
-// CutRow returns the cells from a up to end of line i, measured with
-// method, as a string that draws them on its own, as [cutRow] does.
+// CutRow returns the cells of line i from a up to end, measured with method,
+// as a string that draws them on its own. st is what is drawn over them, as
+// for [cutRow].
 func (b *Store) CutRow(i int, method ansi.Method, a, end int, st *RowStyle) string {
 	leaf, j := b.find(i)
 	s, flags := leaf.lines[j], measureNode(leaf, method, &b.work).w[j]
@@ -289,26 +300,28 @@ func (b *Store) CellText(i int, method ansi.Method, a, end int) string {
 	return cellText(b.Line(i), b.cutFrom(i, method, a), method, a, end)
 }
 
-// cursor is a place in the tree of lines: a leaf, the path to it from the
-// root, and the line its first line is, to read the lines in order a leaf
-// at a time. It may keep the style a line of the leaf starts in, worked out
-// from the lines before it, which it carries on to the next leaf.
+// cursor is a place in the tree of lines, for reading lines in order one
+// leaf at a time. It holds a leaf, the path to it from the root, and the
+// index of its first line in the tree. It may also hold the style that a
+// line of the leaf starts in, computed from the lines before it. Moving to
+// the next leaf carries that style on.
 type cursor struct {
 	path  [maxDepth]step
 	depth int
 	leaf  *node
 	start int
-	penAt int // the line pen is the style of, or -1 for none
+	penAt int // the line that starts in pen, or -1 when pen is not set
 	pen   pen
 }
 
-// step is a node on the path to a leaf, and the child of it the path takes.
+// step is a node on the path to a leaf, and the index of the child that the
+// path takes.
 type step struct {
 	n *node
 	k int
 }
 
-// seek puts c at the leaf holding line i of the tree under root.
+// seek moves c to the leaf that holds line i of the tree under root.
 func (c *cursor) seek(root *node, i int) {
 	c.depth, c.start, c.penAt = 0, 0, -1
 	n := root
@@ -333,7 +346,7 @@ func (c *cursor) next() bool {
 		return false
 	}
 	if c.penAt >= 0 {
-		// The style the next leaf starts in.
+		// Compute the style that the next leaf starts in.
 		if c.leaf.pens != nil {
 			for _, p := range c.leaf.pens[c.penAt-c.start:] {
 				p.apply(&c.pen)
@@ -352,8 +365,9 @@ func (c *cursor) next() bool {
 	return true
 }
 
-// find returns the leaf holding line i, and the line of the leaf it is,
-// from the leaf last looked up when it is that one or the next.
+// find returns the leaf that holds line i, and the line's index in the leaf.
+// When the line is in the leaf last looked up, or is the first of the leaf
+// after it, find does not search from the root.
 func (b *Store) find(i int) (leaf *node, j int) {
 	c := &b.fin
 	if b.finOK {
@@ -392,12 +406,15 @@ func (b *Store) penOf(i int) pen {
 	return c.pen
 }
 
-// penBefore fills in acc, a change, with the changes of the lines before
-// line i of the tree under n, the latest first, until it sets each field
-// and attribute bit that set and attrs name, and reports whether it does.
-// Those are the ones some line of the store sets: the style a line starts
-// in is acc applied to the zero pen once it does, or once it has every
-// line before it.
+// penBefore fills in acc with the combined change to the style of the lines
+// before line i of the tree under n. It adds the latest line first, because
+// a later change wins over an earlier one. It stops and returns true once
+// acc sets every field and attribute bit named by set and attrs.
+//
+// set and attrs must name every one that some line of the store sets, so
+// that no earlier line can matter after that. The style line i starts in is
+// acc applied to the zero pen, once penBefore returns true or has added
+// every line before i.
 func penBefore(n *node, i int, acc *penChange, set, attrs uint8) bool {
 	if n.leaf() {
 		if n.pens == nil {
@@ -426,15 +443,16 @@ func penBefore(n *node, i int, acc *penChange, set, attrs uint8) bool {
 }
 
 // Measure is how wide the lines of a store are, measured with a width
-// method, as they were when it was made.
+// method. It describes the store as it was when the Measure was made.
 type Measure struct {
 	s      *Store
 	method ansi.Method
 	Widest int
 }
 
-// Measure returns how wide the store's lines are with method, measuring
-// only the lines not measured yet: all of them the first time, in parallel.
+// Measure returns how wide the store's lines are with method. It measures
+// only the lines that are not measured yet. The first time that is all of
+// them, which are measured in parallel.
 func (b *Store) Measure(method ansi.Method) Measure {
 	m := Measure{s: b, method: method}
 	if b.root != nil {
@@ -446,18 +464,20 @@ func (b *Store) Measure(method ansi.Method) Measure {
 // Width returns how many cells line i takes.
 func (m Measure) Width(i int) int { return int(m.s.flags(i, m.method) & widthMask) }
 
-// flags returns how many cells line i takes, measured with method, with
-// what measuring it told of it in the bits above.
+// flags returns how many cells line i takes, measured with method, with the
+// flags of [measureLine] in the bits above widthMask.
 func (b *Store) flags(i int, method ansi.Method) int32 {
 	leaf, j := b.find(i)
 	return measureNode(leaf, method, &b.work).w[j]
 }
 
-// Index is how many rows the lines of a store take, wrapped to a width
-// with a mode, as they were when it was made, and where in them the text
-// is: the positions in the text that cells of the rows show, and the cells
-// that positions are drawn at. Rows are counted over all of the lines,
-// wrapped, from 0, and the cells of a row from its first.
+// Index is how many rows the lines of a store take when wrapped to a width
+// with a mode. It also finds the positions in the text that cells of the
+// rows show, and the cells that positions are drawn at. It describes the
+// store as it was when the Index was made.
+//
+// Rows are counted from 0 over all of the wrapped lines. The cells of a row
+// are counted from its first.
 type Index struct {
 	s       *Store
 	key     rowKey
@@ -466,14 +486,15 @@ type Index struct {
 	uniform bool
 }
 
-// Index returns how many rows the store's lines take, wrapped to width
-// with mode and measured with method, working out only the lines not
-// worked out yet for them: all of them the first time, in parallel.
+// Index returns how many rows the store's lines take when wrapped to width
+// with mode and measured with method. It computes only the lines that are
+// not computed yet for those settings. The first time that is all of them,
+// which are computed in parallel.
 func (b *Store) Index(method ansi.Method, mode Mode, width int) Index {
 	m := b.Measure(method)
 	x := Index{s: b, key: rowKey{method: method, mode: mode, width: width}, n: b.Len()}
 	if mode == None || width <= 0 || m.Widest <= width {
-		// One row a line, which needs nothing kept.
+		// Every line takes one row, so nothing needs to be cached.
 		x.uniform, x.total = true, x.n
 		return x
 	}
@@ -484,10 +505,11 @@ func (b *Store) Index(method ansi.Method, mode Mode, width int) Index {
 	return x
 }
 
-// rowsKept returns how the rows asked for last, other than as k says, were
-// wrapped: those a node keeps when it makes room for rows wrapped as k
-// says, so that two viewports of the store, one of them changing width,
-// do not have the other's rows worked out again and again.
+// rowsKept returns the key of the rows most recently asked for, other than
+// those described by k. A node that makes room for rows wrapped as described
+// by k keeps those other rows. Two viewports can then show one store while
+// one of them changes width, without the rows of the other being computed
+// again and again.
 func (b *Store) rowsKept(k rowKey) rowKey {
 	if b.rows[0] == k {
 		return b.rows[1]
@@ -495,9 +517,9 @@ func (b *Store) rowsKept(k rowKey) rowKey {
 	return b.rows[0]
 }
 
-// Kept reports whether the store keeps how wide its lines are, measured
-// with method, and how many rows they take, wrapped to width with mode, so
-// that [Store.Measure] and [Store.Index] cost a step.
+// Kept reports whether the store has cached how wide its lines are, measured
+// with method, and how many rows they take, wrapped to width with mode.
+// [Store.Measure] and [Store.Index] then take constant time.
 func (b *Store) Kept(method ansi.Method, mode Mode, width int) bool {
 	if b.root == nil {
 		return true
@@ -516,7 +538,7 @@ func (x Index) RowsBefore(i int) int {
 	for {
 		rs := rowSlotOf(n, x.key, x.s.rowsKept(x.key), w)
 		if rs == nil {
-			// Every line of n is a row.
+			// Every line of n takes one row.
 			return rows + i
 		}
 		if n.leaf() {
@@ -556,8 +578,8 @@ func (x Index) Total() int { return x.total }
 // Uniform reports whether every line takes one row.
 func (x Index) Uniform() bool { return x.uniform }
 
-// LineAt returns the line that row is in, and how far into the line's rows
-// it is, for a row of the lines.
+// LineAt returns the line that row is in, and which of the line's rows it
+// is, counted from 0. row is counted over all of the lines.
 func (x Index) LineAt(row int) (line, sub int) {
 	if x.uniform {
 		return row, 0
@@ -594,8 +616,9 @@ func (x Index) LineAt(row int) (line, sub int) {
 	}
 }
 
-// rowSlotOf returns the rows of n's lines wrapped as k says, worked out if
-// n lacks them, or nil when every line of n is a row.
+// rowSlotOf returns the row counts of n's lines wrapped as described by k,
+// computing them if n has not cached them. It returns nil when every line of
+// n takes one row. keep is as for [node.takeR].
 func rowSlotOf(n *node, k, keep rowKey, w *work) *rowSlot {
 	if rs := n.findR(k); rs != nil {
 		return rs
@@ -607,8 +630,8 @@ func rowSlotOf(n *node, k, keep rowKey, w *work) *rowSlot {
 	return n.findR(k)
 }
 
-// measureAll returns the widths of the root's lines measured with method,
-// measuring first, in parallel, the subtrees that lack them.
+// measureAll returns the widths of the root's lines measured with method. It
+// first measures, in parallel, the subtrees that have not cached them.
 func (b *Store) measureAll(method ansi.Method) *measureSlot {
 	if ms := b.root.findM(method); ms != nil {
 		return ms
@@ -621,8 +644,9 @@ func (b *Store) measureAll(method ansi.Method) *measureSlot {
 	return measureNode(b.root, method, &b.work)
 }
 
-// rowsAll returns how many rows the root's lines take wrapped as k says,
-// working out first, in parallel, the subtrees that lack them.
+// rowsAll returns how many rows the root's lines take when wrapped as
+// described by k. It first computes, in parallel, the subtrees that have not
+// cached them.
 func (b *Store) rowsAll(k rowKey) int {
 	if rs := b.root.findR(k); rs != nil {
 		return rs.total
@@ -639,8 +663,9 @@ func (b *Store) rowsAll(k rowKey) int {
 	return rowsNode(b.root, k, keep, &b.work)
 }
 
-// measureNode returns the widths of n's lines measured with method,
-// measuring them, and those of its children, if it lacks them.
+// measureNode returns the widths of n's lines measured with method. If n has
+// not cached them, it measures them, and those of any children that have not
+// cached theirs.
 func measureNode(n *node, method ansi.Method, w *work) *measureSlot {
 	if ms := n.findM(method); ms != nil {
 		return ms
@@ -659,10 +684,11 @@ func measureNode(n *node, method ansi.Method, w *work) *measureSlot {
 	return ms
 }
 
-// rowsNode returns how many rows n's lines take wrapped as k says, working
-// them out, and those of its children, if it lacks them, unless every line
-// of n is a row. A node with no room for them keeps those wrapped as keep
-// says.
+// rowsNode returns how many rows n's lines take when wrapped as described by
+// k. If n has not cached them, it computes them, and those of any children
+// that have not cached theirs. Nothing is cached when every line of n takes
+// one row. A node with no room for the new rows drops others, but never
+// those wrapped as described by keep.
 func rowsNode(n *node, k, keep rowKey, w *work) int {
 	if rs := n.findR(k); rs != nil {
 		return rs.total
@@ -689,27 +715,30 @@ func rowsNode(n *node, k, keep rowKey, w *work) int {
 	return rs.total
 }
 
-// work is scratch for working out what nodes keep, one for each goroutine
-// doing so, with storage to hand out to the nodes, made a lot at a time.
+// work is scratch for computing what nodes cache. Each goroutine that does
+// so has its own. It also hands out storage to the nodes, which it allocates
+// in large pieces.
 type work struct {
 	starts []int
 	i32    []int32
 	i64    []int
-	// How much storage to make, at most, and how much was made last, as
-	// each time it makes twice as much, up to the most.
+	// want32 and want64 are the most storage to allocate at once. made32 and
+	// made64 are how much was allocated last. Each allocation is twice the
+	// last, up to the most.
 	want32, want64 int
 	made32, made64 int
 }
 
-// reserve has w make storage for the nodes of a tree of n lines as it
-// needs it, in larger and larger slabs, up to enough for all of them.
+// reserve prepares w to hand out storage for the nodes of a tree of n lines.
+// w allocates it as it is needed, in larger and larger slabs, up to enough
+// for all of the nodes.
 func (w *work) reserve(n int) {
 	w.want32, w.want64 = n+n/leafMax, n/leafMax+fanMax
 	w.made32, w.made64 = 0, 0
 }
 
-// int32s returns n values of storage: s's own when it has room, or some of
-// w's, which no other node has.
+// int32s returns storage for n values. It is s's own when s has room, or
+// otherwise a part of w's that no other node has.
 func (w *work) int32s(s []int32, n int) []int32 {
 	if cap(s) >= n {
 		return s[:n]
@@ -737,10 +766,10 @@ func (w *work) ints(s []int, n int) []int {
 	return s
 }
 
-// parallel calls fn, in parallel, for the subtrees of the tree that need
-// says need it, splitting it into subtrees enough to share between the
-// processors, once it holds a lot of lines, and reports whether it did. It
-// leaves the nodes above them, which are few, to the caller.
+// parallel calls fn, in parallel, for the subtrees that need reports true
+// for, and reports whether it did. It does so only when there are a lot of
+// lines to compute. The subtrees are small enough to share between the
+// processors. The nodes above them are few, and are left to the caller.
 func (b *Store) parallel(need func(*node) bool, fn func(n *node, w *work)) bool {
 	workers := runtime.GOMAXPROCS(0)
 	if b.root.n < parallelLines || workers < 2 {
@@ -763,7 +792,7 @@ func (b *Store) parallel(need func(*node) bool, fn func(n *node, w *work)) bool 
 	}
 	var wg sync.WaitGroup
 	for from, done, g := 0, 0, 1; from < len(tasks); g++ {
-		// Each worker takes the tasks up to its share of the lines.
+		// Each worker takes tasks until it has its share of the lines.
 		to, got := from, 0
 		for to < len(tasks) && (done+got < lines*g/workers || to == from) {
 			got += tasks[to].n
@@ -782,8 +811,9 @@ func (b *Store) parallel(need func(*node) bool, fn func(n *node, w *work)) bool 
 	return true
 }
 
-// gather appends to out, in order, the largest subtrees under n of grain
-// lines or fewer, or leaves, that need says need working out.
+// gather appends to out, in order, the subtrees under n that need reports
+// true for. Each is the largest that holds grain lines or fewer, or is a
+// single leaf.
 func gather(n *node, grain int, need func(*node) bool, out []*node) []*node {
 	if !need(n) {
 		return out
@@ -797,7 +827,7 @@ func gather(n *node, grain int, need func(*node) bool, out []*node) []*node {
 	return out
 }
 
-// measureLines sets widths to how wide each of lines is, measured with
+// measureLines sets widths to the width of each of lines, measured with
 // method, as [measureLine] returns it.
 func measureLines(lines []string, method ansi.Method, widths []int32) {
 	for i, s := range lines {
@@ -805,14 +835,15 @@ func measureLines(lines []string, method ansi.Method, widths []int32) {
 	}
 }
 
-// parallelLines is how many lines there must be to measure, or to count
-// the rows of, before the lines are shared between the processors, which is
-// worth it for a buffer set or wrapped again at a new width, such as while
-// the pane it is in animates, but not for a few lines appended.
+// parallelLines is how many lines there must be before measuring them, or
+// counting their rows, is shared between the processors. Sharing is worth it
+// for a buffer that is set, or wrapped again at a new width, for example
+// while its pane animates. It is not worth it for a few lines appended.
 const parallelLines = 16 << 10
 
-// inParallel calls fn for spans of n lines, from lo up to hi, that cover all
-// of them, sharing a lot of lines between the processors.
+// inParallel calls fn for spans of lines, from lo up to hi, that together
+// cover all n. When there are a lot of lines, the spans are shared between
+// the processors.
 func inParallel(n int, fn func(lo, hi int)) {
 	workers := min(runtime.GOMAXPROCS(0), n/(parallelLines/4))
 	if n < parallelLines || workers < 2 {
@@ -828,23 +859,25 @@ func inParallel(n int, fn func(lo, hi int)) {
 	wg.Wait()
 }
 
-// countRowsOf sets rows to how many rows each of lines, as wide as widths
-// says, takes wrapped to width with mode.
+// countRowsOf sets rows to how many rows each of lines takes when wrapped to
+// width with mode. widths are the lines' widths, as [measureLine] returns
+// them.
 func countRowsOf(lines []string, widths []int32, method ansi.Method, width int, mode Mode, rows []int32) {
 	var starts []int
 	countRowsInto(lines, widths, rowKey{method: method, mode: mode, width: width}, rows, &starts)
 }
 
-// countRowsInto is [countRowsOf] for lines wrapped as k says, with scratch
-// for the rows' starts.
+// countRowsInto is [countRowsOf] for lines wrapped as described by k. It
+// uses scratch for the starts of the rows.
 func countRowsInto(lines []string, widths []int32, k rowKey, rows []int32, scratch *[]int) {
 	for i, s := range lines {
 		rows[i] = int32(lineRows(s, widths[i], k, scratch)) //nolint:gosec // A line has far fewer rows than 1<<31.
 	}
 }
 
-// lineRows returns how many rows line s, of width w as [measureLine]
-// returns it, takes wrapped as k says, with scratch for the rows' starts.
+// lineRows returns how many rows line s takes when wrapped as described by
+// k. w is the line's width, as [measureLine] returns it. scratch is used for
+// the starts of the rows.
 func lineRows(s string, w int32, k rowKey, scratch *[]int) int {
 	if int(w&widthMask) <= k.width || k.mode == None || k.width <= 0 {
 		return 1

@@ -12,7 +12,7 @@ import (
 	"bloomfx.dev/petals/help"
 )
 
-// statusbar is the key hints, and how long the last frame took to draw.
+// statusbar shows the key hints, and how long the last frame took to draw.
 type statusbar struct {
 	st    *styles
 	bar   *help.Bar     // the key hints, made from the bindings
@@ -21,7 +21,8 @@ type statusbar struct {
 
 // Layout lays the hints and the timing out in one row.
 func (s statusbar) Layout(bloom.Context) bloom.Child {
-	// The key hints give way before the timing.
+	// The hints fill what the timing leaves, so they are cut before the
+	// timing is.
 	timing := fmt.Sprintf("frame %.2fms · %.1f%% of 120fps", ms(s.drawn), 100*ms(s.drawn)/8.33)
 	return bloom.Row(
 		bloom.Fill(s.bar),

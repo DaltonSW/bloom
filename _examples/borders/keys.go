@@ -6,8 +6,8 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, which go on the outermost node, so
-// they work wherever the pointer is.
+// keys are the app's own bindings. They go on the outermost node, so they
+// work wherever the pointer is.
 type keys struct {
 	Quit, Pause key.Binding
 }
@@ -19,5 +19,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

@@ -11,11 +11,11 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The frames are steep snapshots, stored in testdata. To rewrite them, run
+// the tests with UPDATE_SNAPSHOTS=true.
 
-// The palette open on its first page, with a page of themes and a mode, in
-// each shape, wide and narrow.
+// TestFrames checks the palette open on its first page, with a page of
+// themes and a mode, in each shape, wide and narrow.
 func TestFrames(t *testing.T) {
 	t.Parallel()
 
@@ -37,9 +37,9 @@ func TestFrames(t *testing.T) {
 	}
 }
 
-// The palette's states, in a dialog: a query with matches lit and one
-// that can't run, a page with its current choice checked, a load on its
-// way, and none matching.
+// TestStateFrames checks the palette's states in a dialog: a query with its
+// matches highlighted and a command that can't run, a page with its current
+// choice checked, a load in progress, loaded commands, and no matches.
 func TestStateFrames(t *testing.T) {
 	t.Parallel()
 

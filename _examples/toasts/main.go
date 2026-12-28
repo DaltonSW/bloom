@@ -2,22 +2,24 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command toasts is a tour of the toast petal: toasts in each tone, stacked
-// in a corner, the newest nearest the edge, each sliding in and counting
-// down with a bar that pauses while the pointer is over the stack. Deleting
-// a file says so with an Undo, whose key works wherever the focus is; a
-// release publishes behind a spinner that settles into how it went; and a
+// Command toasts is a tour of the toast petal, which stacks short messages
+// in a corner of the screen, with the newest nearest the edge.
+//
+// There is a toast in each tone. Each one slides in and counts down with a
+// bar, which pauses while the pointer is over the stack. Deleting a file
+// shows a toast with an Undo action, whose key works wherever the focus is.
+// Publishing a release shows a spinner, which is replaced by the result. A
 // connection that keeps dropping counts up on one toast, rather than
 // stacking more.
 //
-// alt+t moves the focus to the toasts, to act on them with the keyboard:
-// the arrows move between them, enter acts, x dismisses, and esc goes back.
-// v changes how they're drawn, as cards, beside a bar, or as pills, and c
-// moves them to another corner.
+// alt+t moves the focus to the toasts, to act on them with the keyboard. The
+// arrows move between them, enter runs a toast's action, x dismisses, and
+// esc goes back. v changes how toasts are drawn: as cards, beside a bar, or
+// as pills. c moves them to another corner.
 //
 // Keys: 1-4 show a toast in each tone, d deletes a file, u undoes it, p
-// publishes, l drops the connection, v and c change the look and the
-// corner, m the motion, and q or ctrl+c quits.
+// publishes, l drops the connection, v and c change the look and the corner,
+// m changes the motion, and q or ctrl+c quits.
 package main
 
 import (
@@ -67,7 +69,7 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// corners are where the stack goes, in turn.
+// corners are the places the stack can go. c cycles through them.
 var corners = []struct {
 	name string
 	x, y bloom.Align
@@ -91,8 +93,8 @@ type model struct {
 	bar     *help.Bar
 
 	files    []string
-	trash    []string // deleted, newest last, for undo
-	releases int      // releases published, so every other one fails
+	trash    []string // deleted files, newest last, for undo
+	releases int      // how many releases were tried, because every other one fails
 }
 
 func newModel() *model {
@@ -119,7 +121,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(append(cmds, cmd)...)
 }
 
-// del moves the first file to the trash, with an Undo on its toast.
+// del moves the first file to the trash, and shows a toast with an
+// Undo action.
 func (m *model) del() tea.Cmd {
 	if len(m.files) == 0 {
 		return m.toasts.Show(toast.Warning("Nothing left to delete").Detail("u brings the last file back"))
@@ -132,7 +135,7 @@ func (m *model) del() tea.Cmd {
 		Action("Undo", m.keys.Undo, m.undo))
 }
 
-// undo brings the file deleted last back.
+// undo restores the file that was deleted last.
 func (m *model) undo() tea.Cmd {
 	if len(m.trash) == 0 {
 		return nil
@@ -143,8 +146,8 @@ func (m *model) undo() tea.Cmd {
 	return m.toasts.Show(toast.Success("Restored " + f))
 }
 
-// publish publishes a release behind a spinner, which settles as it goes:
-// every other one fails.
+// publish publishes a release behind a spinner, which is replaced by the
+// result. Every other release fails.
 func (m *model) publish() tea.Cmd {
 	m.releases++
 	n := m.releases
@@ -159,7 +162,8 @@ func (m *model) publish() tea.Cmd {
 	})
 }
 
-// drop drops the connection: the toast counts up as it does again.
+// drop drops the connection. If its toast is still showing, the toast counts
+// up instead of a new one being added.
 func (m *model) drop() tea.Cmd {
 	return m.toasts.Show(toast.Error("Connection lost").Detail("retrying in 5s"))
 }
@@ -177,8 +181,8 @@ func (m *model) cycleCorner() tea.Cmd {
 	return m.toasts.Show(toast.Of(style.Secondary, "Stacked "+c.name))
 }
 
-// cycleMotion steps the program's motion down, from full to reduced to
-// off, and back to full.
+// cycleMotion steps the program's motion down from full to reduced to off,
+// then back to full.
 func (m *model) cycleMotion() tea.Cmd {
 	m.motion = (m.motion + 1) % (anim.Off + 1)
 	anim.SetMotion(m.motion)

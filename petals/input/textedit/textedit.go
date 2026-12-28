@@ -2,32 +2,37 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package textedit is the editing behind every text-entry petal: the keys
-// that move a caret and change a [bloom.Buffer], typing, undo and redo,
-// cutting and pasting, and what text is let in. It draws nothing. The
-// petal draws the buffer with a [bloom.Viewport] given the model's
-// [Model.Caret], and bloom does what the mouse does with it: placing the
-// caret, selecting, and copying.
+// Package textedit is the text editing that every text-entry petal shares.
+// It handles the keys that move a caret and change a [bloom.Buffer], along
+// with typing, undo and redo, and cutting and pasting. It also controls what
+// text can be entered.
+//
+// The package draws nothing. The petal draws the buffer with a
+// [bloom.Viewport], and gives the viewport the model's [Model.Caret]. Bloom
+// then handles the mouse: it places the caret, selects text, and copies it.
 //
 //	ed := textedit.New().Limit(40).Restrict(unicode.IsDigit)
 //	vp := bloom.Viewport(ed.Buffer()).Caret(ed.Caret())
 //
-// Positions are a line and a byte offset into it, always on a grapheme
-// boundary, so a caret never lands inside an emoji or a combining mark.
+// A position is a line and a byte offset into that line. It's always on a
+// grapheme boundary, so a caret never lands inside an emoji or before a
+// combining mark.
 //
 // # Text let in
 //
-// Everything put in, typed, pasted or set, is cleaned first: escape
-// sequences and control characters are dropped, and a single-line model
-// turns a tab into a space and a run of line breaks into one, dropping
-// those at either end, so a pasted line that ends in a newline goes in as
-// the line. [Model.Restrict] then drops the characters it doesn't allow,
-// [Model.Limit] cuts what doesn't fit, and [Model.Accept] turns away an edit
-// that would leave a value it doesn't accept.
+// All text put in is cleaned first, whether it's typed, pasted or set by the
+// program. Escape sequences and control characters are dropped. A
+// single-line model also turns each tab into a space, and each run of line
+// breaks into one space. It drops line breaks at either end, so pasting a
+// line that ends in a newline puts in only the line.
+//
+// [Model.Restrict] then drops the characters it doesn't allow, and
+// [Model.Limit] cuts what doesn't fit. [Model.Accept] rejects an edit that
+// would leave a value it doesn't accept.
 //
 // # Keys
 //
-// The keys are bound by ID, for [key.Map] to rebind them:
+// The keys are bound by ID, so that a [key.Map] can rebind them:
 //
 //	textedit.left                  left, ctrl+b
 //	textedit.right                 right, ctrl+f
@@ -62,9 +67,9 @@
 //	textedit.cut                   ctrl+x (with a selection)
 //	textedit.paste                 ctrl+v
 //
-// [Model.Handlers] are the bindings for a petal's node, for bloom's
-// Root.Update to route to, and [Model.HandleKey] handles them for a program
-// that routes keys itself.
+// [Model.Handlers] returns the bindings for a petal's node, which bloom's
+// Root.Update routes keys to. A program that routes keys itself calls
+// [Model.HandleKey] instead.
 //
 // [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
 package textedit
@@ -79,16 +84,18 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Pos is a place in the text: a line, and a byte offset into that line.
+// Pos is a position in the text: a line, and a byte offset into that line.
 type Pos = bloom.Pos
 
-// Range is a run of text from its Anchor to its Head, the caret.
+// Range is a stretch of text from its Anchor to its Head. The caret is at
+// the Head.
 type Range = bloom.Range
 
-// undoLimit is how many edits Undo can go back.
+// undoLimit is how many edits can be undone.
 const undoLimit = 200
 
-// edit is a kind of change, for grouping changes into one undo step.
+// edit is a kind of change. Changes of the same kind can be grouped into one
+// undo step.
 type edit uint8
 
 const (
@@ -97,46 +104,48 @@ const (
 	editDelete
 )
 
-// step is the text with its caret, as undo puts it back.
+// step is the text and the selection that undo and redo restore.
 type step struct {
 	text bloom.Snapshot
 	sel  Range
 }
 
-// Rows moves a caret by the rows the text is laid out in, such as the
-// [bloom.ViewportView] of the viewport a text area draws its text in,
-// whose lines wrap. Without one, a line is a row, a character to a cell.
+// Rows moves a caret by the rows the text is drawn in. A line that wraps
+// takes several rows. A text area can use the [bloom.ViewportView] of the
+// viewport it draws its text in. Without a Rows, each line counts as one
+// row.
 type Rows interface {
-	// MoveRows moves sel's Head n rows down, or up, to column of the row.
+	// MoveRows returns sel with its Head moved n rows down, or up if n is
+	// negative, to the given column of that row.
 	MoveRows(sel Range, n, column int) Range
-	// Column is the column of its row sel's Head is drawn at.
+	// Column returns the column that sel's Head is drawn at in its row.
 	Column(sel Range) int
 }
 
-// Model is text being edited. Make one with [New]. Its zero value is not
+// Model is text being edited. Make one with [New]. The zero value isn't
 // ready to use.
 type Model struct {
 	buf       *bloom.Buffer
 	sel       Range // the caret is its Head
 	multiline bool
-	limit     int // most graphemes the text may hold; 0 for no limit
+	limit     int // the most graphemes the text can hold, or 0 for no limit
 	allow     func(r rune) bool
 	accept    func(value string) bool
 	keys      KeyMap
-	goal      int  // the column up and down keep to; -1 for the caret's
-	rows      Rows // what moves by rows; nil for a line a row
-	page      int  // rows a page moves; 0 for the default
+	goal      int  // the column that up and down keep to, or -1 to use the caret's
+	rows      Rows // moves the caret by rows, or nil if each line is a row
+	page      int  // how many rows a page moves, or 0 for the default
 
 	undo, redo []step
-	last       edit // the kind of the last change, while it can be grouped
+	last       edit // the kind of the last change, or editNone once it can't be grouped with
 	version    uint64
 
 	onCut   func(text string) tea.Cmd
 	onPaste func() tea.Cmd
-	pasting bool // a paste asked for the clipboard, and waits for it
+	pasting bool // the paste key asked for the clipboard, which hasn't arrived yet
 
-	// count is Count, as of the buffer's revision countRev, so a counter
-	// drawn every frame doesn't walk the text each time.
+	// count caches the result of Count for the buffer's revision countRev. A
+	// counter drawn every frame then doesn't walk the text each time.
 	count    int
 	countRev uint64
 	counted  bool
@@ -148,14 +157,16 @@ func New() *Model {
 		buf: &bloom.Buffer{}, keys: DefaultKeyMap(), goal: -1,
 		onCut: tea.SetClipboard, onPaste: readClipboard,
 	}
-	// Empty text is one empty line, as it is once edited, rather than none:
-	// a viewport draws a gutter, such as a line's number, beside it.
+	// Start with one empty line rather than no lines, as when the text is
+	// edited to be empty. A viewport then draws a gutter beside the line, for
+	// example with its number.
 	m.buf.SetLines("")
 	return m
 }
 
-// Multiline lets the text hold more than one line, and turns on the keys
-// that move between lines. Turning it off joins the lines with spaces.
+// Multiline sets whether the text can hold more than one line, and whether
+// the keys that move between lines work. Turning it off joins the lines with
+// spaces.
 func (m *Model) Multiline(on bool) *Model {
 	m.multiline = on
 	if !on && m.buf.Len() > 1 {
@@ -166,26 +177,29 @@ func (m *Model) Multiline(on bool) *Model {
 	return m
 }
 
-// IsMultiline reports whether the text may hold more than one line.
+// IsMultiline reports whether the text can hold more than one line.
 func (m *Model) IsMultiline() bool { return m.multiline }
 
-// Limit caps the text at n graphemes, cutting what is put in to fit. Zero,
-// the default, is no limit.
+// Limit caps the text at n graphemes. Text put in is cut to fit. Zero, the
+// default, means no limit.
 func (m *Model) Limit(n int) *Model { m.limit = max(n, 0); return m }
 
 // MaxLen returns the limit set with [Model.Limit], or 0 for none.
 func (m *Model) MaxLen() int { return m.limit }
 
-// Restrict lets in only the characters fn allows, such as
-// [unicode.IsDigit] for a number: the others are dropped from what is typed
-// or pasted, so "1-800" pastes as "1800". Nil, the default, allows all.
+// Restrict lets in only the characters that fn allows, for example
+// [unicode.IsDigit] for a number. Other characters are dropped from what's
+// typed or pasted, so pasting "1-800" puts in "1800". Nil, the default,
+// allows every character.
 func (m *Model) Restrict(fn func(r rune) bool) *Model { m.allow = fn; return m }
 
-// Accept turns away an edit that would leave a value fn doesn't accept, as
-// though the key wasn't pressed. It sees every value along the way, so it
-// must accept the start of any value it accepts whole: a regular
-// expression such as `^\d{0,3}(\.\d{0,2})?$`, not `^\d{1,3}\.\d{2}$`. Nil,
-// the default, accepts all. Values set by the program are not checked.
+// Accept rejects any edit that would leave a value fn doesn't accept, as
+// though the key hadn't been pressed. Values set by the program aren't
+// checked. Nil, the default, accepts every value.
+//
+// fn sees every value along the way, so it must also accept the beginnings
+// of the values it's meant for. With regular expressions, use one such as
+// `^\d{0,3}(\.\d{0,2})?$`, not `^\d{1,3}\.\d{2}$`.
 func (m *Model) Accept(fn func(value string) bool) *Model { m.accept = fn; return m }
 
 // KeyMap replaces the keys the model handles.
@@ -194,33 +208,39 @@ func (m *Model) KeyMap(k KeyMap) *Model { m.keys = k; return m }
 // Keys returns the keys the model handles.
 func (m *Model) Keys() KeyMap { return m.keys }
 
-// OnCut sets what cutting does with the text it takes. The default sets
-// the terminal's clipboard with OSC 52. Copying is bloom's: Root.CopySelection
-// copies the model's selection, as it does any other.
+// OnCut sets what cutting does with the text it takes out. The default puts
+// it on the terminal's clipboard with OSC 52. Bloom handles copying:
+// Root.CopySelection copies the model's selection like any other.
 func (m *Model) OnCut(fn func(text string) tea.Cmd) *Model { m.onCut = fn; return m }
 
-// OnPaste sets what the paste key does to fetch the clipboard: a command
-// whose message is a [tea.ClipboardMsg] or a [tea.PasteMsg], for
-// [Model.Update]. The default reads the terminal's clipboard with OSC 52,
-// which not every terminal answers; a program with its own clipboard access
-// can use it instead. Nil turns the paste key off. Text the terminal pastes
-// itself, as with ctrl+shift+v, comes as a [tea.PasteMsg] whatever the keys.
+// OnPaste sets how the paste key fetches the clipboard. fn returns a command
+// whose message is a [tea.ClipboardMsg] or a [tea.PasteMsg], and
+// [Model.Update] handles that message. Nil turns the paste key off.
+//
+// The default reads the terminal's clipboard with OSC 52, which some
+// terminals don't answer. A program that can read the clipboard another way
+// can do so here. Text that the terminal pastes itself, for example with
+// ctrl+shift+v, arrives as a [tea.PasteMsg] and doesn't depend on the paste
+// key.
 func (m *Model) OnPaste(fn func() tea.Cmd) *Model { m.onPaste = fn; return m }
 
-// SetRows sets what moves the caret up and down by rows, such as the view
-// of the viewport the text was last drawn in. Nil moves a line at a time.
+// SetRows sets what moves the caret up and down by rows. Usually that's the
+// view of the viewport that the text was last drawn in. With nil, the caret
+// moves a line at a time.
 func (m *Model) SetRows(r Rows) *Model { m.rows = r; return m }
 
-// Buffer returns the text, for a viewport to show. Change it through the
-// model, so the caret and undo follow.
+// Buffer returns the text, for a viewport to show. Change the text only
+// through the model, so that the caret and the undo history stay in step
+// with it.
 func (m *Model) Buffer() *bloom.Buffer { return m.buf }
 
-// Caret returns the model's own range, for bloom to draw and the mouse to
-// set, as [bloom.ViewportNode.Caret] takes it.
+// Caret returns a pointer to the model's own selection, to pass to
+// [bloom.ViewportNode.Caret]. Bloom draws the caret from it, and the mouse
+// changes it.
 func (m *Model) Caret() *Range { return &m.sel }
 
-// Version changes each time the text does, so an owner can tell whether a
-// message changed it.
+// Version returns a number that changes each time the text does. Compare it
+// before and after a message to tell whether the message changed the text.
 func (m *Model) Version() uint64 { return m.version }
 
 // Value returns the text, its lines joined with "\n".
@@ -230,7 +250,8 @@ func (m *Model) Value() string { return m.buf.String() }
 func (m *Model) Empty() bool { return m.buf.Len() <= 1 && m.buf.Text(0) == "" }
 
 // SetValue replaces the text and puts the caret at its end, as an edit that
-// can be undone. It is cleaned and cut to the limit, but not restricted.
+// can be undone. The new text is cleaned and cut to the limit, but isn't
+// checked by [Model.Restrict] or [Model.Accept].
 func (m *Model) SetValue(s string) *Model {
 	if s == m.Value() {
 		return m
@@ -240,7 +261,8 @@ func (m *Model) SetValue(s string) *Model {
 	return m
 }
 
-// Reset replaces the text, puts the caret at its end, and forgets undo.
+// Reset replaces the text, puts the caret at its end, and clears the undo
+// history.
 func (m *Model) Reset(s string) *Model {
 	m.set(s)
 	m.undo, m.redo, m.last = nil, nil, editNone
@@ -248,8 +270,8 @@ func (m *Model) Reset(s string) *Model {
 }
 
 func (m *Model) set(s string) {
-	// Each line as it is: SetContent would take a newline at the end as
-	// ending the last line, as a log's, rather than starting another.
+	// Set each line separately. SetContent treats a newline at the end as the
+	// end of the last line, as in a log, and wouldn't start another line.
 	m.buf.SetLines(strings.Split(m.capped(m.clean(s), 0), "\n")...)
 	end := m.buf.End()
 	m.sel = Range{Anchor: end, Head: end}
@@ -257,14 +279,14 @@ func (m *Model) set(s string) {
 	m.changed()
 }
 
-// Len returns how many lines there are, always at least one.
+// Len returns how many lines there are. It's always at least one.
 func (m *Model) Len() int { return max(m.buf.Len(), 1) }
 
 // Line returns line i.
 func (m *Model) Line(i int) string { return m.buf.Text(i) }
 
-// Count returns how many graphemes the text holds, as [Model.Limit] counts
-// them.
+// Count returns how many graphemes the text holds, which is what
+// [Model.Limit] limits.
 func (m *Model) Count() int {
 	if rev := m.buf.Rev(); !m.counted || m.countRev != rev {
 		m.count, m.countRev, m.counted = graphemes(m.Value()), rev, true
@@ -272,7 +294,7 @@ func (m *Model) Count() int {
 	return m.count
 }
 
-// Cursor returns where the caret is.
+// Cursor returns the caret's position.
 func (m *Model) Cursor() Pos { return m.sel.Head }
 
 // AtEnd reports whether the caret is at the end of the text, with nothing
@@ -282,13 +304,13 @@ func (m *Model) AtEnd() bool { return m.sel.Empty() && m.sel.Head == m.buf.End()
 // Range returns the selection, with the caret at its Head.
 func (m *Model) Range() Range { return m.sel }
 
-// Selection returns the start and end of the selection, in order, and
-// whether anything is selected.
+// Selection returns the start and the end of the selection, with the start
+// first in the text. ok reports whether anything is selected.
 func (m *Model) Selection() (start, end Pos, ok bool) {
 	return m.sel.From(), m.sel.To(), !m.sel.Empty()
 }
 
-// SelectedText returns the selected text, or "".
+// SelectedText returns the selected text, or "" if nothing is selected.
 func (m *Model) SelectedText() string {
 	if m.sel.Empty() {
 		return ""
@@ -296,22 +318,22 @@ func (m *Model) SelectedText() string {
 	return m.buf.TextIn(m.sel.From(), m.sel.To())
 }
 
-// SetRange sets the selection, such as from the mouse, clamped to the
-// text.
+// SetRange sets the selection, for example from the mouse. It's clamped to
+// the text.
 func (m *Model) SetRange(r Range) {
 	m.goal, m.last = -1, editNone
 	m.sel = m.clampRange(r)
 }
 
-// SetCursor moves the caret to p, which is moved to the nearest grapheme
-// boundary. With extend, the selection runs from where it started to p;
-// otherwise nothing is selected.
+// SetCursor moves the caret to p, or to the grapheme boundary before p if p
+// is inside a grapheme. With extend, the selection runs from where it
+// started to p. Otherwise nothing is selected.
 func (m *Model) SetCursor(p Pos, extend bool) {
 	m.moveTo(Range{Anchor: m.sel.Anchor, Head: m.clamp(p)}, extend)
 	m.goal = -1
 }
 
-// Select selects from a to b, leaving the caret at b.
+// Select selects the text from a to b, and leaves the caret at b.
 func (m *Model) Select(a, b Pos) {
 	m.sel = Range{Anchor: m.clamp(a), Head: m.clamp(b)}
 	m.goal, m.last = -1, editNone
@@ -320,27 +342,29 @@ func (m *Model) Select(a, b Pos) {
 // SelectAll selects all the text.
 func (m *Model) SelectAll() { m.Select(Pos{}, m.buf.End()) }
 
-// ClearSelection keeps the caret where it is and selects nothing.
+// ClearSelection clears the selection and keeps the caret where it is.
 func (m *Model) ClearSelection() { m.sel = m.sel.Collapse() }
 
-// Insert puts s at the caret, in place of the selection, as typing does:
-// cleaned, restricted, cut to the limit, and turned away if not accepted.
-// It reports whether the text changed.
+// Insert puts s at the caret, as typing does, and replaces the selection. s
+// is cleaned, restricted, and cut to the limit. The edit is rejected if
+// [Model.Accept] doesn't accept the result. Insert reports whether the text
+// changed.
 func (m *Model) Insert(s string) bool {
-	// Nothing left to insert changes nothing: a rejected letter typed over
-	// a selection leaves it, as deleting is the delete keys'.
+	// If nothing is left to insert, change nothing. A rejected letter typed
+	// over a selection then keeps the selected text. Only the delete keys
+	// delete it.
 	s = m.restrict(m.clean(s))
 	if s == "" {
 		return false
 	}
-	if m.limit > 0 { // counting takes as long as the text, so only with a limit
+	if m.limit > 0 { // counting walks the whole text, so do it only with a limit
 		s = m.capped(s, graphemes(m.Value())-graphemes(m.SelectedText()))
 		if s == "" {
 			return false
 		}
 	}
-	// Typing a character at a time is one step until a space, and a word,
-	// a paste, or a replaced selection is a step of its own.
+	// Characters typed one at a time form one undo step, up to a space. A
+	// space, a paste, or a replaced selection is a step of its own.
 	kind := editType
 	if strings.ContainsAny(s, " \n") || !m.sel.Empty() || nextBoundary(s, 0) < len(s) {
 		kind = editNone
@@ -348,9 +372,9 @@ func (m *Model) Insert(s string) bool {
 	return m.edit(m.sel.From(), m.sel.To(), s, kind)
 }
 
-// Replace puts s in place of the text from from to to, as an edit that can
-// be undone, keeping the selection on the text it was on. It is cleaned,
-// but not restricted, limited, or checked.
+// Replace puts s in place of the text between from and to, as an edit that
+// can be undone. The selection stays on the text it was on. s is cleaned,
+// but it isn't restricted, cut to the limit, or checked by [Model.Accept].
 func (m *Model) Replace(from, to Pos, s string) {
 	m.save(editNone)
 	sel := m.sel
@@ -360,7 +384,7 @@ func (m *Model) Replace(from, to Pos, s string) {
 	m.changed()
 }
 
-// Delete removes the selection, reporting whether it did.
+// Delete deletes the selected text, and reports whether the text changed.
 func (m *Model) Delete() bool {
 	if m.sel.Empty() {
 		return false
@@ -368,9 +392,9 @@ func (m *Model) Delete() bool {
 	return m.edit(m.sel.From(), m.sel.To(), "", editNone)
 }
 
-// DeleteMotion removes the text between the caret and where motion would
-// move it, or the selection when there is one, reporting whether the text
-// changed.
+// DeleteMotion deletes the selected text, or if nothing is selected, the
+// text between the caret and where motion would move it. It reports whether
+// the text changed.
 func (m *Model) DeleteMotion(motion Motion) bool {
 	if !m.sel.Empty() {
 		return m.Delete()
@@ -378,8 +402,8 @@ func (m *Model) DeleteMotion(motion Motion) bool {
 	return m.deleteTo(m.target(motion).Head)
 }
 
-// deleteTo deletes the selection, when there is one, or else from the
-// caret to p.
+// deleteTo deletes the selected text, or if nothing is selected, the text
+// between the caret and p.
 func (m *Model) deleteTo(p Pos) bool {
 	if !m.sel.Empty() {
 		return m.Delete()
@@ -395,8 +419,9 @@ func (m *Model) deleteTo(p Pos) bool {
 }
 
 // Move moves the caret by motion. With extend, the selection grows or
-// shrinks with it; otherwise a selection collapses to the side moved
-// toward, as editors do for left and right.
+// shrinks to follow the caret. Without it, the selection is cleared. Moving
+// [Left] or [Right] then puts the caret at that end of the old selection, as
+// most editors do.
 func (m *Model) Move(motion Motion, extend bool) {
 	if !motion.vertical() {
 		m.goal = -1
@@ -412,7 +437,7 @@ func (m *Model) Move(motion Motion, extend bool) {
 	m.moveTo(m.target(motion), extend)
 }
 
-// Undo goes back an edit, reporting whether there was one.
+// Undo undoes the last edit, and reports whether there was one.
 func (m *Model) Undo() bool {
 	if len(m.undo) == 0 {
 		return false
@@ -423,7 +448,7 @@ func (m *Model) Undo() bool {
 	return true
 }
 
-// Redo goes forward an edit undone, reporting whether there was one.
+// Redo restores the last edit undone, and reports whether there was one.
 func (m *Model) Redo() bool {
 	if len(m.redo) == 0 {
 		return false
@@ -434,15 +459,14 @@ func (m *Model) Redo() bool {
 	return true
 }
 
-// CanUndo reports whether there is an edit to undo, and CanRedo one to
-// redo.
+// CanUndo reports whether there is an edit to undo.
 func (m *Model) CanUndo() bool { return len(m.undo) > 0 }
 
-// CanRedo reports whether there is an edit undone to redo.
+// CanRedo reports whether there is an undone edit to redo.
 func (m *Model) CanRedo() bool { return len(m.redo) > 0 }
 
-// Cut takes the selection out, and returns the command that puts it on
-// the clipboard, or nil when nothing is selected.
+// Cut deletes the selected text and returns the command that puts it on the
+// clipboard. It returns nil if nothing is selected.
 func (m *Model) Cut() tea.Cmd {
 	text := m.SelectedText()
 	if text == "" || m.onCut == nil || !m.Delete() {
@@ -451,7 +475,8 @@ func (m *Model) Cut() tea.Cmd {
 	return m.onCut(text)
 }
 
-// moveTo puts the caret at to's Head, keeping to's Anchor with extend.
+// moveTo sets the selection to to. Without extend, it only puts the caret at
+// to's Head.
 func (m *Model) moveTo(to Range, extend bool) {
 	if !extend {
 		to = to.Collapse()
@@ -462,8 +487,9 @@ func (m *Model) moveTo(to Range, extend bool) {
 
 func (m *Model) changed() { m.version++ }
 
-// edit puts s in place of the text from start to end, as a change of kind,
-// leaving the caret after it, unless the value it leaves isn't accepted.
+// edit replaces the text from start to end with s, as a change of the given
+// kind, and leaves the caret after s. If the result isn't accepted, it
+// changes nothing and returns false.
 func (m *Model) edit(start, end Pos, s string, kind edit) bool {
 	if m.accept != nil {
 		v := m.Value()
@@ -480,8 +506,8 @@ func (m *Model) edit(start, end Pos, s string, kind edit) bool {
 	return true
 }
 
-// save keeps the text for undo before a change of kind, unless it carries
-// on the last change of the same kind.
+// save adds the text to the undo history before a change of the given kind.
+// It does nothing if the change continues the last change, of the same kind.
 func (m *Model) save(kind edit) {
 	if kind != editNone && kind == m.last {
 		return
@@ -503,9 +529,10 @@ func (m *Model) restore(s step) {
 	m.changed()
 }
 
-// clean drops escape sequences and control characters from s, and turns
-// its line ends into newlines, or for a single-line model, turns tabs into
-// spaces and runs of line breaks into one, dropping those at either end.
+// clean drops escape sequences and control characters from s. For a
+// multiline model, it turns every line ending into "\n". For a single-line
+// model, it turns each tab and each run of line breaks into a space, and
+// drops line breaks at either end.
 func (m *Model) clean(s string) string {
 	if s == "" {
 		return s
@@ -520,7 +547,7 @@ func (m *Model) clean(s string) string {
 	}
 	var b strings.Builder
 	b.Grow(len(s))
-	breaks := false // a line break is waiting, for a single-line model
+	breaks := false // in a single-line model, a line break was read but not yet written
 	for _, r := range s {
 		switch {
 		case r == '\n' && m.multiline, r == '\t' && m.multiline:
@@ -541,8 +568,8 @@ func (m *Model) clean(s string) string {
 	return b.String()
 }
 
-// restrict drops the characters of s that aren't allowed. Line breaks of a
-// multiline model are always allowed.
+// restrict drops the characters of s that [Model.Restrict] doesn't allow.
+// Line breaks in a multiline model are always allowed.
 func (m *Model) restrict(s string) string {
 	if m.allow == nil {
 		return s
@@ -555,8 +582,8 @@ func (m *Model) restrict(s string) string {
 	}, s)
 }
 
-// capped cuts s so that the text, holding have graphemes without it, stays
-// within the limit.
+// capped cuts s to what the limit leaves room for. have is how many
+// graphemes the rest of the text holds.
 func (m *Model) capped(s string, have int) string {
 	if m.limit == 0 {
 		return s
@@ -571,13 +598,13 @@ func (m *Model) capped(s string, have int) string {
 		n++
 	}
 	if i < len(s) {
-		// A copy, so a long paste cut short isn't kept whole behind it.
+		// Copy, so that a long paste cut short doesn't stay in memory whole.
 		return strings.Clone(s[:i])
 	}
 	return s
 }
 
-// clamp keeps p inside the text, on a grapheme boundary.
+// clamp moves p inside the text, onto a grapheme boundary.
 func (m *Model) clamp(p Pos) Pos {
 	p = m.buf.Clamp(p)
 	line := m.Line(p.Line)
@@ -607,7 +634,7 @@ func graphemes(s string) int {
 	return n
 }
 
-// nextBoundary returns the grapheme boundary after byte i of s.
+// nextBoundary returns the first grapheme boundary after byte i of s.
 func nextBoundary(s string, i int) int {
 	if i >= len(s) {
 		return len(s)
@@ -616,17 +643,18 @@ func nextBoundary(s string, i int) int {
 	return i + max(len(g), 1)
 }
 
-// readClipboard asks the terminal for its clipboard, with OSC 52.
+// readClipboard asks the terminal for its clipboard with OSC 52.
 func readClipboard() tea.Cmd { return tea.ReadClipboard }
 
-// Column returns how many cells into its line p is, a tab counted as one,
-// as up and down keep to without [Model.SetRows].
+// Column returns how many cells p is from the start of its line, counting a
+// tab as one cell. Up and down keep to this column when there's no
+// [Model.SetRows].
 func (m *Model) Column(p Pos) int {
 	p = m.clamp(p)
 	return cellWidth(m.Line(p.Line)[:p.Col])
 }
 
-// cellWidth returns how many cells s takes, with a tab as one cell.
+// cellWidth returns how many cells s takes, counting a tab as one cell.
 func cellWidth(s string) int {
 	return ansi.StringWidth(s) + strings.Count(s, "\t")
 }

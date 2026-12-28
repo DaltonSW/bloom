@@ -12,8 +12,8 @@ import (
 	"bloomfx.dev/bloom/canvas"
 )
 
-// burstGlyphs are what a particle twinkles through, and burstFaded what it
-// shrinks to as it fades.
+// burstGlyphs are the glyphs a particle is drawn with. It twinkles through
+// all but the last, burstFaded, which it shrinks to as it fades.
 var burstGlyphs = [...]string{"•", "*", "✦", "·"}
 
 const burstFaded = "·"
@@ -35,20 +35,23 @@ const (
 	burstTwinkles = 10   // how many times a particle changes glyph over a burst.
 )
 
-// Burst is a one-shot burst of confetti, such as for a success: particles
-// fly out from a point, mostly upward, fall under gravity, twinkle, and fade.
-// t is the burst's age, from 0 to 1; nothing is drawn at 1.
+// Burst is a one-shot burst of confetti, for example to mark a success.
+// Particles fly out from a point, mostly upward, then fall under gravity,
+// twinkle, and fade. t is the burst's age, from 0 to 1. Nothing is drawn
+// at 1.
 //
-// Particles are placed from Seed, their index, and t alone, so a burst keeps
-// no state and is the same for the same Seed. They only change the glyph and
-// foreground of the single-width cells they land on, so a burst works on
-// a region of the frame, such as a layer's backdrop, or on a node's cells,
-// as in bloom.Transition(age, base, fx.Burst{...}). Only the cells of the
-// surface are drawn on, so a burst from a small node stays inside it.
+// A particle's position depends only on Seed, the particle's index, and t. A
+// burst therefore keeps no state, and is the same for the same Seed.
+//
+// Particles change only the glyph and foreground of the single-width cells
+// they land on. A burst therefore works on a region of the frame, such as a
+// layer's backdrop, and on a node's cells, as in
+// bloom.Transition(age, base, fx.Burst{...}). It draws only on the cells of
+// its surface, so a burst from a small node stays inside that node.
 type Burst struct {
 	// At is where the burst starts, in frame coordinates.
 	At image.Point
-	// Count is the number of particles; zero is 40.
+	// Count is the number of particles. Zero means 40.
 	Count int
 	// Seed varies the burst.
 	Seed uint32
@@ -67,9 +70,9 @@ func (e Burst) Apply(s *canvas.Surface, t float64) {
 	fade := max((t-burstFadeFrom)/(1-burstFadeFrom), 0)
 	twinkle := int(t * burstTwinkles)
 	for i := range n {
-		// Speed and angle are uniform: out to the sides and up, with some
-		// falling short of the horizon. Cells are half as wide as they are
-		// tall, so horizontal speed is doubled.
+		// Speed and angle are uniformly random. Particles go out to the sides
+		// and up, and a few start slightly below horizontal. Cells are half
+		// as wide as they are tall, so horizontal speed is doubled.
 		speed := 8 + 14*hash(i, 0, e.Seed)
 		angle := (hash(i, 1, e.Seed)*1.2 - 0.1) * math.Pi
 		sin, cos := math.Sincos(angle)

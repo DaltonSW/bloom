@@ -17,10 +17,11 @@ import (
 	"getsteep.dev/steep/reel"
 )
 
-// term is a program around a stack, for steep to drive through a terminal:
-// a field with the focus, the toasts over it, and a line at the bottom
-// saying whether their time stands still, whether the focus is in them,
-// and the last action run. A Root routes keys and the mouse.
+// term is a program that steep drives through a terminal, with a
+// [bloom.Root] that routes keys and the mouse. It has a field with the
+// focus, and the toasts over it. A line at the bottom shows whether the
+// toasts' time is paused, whether the focus is in them, and which action
+// ran last.
 type term struct {
 	ui    *bloom.Root
 	focus *bloom.Focus
@@ -64,8 +65,8 @@ func TestMouse(t *testing.T) {
 	h := steep.NewHarness(t, a, steep.WithWindowSize(60, 20), steep.WithTimeout(5*time.Second))
 	t.Cleanup(func() { h.QuitProgram() })
 
-	// The pointer over a toast stops the time, and shows its ×, whose
-	// click dismisses it.
+	// The pointer over a toast pauses the time and shows the toast's ×. A
+	// click on the × dismisses the toast.
 	h.SendProgram(showMsg{Info("Build cache warmed").Duration(time.Minute)})
 	h.Wait("Build cache warmed").Wait("paused=false")
 	h.Locate(reel.Contains("Build cache")).Hover()
@@ -84,12 +85,13 @@ func TestMouse(t *testing.T) {
 	h.Locate(reel.Contains("Undo")).LeftClick()
 	h.Wait("ran=undo").WaitNot("Moved a.txt")
 
-	// A click elsewhere gives the focus back.
+	// A click outside the toasts gives the focus back.
 	h.SendProgram(showMsg{Warning("Disk almost full")})
 	h.Wait("Disk almost full").Key("alt+t").Wait("in=true")
 	h.Locate(reel.Contains("field")).LeftClick()
 	h.Wait("in=false")
 }
 
-// showMsg shows a toast from the program, as the test can't touch it.
+// showMsg makes the program show a toast, because the test can't call the
+// stack directly while the program runs.
 type showMsg struct{ t Toast }

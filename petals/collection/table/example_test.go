@@ -16,7 +16,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
+// show draws c without its styles, and trims the spaces at the ends of its
 // lines.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
@@ -43,8 +43,8 @@ func fruits() []fruit {
 
 func grams(f fruit) string { return strconv.Itoa(f.Weight) + "g" }
 
-// Each column reads its value from a row; the header, cells and footer all
-// come from it.
+// Each column reads its value from a row, and defines its header, cells and
+// footer.
 func Example() {
 	t := table.New(
 		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
@@ -70,8 +70,8 @@ func Example() {
 	//   4 rows            368g
 }
 
-// A column sorts by its values, or as its comparison says; the header
-// marks the column sorted by.
+// A column sorts by its values, or by a comparison of its own. The header
+// marks the column the rows are sorted by.
 func ExampleModel_SortBy() {
 	t := table.New(
 		table.NewColumn("NAME", func(f fruit) string { return f.Name }).Sortable(),
@@ -90,7 +90,7 @@ func ExampleModel_SortBy() {
 	//   cherry        8g
 }
 
-// Where the columns don't fit, those that can collapse go first.
+// When the columns don't fit, those that can collapse are left out first.
 func ExampleColumn_Collapse() {
 	t := table.New(
 		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
@@ -107,8 +107,8 @@ func ExampleColumn_Collapse() {
 	//   lime       60g
 }
 
-// Rows in groups go under a heading for each, in the order the groups
-// first appear.
+// Each group of rows goes under a heading, in the order the groups first
+// appear.
 func ExampleModel_GroupBy() {
 	t := table.New(
 		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
@@ -128,7 +128,7 @@ func ExampleModel_GroupBy() {
 	//   lime       60g
 }
 
-// Rows open to show more than their columns have room for.
+// Rows can open to show more than their columns have room for.
 func ExampleModel_Detail() {
 	t := table.New(
 		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
@@ -150,8 +150,8 @@ func ExampleModel_Detail() {
 	//   ▸ lime       60g
 }
 
-// With a cell cursor, e edits the cell, and enter hands its new value to
-// the program, which stores it.
+// With a cell cursor, e edits the cell. Enter hands the new value to the
+// program, which stores it.
 func ExampleModel_Edit() {
 	rows := fruits()
 	t := table.New(
@@ -178,8 +178,8 @@ func ExampleModel_Edit() {
 	// red-green
 }
 
-// Without its own scrollbar, the table says where its rows are scrolled to,
-// for the program to show its own way.
+// With its own scrollbar hidden, the table reports where its rows are
+// scrolled to, so the program can show that its own way.
 func ExampleModel_Scrolled() {
 	t := table.New(
 		table.NewColumn("NAME", func(f fruit) string { return f.Name }),
@@ -195,9 +195,9 @@ func ExampleModel_Scrolled() {
 	// rows 3-4 of 4
 }
 
-// A program can draw the table its own way, from its parts: the table still
-// sorts, selects, scrolls and takes its keys, and each part's handlers make
-// it work under the mouse.
+// A program can draw the table its own way, from its parts. The table still
+// sorts, selects, scrolls and handles its keys. The handlers of each part
+// make it work with the mouse.
 func ExampleModel_Parts() {
 	t := table.New(
 		table.NewColumn("name", func(f fruit) string { return f.Name }).Sortable(),

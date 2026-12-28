@@ -14,8 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
-// lines.
+// show draws c without styles, and trims the spaces at the end of each line.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
 	for i, line := range lines {
@@ -24,7 +23,7 @@ func show(c bloom.Child, w, h int) string {
 	return strings.Join(lines, "\n")
 }
 
-// A collection of plain text, its cursor moved with the keys it binds.
+// This moves the cursor of a collection of plain text with one of its keys.
 func Example() {
 	fruits := collection.New(collection.Strings("apple", "banana", "cherry", "durian"))
 
@@ -58,7 +57,8 @@ func ExampleItems() {
 	//   Quit
 }
 
-// A filter shows the items that match, best first, and where they matched.
+// A filter shows the items that match, best first. Matches tells where each
+// one matched.
 func ExampleModel_Filter() {
 	files := collection.New(collection.Strings("config/fig.go", "config/cfg.go", "main.go"))
 	files.Filter("cfg")
@@ -71,8 +71,8 @@ func ExampleModel_Filter() {
 	// config/fig.go [0 3 5]
 }
 
-// Children make a tree, whose branches expand by key, and stay expanded as
-// the items are read again.
+// Items with children make a tree. Its branches are expanded by key, and
+// stay expanded when the items are read again.
 func ExampleItem_children() {
 	files := collection.Items{
 		{Key: "src", Text: "src", Children: collection.Items{
@@ -89,8 +89,8 @@ func ExampleItem_children() {
 	//     go.mod
 }
 
-// A multiple selection marks items with space, and a range with shift and
-// a move.
+// In a multiple selection, space marks an item, and shift with a move marks
+// a range.
 func ExampleModel_Selection() {
 	m := collection.New(collection.Strings("a", "b", "c", "d")).Selection(collection.SelectMultiple)
 	m.HandleKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
@@ -100,7 +100,7 @@ func ExampleModel_Selection() {
 	// Output: [a b c]
 }
 
-// Of makes a source of any values, and Render draws each row's content.
+// Of makes a source from any values, and Render draws each row's content.
 func ExampleOf() {
 	type user struct{ id, name, role string }
 	users := []user{{"1", "ada", "admin"}, {"2", "grace", "dev"}}

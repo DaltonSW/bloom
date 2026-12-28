@@ -13,18 +13,18 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// FileList is the files app: a click selects a file, and a double click
-// opens it in a notes window of its own.
+// FileList is the files app. A click selects a file, and a double click opens
+// it in its own notes window.
 type FileList struct {
 	st       theme.Styles
-	selected int // the file selected
+	selected int // the selected file, an index into names
 }
 
 // NewFileList returns the files app, with the first file selected.
 func NewFileList() *FileList { return &FileList{} }
 
-// SetStyles sets the styles the files app is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the files app is drawn with. The app keeps its
+// own copy, which a [theme.ChangeMsg] in Update replaces.
 func (f *FileList) SetStyles(st theme.Styles) *FileList {
 	f.st = st
 	return f

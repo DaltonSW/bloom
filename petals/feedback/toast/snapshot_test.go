@@ -15,12 +15,12 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To write them again,
+// run the tests with UPDATE_SNAPSHOTS=true.
 
-// gallery shows a toast of each kind on s: one with a second line that
-// wraps, an error counted up, one at work, and one with actions, its time
-// partly run out, the last with the focus, if focused is set.
+// gallery shows a toast of each kind on s: one whose second line wraps, an
+// error that's counted up, one that's loading, and one with actions. Some of
+// their time has run out. If focused is set, the last one has the focus.
 func gallery(s *Stack, c *clock, focused bool) *bloom.Root {
 	s.Max(0)
 	s.Show(Success("Deployed web-api to staging").Detail("v2.14.0 · 3 replicas healthy, 0 restarts"))
@@ -33,7 +33,7 @@ func gallery(s *Stack, c *clock, focused bool) *bloom.Root {
 	r := bloom.New(bloom.WithFocus(f))
 	s.Focus(f)
 	if focused {
-		r.Render(1, 1, s.Attach(nil)) // a frame for the focus to move in
+		r.Render(1, 1, s.Attach(nil)) // draw a frame for the focus to move in
 		s.Enter()
 	}
 	return r

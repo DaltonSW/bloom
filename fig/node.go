@@ -23,21 +23,26 @@ var standardData string
 
 var standard = sync.OnceValue(func() *Font { return Lazy("standard", standardData) })
 
-// Standard returns figlet's standard font, which a [TextNode] uses when given
-// none. It is the same font as fonts.Standard.
+// Standard returns figlet's standard font. A [TextNode] uses it when no
+// other font is set. It is the same *Font that fonts.Standard returns.
 func Standard() *Font { return standard() }
 
 // TextNode shows text in a FIGlet font, as a bloom node. Build one with
 // [Text]. It implements [bloom.Child] and [bloom.Measurer].
 //
-// A node whose glyphs do not move is drawn as one string, which bloom
-// parses once and does not draw again while it is unchanged. Once glyphs
-// move, with [TextNode.Each], [TextNode.Animate], [TextNode.OnGlyph], or a
-// [Morph], each glyph is drawn as a transparent [bloom.LayerNode] of its own,
-// over the ones before it, so that bloom's effects and layout animation work
-// on single glyphs. Where glyphs were smushed together, each glyph's layer
-// holds its own strokes, and the merged characters are shown only while the
-// glyphs that met there are at rest: glyphs moving apart never leave holes.
+// How the node is drawn depends on whether its glyphs move:
+//
+//   - If they do not, the whole text is drawn as one string. Bloom parses
+//     that string once, and does not draw it again while it is unchanged.
+//   - If they may move, each glyph is drawn as a transparent
+//     [bloom.LayerNode] of its own, over the glyphs before it. Bloom's
+//     effects and layout animation then work on single glyphs.
+//     [TextNode.Each], [TextNode.Animate], [TextNode.OnGlyph], and a
+//     changing [Morph] draw the text this way.
+//
+// Where glyphs were smushed together, each glyph's layer holds the glyph's
+// own strokes. The merged characters are shown only while all the glyphs
+// that met there are at rest, so glyphs that move apart never leave holes.
 type TextNode struct {
 	text     string
 	fonts    []*Font
@@ -63,98 +68,107 @@ type TextNode struct {
 	leave   []fx.Effect
 }
 
-// Text returns a node showing s, in figlet's standard font unless given
-// others with [TextNode.Font].
+// Text returns a node showing s. It uses figlet's standard font unless
+// [TextNode.Font] sets others.
 func Text(s string) TextNode { return TextNode{text: s, t: 1, spread: 0.5} }
 
-// String returns the text as it was given to [Text], not the figure drawn of
-// it, which [Figure.String] returns.
+// String returns the text that was given to [Text]. For the figure drawn
+// from the text, use [Figure.String].
 func (n TextNode) String() string { return n.text }
 
-// Font sets the fonts the text may be shown in. The first whose figure fits
-// the space the node is given is used, and [TextNode.Fallback] when none
-// fits, so a header can step down to smaller fonts as space runs short.
+// Font sets the fonts the text may be shown in, in order of preference. The
+// node uses the first font whose figure fits in the node's space, so a
+// header can step down to smaller fonts as space runs short. If none fits,
+// it shows [TextNode.Fallback].
 func (n TextNode) Font(chain ...*Font) TextNode { n.fonts = chain; return n }
 
-// Options sets how the text is laid out. With [TextNode.Wrap], its Width is
-// the node's width.
+// Options sets how the text is laid out. With [TextNode.Wrap], the node's
+// width replaces [Options.Width].
 func (n TextNode) Options(o Options) TextNode { n.opts = o; return n }
 
 // Paint sets how the text is colored.
 func (n TextNode) Paint(p Paint) TextNode { n.paint = p; return n }
 
 // Fallback sets what is shown when the text fits in none of the fonts. The
-// default is the text itself, on one line, cut off with "…" if it does not
-// fit.
+// default is the plain text on one line, cut off with "…" if it does
+// not fit.
 func (n TextNode) Fallback(c bloom.Child) TextNode { n.fallback = c; return n }
 
-// Wrap wraps the text onto more lines, at the node's width, as
-// [Options.Width] does, before stepping down to the next font. A font is
-// still skipped if the wrapped text is too tall.
+// Wrap wraps the text at the node's width, as [Options.Width] does. Each
+// font is tried with wrapped text before the next font is. A font is still
+// skipped if its wrapped text is too tall.
 func (n TextNode) Wrap() TextNode { n.wrap = true; return n }
 
-// ID sets the ID that [bloom.Frame.Rect] refers to the node by. It is also
-// what the IDs of its glyphs' layers are made from, which
-// [TextNode.Animate] needs: they are parts of id, as [bloom.ID.Sub] makes,
-// named by the glyph's character and its index from [TextNode.Key], such as
-// id.Sub("A0") for the first A by [ByOccurrence], so give no other node a
-// part of id.
+// ID sets the ID that [bloom.Frame.Rect] uses to refer to the node.
+// [TextNode.Animate] needs an ID.
+//
+// The IDs of the glyphs' layers are parts of id, as [bloom.ID.Sub] makes
+// them. Each part is named by the glyph's character followed by its number
+// from [TextNode.Key]. For example, id.Sub("A0") is the first A when
+// matching [ByOccurrence]. Do not give any other node a part of id.
 func (n TextNode) ID(id bloom.ID) TextNode { n.id = id; return n }
 
-// On adds mouse handlers to the node, made by package on.
+// On adds mouse handlers to the node. Package on makes the handlers.
 func (n TextNode) On(handlers ...on.Handler) TextNode {
 	n.handlers = append(slices.Clip(n.handlers), handlers...)
 	return n
 }
 
-// Each draws every glyph with effects applied for its own progress, as
-// [bloom.Transition] does a node, the glyphs starting one after another as t
-// runs from 0 to 1, as [TextNode.Spread] says. At t of 1, the text is drawn
-// whole again.
+// Each reveals the text glyph by glyph as t runs from 0 to 1. The glyphs
+// start one after another, as [TextNode.Spread] sets. Each glyph is drawn
+// with effects applied for its own progress, as [bloom.Transition] applies
+// them to a node. At a t of 1, the text is drawn whole again.
 func (n TextNode) Each(t float64, effects ...fx.Effect) TextNode {
 	n.each, n.t, n.effects = true, min(max(t, 0), 1), effects
 	return n
 }
 
-// Spread sets how much of [TextNode.Each]'s progress is spent starting the
-// glyphs, from 0, all at once, to 1, each in an instant, as [fx.Stagger]'s
-// Spread does, and the order they start in. Entering and leaving glyphs of a
-// [Morph] start the same way. The default is 0.5, in [Forward] order.
+// Spread sets how the glyphs of [TextNode.Each] are staggered, and the order
+// they start in. s is the share of the progress that is spent starting
+// glyphs, as in [fx.Stagger]. At 0 they all start at once. At 1 each glyph
+// finishes the instant it starts. The default is 0.5, in [Forward] order.
+//
+// Spread also staggers the glyphs that enter and leave a [Morph].
 func (n TextNode) Spread(s float64, order Order) TextNode {
 	n.spread, n.order = min(max(s, 0), 1), order
 	return n
 }
 
-// Animate glides each glyph to its new place when the text changes, with
-// bloom's layout animation, as [bloom.SlotNode.Animate] does a slot. It needs
-// an ID, and a retained [bloom.Root]. Which glyph is which is decided by
-// [TextNode.Key].
+// Animate glides each glyph to its new place when the text changes. It uses
+// bloom's layout animation, as [bloom.SlotNode.Animate] does for a slot. It
+// needs an ID set with [TextNode.ID] and a retained [bloom.Root].
+// [TextNode.Key] decides which glyph of the new text is the same as which
+// glyph of the old one.
 func (n TextNode) Animate(opts ...anim.Option) TextNode {
 	n.animate, n.anim = true, opts
 	return n
 }
 
-// MoveWith has [TextNode.Animate] move glyphs with effects, such as
-// [fx.Fly], rather than by gliding, as [bloom.SlotNode.MoveWith] does.
+// MoveWith makes [TextNode.Animate] move glyphs with effects, such as
+// [fx.Fly], instead of gliding them. It works as
+// [bloom.SlotNode.MoveWith] does.
 func (n TextNode) MoveWith(effects ...fx.Effect) TextNode { n.moves = effects; return n }
 
-// Key sets how glyphs of the text before and after a change are matched, for
-// [TextNode.Animate] and [Morph].
+// Key sets how glyphs are matched between the text before and after a
+// change. It is used by [TextNode.Animate] and [Morph]. The default
+// is [ByOccurrence].
 func (n TextNode) Key(k Keying) TextNode { n.keying = k; return n }
 
-// OnGlyph adds the mouse handlers fn returns to each glyph's layer, such as
-// to shake a letter while the pointer is over it. Where glyphs overlap, the
-// one on top gets the event.
+// OnGlyph adds mouse handlers to each glyph's layer. fn is called for each
+// glyph and returns its handlers. Use it, for example, to shake a letter
+// while the pointer is over it. Where glyphs overlap, the one on top gets
+// the event.
 func (n TextNode) OnGlyph(fn func(g Glyph) []on.Handler) TextNode { n.onGlyph = fn; return n }
 
-// Enter sets the effects glyphs entering the text of a [Morph] are drawn
-// with, for their progress from 0 to 1. The default is [fx.Fade].
+// Enter sets the effects for glyphs that enter the text of a [Morph]. They
+// are applied as each glyph's progress runs from 0 to 1. The default
+// is [fx.Fade].
 func (n TextNode) Enter(effects ...fx.Effect) TextNode { n.enter = effects; return n }
 
-// Leave sets the effects glyphs leaving the text of a [Morph] are drawn
-// with, for their progress from 1 down to 0, so an effect that brings a node
-// in from the top, such as fx.Slide{From: bloom.Top}, takes it out the top.
-// The default is [fx.Fade].
+// Leave sets the effects for glyphs that leave the text of a [Morph]. They
+// are applied as each glyph's progress runs from 1 down to 0. An effect that
+// brings a node in from the top, such as fx.Slide{From: bloom.Top},
+// therefore takes the glyph out at the top. The default is [fx.Fade].
 func (n TextNode) Leave(effects ...fx.Effect) TextNode { n.leave = effects; return n }
 
 // Measure implements [bloom.Measurer].
@@ -167,8 +181,8 @@ func (n TextNode) Measure(avail bloom.Size) bloom.Size {
 	if m, ok := fb.(bloom.Measurer); ok {
 		return m.Measure(avail)
 	}
-	// Cut to avail again: bloom.Measure takes a size of zero as unbounded,
-	// where here it is no room at all.
+	// Limit the size to avail again. bloom.Measure takes a size of zero to
+	// mean unbounded, but here it means there is no room at all.
 	s := bloom.Measure(avail.W, avail.H, fb)
 	return bloom.Size{W: min(s.W, avail.W), H: min(s.H, avail.H)}
 }
@@ -189,7 +203,7 @@ func (n TextNode) Layout(ctx bloom.Context) bloom.Child {
 	return n.wrapped(n.glyphs(f, ts, n.restFor(f, func(i int) bool { return ts[i] >= 1 })))
 }
 
-// glyphwise reports whether the node is drawn a layer per glyph.
+// glyphwise reports whether the node is drawn as one layer per glyph.
 func (n TextNode) glyphwise() bool {
 	return n.each && n.t < 1 || n.animate || n.onGlyph != nil
 }
@@ -202,8 +216,9 @@ func (n TextNode) wrapped(c bloom.Child) bloom.Child {
 	return bloom.Auto(c).ID(n.id).On(n.handlers...)
 }
 
-// pick returns the first font, its figure of the text, and the options it
-// was laid out with, that fits avail.
+// pick returns the first font whose figure of the text fits avail, along
+// with that figure and the options it was laid out with. If none fits, the
+// font and figure are nil.
 func (n TextNode) pick(avail bloom.Size) (*Font, *Figure, Options) {
 	chain := n.fonts
 	if len(chain) == 0 {
@@ -232,17 +247,17 @@ func (n TextNode) fallbackChild() bloom.Child {
 	return bloom.Text(n.text).Truncate()
 }
 
-// glyphID returns the ID of a glyph's layer: the node's ID and the glyph's
-// key, its character and which of that character it is.
+// glyphID returns the ID of a glyph's layer. It is the node's ID followed by
+// the glyph's key, which is its character and that character's number.
 func glyphID(node bloom.ID, key glyphKey) bloom.ID {
 	var b [utf8.UTFMax + 20]byte
 	part := strconv.AppendInt(utf8.AppendRune(b[:0], key.r), int64(key.n), 10)
 	return node + "/" + bloom.ID(part)
 }
 
-// glyphs returns f drawn a layer per glyph, each glyph's effects applied for
-// its progress, ts, and the merged characters each glyph is drawn over shown
-// only where rest says.
+// glyphs returns f drawn as one layer per glyph. ts is each glyph's
+// progress, which its effects are applied for. rest says, for each glyph,
+// whether to show the merged characters that it is drawn on top of.
 func (n TextNode) glyphs(f *Figure, ts []float64, rest []bool) bloom.Child {
 	keys := n.keys(f)
 	layers := make([]bloom.LayerNode, 0, len(f.glyphs))
@@ -284,8 +299,9 @@ func (n TextNode) layer(f *Figure, i int, rest bool, key glyphKey, t float64, ef
 	return l, true
 }
 
-// restFor returns, for each glyph of f, whether the merged characters it is
-// drawn over are shown: when it and every glyph it met there are at rest.
+// restFor returns, for each glyph of f, whether to show the merged
+// characters it is drawn on top of. They are shown when the glyph and every
+// glyph it met there are at rest. still reports whether glyph i is at rest.
 func (n TextNode) restFor(f *Figure, still func(i int) bool) []bool {
 	rest := make([]bool, len(f.glyphs))
 	for i := range rest {
@@ -315,10 +331,11 @@ func (n TextNode) progress(f *Figure) []float64 {
 	return n.stagger(f, n.t, func(int) bool { return true })
 }
 
-// stagger returns the progress, for t, of each glyph of f that moves, as
-// moves reports, staggered in the order of the text as [TextNode.Spread]
-// says, and -1 for the rest. A glyph that shows nothing has no rank, and
-// nothing to animate, so it is done.
+// stagger returns the progress of each glyph of f at an overall progress of
+// t. moves reports whether glyph i is animated, and the progress of a glyph
+// that is not is -1. Animated glyphs are staggered in the order that
+// [TextNode.Spread] sets. A glyph that shows nothing takes no turn, and its
+// progress is 1.
 func (n TextNode) stagger(f *Figure, t float64, moves func(i int) bool) []float64 {
 	ts := make([]float64, len(f.glyphs))
 	count := 0
@@ -341,8 +358,8 @@ func (n TextNode) stagger(f *Figure, t float64, moves func(i int) bool) []float6
 	return ts
 }
 
-// window returns the progress, for t, of the part starting rank-th of count,
-// as [fx.Stagger] splits t between parts.
+// window returns the progress at t of the part that starts rank-th of count
+// parts. It splits t between parts as [fx.Stagger] does.
 func (n TextNode) window(t float64, rank, count int) float64 {
 	var start float64
 	if count > 1 {
@@ -358,8 +375,8 @@ func (n TextNode) window(t float64, rank, count int) float64 {
 	return min(max((t-start)/(end-start), 0), 1)
 }
 
-// blankBlock returns a node of blanks, w×h, the size of a figure drawn
-// layer by layer.
+// blankBlock returns a node of w×h blanks. It gives a figure that is drawn
+// as layers its size.
 func blankBlock(w, h int) bloom.Child {
 	row := strings.Repeat(" ", w)
 	rows := make([]string, h)

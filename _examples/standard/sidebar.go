@@ -9,11 +9,11 @@ import (
 	"bloomfx.dev/bloom/on"
 )
 
-// openMsg opens the page at an index of pages.
+// openMsg asks the model to open the page at this index in pages.
 type openMsg int
 
-// sidebar lists the pages; it is a component with a Layout, so its items
-// fill the sidebar's width.
+// sidebar lists the pages. It is a component with a Layout method rather
+// than a View string, so its items can fill the sidebar's width.
 type sidebar struct {
 	st       styles
 	selected int

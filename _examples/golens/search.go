@@ -16,7 +16,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// openSearch opens the search dialog, with the last query.
+// openSearch opens the search dialog. The last query is still in it.
 func (m *model) openSearch() tea.Cmd {
 	if m.results == nil {
 		m.results = m.newResults()
@@ -25,18 +25,21 @@ func (m *model) openSearch() tea.Cmd {
 	return m.search.Show()
 }
 
-// newQuery is the input the query is typed into, which filters the results
-// as it changes, and shows how many there are after it. It captures text,
-// so every letter types into it, while the app's priority ctrl+c still
-// quits. Enter, and the keys that move through the results, are theirs, and
-// esc is the dialog's.
+// newQuery returns the input that the query is typed into. It filters the
+// results as the query changes, and shows the number of results after the
+// query.
+//
+// The input captures text, so every letter types into it, but the app's
+// priority ctrl+c still quits. The input leaves enter and the keys that move
+// the cursor to the results, and esc to the dialog.
 func (m *model) newQuery() *input.Text {
 	km := input.DefaultTextKeyMap()
 	km.Submit = km.Submit.WithDisabled(true)
 	km.Clear = m.keys.search.Clear
 	st := input.StylesFor(m.st.theme.On(style.Raised), input.Inline)
 	st.Prefix, st.Suffix = m.st.accent, m.st.muted
-	// Clearing is ctrl+u's alone: a × beside the count would read as one.
+	// Hide the clear button, and leave clearing to ctrl+u. A × beside the
+	// count would look like part of it.
 	st.Clear = ""
 	return input.NewText().KeyMap(km).Styles(st).Clearable(true).
 		Prefix("/").Suffix(strconv.Itoa(m.results.Len())).
@@ -47,17 +50,20 @@ func (m *model) newQuery() *input.Text {
 		})
 }
 
-// newResults is the functions search finds, as a collection that filters
-// them as the query is typed, fuzzily, the best matches first, local
-// functions before others that match as well. Its keys are search's, and
-// enter, or a click, jumps to the function under the cursor.
+// newResults returns a collection of every function, which is filtered as the
+// query is typed. Matching is fuzzy, with the best matches first. Where two
+// functions match equally well, local functions come before others.
+//
+// The collection uses search's keys. Enter or a click jumps to the function
+// under the cursor.
 func (m *model) newResults() *collection.Model {
 	k := m.keys.search
 	km := collection.DefaultKeyMap()
 	km.Up, km.Down, km.Activate = k.Up, k.Down, k.Pick
-	// Each is its name with its package's, as fmt.Println or main.main, and
-	// where it is, which a query matches any of, keyed by where it is in
-	// all, since two functions can share a name, as init functions do.
+	// A query can match any part of an item's text: the function's name with
+	// its package, for example fmt.Println or main.main, and then the package
+	// path. Two functions can share a name, for example init, so each item's
+	// key is its index in all.
 	items := make(collection.Items, len(m.prog.all))
 	for i, f := range m.prog.all {
 		items[i] = collection.Item{Key: strconv.Itoa(i), Text: f.qualified() + " " + f.pkgPath}
@@ -73,19 +79,20 @@ func (m *model) newResults() *collection.Model {
 		})
 }
 
-// searchHandlers are the search dialog's bindings, on its layer. Typing is
-// the query's, and moving and picking are the results'.
+// searchHandlers returns the search dialog's bindings, for its layer. The
+// query handles typing, and the results handle moving and picking.
 func (m *model) searchHandlers() []key.Handler {
 	return []key.Handler{key.Do(m.keys.search.Close, m.search.Hide)}
 }
 
-// resultRow is a result's content: its icon, its name, and where it is,
-// with the letters the query matched in each.
+// resultRow returns the content of a result: its icon, its name, and its
+// package path. The letters that the query matched are highlighted in both.
 func (m *model) resultRow(r collection.Row) bloom.Child {
 	f := m.prog.all[r.Index]
 	icon, iconSt := m.st.icon(f)
-	// The matches are into the package's name, which isn't shown, the
-	// function's after its dot, then the path after a space.
+	// The matches are indexes into the item's text: the package's name and a
+	// dot, the function's name, then a space and the package path. The
+	// package's name isn't shown, so skip matches in it.
 	at, end := len(f.pkg)+1, len(f.pkg)+1+len(f.name)
 	var name, path []int
 	for _, p := range r.Matches {
@@ -106,11 +113,12 @@ func (m *model) resultRow(r collection.Row) bloom.Child {
 // searchView is the search dialog: a query and the functions matching it.
 func (m *model) searchView() bloom.Child {
 	rows := min(max(m.results.Len(), 1), 12)
-	w := min(72, m.ui.Size().W-4) // as the layer is
+	w := min(72, m.ui.Size().W-4) // the same width as the layer
 	return bloom.Box(m.st.dialog, bloom.Column(
 		bloom.Fixed(1, m.query),
-		// On a terminal narrower than the dialog's frame there is no room for
-		// the rule, rather than a negative count, which would panic.
+		// A terminal narrower than the dialog's frame has no room for the
+		// rule. Without the max, the count would be negative, and Repeat
+		// would panic.
 		bloom.Fixed(1, bloom.Text(strings.Repeat("─", max(w-m.st.dialog.GetHorizontalFrameSize(), 0))).Style(m.st.faint)),
 		bloom.Fixed(rows, m.results),
 	))

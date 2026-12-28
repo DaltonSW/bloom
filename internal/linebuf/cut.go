@@ -15,19 +15,20 @@ import (
 )
 
 // Overlay is a style drawn over part of a row, such as a mark or the style
-// of its line, as the escape sequence that sets it.
+// of its line. SGR is the escape sequence that sets the style.
 type Overlay struct {
 	Start, End int // cells of the line, End exclusive; bytes as given to [MarkCells]
 	SGR        string
 }
 
-// MarkCells appends to dst marks, given in bytes of the text of line s as
-// [PlainText] returns it, as the cells of the line they cover, in order,
-// dropping those that cover none or set no style, and those overlapping one
-// before them.
+// MarkCells converts marks from bytes of a line's text to the cells they
+// cover, and appends them to dst in order. The bytes are those of the text
+// of line s, as [PlainText] returns it. MarkCells drops marks that cover no
+// cells or set no style, and marks that overlap one before them.
 func MarkCells(s string, method ansi.Method, marks, dst []Overlay) []Overlay {
-	// The marks drawn, in bytes, which do not overlap, so that each glyph
-	// is in one at most, found by walking both in order.
+	// Collect the marks to draw, still in bytes. They do not overlap, so
+	// each glyph is in at most one of them. Walking the marks and the glyphs
+	// together, in order, finds which.
 	at := len(dst)
 	sorted := slices.SortedStableFunc(slices.Values(marks), func(a, b Overlay) int { return a.Start - b.Start })
 	for i := range sorted {
@@ -48,7 +49,7 @@ func MarkCells(s string, method ansi.Method, marks, dst []Overlay) []Overlay {
 		marked[k].Start, marked[k].End = -1, -1
 	}
 
-	// Each glyph is at the byte of the text its first cell comes from.
+	// Each glyph is at the byte of the text that its first cell comes from.
 	sc, plain, k := newScanner(s, method), 0, 0
 	for sc.next() != glyphEnd {
 		b := plain
@@ -83,11 +84,14 @@ func MarkCells(s string, method ansi.Method, marks, dst []Overlay) []Overlay {
 	return out
 }
 
-// RowStyle is what is drawn over a row of a line: Line under the text's own
-// styles, across all of the row, which it pads with spaces to fill Fill
-// cells, and Marks over the cells they cover. Pens keeps the escape
-// sequences of the text's styles, which are drawn again over Line after
-// each of its own.
+// RowStyle is what is drawn over a row of a line.
+//
+//   - Line is a style drawn under the text's own styles, across the whole
+//     row. The row is padded with spaces to fill Fill cells.
+//   - Marks are drawn over the cells they cover.
+//   - Pens keeps the escape sequences of the text's styles. These are needed
+//     because the text's style is drawn again over Line after each style
+//     sequence in the text.
 type RowStyle struct {
 	Line  string
 	Marks []Overlay
@@ -96,9 +100,9 @@ type RowStyle struct {
 	Pass  bool // keep the commands that [escape.PassThrough] keeps
 }
 
-// SGRs keeps the escape sequences of the styles that text was drawn in,
-// as making one allocates, and the same few styles come up row after row,
-// such as the colors of a log's levels. A nil SGRs keeps none.
+// SGRs keeps the escape sequences of the styles that text was drawn in.
+// Making a sequence allocates, and the same few styles come up in row after
+// row, such as the colors of a log's levels. A nil SGRs keeps none.
 type SGRs struct {
 	styles []uv.Style
 	sgrs   []string
@@ -123,17 +127,18 @@ func (c *SGRs) Of(s *uv.Style) string {
 }
 
 // sameSGR reports whether styles a and b are set with the same escape
-// sequence: unlike [uv.Style.Equal], a color of the terminal's palette and
-// the RGB it stands for differ, as the terminal may show them differently.
+// sequence. Unlike [uv.Style.Equal], it treats a color of the terminal's
+// palette and the RGB it stands for as different, because the terminal may
+// show them differently.
 func sameSGR(a, b *uv.Style) bool {
 	return a.Attrs == b.Attrs && a.Underline == b.Underline &&
 		sameColorKind(a.Fg, b.Fg) && sameColorKind(a.Bg, b.Bg) && sameColorKind(a.UnderlineColor, b.UnderlineColor)
 }
 
 // sameColorKind reports whether a and b are the same color of the same type.
-// The types Lip Gloss and escape sequences make colors of are compared
-// directly; others are compared through reflection, which allocates, and
-// those that cannot be compared, such as one holding a slice, are never the
+// The types that Lip Gloss and escape sequences make colors of are compared
+// directly. Other types are compared through reflection, which allocates.
+// Colors that cannot be compared, such as one holding a slice, are never the
 // same.
 func sameColorKind(a, b color.Color) bool {
 	if a == nil || b == nil {
@@ -159,12 +164,13 @@ func sameAs[T comparable](x T, b color.Color) bool {
 	return ok && x == y
 }
 
-// cutRow returns the cells from a up to b of line s as a string that draws
-// them on its own: in the style the line is in at a, with st drawn over
-// them, if not nil, and with its styles reset at the end. The line is
-// scanned from from, its start or a checkpoint before a, and flags are what
-// measuring it told of it. A glyph cut by a is drawn as spaces, and one cut
-// by b is left out.
+// cutRow returns the cells of line s from a up to b as a string that draws
+// them on its own. The string starts in the style that the line is in at a,
+// and resets its styles at the end. st, if not nil, is drawn over the cells.
+// A glyph cut by a is drawn as spaces, and one cut by b is left out.
+//
+// The line is scanned from from, which is its start or a checkpoint before
+// a. flags are the flags that [measureLine] returned for it.
 func cutRow(s string, from checkpoint, flags int32, method ansi.Method, a, b int, st *RowStyle) string {
 	if st == nil {
 		st = &RowStyle{}
@@ -191,14 +197,15 @@ scan:
 			continue
 		}
 		if k == glyphPass {
-			// Drawn with the glyph after it, if that is in the row.
+			// Draw the command with the glyph after it, if that glyph is in
+			// the row.
 			w.pass = append(w.pass, w.sc.g...)
 			continue
 		}
 		x, gw := w.sc.x, w.sc.w
 		switch {
 		case gw == 0:
-			// A combining mark goes with the glyph before it.
+			// A combining mark is drawn with the glyph before it.
 			if w.started && x <= b {
 				w.out.WriteString(w.sc.g)
 			}
@@ -213,17 +220,18 @@ scan:
 		w.glyph(x, a)
 	}
 	if end && w.started && len(w.pass) > 0 {
-		// Commands after the line's last glyph are drawn with it, as the
-		// canvas draws those after a string's last glyph.
+		// Commands after the line's last glyph are drawn with that glyph.
+		// The canvas does the same for commands after a string's last glyph.
 		w.out.Write(w.pass)
 	}
 	return w.finish(st.Fill)
 }
 
-// asciiCut is [cutRow] with nothing drawn over the row, for a line of
-// printable ASCII and whole control sequences and commands, without tabs,
-// as asciiLine marks it, whose cells it cuts from the line as they are, with
-// the style the line is in where they start.
+// asciiCut is [cutRow] for a row with nothing drawn over it, of a line
+// marked asciiLine. Such a line holds printable ASCII and whole control
+// sequences and commands, without tabs. asciiCut cuts the cells from the
+// line unchanged, and puts before them the style the line is in where they
+// start.
 func asciiCut(s string, cp checkpoint, a, b int) string {
 	from, to, x, seqs := -1, len(s), cp.x, false
 	for i := cp.i; i < len(s); {
@@ -270,7 +278,7 @@ func asciiCut(s string, cp checkpoint, a, b int) string {
 	return out.String()
 }
 
-// rowWriter writes a row of a line as [cutRow] draws it.
+// rowWriter writes a row of a line for [cutRow].
 type rowWriter struct {
 	out     strings.Builder
 	sc      scanner
@@ -285,7 +293,7 @@ type rowWriter struct {
 	drawn   int    // cells written
 }
 
-// setPen writes the style drawn over the line, and the style the text is in
+// setPen writes the line's style, and then the style that the text is in
 // over it.
 func (w *rowWriter) setPen() {
 	if w.line != "" {
@@ -298,7 +306,7 @@ func (w *rowWriter) setPen() {
 	}
 }
 
-// begin starts the row in the style and hyperlink the line is in.
+// begin starts the row, in the style and hyperlink that the line is in.
 func (w *rowWriter) begin() {
 	w.started = true
 	w.setPen()
@@ -307,14 +315,15 @@ func (w *rowWriter) begin() {
 	}
 }
 
-// leave ends the mark being drawn.
+// leave ends the mark being drawn, and restores the style under it.
 func (w *rowWriter) leave() {
 	w.out.WriteString(ansi.ResetStyle)
 	w.setPen()
 	w.in = -1
 }
 
-// moveTo leaves and enters marks for a glyph at cell x.
+// moveTo leaves the mark that ends before cell x, and enters the mark that
+// covers it, for a glyph at x.
 func (w *rowWriter) moveTo(x int) {
 	if w.in >= 0 && w.marks[w.in].End <= x {
 		w.leave()
@@ -328,10 +337,11 @@ func (w *rowWriter) moveTo(x int) {
 	}
 }
 
-// sequence writes the style or hyperlink sequence the scanner found, once
-// the row has started. Under a line's style or a mark, a style the text
-// sets is drawn again as the scanner followed it, between the two, as a
-// reset in the text would otherwise drop them.
+// sequence writes the style or hyperlink sequence that the scanner found,
+// once the row has started. Under a line's style or a mark, a style sequence
+// is not written as it is, because a reset in the text would drop the line's
+// style and the mark. Instead, the line's style, the text's current style,
+// and the mark are written again in that order.
 func (w *rowWriter) sequence() {
 	if !w.started {
 		return
@@ -348,8 +358,9 @@ func (w *rowWriter) sequence() {
 	}
 }
 
-// glyph writes the glyph the scanner found at cell x, in a row from cell a,
-// as spaces when it starts before a.
+// glyph writes the glyph that the scanner found at cell x, in a row that
+// starts at cell a. A glyph that starts before a is written as spaces for
+// its cells from a on.
 func (w *rowWriter) glyph(x, a int) {
 	if !w.started {
 		w.begin()
@@ -369,8 +380,8 @@ func (w *rowWriter) glyph(x, a int) {
 	w.drawn += w.sc.w
 }
 
-// finish pads the row to fill cells in the line's style, if it has one,
-// resets its styles, and returns it.
+// finish pads the row to fill cells in the line's style, if it has one. It
+// then resets the row's styles, and returns the row.
 func (w *rowWriter) finish(fill int) string {
 	if w.line != "" && fill > w.drawn {
 		if !w.started {
@@ -390,9 +401,10 @@ func (w *rowWriter) finish(fill int) string {
 	return w.out.String()
 }
 
-// cellText returns the text of the glyphs of line s that start in the cells
-// from a to b, inclusive, without styles, with a tab once for the spaces of
-// a tab, scanning it from from, its start or a checkpoint before a.
+// cellText returns the text, without styles, of the glyphs of line s that
+// start in the cells from a to b, inclusive. The spaces of a tab give one
+// tab. The line is scanned from from, which is its start or a checkpoint
+// before a.
 func cellText(s string, from checkpoint, method ansi.Method, a, b int) string {
 	var out strings.Builder
 	sc := from.scanner(s, method, nil)

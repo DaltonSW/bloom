@@ -86,7 +86,7 @@ func TestText(t *testing.T) {
 	if got := st.Key(key.New("app.none", "none"), Denied); got != "" {
 		t.Errorf("Key of a binding without keys = %q", got)
 	}
-	// Dimmed keys are drawn as disabled, apart from those that aren't.
+	// A dimmed key is drawn differently from one that isn't dimmed.
 	if st.Key(del, Denied) == st.Key(del, Allowed) {
 		t.Error("a denied key is drawn as an allowed one")
 	}

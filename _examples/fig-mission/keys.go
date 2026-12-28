@@ -6,7 +6,7 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, which go on the outermost node. The
+// keys are the app's own bindings, which go on the outermost node. The
 // toast's are in toast.go.
 type keys struct {
 	Deploy, Quit key.Binding
@@ -19,5 +19,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

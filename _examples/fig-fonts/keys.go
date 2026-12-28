@@ -7,7 +7,8 @@ package main
 import "bloomfx.dev/bloom/key"
 
 // keys are the app's own bindings, which go on the outermost node. The
-// footer, a help bar, lists them, each pair as one.
+// footer, a help bar, lists them, with each previous and next pair as
+// one hint.
 type keys struct {
 	PrevFont, NextFont   key.Binding
 	PrevPaint, NextPaint key.Binding
@@ -24,5 +25,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

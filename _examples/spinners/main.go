@@ -2,22 +2,26 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command spinners is a tour of the feedback petal's spinners: every spin
-// of the package, a few along gradients that flow, which tune in as they
-// start, labels that shimmer and count dots, and a build whose steps run
-// one after another, each with the time it takes, finishing with a mark of
-// how it went. The compile step is slow, so its time turns to the warning
-// tone. The spinners share their beats, as they do in any program, so the
-// page is drawn as they change, together, rather than once for each.
+// Command spinners is a tour of the feedback petal's spinners. It shows:
 //
-// m steps the motion down, from full to reduced, where the spinners stand
-// still and breathe, to off, where they're still, and back. The line at the
-// bottom shows the keys that work now, from the help petal.
+//   - every spin in the package
+//   - a few spins along gradients that flow, which fill in gradually as
+//     they start
+//   - labels that shimmer and count dots
+//   - a build whose steps run one after another, each with its time, and
+//     each finishing with a mark of how it went
 //
-// v reverses every spinner: its frames, its gradient's flow and its
-// shimmer run backwards.
+// The compile step is slow, so its time turns to the warning tone. Spinners
+// in a program share their beats. The page is therefore drawn once when they
+// change together, rather than once for each spinner.
 //
-// Keys: r runs the build again, canceling what's left of it, m changes the
+// m steps the motion down from full to reduced, where the spinners stand
+// still and breathe, to off, where they are still, and then back to full. v
+// reverses every spinner, so its frames, its gradient's flow, and its
+// shimmer run backwards. The line at the bottom shows the keys that work
+// now, listed by the help petal.
+//
+// Keys: r runs the build again, canceling what is left of it, m changes the
 // motion, v reverses the spinners, and q or ctrl+c quits.
 package main
 
@@ -56,8 +60,8 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// step is a step of the build: what it says while it runs and once it's
-// done, how long it takes, and how it ends.
+// step is a step of the build: its label while it runs and once it's done,
+// how long it takes, and how it ends.
 type step struct {
 	doing, done string
 	takes       time.Duration
@@ -73,10 +77,10 @@ var steps = []step{
 	{"Deploying", "Deploy failed: the registry timed out", 2200 * time.Millisecond, feedback.Failed},
 }
 
-// stepDoneMsg is step i of build run done finishing.
+// stepDoneMsg says that step i of build run has finished.
 type stepDoneMsg struct{ run, i int }
 
-// named is a spinner with its name beside it.
+// named is a spinner and the name shown beside it.
 type named struct {
 	name string
 	s    *feedback.Spinner
@@ -89,14 +93,14 @@ type model struct {
 
 	spins   []named             // every spin, in the primary tone
 	colors  []named             // spins along gradients
-	labels  []*feedback.Spinner // labels that shimmer, and count dots
+	labels  []*feedback.Spinner // labels that shimmer, and labels that count dots
 	build   []*feedback.Spinner // a spinner for each step
-	run     int                 // the build's run, so a step of an old one is dropped
-	at      int                 // the step running, or len(steps) once it's done
+	run     int                 // the current build run, so that steps of an older run are dropped
+	at      int                 // the running step, or len(steps) once the build is done
 	motion  anim.MotionLevel    // the program's motion
-	reverse bool                // every spinner runs backwards
+	reverse bool                // whether every spinner runs backwards
 	bar     *help.Bar           // the keys that work now
-	sc      style.Scope         // the page
+	sc      style.Scope         // the scope of the page
 	all     []*feedback.Spinner // every spinner, for Update
 }
 
@@ -124,7 +128,8 @@ func newModel() *model {
 		m.spins = append(m.spins, named{sp.name, m.spinner("").Spin(sp.spin)})
 	}
 
-	// The wide ones tune in as they start.
+	// grad returns a spinner along a gradient, which fills in gradually as
+	// it starts.
 	grad := func(sp feedback.Spin, tones ...style.Tone) *feedback.Spinner {
 		return m.spinner("").Spin(sp).Tone(tones...).Entrance(1200 * time.Millisecond)
 	}
@@ -154,15 +159,15 @@ func newModel() *model {
 	return m
 }
 
-// spinner returns a spinner labeled label that m updates.
+// spinner returns a new spinner with the given label, which m updates.
 func (m *model) spinner(label string) *feedback.Spinner {
 	s := feedback.NewSpinner(label)
 	m.all = append(m.all, s)
 	return s
 }
 
-// Init starts every spinner but the build's, which start as it gets to
-// them, and the build.
+// Init starts the build and every spinner outside it. The build starts its
+// own spinners as it reaches each step.
 func (m *model) Init() tea.Cmd {
 	cmds := []tea.Cmd{m.ui.Init()}
 	for _, s := range m.all[:len(m.all)-len(m.build)] {
@@ -171,7 +176,8 @@ func (m *model) Init() tea.Cmd {
 	return tea.Batch(append(cmds, m.rebuild())...)
 }
 
-// rebuild runs the build from its first step, canceling the one running.
+// rebuild runs the build from its first step, and cancels the step that is
+// running, if any.
 func (m *model) rebuild() tea.Cmd {
 	if m.at >= 0 && m.at < len(steps) {
 		m.build[m.at].Finish(feedback.Canceled)
@@ -184,8 +190,7 @@ func (m *model) rebuild() tea.Cmd {
 	return m.next()
 }
 
-// next starts the build's next step, which finishes once it has taken as
-// long as it takes.
+// next starts the build's next step, if there is one, and schedules its end.
 func (m *model) next() tea.Cmd {
 	m.at++
 	if m.at >= len(steps) {
@@ -206,7 +211,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.build[msg.i].Label(st.done).Finish(st.ends)
 		return m, tea.Batch(cmd, m.next())
 	}
-	// The rest go to the spinners: their beats.
+	// Pass everything else to the spinners, for their animations.
 	for _, s := range m.all {
 		if scmd, used := s.Update(msg); used {
 			cmd = tea.Batch(cmd, scmd)
@@ -215,7 +220,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// turn has every spinner run the other way.
+// turn reverses the direction of every spinner.
 func (m *model) turn() tea.Cmd {
 	m.reverse = !m.reverse
 	for _, s := range m.all {
@@ -224,8 +229,8 @@ func (m *model) turn() tea.Cmd {
 	return nil
 }
 
-// cycleMotion steps the program's motion down, from full to reduced to
-// off, and back to full.
+// cycleMotion steps the program's motion down from full to reduced to off,
+// then back to full.
 func (m *model) cycleMotion() tea.Cmd {
 	m.motion = (m.motion + 1) % (anim.Off + 1)
 	anim.SetMotion(m.motion)
@@ -256,7 +261,7 @@ func (m *model) layout() bloom.Child {
 	build := []bloom.Child{caption("a build")}
 	for i, s := range m.build {
 		if i > m.at {
-			// Not started yet: queued, quietly.
+			// The step hasn't started yet, so draw it in a quieter style.
 			build = append(build, bloom.Fixed(1, bloom.Text("  "+steps[i].doing).Style(sc.Subtle()).Truncate()))
 			continue
 		}

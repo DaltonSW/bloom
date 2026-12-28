@@ -3,24 +3,29 @@
 // the LICENSE file.
 
 // Command textarea is a tour of the text area petal, in three of its looks:
-// a commit message with its label, counter and scrollbar on its border,
-// which grows from 4 rows to 6 and then scrolls; notes with a placeholder in
-// a filled well, which grows from 1 row to 4; and a hosts file with line
-// numbers, whose lines don't wrap but scroll sideways, drawn without a frame
-// of its own, in a box of the app's that has its scrollbars.
 //
-// Each area takes the model's focus, so tab and a click move between them,
-// and Root.Update routes keys to the focused one. What the terminal pastes goes
-// to the focused area's Update. The line under the areas says what they
-// last sent, and the help petal's bar the keys that work there. Every key
-// opens on ? or f1: an area types "?", so while one has focus, the bar
-// offers f1, the key that still opens them.
+//   - A commit message has its label, counter, and scrollbar on its border.
+//     It grows from 4 rows to 6, and then scrolls.
+//   - Notes have a placeholder in a filled well, which grows from 1 row
+//     to 4.
+//   - A hosts file has line numbers, and its lines scroll sideways rather
+//     than wrap. It is drawn without a frame, inside a box of the app's that
+//     has its scrollbars.
 //
-// Keys: tab and shift+tab move the focus; f1, or ? outside an area, opens
-// every key; enter starts a line, and alt+enter submits; the arrows, home
-// and end, and pgup and pgdown move the caret, shift with a move selects,
-// ctrl+z and ctrl+y undo and redo, and ctrl+c quits. A click places the
-// caret, a drag selects, the wheel scrolls, and the scrollbar drags.
+// Every area shares the model's focus, so tab and a click move between them,
+// and Root.Update routes keys to the focused one. Text pasted in the
+// terminal goes to the focused area through its Update.
+//
+// The line under the areas shows what they last sent, beside the help
+// petal's bar of the keys that work now. A list of every key opens with ? or
+// f1. An area types "?", so while one has focus, the bar offers f1 instead.
+//
+// Keys: tab and shift+tab move the focus; f1, or ? outside an area,
+// opens every key; enter starts a line, and alt+enter submits; the
+// arrows, home and end, and pgup and pgdown move the caret; shift with a
+// move selects; ctrl+z and ctrl+y undo and redo; and ctrl+c quits. A
+// click places the caret, a drag selects, the wheel scrolls, and the
+// scrollbar can be dragged.
 package main
 
 import (
@@ -41,22 +46,23 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// keys are the app's bindings, on the outermost node.
+// keys are the app's own bindings, which go on the outermost node.
 type keys struct {
 	Quit key.Binding
 }
 
 func defaultKeys() keys {
 	return keys{
-		// A priority binding, so it quits from inside an area too.
-		// Last in the help bar, and the last it leaves out.
+		// This is a priority binding, so it quits from inside an area too.
+		// The help bar lists it last, and leaves it out last when there is
+		// little room.
 		Quit: key.New("app.quit", "quit", "ctrl+c").WithPriority().WithOrder(1).WithWeight(1),
 	}
 }
 
 var _ = key.Register(defaultKeys())
 
-// The areas' IDs, which the model's focus moves between.
+// The IDs of the areas, which the model's focus moves between.
 const (
 	fieldMessage bloom.ID = "message"
 	fieldNotes   bloom.ID = "notes"
@@ -77,8 +83,8 @@ type model struct {
 	message, notes, hosts *input.Area
 	areas                 []*input.Area
 	last                  string
-	bar                   *help.Bar     // the keys, under the areas
-	help                  *help.Overlay // every key, on ?
+	bar                   *help.Bar     // lists the keys that work now, under the areas
+	help                  *help.Overlay // lists every key, on ? or f1
 }
 
 func newModel() *model {
@@ -120,8 +126,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case input.SubmitMsg:
 		m.last = fmt.Sprintf("%s: submitted", msg.ID)
 	}
-	// Anything else, such as text the terminal pastes, goes to the focused
-	// area, or to the filter of every key, while it's open.
+	// Pass every message to the areas and the list of every key too. Pasted
+	// text goes to the focused area, or to the list's filter while the list
+	// is open.
 	for _, a := range m.areas {
 		if acmd, used := a.Update(msg, m.ui.Frame()); used {
 			cmd = tea.Batch(cmd, acmd)
@@ -139,9 +146,9 @@ func (m *model) layout() bloom.Child {
 	caption := func(s string) bloom.Child {
 		return bloom.Text(s).Style(m.theme.Subtle().Italic(true)).Truncate()
 	}
-	// On a short screen, a column shrinks the last of its children first,
-	// down to its least: each area keeps its frame and a row, which it
-	// scrolls, so those above it shrink too.
+	// On a short screen, a column shrinks its last child first, down to its
+	// minimum, then the one above it. Each area's minimum leaves room for
+	// its frame and one row of text, which scrolls.
 	areas := bloom.Column(
 		caption("boxed · grows from 4 rows to 6, then scrolls · counter"),
 		bloom.Auto(m.message).Min(3),
@@ -154,8 +161,8 @@ func (m *model) layout() bloom.Child {
 	)
 	return m.help.Attach(bloom.Column(
 		bloom.Fill(bloom.Box(lipgloss.NewStyle().Padding(1, 2), bloom.Row(bloom.Fill(areas).Max(60)))),
-		// What the areas last sent, cut short before the keys are, then
-		// the keys, from the bindings.
+		// The line has what the areas last sent, then the keys, from the
+		// bindings. The first part is cut short before any of the keys are.
 		bloom.Fixed(1, bloom.Row(
 			bloom.Fill(bloom.Text(" "+m.last).Style(m.theme.Muted()).Truncate()),
 			bloom.Auto(m.bar),
@@ -163,9 +170,9 @@ func (m *model) layout() bloom.Child {
 	).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit })))
 }
 
-// hostsBox is the hosts area in a box of the app's, its border lit while
-// the area has focus, with the area's title and its scrollbars, which
-// follow its text, on the border.
+// hostsBox returns the hosts area in a box of the app's. The box's border
+// lights up while the area has focus. It also holds the area's title, and
+// scrollbars that follow the area's text.
 func (m *model) hostsBox() bloom.Child {
 	state := style.Idle
 	if m.hosts.Focused() {
@@ -173,7 +180,7 @@ func (m *model) hostsBox() bloom.Child {
 	}
 	sc := m.theme.Scope
 	box := sc.Frame(style.Neutral, state).Padding(0, 1)
-	// The thumb in the border's color, so it follows the focus as the
+	// The thumb uses the border's color, so that it shows the focus as the
 	// border does.
 	bars := bloom.ScrollbarStyle{ThumbStyle: lipgloss.NewStyle().Foreground(box.GetBorderTopForeground())}
 	return bloom.Box(box, m.hosts).

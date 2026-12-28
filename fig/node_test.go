@@ -20,8 +20,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// plain renders c at w×h without styles, each row's trailing spaces
-// removed.
+// plain renders c at w×h without styles. It removes each row's trailing
+// spaces and the blank rows at the end.
 func plain(c bloom.Child, w, h int) string {
 	return trimRows(ansi.Strip(bloom.Render(w, h, c)))
 }
@@ -73,7 +73,8 @@ func TestTextNode(t *testing.T) {
 			if tt.paint == nil {
 				return
 			}
-			// Each stroke is in the color the figure painted alone has there.
+			// Each stroke must have the color that the painted figure has on
+			// its own.
 			f := small.Figure("Bloom", fig.Options{})
 			ref := canvas.Parse(f.Render(tt.paint), ansi.GraphemeWidth)
 			got := canvas.Parse(bloom.Render(60, 10, tt.node), ansi.GraphemeWidth)
@@ -115,8 +116,8 @@ func TestTextNodeSize(t *testing.T) {
 	}
 }
 
-// twoWords is a component on one row when there is room for it, and on two
-// when there isn't.
+// twoWords is a component that takes one row when there is room for it, and
+// two rows when there is not.
 type twoWords struct{}
 
 func (twoWords) Layout(ctx bloom.Context) bloom.Child {
@@ -129,8 +130,8 @@ func (twoWords) Layout(ctx bloom.Context) bloom.Child {
 func TestFallbackLayouterSize(t *testing.T) {
 	t.Parallel()
 
-	// Too narrow for any font, so the fallback is measured, laid out for
-	// the space there is.
+	// The space is too narrow for the font, so Measure measures the
+	// fallback, laid out in the space available.
 	n := fig.Text("Bloom").Font(fonts.Small()).Fallback(twoWords{})
 	if got := n.Measure(bloom.Size{W: 4, H: 10}); got != (bloom.Size{W: 3, H: 2}) {
 		t.Fatalf("Measure = %v, want 3x2", got)
@@ -161,8 +162,9 @@ func TestEachStaggers(t *testing.T) {
 	t.Parallel()
 
 	n := fig.Text("ab").Font(fonts.Mini())
-	// Halfway, with the first glyph starting at 0 and the second at 0.5,
-	// each taking half of t, the first is done and the second is not.
+	// The first glyph starts at 0 and the second at 0.5, and each takes half
+	// of t. Halfway, the first is therefore done and the second has
+	// not started.
 	got := plain(n.Each(0.5, hideUntilDone), 20, 4)
 	f := fonts.Mini().Figure("ab", fig.Options{})
 	w, h := f.Size()
@@ -184,7 +186,7 @@ func TestEachStaggers(t *testing.T) {
 	if start := plain(n.Each(0, hideUntilDone), 20, 4); start != "" {
 		t.Fatalf("at 0 shows\n%s", start)
 	}
-	// With no spread, the glyphs start together, so halfway neither is done.
+	// With no spread, the glyphs start together, so neither is done halfway.
 	if together := plain(n.Spread(0, fig.Forward).Each(0.5, hideUntilDone), 20, 4); together != "" {
 		t.Fatalf("halfway with no spread shows\n%s", together)
 	}
@@ -196,9 +198,10 @@ func TestMorph(t *testing.T) {
 	m := fig.NewMorph("0:0 1")
 	_ = m.Set("0:0 2")
 	node := m.Text().Font(fonts.Big()).Key(fig.ByPosition).Enter(hideUntilDone)
-	// At the start, the leaving "1" is still whole, and the entering "2"
-	// hidden: the old text. Where the colon meets the zeros, which stay,
-	// the merged characters show its "(" and ")", not the zeros' "|".
+	// At the start, the leaving "1" is still whole and the entering "2" is
+	// hidden, so the old text shows. The colon and the zeros stay in place.
+	// Where they meet, the merged characters show the colon's "(" and ")"
+	// rather than the zeros' "|".
 	if got, want := plain(node, 60, 8), trimRows(fonts.Big().Figure("0:0 1", fig.Options{}).String()); got != want {
 		t.Fatalf("at the start got\n%s\nwant\n%s", got, want)
 	}
@@ -210,9 +213,9 @@ func TestMorph(t *testing.T) {
 func TestMorphJustified(t *testing.T) {
 	t.Parallel()
 
-	// Right justified, "B" and "C" stay where they were when "A" leaves,
-	// though they are laid out from a different place: their merged "|"
-	// stays shown.
+	// When "A" leaves right-justified text, "B" and "C" stay where they
+	// were, even though they are laid out from a different column. Their
+	// merged "|" must stay shown.
 	var b strings.Builder
 	b.WriteString("flf2a$ 1 1 3 0 0 0 136\n")
 	for r := ' '; r <= '~'; r++ {
@@ -235,7 +238,7 @@ func TestMorphJustified(t *testing.T) {
 	m := fig.NewMorph("ABC")
 	_ = m.Set("BC")
 	node := m.Text().Font(font).Options(opts)
-	// At the start, the leaving "A" is still whole: the old text.
+	// At the start, the leaving "A" is still whole, so the old text shows.
 	if got, want := plain(node, 10, 1), trimRows(font.Figure("ABC", opts).String()); got != want {
 		t.Fatalf("at the start got %q, want %q", got, want)
 	}
@@ -247,8 +250,8 @@ func TestTransparentBanner(t *testing.T) {
 	base := bloom.Text(strings.Repeat(strings.Repeat("x", 30)+"\n", 6))
 	banner := fig.Text("o").Font(fonts.Small()).ID("b").Animate()
 	got := plain(bloom.Overlay(base, bloom.Layer(banner).Anchor(bloom.Start, bloom.Start).Transparent()), 30, 6)
-	// The banner's strokes are drawn over the x's, and its blank cells,
-	// inside its bounds too, show them.
+	// The banner's strokes are drawn over the x's. The x's show through the
+	// banner's blank cells, including those inside its bounds.
 	f := fonts.Small().Figure("o", fig.Options{})
 	fw, fh := f.Size()
 	rows := make([]string, 6)
@@ -271,8 +274,8 @@ func TestTransparentBanner(t *testing.T) {
 func TestMorphStaggersInTextOrder(t *testing.T) {
 	t.Parallel()
 
-	// Entering glyphs start in the order of the text, whichever is drawn on
-	// top, and a space, which shows nothing, takes no turn.
+	// Entering glyphs start in the order of the text, whichever glyph is
+	// drawn on top. A space shows nothing, so it takes no turn.
 	var b strings.Builder
 	b.WriteString("flf2a$ 1 1 3 0 0 0 136\n")
 	for r := ' '; r <= '~'; r++ {
@@ -293,8 +296,8 @@ func TestMorphStaggersInTextOrder(t *testing.T) {
 	msg := cmd()
 	now = now.Add(time.Second / 2)
 	m.Update(msg)
-	// Halfway, the first of the two glyphs is done and the second has not
-	// started.
+	// Halfway, the first of the two visible glyphs is done and the second
+	// has not started.
 	node := m.Text().Font(font).Options(fig.Options{Stacking: fig.EarlierOnTop}).Enter(hideUntilDone)
 	if got := plain(node, 10, 1); got != "A" {
 		t.Fatalf("halfway got %q, want %q", got, "A")

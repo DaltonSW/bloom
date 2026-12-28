@@ -18,9 +18,9 @@ import (
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
-// editParts are what the lines and the text put in of the edit model test
-// are made of: words, wide glyphs, combining marks, emoji, tabs, and the
-// sequences that set and reset a style, and hyperlinks.
+// editParts are the parts that the edit model test makes lines and inserted
+// text from. They are words, wide glyphs, combining marks, emoji, tabs,
+// hyperlinks, and sequences that set and reset a style.
 var editParts = []string{
 	"word", "a", "longer", "日本", "\t", " ", "x-y", "é", "e\u0301", "👍🏽", "🇯🇵", "ok",
 	"\x1b[31m", "\x1b[1;4m", "\x1b[m", "\x1b[0m", "\x1b[38;5;196m", "\x1b[48;2;1;2;3m",
@@ -30,8 +30,9 @@ var editParts = []string{
 // editPlain is how many of editParts hold no escape sequence.
 const editPlain = 12
 
-// randomText returns text made of editParts: plain or styled, now and then
-// of many lines, an empty one, or one longer than a long line.
+// randomText returns text of the given number of lines, made of editParts.
+// The text is plain or styled. Some lines are empty, and now and then one is
+// long enough to be kept as a long line.
 func randomText(rng *rand.Rand, lines int) string {
 	parts := editParts[:editPlain]
 	if rng.IntN(3) == 0 {
@@ -61,8 +62,7 @@ func randomText(rng *rand.Rand, lines int) string {
 	return b.String()
 }
 
-// editBuf drives a store as a Buffer drives its own, for the tests of
-// edits.
+// editBuf drives a store as a Buffer drives its own, for testing edits.
 type editBuf struct{ Store }
 
 func (b *editBuf) Replace(from, to Pos, text string) Change {
@@ -74,8 +74,8 @@ func (b *editBuf) Insert(at Pos, text string) Change { return b.Replace(at, at, 
 
 func (b *editBuf) Delete(from, to Pos) Change { return b.Replace(from, to, "") }
 
-// Edit makes edits, leaving them as they were given, which Store.Edit
-// sorts.
+// Edit makes edits. It passes Store.Edit a copy, because Store.Edit sorts
+// the edits in place.
 func (b *editBuf) Edit(edits ...TextEdit) Change {
 	c, _ := b.Store.Edit(slices.Clone(edits)...)
 	return c
@@ -92,26 +92,26 @@ func (b *editBuf) SetContent(text string) {
 
 func (b *editBuf) Offset(p Pos) int { return b.Store.Offset(b.Clamp(p)) }
 
-// refBuf is the reference the store is checked against: its lines as
-// they were given, in a slice, and everything else worked out from them
-// from scratch.
+// refBuf is the reference that the store is checked against. It holds the
+// lines as they were given, in a slice, and computes everything else from
+// them from scratch.
 type refBuf struct {
 	lines  []string
 	memo   map[string]*refLine
 	parser *ansi.Parser
 }
 
-// refLine is what the reference works out of a line, which depends on the
-// line alone, kept for each line it is asked of: its text, the byte of the
-// line each byte of the text is, and the places in the text a position may
-// be at.
+// refLine is what the reference computes from a line. It depends on the line
+// alone, so it is kept for each line asked for. It holds the line's text,
+// the byte of the line that each byte of the text is at, and the places in
+// the text that a position may be at.
 type refLine struct {
 	text   string
 	at     []int
 	bounds []int
 }
 
-// line returns what the reference works out of line s.
+// line returns what the reference computes from line s.
 func (r *refBuf) line(s string) *refLine {
 	if l, ok := r.memo[s]; ok {
 		return l
@@ -125,7 +125,7 @@ func (r *refBuf) line(s string) *refLine {
 	return l
 }
 
-// lineBounds returns the places in the text of line s a position may be at.
+// lineBounds returns the bounds of the text of line s, as [refBounds] does.
 func (r *refBuf) lineBounds(s string) []int {
 	l := r.line(s)
 	if l.bounds == nil {
@@ -143,8 +143,9 @@ func refSplit(s string) []string {
 	return out
 }
 
-// refTokens returns the text of line s, as the tests make lines, without
-// its escape sequences, with the byte of s each byte of the text is.
+// refTokens returns the text of line s without its escape sequences, and the
+// byte of s that each byte of the text is at. s must be a line as the tests
+// make them.
 func refTokens(s string) (text string, at []int) {
 	var b strings.Builder
 	for i := 0; i < len(s); {
@@ -159,8 +160,8 @@ func refTokens(s string) (text string, at []int) {
 	return b.String(), at
 }
 
-// refSeq returns the escape sequence at the start of s: a control sequence
-// or a hyperlink, ended by ST or BEL.
+// refSeq returns the escape sequence at the start of s. It must be a control
+// sequence, or a hyperlink ended by ST or BEL.
 func refSeq(s string) string {
 	if strings.HasPrefix(s, "\x1b]") {
 		for j := 2; j < len(s); j++ {
@@ -186,8 +187,8 @@ func refText(s string) string {
 	return t
 }
 
-// refBounds returns the places in text a position may be at: the starts of
-// its grapheme clusters, and its end.
+// refBounds returns the places in text that a position may be at. These are
+// the starts of its grapheme clusters, and its end.
 func refBounds(text string) []int {
 	var out []int
 	g := graphemes.FromString(text)
@@ -197,8 +198,8 @@ func refBounds(text string) []int {
 	return append(out, len(text))
 }
 
-// raw returns the byte of line s that byte col of its text, a bound, is
-// at: just after the text before it.
+// raw converts byte col of the text of line s to a byte of s, just after the
+// text before col. col must be one of the line's bounds.
 func (r *refBuf) raw(s string, col int) int {
 	if col == 0 {
 		return 0
@@ -229,7 +230,7 @@ func (p *refPen) same(q refPen) bool {
 		a.Underline == b.Underline && a.Attrs == b.Attrs && p.link == q.link
 }
 
-// read changes p as the escape sequences of s do, read with parser.
+// read applies the escape sequences of s to p, reading them with parser.
 func (p *refPen) read(s string, parser *ansi.Parser) {
 	for i := 0; i < len(s); {
 		j := strings.IndexByte(s[i:], ansi.ESC)
@@ -261,8 +262,9 @@ func refSeqEnd(seq string) string {
 	return "\x1b\\"
 }
 
-// ansiParser returns the parser r reads escape sequences with, made once:
-// it holds a buffer far bigger than any of them.
+// ansiParser returns the parser that r reads escape sequences with. It is
+// made only once, because its buffer is far bigger than any of the
+// sequences.
 func (r *refBuf) ansiParser() *ansi.Parser {
 	if r.parser == nil {
 		r.parser = ansi.NewParser()
@@ -270,7 +272,7 @@ func (r *refBuf) ansiParser() *ansi.Parser {
 	return r.parser
 }
 
-// penAt returns the pen text is drawn in at byte raw of line i.
+// penAt returns the pen that text is drawn in at byte raw of line i.
 func (r *refBuf) penAt(i, raw int) refPen {
 	var p refPen
 	for _, s := range r.lines[:i] {
@@ -280,8 +282,8 @@ func (r *refBuf) penAt(i, raw int) refPen {
 	return p
 }
 
-// refStyleTo is what follows the text an edit puts in to set the style to
-// to after from.
+// refStyleTo returns the sequences that change the style from from to to.
+// They go after the text that an edit puts in.
 func refStyleTo(from, to refPen) string {
 	var s string
 	f, t := from, to
@@ -302,8 +304,8 @@ func refStyleTo(from, to refPen) string {
 	return s
 }
 
-// replace makes edit e, its places clamped and in order, as the store
-// makes it.
+// replace replaces the text from from to to with text, as the store does.
+// from and to must be clamped and in order.
 func (r *refBuf) replace(from, to Pos, text string) {
 	if len(r.lines) == 0 {
 		r.lines = []string{""}
@@ -329,15 +331,16 @@ func (r *refBuf) replace(from, to Pos, text string) {
 	r.lines = slices.Concat(r.lines[:from.Line], segs, r.lines[to.Line+1:])
 }
 
-// refEdit is an edit the reference made, in bytes of the text of all of
-// the lines joined with newlines, before it, and the text it put in.
+// refEdit is an edit that the reference made. from and to are bytes of the
+// text before the edit, with all lines joined by newlines. ins is the text
+// put in.
 type refEdit struct {
 	from, to int
 	ins      string
 }
 
-// edit makes edits as Store.Edit makes them, and returns them in order,
-// as refEdits.
+// edit makes edits as Store.Edit does, and returns them as refEdits, in
+// order.
 func (r *refBuf) edit(edits []TextEdit) []refEdit {
 	if len(r.lines) == 0 {
 		r.lines = []string{""}
@@ -391,12 +394,12 @@ func (r *refBuf) texts() []string {
 	return out
 }
 
-// absOf returns the byte of the texts joined with newlines that p is at,
-// given starts, the byte each text starts at.
+// absOf returns the byte that p is at in the texts of all lines joined by
+// newlines. starts is the byte that each text starts at.
 func absOf(starts []int, p Pos) int { return starts[p.Line] + p.Col }
 
-// lineStarts returns the byte each of texts starts at, joined with
-// newlines, and one past the end.
+// lineStarts returns the byte that each of texts starts at when they are
+// joined by newlines, followed by one past the end.
 func lineStarts(texts []string) []int {
 	out := make([]int, len(texts)+1)
 	for i, t := range texts {
@@ -415,7 +418,7 @@ func posOfAbs(starts []int, off int) Pos {
 	return Pos{Line: i, Col: off - starts[i]}
 }
 
-// refMap returns where byte p of the text before edits is after them.
+// refMap returns where byte p of the text is once edits are made.
 func refMap(edits []refEdit, p int, after bool) int {
 	delta := 0
 	for _, e := range edits {
@@ -438,13 +441,15 @@ type snapRef struct {
 	lines []string
 }
 
-// TestEditModel drives a store and the reference through long random
-// runs of edits, appends, setting and clearing, snapshots and restores, and
-// checks after each that the store holds the reference's lines, that what
-// it works out of them, its widths and rows, and positions and offsets, is
-// what working them out from scratch gives, that each change maps
-// positions as mapping them through the reference's text does, and that
-// the snapshots still hold what they did.
+// TestEditModel makes long random runs of changes to a store and to the
+// reference: edits, appends, setting, clearing, snapshots, and restores.
+// After each change it checks that:
+//
+//   - The store holds the reference's lines.
+//   - The widths, rows, positions, and offsets that the store computes match
+//     those computed from scratch.
+//   - The change maps positions as the reference does.
+//   - The snapshots still hold what they did when they were taken.
 func TestEditModel(t *testing.T) {
 	t.Parallel()
 
@@ -462,8 +467,8 @@ func runEditModel(t *testing.T, rng *rand.Rand, steps int) {
 	r := &refBuf{}
 	var snaps []snapRef
 	seen, m := map[string]bool{}, newModel()
-	// The checks pick what they read with a source of their own, so that
-	// the edits made are the same however they are checked.
+	// The checks choose what to read with a random source of their own. The
+	// edits made are then the same however they are checked.
 	check := rand.New(rand.NewPCG(rng.Uint64(), rng.Uint64()))
 	randPos := func() Pos {
 		n := len(r.lines)
@@ -589,10 +594,10 @@ func runEditModel(t *testing.T, rng *rand.Rand, steps int) {
 }
 
 // checkChange fails t unless change c maps positions of the text before as
-// mapping them through the reference's edits does, and ends where the last
-// of them ends: every position of the lines the edits are on, and of the
-// lines next to them, and of the other lines, which the edits only move,
-// those at their ends and in their middle.
+// the reference's edits do, and ends where the last edit ends. It checks
+// every position of the lines that edits are on and of the lines next to
+// those. The edits only move the other lines, so for those it checks
+// positions at the ends and in the middle.
 func checkChange(t *testing.T, step string, c Change, edits []refEdit, before, after []string) {
 	t.Helper()
 	if len(before) == 0 {
@@ -638,10 +643,10 @@ func checkChange(t *testing.T, step string, c Change, edits []refEdit, before, a
 	}
 }
 
-// editKeys are the widths and modes the rows of the edit model test are
-// checked at, editCheckKeys of them each time, in an order picked then: as
-// many as a node keeps rows for, so that some of the time the rows kept
-// through an edit are checked, and some of the time those worked out again.
+// editKeys are the widths and modes that the edit model test checks rows at.
+// Each time, it checks editCheckKeys of them, in a random order. That is as
+// many as a node caches rows for. Some checks therefore read rows that were
+// kept through an edit, and some read rows that were computed again.
 var editKeys = []rowKey{
 	{ansi.GraphemeWidth, Words, 9},
 	{ansi.GraphemeWidth, Chars, 31},
@@ -650,20 +655,21 @@ var editKeys = []rowKey{
 
 const editCheckKeys = 2
 
-// longProbes is about how many places of a line of more than a couple of
-// thousand bytes checkStoreEdits checks: Offset and PosOf scan it from its
-// start.
+// longProbes is about how many places checkStoreEdits checks in a line of
+// more than 2000 bytes. It is limited because Offset and PosOf scan such a
+// line from its start.
 const longProbes = 24
 
-// checkStoreEdits fails t unless b holds r's lines, and works out of them
-// what m works out from scratch.
+// checkStoreEdits fails t unless b holds r's lines, and computes from them
+// what m computes from scratch.
 //
-// Where in a line each byte and place is depends on the line alone, so for
-// a line in seen, checked before, only its text and where it starts and
-// ends are checked again, which depend on where it is, and only for the
-// lines probeOrder picks.
-// Clamping a long line is checked each time, as it starts from checkpoints
-// the store keeps for the line.
+// seen holds the lines checked before. The places within a line depend on
+// the line alone, so for a line in seen they are not checked again. Only its
+// text, and where it starts and ends, are checked again, and only when
+// probeOrder picks it.
+//
+// Clamping a long line is checked each time, because it starts from
+// checkpoints that the store keeps for the line.
 func checkStoreEdits(t *testing.T, step string, b *editBuf, r *refBuf, rng *rand.Rand, seen map[string]bool, m *model) {
 	t.Helper()
 	n := len(r.lines)
@@ -732,8 +738,8 @@ func checkStoreEdits(t *testing.T, step string, b *editBuf, r *refBuf, rng *rand
 				t.Fatalf("%s: byte %d is at %v, want %v", step, o, got, p)
 			}
 		}
-		// Each byte of the line is at the bound at or before the text
-		// before it.
+		// Each byte of the line is at the last bound at or before the text
+		// that comes before the byte.
 		if !again && len(s) < 2000 {
 			col := 0
 			bound = 0
@@ -794,8 +800,9 @@ func checkStoreEdits(t *testing.T, step string, b *editBuf, r *refBuf, rng *rand
 }
 
 // TestSnapshotsWhileEditing reads snapshots in other goroutines while the
-// store they were taken of is edited, appended to, and measured and
-// wrapped at changing widths, as it is under the race detector.
+// store they were taken of is changed. The store is edited, appended to,
+// measured, and wrapped at changing widths. The race detector then finds any
+// write to what the snapshots read.
 func TestSnapshotsWhileEditing(t *testing.T) {
 	t.Parallel()
 
@@ -838,8 +845,9 @@ func TestSnapshotsWhileEditing(t *testing.T) {
 			to := Pos{Line: from.Line + rng.IntN(3), Col: rng.IntN(20)}
 			b.Replace(from, to, randomText(rng, 1+rng.IntN(2)))
 		}
-		// A width kept for a few edits, then another: rows kept through
-		// edits, and rows of the whole store worked out again.
+		// Each width is used for a few edits, and then changed. This covers
+		// rows kept through edits, and rows computed again for the whole
+		// store.
 		b.Index(ansi.GraphemeWidth, Words, 20+i/5%40)
 		b.Measure(ansi.WcWidth)
 		if i%10 == 0 {
@@ -854,9 +862,9 @@ func TestSnapshotsWhileEditing(t *testing.T) {
 	wg.Wait()
 }
 
-// TestRestoreKeepsMeasures checks that a store put back to a snapshot
-// keeps what it worked out of its lines, rather than measure them again,
-// and may be restored into another store.
+// TestRestoreKeepsMeasures checks that a store restored to a snapshot keeps
+// what was computed about its lines, rather than measure them again. It also
+// checks that a snapshot can be restored into another store.
 func TestRestoreKeepsMeasures(t *testing.T) {
 	t.Parallel()
 
@@ -890,8 +898,8 @@ func logLikeStore(n int) *editBuf {
 	return &b
 }
 
-// FuzzStoreReplace checks a replace of lines made of the parts the model
-// test makes them of against the reference.
+// FuzzStoreReplace checks a replace against the reference, on lines made of
+// the same parts as in the model test.
 func FuzzStoreReplace(f *testing.F) {
 	f.Add([]byte{1, 2, 3, 0xff, 4, 5}, []byte{0xff, 7}, 0, 1, 1, 0)
 	f.Add([]byte{12, 13, 1, 0xff, 14, 2, 0xff, 20}, []byte{3}, 1, 0, 2, 4)

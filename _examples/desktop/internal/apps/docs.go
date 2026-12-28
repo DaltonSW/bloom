@@ -19,7 +19,7 @@ var names = func() []string {
 	return n
 }()
 
-// files are the text of each file the files window lists, a line each.
+// files holds the text of each file that the files window lists, as lines.
 var files = map[string][]string{
 	"README.md": {
 		"# desktop",

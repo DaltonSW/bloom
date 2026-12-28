@@ -22,13 +22,13 @@ var (
 	save    = key.New("file.save", "save", "ctrl+s")
 	sidebar = key.New("view.sidebar", "toggle sidebar", "ctrl+b")
 	quit    = key.New("app.quit", "quit", "q")
-	// sc is the terminal's 16 colors, with no motion, so the palette opens
+	// sc has the terminal's 16 colors and no motion, so the palette opens
 	// at once.
 	sc = style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off)).Scope
 )
 
-// app is the layout of an app with a few keys of its own, under the
-// palette p.
+// app returns the layout of an app with a few keys of its own, with the
+// palette p over it.
 func app(p *palette.Model, ran *string) bloom.Child {
 	do := func(name string) func() tea.Cmd {
 		return func() tea.Cmd { *ran = name; return nil }
@@ -39,8 +39,8 @@ func app(p *palette.Model, ran *string) bloom.Child {
 	return p.Attach(page)
 }
 
-// typing presses each key of keys, ":" and letters, or one named, drawing
-// the frame after each, as a program does.
+// typing presses each of keys, which are characters or the names "enter" and
+// "down". It draws the frame after each, as a program does.
 func typing(ui *bloom.Root, layout func() bloom.Child, keys ...string) {
 	for _, k := range keys {
 		code, _ := utf8.DecodeRuneInString(k)
@@ -59,8 +59,8 @@ func typing(ui *bloom.Root, layout func() bloom.Child, keys ...string) {
 	}
 }
 
-// show prints the frame without its styles, the spaces at the ends of
-// its lines trimmed.
+// show prints the frame without its styles or the spaces at the ends of
+// its lines.
 func show(s string) {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -69,9 +69,9 @@ func show(s string) {
 	fmt.Println(strings.TrimRight(strings.Join(lines, "\n"), "\n"))
 }
 
-// : opens the palette over the app, listing the keys that work, each
-// with its key; typing narrows them, and enter runs the best, once the
-// palette has closed.
+// The : key opens the palette over the app. It lists the actions that work,
+// each with its key. Typing narrows them, and enter runs the best match once
+// the palette has closed.
 func ExampleNew() {
 	ui := bloom.New()
 	p := palette.New(ui).Styles(palette.DefaultStyles(sc))
@@ -117,9 +117,10 @@ func ExampleNew() {
 	// ran: sidebar open: false
 }
 
-// A command's page, such as a list of themes, opens in place of the
-// first, the theme in use checked and under the cursor; each is tried on
-// as the cursor rests on it, and put back if none is picked.
+// A command can open a page in place of the first one, such as a list of
+// themes. The theme in use is checked and under the cursor. Each theme is
+// tried on while the cursor rests on it, and the change is reverted if none
+// is picked.
 func ExampleCommand_Page() {
 	theme, shown := "Dark", "Dark"
 	themes := func() palette.Page {
@@ -169,8 +170,8 @@ func ExampleCommand_Page() {
 	// page:  shown: Dark
 }
 
-// A mode is a page that typing its prefix opens, such as @ to go to a
-// note, matching what's typed after it.
+// A mode is a page that opens when its prefix is typed, such as @ to go to a
+// note. What's typed after the prefix is matched to its commands.
 func ExampleModel_Mode() {
 	ui := bloom.New()
 	p := palette.New(ui).Styles(palette.DefaultStyles(sc)).Mode("@", "go to", func() palette.Page {

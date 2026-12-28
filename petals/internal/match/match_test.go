@@ -20,12 +20,12 @@ func TestContains(t *testing.T) {
 		pos         []int
 	}{
 		{"", "anything", true, nil},
-		{"fig", "config/fig.go", true, []int{3, 4, 5}}, // the first it holds
+		{"fig", "config/fig.go", true, []int{3, 4, 5}}, // the first place it appears
 		{"FIG", "config/fig.go", false, nil},           // smart case
 		{"fig", "CONFIG/FIG.GO", true, []int{3, 4, 5}},
 		{"go con", "config/fig.go", true, []int{0, 1, 2, 11, 12}},
 		{"go zz", "config/fig.go", false, nil},
-		// Only where runes start, in the text.
+		// Positions are only where runes start in the text.
 		{"é", "café", true, []int{3}},
 		{"ⱥx", "Ⱥx", true, []int{0, 2}},      // ⱥ is 3 bytes, Ⱥ 2
 		{"ka", "\u212Aa", true, []int{0, 3}}, // the Kelvin sign is 3 bytes
@@ -37,7 +37,7 @@ func TestContains(t *testing.T) {
 		}
 	}
 
-	// Earlier is better.
+	// A text with an earlier match scores higher.
 	m := Contains("fig")
 	a, _, _ := m("fig.go", nil)
 	b, _, _ := m("config/fig.go", nil)
@@ -50,7 +50,7 @@ func TestHighlight(t *testing.T) {
 	t.Parallel()
 
 	plain, bold := lipgloss.NewStyle(), lipgloss.NewStyle().Bold(true)
-	// "é" and "ll" are side by side, so one run.
+	// "é" and "ll" are adjacent, so they are drawn as one run.
 	got := Highlight("héllo", []int{1, 3, 4}, plain, bold)
 	want := "h" + bold.Render("éll") + "o"
 	if got != want {

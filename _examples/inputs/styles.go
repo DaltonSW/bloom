@@ -10,8 +10,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles. The model keeps them, so that nothing is a package global.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, and the model keeps them, so that no style is
+// a package global.
 type styles struct {
 	theme *style.Theme
 
@@ -22,11 +23,11 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
-	// The inputs' text, prompt and placeholder come from the theme too,
-	// rather than the fixed colors Bubbles gives them.
+	// The inputs' text, prompt, and placeholder also take their styles from
+	// the theme, instead of the fixed colors Bubbles uses.
 	text := textinput.StyleState{
 		Text:        t.Text(),
 		Prompt:      t.Text(),

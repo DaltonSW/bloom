@@ -2,10 +2,10 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package canvas holds the cell grids the layout engine composites: a
-// [Canvas] of cells, parsed once from styled strings and cached by [Cache],
-// copied onto a frame with [Canvas.Blit], and handed to effects as a
-// [Surface].
+// Package canvas holds the cell grids the layout engine composites. A
+// [Canvas] is a grid of cells, which can be parsed from a styled string. A
+// [Cache] keeps parsed canvases between frames, [Canvas.Blit] copies one onto
+// a frame, and a [Surface] hands cells to effects.
 //
 // See the [documentation] for guides and examples. It is also available for
 // LLMs and agents as [llms.txt].
@@ -23,8 +23,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Canvas is a grid of terminal cells, stored as one slice so that copying
-// rows is a memmove.
+// Canvas is a grid of terminal cells. The cells are stored in one slice, so
+// that copying rows is a memmove.
 type Canvas struct {
 	w, h     int
 	cells    []uv.Cell
@@ -33,7 +33,7 @@ type Canvas struct {
 	rendered int    // length of the last Render, to size the next one
 	sgr      []byte // scratch for the escape sequences of a Render
 
-	// The surfaces, and the mask, last handed out by Region and Layer.
+	// The surfaces last returned by Region and Layer, and the layer's mask.
 	region, layer Surface
 	mask          []bool
 }
@@ -115,8 +115,8 @@ func (c *Canvas) Render() string {
 	return b.String()
 }
 
-// renderLine writes l as [uv.Line.Render] does, into a builder the caller
-// sized, which saves the copies of growing one per line.
+// renderLine writes l to b, as [uv.Line.Render] would. The caller sizes b,
+// which avoids growing and copying a new builder for each line.
 func renderLine(b *strings.Builder, l uv.Line, sgr *[]byte) {
 	var pen uv.Style
 	var link uv.Link
@@ -171,28 +171,31 @@ func renderLine(b *strings.Builder, l uv.Line, sgr *[]byte) {
 	}
 }
 
-// styleZero reports whether s has no style, as [uv.Style.IsZero] does, but
-// with a nil check for each color rather than comparing interfaces, which
-// adds up over every cell of a frame.
+// styleZero reports whether s has no style, as [uv.Style.IsZero] does. It
+// checks each color for nil rather than comparing interfaces, which saves a
+// noticeable amount of time over every cell of a frame.
 func styleZero(s *uv.Style) bool {
 	return s.Fg == nil && s.Bg == nil && s.UnderlineColor == nil && s.Underline == 0 && s.Attrs == 0
 }
 
-// linkZero reports whether l is no link, as [uv.Link.IsZero] does, which
-// compares the whole struct and is measurably slower over every cell.
+// linkZero reports whether l is no link, as [uv.Link.IsZero] does. IsZero
+// compares the whole struct, which is measurably slower over every cell.
 func linkZero(l *uv.Link) bool { return l.URL == "" && l.Params == "" }
 
 // String returns the text of the canvas without styles, with trailing spaces
 // trimmed from each line.
 func (c *Canvas) String() string { return uv.Lines(c.lines).String() }
 
-// Blit copies src onto c with src's top-left cell at r.Min, and blanks the
-// cells of r that src does not cover, writing only inside clip. Cells without
-// a background of their own keep the one already in c, so text drawn over a
-// colored box sits on the box's color, as it would inside a Lip Gloss style
-// with a background. A wide glyph cut by clip becomes blanks in its own
-// style, and a wide glyph already in c that the copy cuts is blanked too, so
-// the canvas never holds half a glyph.
+// Blit copies src onto c, with src's top-left cell at r.Min, and writes only
+// inside clip. Cells of r that src does not cover are blanked.
+//
+// Cells without a background of their own keep the one already in c. Text
+// drawn over a colored box therefore sits on the box's color, as it would
+// inside a Lip Gloss style with a background.
+//
+// The canvas never holds half a glyph. A wide glyph cut by clip becomes
+// blanks in its own style, and so does a wide glyph already in c that the
+// copy cuts.
 func (c *Canvas) Blit(src *Canvas, r, clip image.Rectangle) {
 	area := r.Intersect(clip).Intersect(c.Bounds())
 	if area.Empty() {
@@ -210,7 +213,7 @@ func (c *Canvas) Blit(src *Canvas, r, clip image.Rectangle) {
 		}
 		copied := min(max(at.X+len(row), x0), x1)
 		if !hasBg(dst[x0:x1]) {
-			// Nothing beneath has a background to keep: a plain copy.
+			// Nothing beneath has a background to keep, so do a plain copy.
 			if copied > x0 {
 				copy(dst[x0:copied], row[x0-at.X:])
 			}
@@ -218,8 +221,8 @@ func (c *Canvas) Blit(src *Canvas, r, clip image.Rectangle) {
 				dst[x] = uv.EmptyCell
 			}
 		} else {
-			// A tail's background is its lead's, read before the lead is
-			// overwritten.
+			// A tail shows its lead's background, which is read before the
+			// lead is overwritten.
 			var under color.Color
 			for x := x0; x < x1; x++ {
 				if dst[x].Width > 0 {
@@ -239,12 +242,13 @@ func (c *Canvas) Blit(src *Canvas, r, clip image.Rectangle) {
 	}
 }
 
-// Stretchable reports whether c, such as a Lip Gloss frame drawn around a
-// middle at least two cells wide and tall whose top-left cell is mid, can
-// be drawn at a larger size by repeating its column and row at mid, as
-// [Canvas.BlitStretched] does: the column at mid.X is the same as the one
-// after it, the row at mid.Y is the same as the one below it, and every
-// glyph is one cell wide.
+// Stretchable reports whether [Canvas.BlitStretched] can draw c at a larger
+// size by repeating its column and row at mid. Typically, c is a Lip Gloss
+// frame drawn around a middle at least two cells wide and tall, and mid is
+// the middle's top-left cell.
+//
+// It is true if the column at mid.X is the same as the one after it, the row
+// at mid.Y is the same as the one below it, and every glyph is one cell wide.
 func (c *Canvas) Stretchable(mid image.Point) bool {
 	if mid.X < 0 || mid.Y < 0 || mid.X+1 >= c.w || mid.Y+1 >= c.h {
 		return false
@@ -272,11 +276,13 @@ func cellSame(a, b *uv.Cell) bool {
 		a.Link.URL == b.Link.URL && a.Link.Params == b.Link.Params
 }
 
-// BlitStretched is [Canvas.Blit] of src drawn at the size of r: the columns
-// before mid.X and the rows before mid.Y go at r's top-left, those after
-// them at its bottom-right, and the column at mid.X and the row at mid.Y
-// fill the space between, which takes a src that [Canvas.Stretchable]
-// reports true for. A r smaller than src is drawn as Blit draws it.
+// BlitStretched is [Canvas.Blit] of src stretched to the size of r. The
+// columns before mid.X and the rows before mid.Y go at r's top-left, and
+// those after them go at its bottom-right. The column at mid.X and the row at
+// mid.Y repeat to fill the space between.
+//
+// [Canvas.Stretchable] must report true for src and mid. If r is smaller than
+// src, src is drawn as Blit draws it.
 func (c *Canvas) BlitStretched(src *Canvas, mid image.Point, r, clip image.Rectangle) {
 	if r.Dx() < src.w || r.Dy() < src.h {
 		c.Blit(src, r, clip)
@@ -286,7 +292,8 @@ func (c *Canvas) BlitStretched(src *Canvas, mid image.Point, r, clip image.Recta
 	if area.Empty() {
 		return
 	}
-	// The columns and rows after the middle, counted from r's far edges.
+	// How many columns and rows come after the middle. They are placed by
+	// counting back from r's far edges.
 	right, bottom := src.w-mid.X-1, src.h-mid.Y-1
 	from := func(d, n, m, tail int) int {
 		switch {
@@ -325,8 +332,8 @@ func hasBg(l uv.Line) bool {
 	return false
 }
 
-// ClearArea blanks the cells of r, as a fresh canvas is, blanking any wide
-// glyph it cuts.
+// ClearArea blanks the cells of r, including their backgrounds, as in a new
+// canvas. It also blanks any wide glyph that r cuts.
 func (c *Canvas) ClearArea(r image.Rectangle) {
 	r = r.Intersect(c.Bounds())
 	for y := r.Min.Y; y < r.Max.Y; y++ {
@@ -339,16 +346,16 @@ func (c *Canvas) ClearArea(r image.Rectangle) {
 	}
 }
 
-// Blank blanks the glyphs in r, as [Canvas.ClearArea] does, but keeps
-// their backgrounds, so what is drawn over r without a background of its
-// own sits on the color beneath, as with [Canvas.Blit].
+// Blank blanks the glyphs in r, but unlike [Canvas.ClearArea] keeps their
+// backgrounds. Anything then drawn over r without a background of its own
+// sits on the color beneath, as with [Canvas.Blit].
 func (c *Canvas) Blank(r image.Rectangle) { c.Blit(&nothing, r, r) }
 
 // nothing is a canvas with no cells, which blits as blanks.
 var nothing Canvas
 
-// bgAt returns the background shown at x in l, which for the tail of a wide
-// glyph is its lead's.
+// bgAt returns the background shown at x in l. The tail of a wide glyph shows
+// its lead's background.
 func bgAt(l uv.Line, x int) color.Color {
 	if i := leadIndex(l, x); i >= 0 {
 		return l[i].Style.Bg
@@ -356,11 +363,11 @@ func bgAt(l uv.Line, x int) color.Color {
 	return nil
 }
 
-// setOver sets the cell at x, y to cell, which keeps the background already
-// there if it has none of its own, as [Canvas.Blit] does.
+// setOver sets the cell at x, y to cell. If cell has no background of its
+// own, it keeps the one already there, as [Canvas.Blit] does.
 func (c *Canvas) setOver(x, y int, cell *uv.Cell) {
 	if y < 0 || y >= c.h || x < 0 || x >= len(c.lines[y]) {
-		return // as Line.Set ignores it, such as from a Screen kept too long
+		return // ignored, as Line.Set does, such as from a Screen kept too long
 	}
 	line := c.lines[y]
 	if cell.Style.Bg != nil {
@@ -372,9 +379,12 @@ func (c *Canvas) setOver(x, y int, cell *uv.Cell) {
 	line[x].Style.Bg = bg
 }
 
-// fixEdges repairs the glyphs a row copy into dst[x0:x1] cut at either end:
-// tails copied without their lead, a lead copied without its whole tail,
-// and tails left in dst after the span whose lead the copy overwrote.
+// fixEdges repairs the glyphs that copying a row into dst[x0:x1] cut at
+// either end. There are three cases:
+//
+//   - tails copied without their lead
+//   - a lead copied without its whole tail
+//   - tails left in dst after the span, whose lead the copy overwrote
 func fixEdges(dst, src uv.Line, x0, x1, offset int) {
 	for x := x0; x < x1 && dst[x].Width == 0; x++ {
 		bg := dst[x].Style.Bg
@@ -400,7 +410,8 @@ func fixEdges(dst, src uv.Line, x0, x1, offset int) {
 }
 
 // cutEdges blanks the wide glyphs that a write to l[x0:x1] would leave half
-// covered, a tail at x0 or past x1-1, in their style, background and all.
+// covered, which are those with a tail at x0 or at x1. The blanks keep the
+// glyph's style, including its background.
 func cutEdges(l uv.Line, x0, x1 int) {
 	if l[x0].Width == 0 {
 		blankGlyph(l, x0)
@@ -422,8 +433,9 @@ func blankGlyph(l uv.Line, x int) {
 	}
 }
 
-// leadIndex returns the index in l of the glyph covering x, which is x
-// itself unless x is the tail of a wide glyph, or -1 if there is none.
+// leadIndex returns the index in l of the first cell of the glyph covering x,
+// or -1 if there is none. The index is x itself unless x is the tail of a
+// wide glyph.
 func leadIndex(l uv.Line, x int) int {
 	for x = min(x, len(l)-1); x >= 0; x-- {
 		if l[x].Width > 0 {
@@ -449,9 +461,10 @@ func blankLike(c *uv.Cell) uv.Cell {
 	return blank
 }
 
-// Screen returns a [uv.Screen] for drawing onto c as if its top-left cell
-// were at origin, writing only inside clip. Glyphs that would cross clip are
-// drawn as blanks, so a [uv.Drawable] cannot write outside its area.
+// Screen returns a [uv.Screen] that draws onto c as if its top-left cell were
+// at origin, and writes only inside clip. A glyph that would cross the edge
+// of clip is drawn as blanks, so a [uv.Drawable] cannot write outside
+// its area.
 func (c *Canvas) Screen(origin, size image.Point, clip image.Rectangle) uv.Screen {
 	return &screen{c: c, origin: origin, size: size, clip: clip.Intersect(c.Bounds())}
 }
@@ -481,7 +494,8 @@ func (s *screen) SetCell(x, y int, cell *uv.Cell) {
 	}
 	switch {
 	case cell == nil:
-		// A clear, as a StyledString does before drawing, keeps it too.
+		// A clear keeps the background too. A StyledString clears before
+		// it draws.
 		s.c.setOver(p.X, p.Y, &uv.EmptyCell)
 	case p.X+cell.Width > s.clip.Max.X:
 		blank := blankLike(cell)

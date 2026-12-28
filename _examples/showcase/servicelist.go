@@ -12,8 +12,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// services are the services listed, with their status: 0 is healthy, 1
-// slow, and 2 down.
+// services holds the services listed. A status of 0 is healthy, 1 is slow,
+// and 2 is down.
 var services = []struct {
 	name   string
 	status int
@@ -30,14 +30,15 @@ var services = []struct {
 
 var statusNames = [...]string{"healthy", "slow", "down"}
 
-// serviceList is a row for each service, which is selected when clicked.
+// serviceList shows a row for each service. A click on a row selects its
+// service.
 type serviceList struct {
 	st       styles
-	selected int // the selected service.
+	selected int // the selected service, an index into services
 }
 
-// Update takes the new styles of a themeMsg. The list has no animations,
-// so it returns no command.
+// Update takes the new styles from a themeMsg. The list has no animations, so
+// Update returns no command.
 func (l *serviceList) Update(msg tea.Msg) {
 	if msg, ok := msg.(themeMsg); ok {
 		l.st = *msg.st

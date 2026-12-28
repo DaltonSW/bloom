@@ -2,30 +2,37 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package overlay holds what floats over the rest of the screen. [Float]
-// is the one way to place anything that floats next to something else,
-// such as a dropdown's list, a menu or submenu, a popover, or completions,
-// and keep it on screen:
+// Package overlay holds what floats over the rest of the screen. Use a
+// [Float] to place anything that floats next to something else and keep
+// it on screen, such as a dropdown's list, a menu or submenu, a popover,
+// or completions:
 //
 //	pop := overlay.New(m.ui, "deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true).Focus(&m.focus)
 //
 //	button := bloom.Text("deploy").ID("deploy").Focusable().On(on.Press(pop.Toggle))
 //	layout := pop.Attach(button, card) // the button, and the card while open
 //
-// and, at the end of the model's Update, once the Root has had the message:
+// At the end of the model's Update, once the Root has had the message,
+// update the float too:
 //
 //	cmd, _ := pop.Update(msg, m.ui.Frame()) // closes it as the focus leaves, or its anchor does
 //
-// Placement is bloom's: a float is a layer anchored with
-// [bloom.LayerNode.AnchorTo] that floats with [bloom.LayerNode.Float], so it
-// flips, shifts and shrinks the way any anchored layer does, and follows its
-// anchor from frame to frame. The float adds what every such popup does
-// around it: its box and arrow, drawn from [bloomfx.dev/bloom/style] roles,
-// closing on esc, on a click elsewhere, as the focus moves out of it, and
-// when its anchor leaves the screen, and giving the focus back to what had
-// it, but for a focus that moved out of it, which stays where it went.
-// Closing as the focus moves, and giving it back, take the model's focus,
-// given with [Float.Focus].
+// Bloom does the placement. A float is a layer that is anchored with
+// [bloom.LayerNode.AnchorTo] and floats with [bloom.LayerNode.Float]. It
+// flips, shifts and shrinks as any anchored layer does, and follows its
+// anchor from frame to frame.
+//
+// The float adds what such popups have in common:
+//
+//   - It has a box and an arrow, drawn from [bloomfx.dev/bloom/style] roles.
+//   - It closes on esc, on a click elsewhere, when the focus moves out of
+//     it, and when its anchor leaves the screen.
+//   - When it closes, it gives the focus back to what had it before. If
+//     it closed because the focus moved out of it, the focus stays where
+//     it went.
+//
+// To close when the focus moves, and to give the focus back, the float needs
+// the model's focus from [Float.Focus].
 //
 // # Keys
 //
@@ -35,26 +42,28 @@
 //
 // # Variants
 //
-// A float is flush against its anchor by default. [Float.Gap] keeps cells
-// between them, and [Float.Arrow] points at the anchor from the float's
-// edge, through its [Styles.Framed] box. The arrow is [Styles.Arrow], tees
-// that join the box's border by default; a triangle in the gap, outside the
-// box, is:
+// By default a float is flush against its anchor. [Float.Gap] keeps
+// cells between them. [Float.Arrow] adds an arrow on the float's edge
+// that points at the anchor, and draws the float in its [Styles.Framed]
+// box. [Styles.Arrow] holds the glyphs of the arrow. By default they are
+// tees that join the box's border. For a triangle in the gap, outside
+// the box, set:
 //
 //	st.Arrow = bloom.Arrow{Up: "▲", Down: "▼", Left: "◀", Right: "▶", Outside: true}
 //
 // # Size
 //
-// A float is its content's natural size, and no bigger than the room beside
-// its anchor, so a list too long for it scrolls. [Float.Max] limits it
-// further, the way the owner of a slot limits it with [bloom.SlotNode.Max]:
-// the float decides how big its content gets, not the content, so the same
-// list can be ten rows in a dropdown and fill a side panel.
+// A float has its content's natural size, but is no bigger than the room
+// beside its anchor, so a list too long for the room scrolls. [Float.Max]
+// limits the size further, as [bloom.SlotNode.Max] does for a slot. Because
+// the float limits the size and the content doesn't, the same list can be
+// ten rows in a dropdown and fill a side panel.
 //
 // # Closing
 //
-// [Float.OnDismiss] keeps a float open when the user asks to close it, with
-// esc or a click elsewhere, such as a popover with unsaved input:
+// [Float.OnDismiss] can keep a float open when the user asks to close it
+// with esc, with a click elsewhere, or by moving the focus out of it. Use
+// it, for example, for a popover with unsaved input:
 //
 //	pop.OnDismiss(func(overlay.Reason) bool { return !m.dirty })
 package overlay

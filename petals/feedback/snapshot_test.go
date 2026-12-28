@@ -16,11 +16,11 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To write them again,
+// run the tests with UPDATE_SNAPSHOTS=true.
 
-// table draws every status as a footer's hint and as a menu's item, a row
-// each, on sc.
+// table draws a row for each status, showing it as a footer's hint and as a
+// menu's item in st.
 func table(st *Styles) bloom.Child {
 	del := key.New("app.delete", "delete", "d")
 	rows := make([]bloom.Child, 0, numStatuses)
@@ -54,8 +54,8 @@ func TestLooks(t *testing.T) {
 	}
 }
 
-// A marked hint's tooltip says why it can't run: the app's reason, or else
-// what its status means.
+// The tooltip of a marked hint says why its action can't run. That's the
+// app's reason, or else what the status means.
 func TestHintTooltip(t *testing.T) {
 	t.Parallel()
 

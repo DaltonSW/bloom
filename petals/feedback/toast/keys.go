@@ -6,26 +6,30 @@ package toast
 
 import "bloomfx.dev/bloom/key"
 
-// KeyMap is a [Stack]'s bindings. Focus works wherever the focus is, while
-// a toast shows; the rest work while a toast has the focus. Each toast's
-// actions bring keys of their own: see [Action].
+// KeyMap holds a [Stack]'s bindings. Focus works wherever the focus is,
+// while a toast shows. The others work only while a toast has the focus. The
+// actions of a toast have keys of their own: see [Action].
 type KeyMap struct {
-	// Focus moves the focus to the newest toast, to act on it, or back to
-	// where it was. It takes the model's focus: see [Stack.Focus].
+	// Focus moves the focus to the newest toast, so the user can act
+	// on it, or back to where it was. It needs the model's focus:
+	// see [Stack.Focus].
 	Focus key.Binding
 	// Up and Down move the focus to the toast above or below.
 	Up, Down key.Binding
-	// Act runs the focused toast's first action.
+	// Act runs the focused toast's first action, or dismisses the toast if
+	// it has none.
 	Act key.Binding
-	// Dismiss dismisses the focused toast, moving the focus to the next.
+	// Dismiss dismisses the focused toast, and moves the focus to the
+	// closest one left.
 	Dismiss key.Binding
 	// Leave gives the focus back to where it was.
 	Leave key.Binding
 }
 
-// DefaultKeyMap returns alt+t to focus the toasts, as sonner has it, the
-// arrows, and j and k, to move between them, enter to act, x or delete to
-// dismiss, and esc to leave.
+// DefaultKeyMap returns the default keys. Alt+t focuses the toasts, which
+// is also the key in the sonner toast library. The up and down arrows, or k
+// and j, move between the toasts. Enter acts, x or delete dismisses, and
+// esc leaves.
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Focus:   key.New("toast.focus", "focus toasts", "alt+t"),
@@ -37,5 +41,5 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the stack's IDs.
+// Registered so that a [key.Map] knows the IDs of the stack's bindings.
 var _ = key.Register(DefaultKeyMap())

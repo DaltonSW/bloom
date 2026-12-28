@@ -18,14 +18,15 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// minBar is the fewest cells a bar that fills its room keeps, as its
-// readouts give way.
+// minBar is the width in cells that a bar filling its room keeps. The rate
+// and the times are dropped before the bar gets narrower.
 const minBar = 4
 
-// Layout implements [bloom.Child]: the bar, filling the room it's given,
-// or as wide as [Progress.Width] sets, then the readouts, on one line. A
-// segmented bar of a whole total is no wider than its segments. As room
-// runs short, the rate and the times give way first.
+// Layout implements [bloom.Child]. It draws the bar, then the readouts, on
+// one line. The bar fills the room it's given, or is as wide as
+// [Progress.Width] sets. A segmented bar with a whole number as its total is
+// no wider than its segments need. When there isn't enough room, the bar
+// shrinks first, and then the rate and the times are dropped.
 func (p *Progress) Layout(ctx bloom.Context) bloom.Child {
 	st := p.styles.In(ctx)
 	level := motion(st.Motion)
@@ -40,7 +41,7 @@ func (p *Progress) Layout(ctx bloom.Context) bloom.Child {
 			inside, within = strings.TrimSpace(p.count()), Count
 		}
 		if p.width > 0 && p.width < ansi.StringWidth(inside) {
-			inside, within = "", 0 // it doesn't fit: it's drawn after the bar
+			inside, within = "", 0 // it doesn't fit, so it's drawn after the bar
 		}
 	}
 
@@ -52,18 +53,18 @@ func (p *Progress) Layout(ctx bloom.Context) bloom.Child {
 		}
 		return bloom.Text(p.draw(&st, level, el, w, inside)).NoWrap()
 	})
-	// Drawn inside, the readout keeps its room in the bar.
+	// Keep the bar wide enough for the readout drawn inside it.
 	switch slot := bloom.Fill(bar).Min(max(minBar, ansi.StringWidth(inside))); {
 	case p.width > 0:
 		parts = append(parts, bloom.Fixed(p.width, bar))
 	case st.Bar.Gap > 0 && p.Known() && p.steps() > 0:
-		// A segment for each step, and no wider.
+		// Make the bar only as wide as one segment for each step needs.
 		parts = append(parts, slot.Max(p.steps()*(1+st.Bar.Gap)-st.Bar.Gap))
 	default:
 		parts = append(parts, slot)
 	}
 
-	// What's drawn inside isn't drawn again after it.
+	// A readout drawn inside the bar isn't drawn again after it.
 	add := func(r Readout, text string, s lipgloss.Style, collapse bool) {
 		if p.readouts&r == 0 || r == within || text == "" {
 			return
@@ -103,23 +104,24 @@ func (p *Progress) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Row(parts...).Gap(st.Gap)
 }
 
-// percent is how much is done, as " 62%", whole, and 100% only once it's
-// all done, padded to the width of "100%", so what follows holds still.
+// percent returns the percent done as a whole number, such as " 62%". It's
+// 100% only once everything is done. It's padded to the width of "100%", so
+// what follows it doesn't move.
 func (p *Progress) percent() string {
-	// Nudged, as 0.29*100 is just under 29.
+	// Add a little before rounding down, because 0.29*100 is just under 29.
 	pct := int(math.Floor(p.Fraction()*100 + 1e-9))
 	if p.Done() {
 		pct = 100
 	} else {
-		pct = min(pct, 99) // the nudge can't round it up to all done
+		pct = min(pct, 99) // the addition above can't make it read as done
 	}
 	s := strconv.Itoa(pct) + "%"
 	return strings.Repeat(" ", 4-len(s)) + s
 }
 
-// count is how much is done of the total, as "7/10", padded to the width
-// of the total done, so what follows holds still, or how much is done
-// alone while the total isn't known.
+// count returns how much is done of the total, such as "7/10". It's padded
+// to the width it has once everything is done, so what follows it doesn't
+// move. While the total isn't known, it's only how much is done.
 func (p *Progress) count() string {
 	if !p.Known() {
 		return p.unit(p.value)
@@ -129,9 +131,10 @@ func (p *Progress) count() string {
 	return strings.Repeat(" ", max(ansi.StringWidth(total)-ansi.StringWidth(done), 0)) + done + "/" + total
 }
 
-// lasts is how long what the bar draws, w cells wide, at el, stays as it
-// is: until the sweep or the glint moves a cell, or with motion reduced, a
-// step of the sweep's breath, or until the time shown next changes.
+// lasts returns how long the bar, w cells wide at el, looks the same. It's
+// the shortest of the times until the sweep or glint moves by a cell, until
+// the next step of the sweep's breathing while motion is reduced, and until
+// the time shown changes.
 func (p *Progress) lasts(st *ProgressStyles, level anim.MotionLevel, el time.Duration, w int) time.Duration {
 	var d time.Duration
 	if p.readouts&(Rate|Elapsed|ETA) != 0 {
@@ -154,7 +157,8 @@ func (p *Progress) lasts(st *ProgressStyles, level anim.MotionLevel, el time.Dur
 	return d
 }
 
-// draw draws the bar w cells wide, with text over its middle, if any.
+// draw returns the bar drawn w cells wide, with text, if any, over
+// its middle.
 func (p *Progress) draw(st *ProgressStyles, level anim.MotionLevel, el time.Duration, w int, text string) string {
 	if w <= 0 {
 		return ""
@@ -175,8 +179,9 @@ func (p *Progress) draw(st *ProgressStyles, level anim.MotionLevel, el time.Dura
 	return pt.String()
 }
 
-// steps is how many steps the total has, for a segment each: a whole
-// total of 2 or more, or 0 for as many segments as fit.
+// steps returns how many steps the total has, to draw a segment for each.
+// That's the total itself if it's a whole number from 2 to 65,535. Otherwise
+// steps returns 0, which means as many segments as fit.
 func (p *Progress) steps() int {
 	if p.total >= 2 && p.total == math.Trunc(p.total) && p.total < 1<<16 {
 		return int(p.total)
@@ -184,7 +189,7 @@ func (p *Progress) steps() int {
 	return 0
 }
 
-// The kinds of a painter's runs: what a cell is part of.
+// The kinds of ink: which part of the bar a cell belongs to.
 const (
 	runFill = iota + 1
 	runTrack
@@ -193,8 +198,10 @@ const (
 	runGlint
 )
 
-// ink is what a cell is drawn in, for a painter to tell runs apart: what
-// it's part of, and its colors, where they're its own.
+// ink describes how a cell is drawn, so that a painter can tell where one
+// run of cells ends and the next starts. kind is the part of the bar the
+// cell belongs to. fg and bg are set only if they replace the colors of that
+// part's style.
 type ink struct {
 	kind   int
 	fg, bg color.Color
@@ -204,7 +211,7 @@ func (a ink) is(b ink) bool {
 	return a.kind == b.kind && sameColor(a.fg, b.fg) && sameColor(a.bg, b.bg)
 }
 
-// sameColor reports whether a and b are the same color, or both none.
+// sameColor reports whether a and b are the same color, or are both nil.
 func sameColor(a, b color.Color) bool {
 	if a == nil || b == nil {
 		return a == nil && b == nil
@@ -212,8 +219,8 @@ func sameColor(a, b color.Color) bool {
 	return channels(a) == channels(b)
 }
 
-// painter draws a line of cells, each run of cells in one ink rendered at
-// once, rather than a cell at a time.
+// painter draws a line of cells. It renders neighboring cells with the same
+// ink together, rather than one at a time.
 type painter struct {
 	sb, run strings.Builder
 	in      ink
@@ -221,16 +228,17 @@ type painter struct {
 	gap     int // blank cells before the next cell
 }
 
-// put adds g, drawn in st, which is in: cells of the same ink next to each
-// other are one run.
+// put adds the glyph g, drawn in st. in describes st, and neighboring glyphs
+// with the same ink are rendered together.
 func (pt *painter) put(in ink, st lipgloss.Style, g string) {
 	if pt.run.Len() == 0 || !in.is(pt.in) {
 		pt.flush()
 		pt.in, pt.st = in, st
 	}
 	if pt.gap > 0 {
-		// Between cells of one run, the gap is drawn in its style, which
-		// shows nothing on a blank, as long as it has no background.
+		// A gap inside a run can be rendered with the run, because blanks
+		// show nothing of a style that has no background. Otherwise, write
+		// the gap without a style.
 		b := &pt.run
 		if pt.run.Len() == 0 || style.HasColor(st.GetBackground()) {
 			pt.flush()
@@ -242,7 +250,7 @@ func (pt *painter) put(in ink, st lipgloss.Style, g string) {
 	pt.run.WriteString(g)
 }
 
-// skip leaves n cells blank.
+// skip leaves the next n cells blank.
 func (pt *painter) skip(n int) { pt.gap += max(n, 0) }
 
 func (pt *painter) flush() {
@@ -261,7 +269,7 @@ func (pt *painter) String() string {
 	return pt.sb.String()
 }
 
-// paint returns base in ink in: its colors, where it has its own.
+// paint returns base with the colors that in sets.
 func paint(base lipgloss.Style, in ink) lipgloss.Style {
 	if in.fg != nil {
 		base = base.Foreground(in.fg)
@@ -272,18 +280,20 @@ func paint(base lipgloss.Style, in ink) lipgloss.Style {
 	return base
 }
 
-// glintStrength is how far colors in the middle of a glint move toward
-// its shine.
+// glintStrength is how far a glint moves colors toward Shine at its middle,
+// from 0 to 1.
 const glintStrength = 0.55
 
-// glintTravel is how many cells a glint's band travels each pass, on a bar
-// w cells wide: on from before the bar, across it and past it, then a
-// third as far again, as a rest between passes.
+// glintTravel returns how many cells the glint's band moves in each pass
+// over a bar w cells wide. That's the bar's width plus the band's, because
+// the band starts and ends out of sight. Half as much again is added as a
+// rest between passes.
 func glintTravel(st *ProgressStyles, w int) int { return (w + max(st.GlintWidth, 1)) * 3 / 2 }
 
-// glintAt returns how lit a glint makes a place x cells along a bar w cells
-// wide, at el, from 0 to 1: a band GlintWidth cells wide, brightest in its
-// middle, passing from the left once each Glint.
+// glintAt returns a function that gives how lit the glint makes the place x
+// cells along a bar, from 0 to 1. The bar is w cells wide, and the time is
+// el. The glint is a band GlintWidth cells wide, brightest in its middle. It
+// passes from the left once each st.Glint.
 func glintAt(st *ProgressStyles, el time.Duration, w int) func(x float64) float64 {
 	half := float64(max(st.GlintWidth, 1)) / 2
 	ph := float64(el%st.Glint) / float64(st.Glint)
@@ -291,8 +301,9 @@ func glintAt(st *ProgressStyles, el time.Duration, w int) func(x float64) float6
 	return func(x float64) float64 { return smoothstep(1 - math.Abs(x-center)/half) }
 }
 
-// glinted is color c, lit by a glint, from 0 to 1, toward st's shine, or
-// for lit of 0, c itself.
+// glinted returns color c moved toward Shine by a glint of strength lit,
+// from 0 to 1. If lit is 0, it returns c. Where colors can't be mixed, it
+// returns either c or Shine.
 func (s *ProgressStyles) glinted(c color.Color, lit float64) color.Color {
 	if lit <= 0 {
 		return c
@@ -307,9 +318,10 @@ func (s *ProgressStyles) glinted(c color.Color, lit float64) color.Color {
 	return mix(c, shine, lit*glintStrength)
 }
 
-// drawBar draws a bar w cells wide, shown of it filled, to a fraction of a
-// cell as fine as its partial glyphs, with text over its middle, where it
-// fits. Where it has a glint, glint says how lit each place along it is.
+// drawBar draws a bar w cells wide, filled to the fraction shown. The end of
+// the fill is as fine as the bar's partial glyphs allow. text is drawn over
+// the middle of the bar, if it fits. If glint isn't nil, it returns how lit
+// the glint makes each place along the bar.
 func drawBar(pt *painter, st *ProgressStyles, shown float64, w int, text string, glint func(float64) float64) {
 	levels := len(st.Bar.Partial) + 1
 	units := int(math.Floor(shown*float64(w*levels) + 1e-9))
@@ -317,7 +329,7 @@ func drawBar(pt *painter, st *ProgressStyles, shown float64, w int, text string,
 	track := st.trackColor()
 	halves := st.Blend && st.Bar.Half != "" && st.Color != nil
 
-	// colorAt is the fill's color x cells along, lit by the glint.
+	// colorAt returns the color of the fill x cells along, lit by the glint.
 	colorAt := func(x float64) color.Color {
 		c := st.fillAt(shown, x/float64(w))
 		if glint != nil {
@@ -355,7 +367,7 @@ func drawBar(pt *painter, st *ProgressStyles, shown float64, w int, text string,
 		}
 		switch {
 		case x < full && halves:
-			// Two colors a cell: the left half, then the right.
+			// Draw two colors in the cell, one for each half.
 			in := ink{kind: runFill, fg: colorAt(fx + 0.25), bg: colorAt(fx + 0.75)}
 			g := st.Bar.Half
 			if sameColor(in.fg, in.bg) {
@@ -378,10 +390,10 @@ func drawBar(pt *painter, st *ProgressStyles, shown float64, w int, text string,
 	}
 }
 
-// onFill returns in, text drawn on a fill, on one of color c in place of
-// its own: as its background, or where it's drawn in reverse video, as
-// where colors are the terminal's 16, as its foreground, which reverse
-// video makes the fill.
+// onFill returns in, the style of text drawn on a fill, changed so that the
+// fill has color c. c becomes the background of in, if it has one. If in
+// uses reverse video, as with the terminal's 16 colors, c becomes the
+// foreground instead, because reverse video draws that as the fill.
 func onFill(in lipgloss.Style, c color.Color) lipgloss.Style {
 	switch {
 	case !style.HasColor(c):
@@ -394,8 +406,9 @@ func onFill(in lipgloss.Style, c color.Color) lipgloss.Style {
 	return in
 }
 
-// segmentsIn returns how many segments go in w cells, a gap apart: steps,
-// where they fit, or as many as fit.
+// segmentsIn returns how many segments to draw in w cells, gap cells apart.
+// That's steps if they fit, or else as many as fit. If steps is 0, it's as
+// many as fit.
 func segmentsIn(w, gap, steps int) int {
 	fit := (w + gap) / (1 + gap)
 	if steps > 0 && steps <= fit {
@@ -404,8 +417,8 @@ func segmentsIn(w, gap, steps int) int {
 	return fit
 }
 
-// drawSegments draws a bar w cells wide as segments, each lit once its
-// share of shown is done.
+// drawSegments draws a bar w cells wide as segments. Each segment is lit
+// once shown reaches its share.
 func drawSegments(pt *painter, st *ProgressStyles, shown float64, w, steps int) {
 	gap := st.Bar.Gap
 	n := segmentsIn(w, gap, steps)
@@ -424,8 +437,9 @@ func drawSegments(pt *painter, st *ProgressStyles, shown float64, w, steps int) 
 	pt.skip(w - n*(1+gap) + gap)
 }
 
-// sweepCells returns how many cells, or segments, a bar w cells wide
-// sweeps across, and how many wide its band is.
+// sweepCells returns the size of the sweep on a bar w cells wide. c is
+// how many cells or segments it crosses, and bw is how many of them the
+// band covers.
 func sweepCells(st *ProgressStyles, w int) (c, bw int) {
 	c = w
 	if st.Bar.Gap > 0 {
@@ -435,19 +449,21 @@ func sweepCells(st *ProgressStyles, w int) (c, bw int) {
 	return c, bw
 }
 
-// drawSweep draws a bar w cells wide whose total isn't known: a band of
-// light that sweeps across it from the left, its head brightest and its
-// tail fading, over [ProgressStyles.Sweep], colored as a full bar is,
-// along the band. With motion that isn't full, or before it starts, the
-// band stands in the middle, breathing while motion is reduced, where
-// colors can be mixed.
+// drawSweep draws a bar w cells wide whose total isn't known. A band of
+// light sweeps across it from the left once each [ProgressStyles.Sweep],
+// brightest at its head and fading toward its tail. The band uses the colors
+// of a full bar, spread along the band by how lit each cell is.
+//
+// If motion isn't full, or the bar hasn't started, the band stands still in
+// the middle. While motion is reduced and colors can be mixed, it also fades
+// in and out.
 func (p *Progress) drawSweep(pt *painter, st *ProgressStyles, level anim.MotionLevel, el time.Duration, w int) {
 	c, bw := sweepCells(st, w)
 	sweeps := level == anim.Full && !p.started.IsZero() && st.Sweep > 0
 	head := float64(el%max(st.Sweep, 1)) / float64(max(st.Sweep, 1)) * float64(c+bw)
 	breath := 1.0
 	if !sweeps {
-		// Standing still, the band is lit evenly, in the middle.
+		// The band stands still in the middle, evenly lit.
 		head = float64(c+bw) / 2
 		if level == anim.Reduced && st.Blend && !p.started.IsZero() {
 			breath = breathAt(el, 0.4)

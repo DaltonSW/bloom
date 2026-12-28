@@ -17,8 +17,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// columns are the widths of the parts of a row before its content, worked
-// out once a layout.
+// columns holds the widths of the parts of a row before its content. It is
+// worked out once per layout.
 type columns struct {
 	lead, check, indent, branch int
 }
@@ -46,9 +46,9 @@ func (m *Model) columns(st *Styles) columns {
 	return c
 }
 
-// Layout implements [bloom.Child]: the rows in sight, scrolled to keep the
-// cursor in sight, and the scrollbar beside them. It doesn't change the
-// collection; the handlers it makes do, when they run.
+// Layout implements [bloom.Child]. It lays out the rows in sight, scrolled
+// to keep the cursor in sight, with the scrollbar beside them. It doesn't
+// change the collection. Only the handlers it makes do, when they run.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	st := m.styles.In(ctx)
 	var body bloom.Child
@@ -79,9 +79,9 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 		}
 	}
 	node := bloom.Box(lipgloss.NewStyle(), body).ID(m.id)
-	// With the model's focus, the Root routes keys to it only while it has
-	// the focus, and a click on it focuses it, as the button goes down; with
-	// its own, it takes keys only while it's focused.
+	// With the model's focus, the Root routes keys to the node only while it
+	// has the focus. A click focuses it as the button goes down. With its
+	// own focus, the collection takes keys only while it's focused.
 	switch {
 	case m.focus != nil:
 		node = node.Keys(m.handlers(ctx.Frame)...).Focusable()
@@ -92,10 +92,12 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 }
 
 // Scrollbar returns the collection's scrollbar, for placing somewhere other
-// than beside the rows, such as on the edge of a box around it, with
-// [Model.HideScrollbar]; ctx is the context of the layout it's placed in.
-// Dragging it takes the cursor along to the edge it scrolls toward, or for
-// a [Model.Free] collection, leaves the cursor where it is.
+// than beside the rows. For example, it can go on the edge of a box around
+// the collection. Use it with [Model.HideScrollbar]. ctx is the context of
+// the layout the scrollbar is placed in.
+//
+// Dragging the scrollbar takes the cursor along to the edge it scrolls
+// toward. In a [Model.Free] collection, the cursor stays where it is.
 func (m *Model) Scrollbar(ctx bloom.Context) bloom.ScrollbarNode {
 	st := m.styles.Beside(ctx)
 	return m.scrollbar(ctx, &st)
@@ -109,7 +111,8 @@ func (m *Model) scrollbar(ctx bloom.Context, st *Styles) bloom.ScrollbarNode {
 		})
 }
 
-// offsetIn is the first row to scroll from, with f the frame on screen.
+// offsetIn returns the first row to scroll from, where f is the frame on
+// screen.
 func (m *Model) offsetIn(f *bloom.Frame) int {
 	if m.loose || m.pinned {
 		return m.off
@@ -153,9 +156,9 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 	if cols.lead > 0 {
 		var lead bloom.Child
 		if row.Cursor {
-			// A fill of reverse video, as with 16 colors, would turn the
-			// lead into a block, so it's drawn beside the fill rather than on
-			// it.
+			// With 16 colors, the fill can be reverse video, which would
+			// turn the lead into a solid block. The lead is then drawn
+			// beside the fill rather than on it.
 			under := fill
 			if fill.GetReverse() {
 				under = lipgloss.NewStyle()
@@ -187,16 +190,18 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 	k, at := row.Key, j
 	handlers := []on.Handler{
 		on.ClickAt(func(e on.Event) tea.Cmd { return m.click(ctx, j, k, e) }),
-		// By row, as bloom follows a list's rows: when another item comes to
-		// the row under the pointer, it's the one hovered.
+		// The hover is kept by row rather than by item, because bloom
+		// follows a list's rows. When another item comes to the row under
+		// the pointer, that item is the one hovered.
 		on.Hover(func(over bool) tea.Cmd {
 			switch {
 			case over:
 				m.hover = at
 				switch {
 				case m.held.phase == dragIdle, m.canMove(), !m.drag:
-					// No drag, or one moving items, which aims from its
-					// own events, or one that doesn't take the cursor.
+					// Nothing to do. Either there is no drag, or the drag
+					// moves items and aims from its own events, or it
+					// doesn't take the cursor.
 				default:
 					return m.dragOnto(ctx, j, k)
 				}
@@ -207,7 +212,8 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 		}),
 	}
 	if m.drag || m.movable {
-		// Before the drag starts, which is the list's.
+		// This runs before the drag starts, because the drag handler is the
+		// list's.
 		handlers = append(handlers, on.Down(func() tea.Cmd {
 			m.held.key, m.held.at = k, at
 			return nil
@@ -236,20 +242,21 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 			node = bloom.Column(bloom.Auto(node), bloom.Auto(m.under(ctx, st, cols, &row, j, c)))
 		}
 	}
-	// The gap below a row of a tree with guides carries them on, as the
-	// list's own gap can't.
+	// In a tree with guides, each row draws the gap below it, so that the
+	// guides carry on through it. The list's own gap can't draw them.
 	if st.Gap > 0 && !m.flat && guided(st) && j < m.count()-1 {
 		node = bloom.Column(bloom.Auto(node), bloom.Fixed(st.Gap, bloom.Row(m.beside(st, cols, &row, j)...)))
 	}
 	return node
 }
 
-// under is c, what [Model.RenderUnder] draws under row j, r: in line with
-// the row's content, with a tree's guides carried on beside it.
+// under lays out c, which [Model.RenderUnder] draws under row j, given its
+// [Row] r. c lines up with the row's content, and a tree's guides carry on
+// beside it.
 func (m *Model) under(ctx bloom.Context, st *Styles, cols columns, r *Row, j int, c bloom.Child) bloom.Child {
 	k := r.Key
 	c = bloom.Auto(c).On(
-		// A drag from it starts from its row.
+		// A drag that starts on c starts from its row.
 		on.Down(func() tea.Cmd {
 			m.held.key, m.held.at = k, j
 			return nil
@@ -263,9 +270,9 @@ func (m *Model) under(ctx bloom.Context, st *Styles, cols columns, r *Row, j int
 		bloom.Fixed(cols.check, nil), bloom.Fill(c), bloom.Fixed(st.Pad, nil))...)
 }
 
-// beside is what goes left of what's drawn below row j, r: the room its
-// lead takes, and in a tree, its indent and its arrow, with the guides
-// carried on down them.
+// beside returns the cells to the left of what's drawn below row j, given
+// its [Row] r. They cover the lead, and in a tree the indent and the arrow,
+// with the guides carried on down them.
 func (m *Model) beside(st *Styles, cols columns, r *Row, j int) []bloom.Child {
 	cells := []bloom.Child{bloom.Fixed(cols.lead+st.Pad, nil)}
 	if m.flat {
@@ -281,9 +288,9 @@ func (m *Model) beside(st *Styles, cols columns, r *Row, j int) []bloom.Child {
 	)
 }
 
-// treeCells adds to cells those of row j, r, of a tree: its indent, with
-// the guides, and its arrow, the guides going on down a row taller than a
-// line.
+// treeCells appends the tree cells of row j, given its [Row] r, to cells.
+// They are its indent, with the guides, and its arrow. The guides carry on
+// down a row taller than one line.
 func (m *Model) treeCells(ctx bloom.Context, st *Styles, cols columns, r *Row, fill lipgloss.Style, j int, cells []bloom.Child) []bloom.Child {
 	gs := style.Onto(m.guideStyle(st, r), fill)
 	var under uint64
@@ -300,8 +307,9 @@ func (m *Model) treeCells(ctx bloom.Context, st *Styles, cols columns, r *Row, f
 	return cells
 }
 
-// listGap is the gap the list of rows puts between them: none in a tree
-// with guides, whose rows draw their own, to carry the guides on.
+// listGap returns the gap that the list puts between rows. It is zero in a
+// tree with guides, because its rows draw their own gaps to carry the guides
+// on.
 func (m *Model) listGap(st *Styles) int {
 	if !m.flat && guided(st) {
 		return 0
@@ -312,12 +320,13 @@ func (m *Model) listGap(st *Styles) int {
 // guided reports whether st draws a tree's guides.
 func guided(st *Styles) bool { return st.Guide.Tee != "" || st.Guide.Elbow != "" }
 
-// below is where a tree's guides go on down past the first line of row j,
-// r: the levels of its indent whose lines carry on past it, a bit each, and
-// in its arrow's place, as bit 0 of arrow, the line down to the children of
-// an expanded branch.
+// below reports where a tree's guides go on past the first line of row j,
+// given its [Row] r. Each bit of indent is a level of the row's indent whose
+// line carries on past the row. Bit 0 of arrow is set for an expanded branch
+// with a child shown, whose line runs down to its children from the arrow's
+// place.
 func (m *Model) below(r *Row, j int) (indent, arrow uint64) {
-	indent = r.lines >> 1 // bit d is level d, from 1
+	indent = r.lines >> 1 // drop level 0, so that bit 0 is level 1
 	if r.Depth < 64 {
 		indent &= 1<<r.Depth - 1
 	}
@@ -327,8 +336,8 @@ func (m *Model) below(r *Row, j int) (indent, arrow uint64) {
 	return indent, arrow
 }
 
-// tall is first on the first line of a cell, and the guides' lines on
-// those below it (see [down]).
+// tall returns a cell with first on its first line, and the guides' lines on
+// the lines below it (see [down]).
 func tall(first bloom.Child, goes uint64, n, w int, g Guide, ls lipgloss.Style) bloom.Child {
 	if goes == 0 {
 		return first
@@ -336,7 +345,8 @@ func tall(first bloom.Child, goes uint64, n, w int, g Guide, ls lipgloss.Style) 
 	return bloom.Column(bloom.Fixed(1, first), bloom.Fill(down{goes: goes, n: n, w: w, pipe: g.Pipe, ls: ls}))
 }
 
-// lines is the guides' lines down every line of a cell (see [down]).
+// lines returns a cell with the guides' lines on every line of it (see
+// [down]).
 func lines(goes uint64, n, w int, g Guide, ls lipgloss.Style) bloom.Child {
 	if goes == 0 {
 		return nil
@@ -344,9 +354,10 @@ func lines(goes uint64, n, w int, g Guide, ls lipgloss.Style) bloom.Child {
 	return down{goes: goes, n: n, w: w, pipe: g.Pipe, ls: ls}
 }
 
-// down is a guide's line down each of n columns of width w whose bit in
-// goes is set, as tall as the space it's given. It asks for no height of its
-// own, so it is built only for a row taller than a line, and for its gaps.
+// down draws a guide's vertical line in each of n columns of width w whose
+// bit is set in goes. It is as tall as the space it's given. It asks for no
+// height of its own, so it's built only for a row taller than one line, and
+// for the gaps between rows.
 type down struct {
 	goes uint64
 	n, w int
@@ -354,7 +365,7 @@ type down struct {
 	ls   lipgloss.Style
 }
 
-// Measure implements [bloom.Measurer]: its width, and no height.
+// Measure implements [bloom.Measurer]. It returns the width, and no height.
 func (d down) Measure(bloom.Size) bloom.Size { return bloom.Size{W: d.n * d.w} }
 
 // Layout implements [bloom.Child].
@@ -378,9 +389,9 @@ func (d down) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Text(strings.TrimSuffix(strings.Repeat(one+"\n", h), "\n")).Style(d.ls).NoWrap()
 }
 
-// leadOf is the cursor's lead, in ls: glyph on the row's first line, and
-// tail down the rest of a row of more, as the left border of a box with
-// nothing in it, which asks for no height of its own.
+// leadOf returns the cursor's lead, drawn in ls. glyph goes on the row's
+// first line, and tail goes down any lines after it. tail is drawn as the
+// left border of an empty box, which asks for no height of its own.
 func leadOf(glyph, tail string, ls lipgloss.Style) bloom.Child {
 	first := bloom.Fixed(1, bloom.Text(glyph).Style(ls))
 	if tail == "" {
@@ -391,7 +402,8 @@ func leadOf(glyph, tail string, ls lipgloss.Style) bloom.Child {
 	return bloom.Column(first, bloom.Fill(bloom.Box(b, nil)))
 }
 
-// inert lays out a row that isn't an item: a heading, or a separator.
+// inert lays out a row that isn't an item, which is a heading or a
+// separator.
 func (m *Model) inert(st *Styles, it *Item) bloom.Child {
 	if it.Text != "" {
 		pad := strings.Repeat(" ", st.Pad+lipgloss.Width(st.Lead))
@@ -406,7 +418,8 @@ func (m *Model) inert(st *Styles, it *Item) bloom.Child {
 	})
 }
 
-// check is the selection's check on row j, which toggles it when clicked.
+// check returns the selection's check on row j, which toggles the item when
+// clicked. It is nil for a row that isn't selected in a single selection.
 func (m *Model) check(ctx bloom.Context, st *Styles, r *Row, fill lipgloss.Style, j int) bloom.Child {
 	glyph := st.Chosen
 	switch {
@@ -439,8 +452,8 @@ func (m *Model) check(ctx bloom.Context, st *Styles, r *Row, fill lipgloss.Style
 	}))
 }
 
-// guides are the lines of a tree in row r's indent, drawn on fill, or none
-// without a [Guide].
+// guides returns the lines of a tree in the indent of row r, drawn on fill,
+// or nil without a [Guide].
 func (m *Model) guides(st *Styles, r *Row, fill lipgloss.Style) bloom.Child {
 	g := st.Guide
 	if !guided(st) {
@@ -458,14 +471,15 @@ func (m *Model) guides(st *Styles, r *Row, fill lipgloss.Style) bloom.Child {
 	return bloom.Text(b.String()).Style(style.Onto(m.guideStyle(st, r), fill)).NoWrap()
 }
 
-// guideStyle is the style of row r's guides.
+// guideStyle returns the style of row r's guides.
 func (m *Model) guideStyle(st *Styles, r *Row) lipgloss.Style {
 	return pick(r.Cursor && r.Focused, st.CursorBranchStyle, st.GuideStyle)
 }
 
-// arrow is the arrow of a branch on row j, which expands or collapses it
-// when clicked, or on a leaf, the [Guide]'s Leaf below the top level, or the
-// space for an arrow.
+// arrow returns the arrow of a branch on row j, which expands or collapses
+// the branch when clicked. For a leaf below the top level, it returns the
+// [Guide]'s Leaf. For any other leaf, it returns nil, which leaves the space
+// for an arrow empty.
 func (m *Model) arrow(ctx bloom.Context, st *Styles, r *Row, fill lipgloss.Style, j int) bloom.Child {
 	if !r.Branch {
 		if r.Depth == 0 || st.Guide.Leaf == "" {
@@ -491,8 +505,8 @@ func (m *Model) arrow(ctx bloom.Context, st *Styles, r *Row, fill lipgloss.Style
 	return bloom.Text(glyph).Style(style.Onto(bs, fill)).On(toggle)
 }
 
-// content is a row's content without [Model.Render]: the item's text, its
-// matches highlighted, and why it's disabled.
+// content returns a row's content when [Model.Render] isn't set: the item's
+// text with its matches highlighted, and the reason if it's disabled.
 func (m *Model) content(st *Styles, r *Row) bloom.Child {
 	base := r.TextStyle()
 	if r.Ancestor && !r.Item.Disabled && !r.Item.Danger {
@@ -506,9 +520,10 @@ func (m *Model) content(st *Styles, r *Row) bloom.Child {
 	return bloom.Row(bloom.Auto(text), bloom.Auto(reason), bloom.Space())
 }
 
-// resolve is the row of the item with key k, which was on row j when the
-// rows were laid out, or -1 when it's gone or the cursor passes over it, so
-// a click acts on the item clicked or on none.
+// resolve returns the row that now holds the item with key k, which was on
+// row j when the rows were laid out. It returns -1 when the item is gone or
+// the cursor passes over it. A click then acts on the item clicked, or on
+// nothing.
 func (m *Model) resolve(j int, k string) int {
 	if j < 0 || j >= m.count() || m.keyAt(j) != k {
 		j = m.find(k)
@@ -519,10 +534,13 @@ func (m *Model) resolve(j int, k string) int {
 	return j
 }
 
-// click handles a click on row j, of the item with key k: it moves the
-// cursor there, and activates the item, or in a
-// selection, selects it; with shift, in a multiple selection, it marks
-// every row from where marking started.
+// click handles a click on row j, which held the item with key k. It moves
+// the cursor there and activates the item.
+//
+// In a multiple selection, it toggles the item's mark instead, or with
+// shift, marks every row from where marking started. With
+// [Model.ActivateOnDoubleClick], it only moves the cursor, and selects the
+// item in a single selection.
 func (m *Model) click(ctx bloom.Context, j int, k string, e on.Event) tea.Cmd {
 	if m.mode == SelectMultiple && e.Msg != nil && e.Msg.Mouse().Mod.Contains(tea.ModShift) {
 		cmd, _ := m.target(ctx, j, k, func(at int) tea.Cmd {
@@ -542,10 +560,13 @@ func (m *Model) click(ctx bloom.Context, j int, k string, e on.Event) tea.Cmd {
 	return tea.Batch(cmd, m.Activate())
 }
 
-// target moves the cursor, with move, or onto the row, to the item with
-// key k, which was on row j when the rows were laid out. It reports whether
-// the cursor is on that item after, since the hook moving runs can change
-// the rows, so a click acts only on the item clicked.
+// target moves the cursor to the item with key k, which was on row j when
+// the rows were laid out. It uses move to do so, or [Model.MoveTo] when move
+// is nil.
+//
+// It reports whether the cursor is on that item afterwards. The hook that
+// runs when the cursor moves can change the rows, and a click must act only
+// on the item clicked.
 func (m *Model) target(ctx bloom.Context, j int, k string, move func(at int) tea.Cmd) (tea.Cmd, bool) {
 	m.sync(ctx.Frame())
 	at := m.resolve(j, k)

@@ -2,34 +2,42 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command dropdowns is a settings dialog of selects, the dropdown petal's,
-// each of which keeps its menu of options next to it: a select lays out its
-// field and its menu together, in an overlay of its own, with the menu in
-// an overlay.Float, a layer that floats. The program never gathers the
-// menus into its top-level overlay, yet a menu is drawn whole past the edge
-// of the dialog it is in, and over it. The select on the bar at the bottom
-// of the screen opens its menu above it, as there is no room below.
+// Command dropdowns shows the dropdown petal's selects, in a settings dialog
+// and on a bar at the bottom of the screen.
 //
-// The region's options are in groups, with their codes beside them, a hint
-// under them for the one under the cursor, and one that can't be picked,
-// which says why. The theme previews each option as the cursor moves over
-// it, across the whole screen, and esc puts the theme back; picking one
-// keeps it. Backups can't be changed on this plan, which the field marks
-// and says why. The profile can be cleared.
+// A select lays out its field and its menu of options together, in an
+// overlay of its own. The menu is in an overlay.Float, a layer that floats.
+// The program therefore never gathers the menus into its top-level overlay,
+// yet each menu is drawn whole, over its dialog and past the dialog's edge.
+// The select on the bar opens its menu above its field, because there is no
+// room below.
 //
-// The buttons are the control petal's, which take enter, space and a click
-// themselves, and flash as they're pressed. The settings button shows its
-// key, s, as the letter of its label, underlined.
+// Each select shows something different:
 //
-// Keys: s opens the settings, tab and shift+tab move focus, enter, space or
-// down open the focused select, the arrows move through its options,
-// typing a label's first letters finds one, enter or space picks it, esc
-// closes the menu, then the dialog, backspace clears the profile, q quits.
-// A click outside a menu closes it, and one outside the dialog closes the
-// dialog. Each key is a binding with an ID, on the node it belongs to: the
-// app's in keys.go, on the outermost node, the settings button and the
-// dialog, and a select's on its field. The styles are made from a
-// bloom/style theme in styles.go, made again as the theme changes.
+//   - The region's options are in groups, with their codes beside them. The
+//     option under the cursor can have a hint below it. One option can't be
+//     picked, and says why.
+//   - The theme previews each option across the whole screen as the cursor
+//     moves over it. Picking one keeps it, and esc puts the old theme back.
+//   - Backups can't be changed on this plan. The field is marked, and
+//     says why.
+//   - The profile can be cleared.
+//
+// The buttons are the control petal's, which handle enter, space, and clicks
+// themselves, and flash when pressed. The settings button shows its key, s,
+// as the underlined letter of its label.
+//
+// Keys: s opens the settings, tab and shift+tab move focus, and enter,
+// space, or down opens the focused select. In a menu, the arrows move
+// through the options, typing a label's first letters finds one, and enter
+// or space picks it. Esc closes the menu, then the dialog, backspace clears
+// the profile, and q quits. A click outside a menu closes it, and a click
+// outside the dialog closes the dialog.
+//
+// Each key is a binding with an ID, on the node it belongs to. The app's are
+// in keys.go, and go on the outermost node, the settings button, and the
+// dialog. A select's are on its field. The styles are made from a
+// bloom/style theme in styles.go, and made again when the theme changes.
 package main
 
 import (
@@ -52,14 +60,15 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// scopeSettings is the ID of the settings dialog, a focus scope. The
-// buttons and selects make their own.
+// scopeSettings is the ID of the settings dialog, which is a focus scope.
+// The buttons and selects make their own IDs.
 var scopeSettings = bloom.NewID("settings")
 
 // selectWidth is the width of a select's field.
 const selectWidth = 24
 
-// settings are what the dialog sets, kept as it opens, for cancel.
+// settings are the values the dialog sets. The model keeps a copy when the
+// dialog opens, so that cancel can put them back.
 type settings struct {
 	region string
 	theme  *tint.Tint
@@ -91,10 +100,11 @@ func newModel() *model {
 		dialog: anim.NewPresence(anim.Duration(200 * time.Millisecond)),
 	}
 	m.st = newStyles(theme.New(tint.TintCatppuccinMacchiato, colorprofile.TrueColor))
-	// Clicks move the focus, before the handler of what was clicked runs,
-	// and tab moves it, after the layout's bindings. With
-	// tooltips on, a select says why it won't open, and shows what's cut
-	// short.
+	// A click moves the focus before the handler of the clicked node runs.
+	// Tab moves it only if no binding in the layout takes the key first.
+	//
+	// With tooltips on, a select says why it won't open, and shows any text
+	// that was cut short.
 	m.ui = bloom.New(
 		bloom.WithTheme(m.st.theme),
 		bloom.WithFocus(&m.focus),
@@ -103,8 +113,8 @@ func newModel() *model {
 	m.status = "press " + m.keys.Settings.HelpKey() + " for the settings, or " +
 		m.ui.FocusKeys().Next.HelpKey() + " to the profile"
 
-	// Options of the same group sit together under its heading, with a
-	// line between groups.
+	// Options with the same Group are listed together under its heading,
+	// with a line between groups.
 	const europe, asia = "Europe", "Asia Pacific"
 	m.region = newSelect(m,
 		dropdown.Option[string]{Value: "eu-west-1", Label: "Dublin", Detail: "eu-west-1", Group: europe, Hint: "Closest to most of the team"},
@@ -126,8 +136,8 @@ func newModel() *model {
 		dropdown.Option[*tint.Tint]{Value: tint.TintCatppuccinLatte, Label: "Latte"},
 	)
 	m.theme.SetValue(tint.TintCatppuccinMacchiato)
-	// The whole screen tries each theme as the cursor moves over it, and
-	// takes back the one picked when the menu closes without a pick.
+	// The whole screen previews each theme as the cursor moves over it. If
+	// the menu closes without a pick, the picked theme comes back.
 	m.theme.OnPreview(func(msg dropdown.PreviewMsg[*tint.Tint]) tea.Cmd {
 		m.setTheme(msg.Value)
 		return nil
@@ -183,23 +193,24 @@ func newModel() *model {
 	return m
 }
 
-// newSelect makes a select of opts, with the model's focus.
+// newSelect returns a select of opts that shares the model's focus.
 func newSelect[T comparable](m *model, opts ...dropdown.Option[T]) *dropdown.Select[T] {
 	return dropdown.New(opts...).FocusFrom(&m.focus)
 }
 
-// setTheme draws everything in tint t from the next frame.
+// setTheme draws everything in tint t, starting with the next frame.
 func (m *model) setTheme(t *tint.Tint) {
 	m.st = newStyles(theme.New(t, colorprofile.TrueColor))
 	m.ui.SetTheme(m.st.theme)
 }
 
-// updater is a select of any type of value, for passing it messages.
+// updater is a select with any type of value. Update uses it to pass
+// messages to every select.
 type updater interface {
 	Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool)
 }
 
-// selects are the model's selects.
+// selects returns all of the model's selects.
 func (m *model) selects() []updater {
 	return []updater{m.region, m.theme, m.font, m.backups, m.profile}
 }
@@ -208,9 +219,9 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg), anim.Update(msg, &m.dialog)}
-	// Each select's menu closes once the focus has left it, which the keys
-	// above, a click, or opening the settings may have moved, putting back
-	// what it previewed.
+	// A select closes its menu once the focus has left it, and puts back
+	// what it was previewing. The focus may have been moved by the keys
+	// handled above, by a click, or by opening the settings.
 	for _, s := range m.selects() {
 		cmd, _ := s.Update(msg, m.ui.Frame())
 		cmds = append(cmds, cmd)
@@ -222,14 +233,14 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// value is the value s has picked.
+// value returns the value picked in s.
 func value[T comparable](s *dropdown.Select[T]) T {
 	v, _ := s.Value()
 	return v
 }
 
-// openSettings opens the settings dialog. Pushing its scope moves the
-// focus, which closes a select's menu.
+// openSettings opens the settings dialog. Pushing the dialog's scope moves
+// the focus, which closes any open select menu.
 func (m *model) openSettings() tea.Cmd {
 	m.saved = settings{region: value(m.region), theme: value(m.theme), font: value(m.font)}
 	m.focus.Push(scopeSettings)
@@ -237,8 +248,8 @@ func (m *model) openSettings() tea.Cmd {
 	return m.dialog.Show()
 }
 
-// closeSettings closes the settings dialog, keeping what was picked in it
-// when save is set.
+// closeSettings closes the settings dialog. It keeps what was picked in the
+// dialog when save is set, and otherwise puts back the old values.
 func (m *model) closeSettings(save bool) tea.Cmd {
 	if m.focus.Scope() != scopeSettings {
 		return nil
@@ -257,9 +268,10 @@ func (m *model) closeSettings(save bool) tea.Cmd {
 	return m.dialog.Hide()
 }
 
-// layout places the about panel, the status line and the bar, with the
-// settings dialog over them. The app's bindings go on the outermost node,
-// and the dialog's own on the dialog, as keys stop at a modal layer.
+// layout places the about panel, the status line, and the bar, with the
+// settings dialog over them. The app's bindings go on the outermost node.
+// The dialog's go on the dialog itself, because keys don't go past a
+// modal layer.
 func (m *model) layout() bloom.Child {
 	about := bloom.Box(m.st.panel, bloom.Column(
 		bloom.Text("Dropdowns").Style(m.st.heading),
@@ -301,7 +313,7 @@ func (m *model) layout() bloom.Child {
 	return bloom.Overlay(base, dialog).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// row is a select in the dialog, with its label.
+// row returns select s with its label, as a row of the dialog.
 func (m *model) row(label string, s bloom.Child) bloom.Child {
 	return bloom.Row(
 		bloom.Fixed(12, bloom.Text(label).Style(m.st.label)),

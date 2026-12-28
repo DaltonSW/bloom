@@ -18,8 +18,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// plain draws m at w×h without styles, the spaces at the ends of its lines
-// trimmed.
+// plain draws m at w×h without styles, and trims the spaces at the end of
+// each line.
 func plain(m *Model, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, m)), "\n")
 	for i, l := range lines {
@@ -65,7 +65,7 @@ func TestGuides(t *testing.T) {
 		t.Fatalf("filtered, got:\n%s\nwant:\n%s", got, want)
 	}
 
-	// And go on down past the first line of a row taller than one.
+	// The lines also go on down a row taller than one line.
 	m.Filter("").Render(func(r Row) bloom.Child { return bloom.Text(r.Item.Text + "\n" + r.Item.Text) })
 	want = strings.Join([]string{
 		"▎ ▾ a",
@@ -87,7 +87,7 @@ func TestGuides(t *testing.T) {
 func TestNoArrows(t *testing.T) {
 	t.Parallel()
 
-	// Without arrows, a tree is its indent alone.
+	// Without arrows, a tree shows only its indent.
 	st := DefaultStyles(style.Default().Scope)
 	st.Expanded, st.Collapsed, st.Lead = "", "", ""
 	m := New(tree()).Styles(st).HideScrollbar(true).SetExpanded("src", true)
@@ -144,8 +144,9 @@ func TestMoveKeys(t *testing.T) {
 		}
 	}
 
-	// Nowhere to go: the first can't go up, the last down, a top-level item
-	// out, and an item after a leaf in.
+	// None of these items has a place to go. The first can't go up, nor the
+	// last down. A top-level item can't go out, and an item after a leaf
+	// can't go in.
 	for _, c := range [][2]string{{"src", "alt+up"}, {"go.mod", "alt+down"}, {"src", "alt+left"}, {"src/util", "alt+right"}} {
 		m.SetCursor(c[0])
 		if msg, ok := find[DropMsg](keys(t, m, c[1])); ok {
@@ -153,7 +154,7 @@ func TestMoveKeys(t *testing.T) {
 		}
 	}
 
-	// Nothing moves while a filter shows.
+	// Items can't be moved while there's a filter.
 	m.Filter("go")
 	if _, used := m.HandleKey(press("alt+up"), nil); used {
 		t.Fatal("alt+up moved while filtering")
@@ -166,14 +167,16 @@ func TestMouseMove(t *testing.T) {
 	tests := []struct {
 		name     string
 		from, to string
-		dx       int // from the start of to's text
+		dx       int // cells from the start of the text of to
 		want     string
 	}{
-		// Onto a branch's text: into it, first.
+		// Dropped on a branch's text, it goes into the branch, first.
 		{"into", "go.mod", "src", 0, `dropped go.mod in "src" before "src/main.go" at 0`},
-		// Into the branch it starts: before the first of the others.
+		// Dropped into the branch it's already in, it goes before the first
+		// of the others.
 		{"into-own", "main.go", "src", 0, `dropped src/main.go in "src" before "src/util" at 1`},
-		// Left of a branch's arrow, or on a leaf: before it.
+		// Dropped left of a branch's arrow, or on a leaf, it goes before
+		// that row.
 		{"before-branch", "go.mod", "docs", -4, `dropped go.mod in "" before "docs" at 1`},
 		{"before-leaf", "src", "go.mod", 0, `dropped src in "" before "go.mod" at 2`},
 		{"up-a-level", "main.go", "docs", -4, `dropped src/main.go in "" before "docs" at 1`},
@@ -193,7 +196,7 @@ func TestMouseMove(t *testing.T) {
 func TestMouseMoveEnd(t *testing.T) {
 	t.Parallel()
 
-	// Down past the last row: after it, at the top level.
+	// Dropped below the last row, it goes after that row, at the top level.
 	m := New(tree()).Movable(true)
 	h := drive(t, m, 70, 6)
 	moveDrag(h, h.Locate(reel.Contains("src")), h.Locate(reel.Contains("go.mod")).Offset(0, 2))
@@ -203,7 +206,8 @@ func TestMouseMoveEnd(t *testing.T) {
 func TestMouseMoveNowhere(t *testing.T) {
 	t.Parallel()
 
-	// Into itself, or where it is, isn't a move, and the drag isn't a click.
+	// Dropping an item into itself, or where it already is, isn't a move.
+	// The drag isn't a click either.
 	m := New(tree()).Movable(true).SetExpanded("src", true)
 	h := drive(t, m, 70, 6)
 	moveDrag(h, h.Locate(reel.Contains("src")), h.Locate(reel.Contains("main.go")))
@@ -217,8 +221,8 @@ func TestMouseMoveNowhere(t *testing.T) {
 func TestMouseMoveMarker(t *testing.T) {
 	t.Parallel()
 
-	// As it's dragged, a line shows where it would go, at that depth, and a
-	// branch it'd go into is filled.
+	// During the drag, a line shows where the item would go, indented to the
+	// depth it would have. A branch it would go into is filled.
 	m := New(tree()).Movable(true).SetExpanded("src", true)
 	h := drive(t, m, 70, 7)
 	from := h.Locate(reel.Contains("go.mod"))
@@ -234,9 +238,9 @@ func TestMouseMoveMarker(t *testing.T) {
 	h.Wait(`dropped go.mod in "src" before "src/main.go" at 0`).WaitNot("──")
 }
 
-// moveDrag drags from from to to in one move of the pointer, as a drag
-// interpolated across the rows between them would, as the rows are drawn
-// meanwhile, drop where it passed instead.
+// moveDrag drags from from to to in one move of the pointer. A drag that
+// moved over the rows in between could drop on one of those, depending on
+// when the rows are drawn.
 func moveDrag(h *steep.Harness, from, to steep.Location) {
 	h.Mouse(vt.MousePress, vt.MouseLeft, from.X, from.Y)
 	h.Mouse(vt.MouseMotion, vt.MouseLeft, to.X, to.Y)

@@ -25,33 +25,38 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Option is one of the options of a [Select] of values of type T.
+// Option is one of the options of a [Select] or a [Combo] whose values have
+// type T.
 type Option[T comparable] struct {
-	// Value is what picking the option picks.
+	// Value is the field's value once the option is picked.
 	Value T
-	// Label names the option, in the field once it's picked, and in the
-	// menu, where typing its first letters finds it. Empty is the value, as
-	// fmt.Sprint prints it, so options of strings need only their values.
+	// Label names the option in the menu, and in the field once it's picked.
+	// In a select, typing its first letters finds the option. If it's empty,
+	// the label is the value as fmt.Sprint prints it, so options of strings
+	// need only their values.
 	Label string
-	// Detail says more about the option, beside its label in the menu, in
-	// a column of its own, such as "eu-west-1" beside "Dublin".
+	// Detail says more about the option, for example "eu-west-1" for
+	// "Dublin". It's shown beside the label in the menu, in a column of
+	// its own.
 	Detail string
-	// Hint explains the option, on a line under the options while the
-	// cursor is on it.
+	// Hint explains the option. It shows on a line under the options while
+	// the cursor is on this one.
 	Hint string
-	// Group is the heading the option goes under. Options next to each
-	// other with the same group share its heading, and a line goes between
-	// one group and the next. Empty is no heading.
+	// Group is the heading the option goes under. Options next to each other
+	// with the same group share its heading, and a line separates one group
+	// from the next. Empty shows no heading.
 	Group string
-	// Disabled shows the option, but it can't be picked: the cursor can
-	// rest on it, so Why, beside its label, can be read, such as "no
-	// quota".
+	// Disabled shows the option but keeps it from being picked. Why says
+	// why, for example "no quota", and is shown beside the label in place of
+	// the detail. In a select, the cursor can still rest on the option. In a
+	// combo, the cursor passes over it.
 	Disabled bool
 	Why      string
 }
 
-// labeled returns opts with each option without a label labeled with its
-// value. It copies opts only to change one.
+// labeled returns opts, giving each option that has no label its value as a
+// label. It doesn't change the slice it's given, and copies it only if an
+// option needs a label.
 func labeled[T comparable](opts []Option[T]) []Option[T] {
 	out, copied := opts, false
 	for i := range opts {
@@ -66,48 +71,51 @@ func labeled[T comparable](opts []Option[T]) []Option[T] {
 	return out
 }
 
-// ErrRequired is the error of a [Select.Required] select with nothing
+// ErrRequired is the error of a [Select.Required] select while nothing is
 // picked.
 var ErrRequired = errors.New("required")
 
-// ChangeMsg is another option picked by the user, or the value cleared, as
-// a [Select] sends it without [Select.OnChange], and a [Combo] without
-// [Combo.OnChange], which sends it for text typed in free text too.
+// ChangeMsg is sent when the user picks another option or clears the value.
+// A free text [Combo] sends it for text the user types as well. A [Select]
+// with [Select.OnChange] set, or a Combo with [Combo.OnChange] set, passes
+// it to that function instead.
 type ChangeMsg[T comparable] struct {
-	// ID is the select's or the combo's.
+	// ID is the ID of the select or combo.
 	ID bloom.ID
-	// Index is the option's, of the options the field has now, or -1 for
-	// a value cleared, free text, or a recent option that isn't one of
-	// them, and Value its value, or the zero value for none.
+	// Index is the index of the option among the options the field has now.
+	// It's -1 for a cleared value, for free text, and for a recent option
+	// that isn't one of the field's options. Value is the option's value, or
+	// the zero value if there is no option.
 	Index int
 	Value T
-	// Text is what the field shows: the option's label, or the text typed
-	// in a free text combo.
+	// Text is what the field shows: the option's label, or the text typed in
+	// a free text combo.
 	Text string
 }
 
-// PreviewMsg is the value a select shows changing while its menu is open,
-// as the cursor moves over the options, before one is picked, as sent with
-// [Select.Preview] on and without [Select.OnPreview], so the page can show
-// it too: trying a value is free. Once the menu closes without a pick,
-// it's sent again with the value picked before, Restored, to put the page
-// back.
+// PreviewMsg is sent when a select with [Select.Preview] on changes the
+// value it shows, as the cursor moves over the options of its open menu. The
+// page can use it to show the value too, before the user picks it. If the
+// menu closes without a pick, it's sent once more with Restored set and the
+// value picked before, to put the page back.
+//
+// A select with [Select.OnPreview] set passes it to that function instead.
 type PreviewMsg[T comparable] struct {
-	// ID is the select's.
+	// ID is the ID of the select.
 	ID bloom.ID
-	// Index is the option shown, or -1 for none, and Value its value, or
-	// the zero value.
+	// Index is the index of the option shown, or -1 for none. Value is its
+	// value, or the zero value.
 	Index int
 	Value T
-	// Restored is set when the menu closed without a pick, and the value
-	// is the one picked before it opened.
+	// Restored is set when the menu closed without a pick. The value is then
+	// the one that was picked before the menu opened.
 	Restored bool
 }
 
-// Select is a field showing a value, which opens a menu of options to pick
-// another from. The menu floats in a layer of the select's own, so it hangs
-// past the edges of a dialog the select is in, and opens above the field
-// where there's no room below it. Make one with [New].
+// Select is a field that shows a value and opens a menu of options to pick
+// another. The menu floats in a layer of the select's own, so it can extend
+// past the edges of a dialog the select is in. It opens above the field
+// where there's no room below. Make one with [New].
 type Select[T comparable] struct {
 	id     bloom.ID
 	opts   []Option[T]
@@ -115,7 +123,7 @@ type Select[T comparable] struct {
 	chosen int   // -1 for none
 
 	label, placeholder string
-	required, shown    bool // shown: the error shows, since Check
+	required, shown    bool // shown: the error shows, because Check was called
 	clearable          bool
 	typeahead, preview bool
 	disabled           bool
@@ -136,13 +144,13 @@ type Select[T comparable] struct {
 	focused bool
 
 	moved bool // the cursor moved since the menu opened
-	// sent is the option the select said it shows last, for PreviewMsg, or
-	// -2 for one that's gone since.
+	// sent is the option the select last reported as shown, for PreviewMsg.
+	// It's -2 if that option has since been removed.
 	sent int
 
-	wide  widths           // the widest of the options' texts
-	typed typeahead.Buffer // what's typed to find an option
-	pinTo time.Time        // why the select can't open shows until then
+	wide  widths           // the widest of each of the options' texts
+	typed typeahead.Buffer // the letters typed to find an option
+	pinTo time.Time        // the reason the select can't open shows until then
 
 	now       func() time.Time
 	after     func(time.Duration) tea.Cmd // redraw.After, or nothing in tests
@@ -150,8 +158,8 @@ type Select[T comparable] struct {
 	onPreview func(PreviewMsg[T]) tea.Cmd
 }
 
-// New returns a select of opts, with nothing picked, focused, and the
-// default styles and keys.
+// New returns a select of opts with the default styles and keys. Nothing is
+// picked, and the select is focused.
 func New[T comparable](opts ...Option[T]) *Select[T] {
 	m := &Select[T]{
 		chosen: -1, sent: -1,
@@ -178,7 +186,8 @@ func New[T comparable](opts ...Option[T]) *Select[T] {
 	return m.SetOptions(opts...)
 }
 
-// index is the option of a row's key in the menu's list.
+// index returns the index of the option for the key of a row in the menu's
+// list, or -1 if the row isn't an option.
 func index(k string) int {
 	i, err := strconv.Atoi(k)
 	if err != nil {
@@ -187,12 +196,13 @@ func index(k string) int {
 	return i
 }
 
-// ID returns the select's ID, the ID of its field's node in the frame,
-// which takes focus, and which its menu hangs from.
+// ID returns the select's ID. It's the ID of the field's node in the frame,
+// which takes focus and which the menu is anchored to.
 func (m *Select[T]) ID() bloom.ID { return m.id }
 
-// SetID sets the select's ID, such as one of the program's for
-// [bloom.Focus] to focus, in place of the one [New] made.
+// SetID sets the select's ID, in place of the one [New] made. Use it
+// to give the select an ID the program knows, for example to focus it
+// with [bloom.Focus].
 func (m *Select[T]) SetID(id bloom.ID) *Select[T] {
 	m.id = id
 	m.list.SetID(id.Sub("list"))
@@ -200,9 +210,9 @@ func (m *Select[T]) SetID(id bloom.ID) *Select[T] {
 	return m
 }
 
-// SetOptions replaces the options, keeping the value picked where one of
-// them has it, and picking none otherwise. It closes the menu, putting
-// back the value it previewed.
+// SetOptions replaces the options. The value picked stays picked if one of
+// the new options has it. Otherwise nothing is picked. SetOptions also
+// closes the menu, and puts back the value if another was previewed.
 func (m *Select[T]) SetOptions(opts ...Option[T]) *Select[T] {
 	v, ok := m.Value()
 	previewed := m.sent != m.chosen
@@ -238,8 +248,8 @@ func (m *Select[T]) SetOptions(opts ...Option[T]) *Select[T] {
 		m.SetValue(v)
 	}
 	if previewed {
-		// The page shows an option that's gone, which the next message
-		// the select takes puts back.
+		// The page still shows an option that is gone. The next message the
+		// select handles puts the value back.
 		m.sent = -2
 	}
 	return m
@@ -248,28 +258,28 @@ func (m *Select[T]) SetOptions(opts ...Option[T]) *Select[T] {
 // Options returns the options.
 func (m *Select[T]) Options() []Option[T] { return m.opts }
 
-// Label sets the select's label: on the field's top border, in a look
-// with one, and before the field otherwise.
+// Label sets the select's label. It's drawn on the field's top border if the
+// look has one, or else before the field.
 func (m *Select[T]) Label(s string) *Select[T] { m.label = s; return m }
 
-// Placeholder sets the text shown while nothing is picked, "Choose…" by
-// default.
+// Placeholder sets the text shown while nothing is picked. The default
+// is "Choose…".
 func (m *Select[T]) Placeholder(s string) *Select[T] { m.placeholder = s; return m }
 
-// Clearable sets whether the select shows a button that clears its value,
-// while one is picked, for a value that's optional. Its Clear key clears
-// it too.
+// Clearable sets whether the user can clear the select's value, for a value
+// that's optional. While an option is picked, the select shows a button that
+// clears it, and the Clear key clears it too.
 func (m *Select[T]) Clearable(on bool) *Select[T] { m.clearable = on; return m }
 
-// Required makes the select invalid while nothing is picked, with
-// [ErrRequired], such as for a form that won't go on without an answer.
+// Required makes the select invalid while nothing is picked, with the error
+// [ErrRequired]. Use it for a form that needs an answer, for example.
 func (m *Select[T]) Required(on bool) *Select[T] { m.required = on; return m }
 
 // IsRequired reports whether the user has to pick an option.
 func (m *Select[T]) IsRequired() bool { return m.required }
 
-// Err returns the select's error, [ErrRequired] while it's required with
-// nothing picked, whether it shows yet or not.
+// Err returns [ErrRequired] while the select is required and nothing is
+// picked, whether or not the error shows yet. Otherwise it returns nil.
 func (m *Select[T]) Err() error {
 	if m.required && m.chosen < 0 {
 		return ErrRequired
@@ -277,8 +287,9 @@ func (m *Select[T]) Err() error {
 	return nil
 }
 
-// Check returns the select's error, if any, and shows it under the field
-// from now on, while there is one, such as when a form is submitted.
+// Check returns the select's error, if it has one. From then on, the select
+// shows its error under the field whenever it has one. Call it when a form
+// is submitted, for example.
 func (m *Select[T]) Check() error {
 	m.shown = true
 	return m.Err()
@@ -287,24 +298,24 @@ func (m *Select[T]) Check() error {
 // ShowsErr reports whether the select shows its error now.
 func (m *Select[T]) ShowsErr() bool { return m.shown && m.Err() != nil }
 
-// Typeahead sets whether typing the first letters of an option's label
-// moves the cursor to it, opening the menu if it's closed. It's on by
-// default. Off, letters are left to the nodes around the select.
+// Typeahead sets whether typing the first letters of an option's label moves
+// the cursor to it, opening the menu if it's closed. It's on by default.
+// When it's off, letters are left to the nodes around the select.
 func (m *Select[T]) Typeahead(on bool) *Select[T] { m.typeahead = on; return m }
 
-// HideScrollbar sets whether the menu's scrollbar is left out: on its
-// border, or without one, in a column beside the options while they
-// scroll. It shows by default.
+// HideScrollbar sets whether the menu's scrollbar is left out. The scrollbar
+// shows by default, on the menu's right border. In a menu without that
+// border, it's in a column beside the options while they scroll.
 func (m *Select[T]) HideScrollbar(hide bool) *Select[T] { m.noScrollbar = hide; return m }
 
-// Preview sets whether the field shows the option under the cursor while
-// the menu is open, and the select sends a [PreviewMsg] as it changes, for
-// a page that shows it too. It's off by default, and [Select.OnPreview]
-// turns it on.
+// Preview sets whether the field shows the option under the cursor while the
+// menu is open. The select then sends a [PreviewMsg] each time that changes,
+// for a page that shows the option too. It's off by default, and
+// [Select.OnPreview] turns it on.
 func (m *Select[T]) Preview(on bool) *Select[T] { m.preview = on; return m }
 
-// Disabled stops the select from opening or taking focus, and dims it.
-// For one option, see [Option.Disabled].
+// Disabled stops the select from opening or taking focus, and dims it. To
+// disable one option, use [Option.Disabled].
 func (m *Select[T]) Disabled(disabled bool) *Select[T] {
 	m.disabled = disabled
 	if disabled {
@@ -316,12 +327,15 @@ func (m *Select[T]) Disabled(disabled bool) *Select[T] {
 // IsDisabled reports whether the select is disabled.
 func (m *Select[T]) IsDisabled() bool { return m.disabled }
 
-// Status sets whether the select can be changed, and why not, marked as
-// [feedback] marks an action everywhere: a status that doesn't run (see
-// [feedback.Status.Runs]) strikes the value through, puts its mark in
-// place of the arrow, and why in the field's tooltip. The select still
-// takes focus, so the keyboard reaches why, and a key or a click that would
-// open it shows why for a while.
+// Status sets whether the select can be changed, and why not. It's marked
+// as [feedback] marks actions everywhere, and why is the app's own reason.
+// If s doesn't run (see [feedback.Status.Runs]), the value is struck
+// through, the status's mark takes the place of the arrow, and the field's
+// tooltip says why.
+//
+// Such a select still takes focus, so that keyboard users can reach the
+// reason. A key or a click that would open the menu shows the reason for a
+// while instead.
 func (m *Select[T]) Status(s feedback.Status, why string) *Select[T] {
 	m.status, m.why = s, why
 	if !m.opens() {
@@ -333,24 +347,26 @@ func (m *Select[T]) Status(s feedback.Status, why string) *Select[T] {
 // opens reports whether the menu can open.
 func (m *Select[T]) opens() bool { return !m.disabled && m.status.Runs() }
 
-// Look sets how the select's field is framed: [Inset] unless it's set.
+// Look sets how the select's field is framed. The default is [Inset].
 func (m *Select[T]) Look(l Look) *Select[T] {
 	m.look = l
 	m.styles.Reset()
 	return m
 }
 
-// Styles sets how the select looks, whatever the theme, in place of those of
-// its [Select.Look].
+// Styles sets how the select looks, whatever the theme. It replaces the
+// styles of its [Select.Look].
 func (m *Select[T]) Styles(s SelectStyles) *Select[T] {
 	m.styles.Set(s)
 	return m
 }
 
-// StylesFunc sets fn to give the styles each time the select is drawn, for the
-// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
-// those of its [Select.Look]. It runs each time, so styles that are slow to
-// make are best kept until what they're made from changes.
+// StylesFunc sets fn to return the select's styles, in place of those of its
+// [Select.Look]. The scope passed to fn is for the theme and the layer the
+// select is drawn on (see [bloom.Context.Theme]).
+//
+// fn runs each time the select is drawn. If the styles are slow to make,
+// keep them until what they're made from changes.
 func (m *Select[T]) StylesFunc(fn func(sc style.Scope) SelectStyles) *Select[T] {
 	m.styles.Func(fn)
 	return m
@@ -358,24 +374,26 @@ func (m *Select[T]) StylesFunc(fn func(sc style.Scope) SelectStyles) *Select[T] 
 
 func (m *Select[T]) st() SelectStyles { return m.styles.Get() }
 
-// KeyMap sets the select's own keys.
+// KeyMap sets the select's own keys. For the keys of the options in its
+// menu, use [Select.RowKeyMap].
 func (m *Select[T]) KeyMap(km SelectKeyMap) *Select[T] {
 	m.keys.Set(km)
 	m.syncKeys()
 	return m
 }
 
-// RowKeyMap sets the keys that move through the options of an open menu,
-// and pick one, as the list in it takes them: [DefaultRowKeyMap] by
-// default.
+// RowKeyMap sets the keys that move through the options of an open
+// menu and pick one. The list in the menu handles them. The default
+// is [DefaultRowKeyMap].
 func (m *Select[T]) RowKeyMap(km collection.KeyMap) *Select[T] {
 	m.rowKeys.Set(km)
 	m.syncKeys()
 	return m
 }
 
-// Rebind has the select take its keys from lk, such as the user's keymap,
-// by their IDs: its own, and those of the options in its menu.
+// Rebind makes the select look up its keys by ID in lk, for example in
+// the user's keymap. This covers its own keys and those of the options in
+// its menu.
 func (m *Select[T]) Rebind(lk key.Lookup) *Select[T] {
 	m.keys.Use(lk)
 	m.rowKeys.Use(lk)
@@ -383,7 +401,7 @@ func (m *Select[T]) Rebind(lk key.Lookup) *Select[T] {
 	return m
 }
 
-// syncKeys gives the menu's list and float their keys, as the keymap
+// syncKeys gives the menu's list and float their keys, as the user's keymap
 // has them now.
 func (m *Select[T]) syncKeys() {
 	m.keys.Sync()
@@ -408,19 +426,22 @@ func (m *Select[T]) OnChange(fn func(ChangeMsg[T]) tea.Cmd) *Select[T] {
 }
 
 // OnPreview turns previewing on (see [Select.Preview]), and sets fn to run
-// as the value the select shows changes while its menu is open, and once
-// more as it closes without a pick, in place of sending a [PreviewMsg].
+// in place of sending a [PreviewMsg]. fn runs each time the value the select
+// shows changes while its menu is open, and once more if the menu closes
+// without a pick. A nil fn turns previewing off.
 func (m *Select[T]) OnPreview(fn func(PreviewMsg[T]) tea.Cmd) *Select[T] {
 	m.onPreview = fn
 	m.preview = fn != nil
 	return m
 }
 
-// FocusFrom has the select take focus from f, the model's focus: it's
-// focused while f has its ID, and its field can be focused, so tab and a
-// click focus it, with [bloom.WithFocus], and its menu closes as the focus
-// leaves it, putting back the value it previewed. Without it, the select
-// keeps its own, which only [Select.Focus] and [Select.Blur] move.
+// FocusFrom makes the select take its focus from f, the model's focus. The
+// select is then focused while f has its ID, and with [bloom.WithFocus], tab
+// and a click can focus it. When the focus leaves the select, its menu
+// closes, and the value is put back if another was previewed.
+//
+// Without FocusFrom, the select keeps its own focus, which only
+// [Select.Focus], [Select.Blur] and a click on the field change.
 func (m *Select[T]) FocusFrom(f *bloom.Focus) *Select[T] {
 	m.focus = f
 	m.menu.Focus(f)
@@ -439,7 +460,7 @@ func (m *Select[T]) Focus() tea.Cmd {
 	return nil
 }
 
-// Blur takes the focus from the select, closing its menu.
+// Blur takes the focus from the select and closes its menu.
 func (m *Select[T]) Blur() {
 	if m.focus != nil && m.focus.Is(m.id) {
 		m.focus.Clear()
@@ -459,13 +480,13 @@ func (m *Select[T]) Focused() bool {
 	return m.focused
 }
 
-// Index returns the index of the option picked, or -1 for none.
+// Index returns the index of the option picked, or -1 if nothing is picked.
 func (m *Select[T]) Index() int { return m.chosen }
 
-// Value returns the value of the option picked, and whether one is.
+// Value returns the value of the option picked, and whether one is picked.
 func (m *Select[T]) Value() (T, bool) { return m.valueAt(m.chosen), m.chosen >= 0 }
 
-// valueAt is option i's value, or the zero value for -1.
+// valueAt returns option i's value, or the zero value if i is out of range.
 func (m *Select[T]) valueAt(i int) T {
 	if i < 0 || i >= len(m.opts) {
 		var zero T
@@ -474,8 +495,8 @@ func (m *Select[T]) valueAt(i int) T {
 	return m.opts[i].Value
 }
 
-// SetValue picks the first option of value v, whether or not it can be
-// picked by the user, reporting whether there is one. It doesn't run
+// SetValue picks the first option with value v, even one the user can't
+// pick. It reports whether there is such an option. It doesn't run
 // [Select.OnChange].
 func (m *Select[T]) SetValue(v T) bool {
 	for i, o := range m.opts {
@@ -487,7 +508,8 @@ func (m *Select[T]) SetValue(v T) bool {
 	return false
 }
 
-// Select picks option i, as [Select.SetValue] does, or none for -1.
+// Select picks option i as [Select.SetValue] does, or no option if i is -1.
+// It does nothing if i is out of range.
 func (m *Select[T]) Select(i int) *Select[T] {
 	if i < -1 || i >= len(m.opts) {
 		return m
@@ -504,15 +526,17 @@ func (m *Select[T]) Select(i int) *Select[T] {
 	return m
 }
 
-// Clear picks no option, as [Select.SetValue] does.
+// Clear leaves nothing picked. Like [Select.SetValue], it doesn't
+// run [Select.OnChange].
 func (m *Select[T]) Clear() *Select[T] { return m.Select(-1) }
 
 // IsOpen reports whether the menu is open.
 func (m *Select[T]) IsOpen() bool { return m.menu.IsOpen() }
 
-// Open opens the menu, with the cursor on the value picked, or on the
-// first option, unless the select is disabled, or its status keeps it from
-// opening, which shows why for a while.
+// Open opens the menu, with the cursor on the value picked, or on the first
+// option if nothing is picked. It does nothing if the select is disabled or
+// has no options. If the select's status keeps it from opening, it shows why
+// for a while instead.
 func (m *Select[T]) Open() tea.Cmd {
 	if !m.opens() {
 		return m.blocked()
@@ -525,13 +549,13 @@ func (m *Select[T]) Open() tea.Cmd {
 	} else {
 		m.list.Collection().Home()
 	}
-	// The cursor is where the menu opens; it hasn't moved yet.
+	// The cursor is only where the menu opens. The user hasn't moved it yet.
 	m.typed, m.moved = typeahead.Buffer{}, false
 	return m.menu.Open()
 }
 
-// Close closes the menu without picking, putting back the value it
-// previewed.
+// Close closes the menu without picking, and puts back the value if another
+// was previewed.
 func (m *Select[T]) Close() tea.Cmd {
 	if !m.menu.IsOpen() {
 		return nil
@@ -556,11 +580,11 @@ func (m *Select[T]) blocked() tea.Cmd {
 	return m.after(redraw.TipFor)
 }
 
-// pinned reports whether why the select can't open shows now.
+// pinned reports whether the reason the select can't open shows now.
 func (m *Select[T]) pinned() bool { return m.now().Before(m.pinTo) }
 
-// pick picks option i for the user, closing the menu, and sends what
-// changed.
+// pick picks option i for the user, closes the menu, and sends the change if
+// the value is another one.
 func (m *Select[T]) pick(i int) tea.Cmd {
 	if i < 0 || i >= len(m.opts) || m.opts[i].Disabled {
 		return nil
@@ -574,7 +598,7 @@ func (m *Select[T]) pick(i int) tea.Cmd {
 	return tea.Batch(closed, m.changed())
 }
 
-// clear clears the value for the user, and sends what changed.
+// clear clears the value for the user, and sends the change.
 func (m *Select[T]) clear() tea.Cmd {
 	if m.chosen < 0 {
 		return nil
@@ -583,7 +607,7 @@ func (m *Select[T]) clear() tea.Cmd {
 	return m.changed()
 }
 
-// changed sends the value picked, as the user changed it.
+// changed sends the select's value, after the user changed it.
 func (m *Select[T]) changed() tea.Cmd {
 	msg := ChangeMsg[T]{ID: m.id, Index: m.chosen, Value: m.valueAt(m.chosen)}
 	if m.chosen >= 0 {
@@ -595,7 +619,8 @@ func (m *Select[T]) changed() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// cursor returns the option under the menu's cursor, or -1.
+// cursor returns the index of the option under the menu's cursor, or -1 if
+// there is none.
 func (m *Select[T]) cursor() int {
 	if _, k, ok := m.list.Cursor(); ok {
 		return index(k)
@@ -603,9 +628,10 @@ func (m *Select[T]) cursor() int {
 	return -1
 }
 
-// showing returns the option the field shows: the one under the cursor,
-// previewed, while the menu is open and the cursor has moved onto one that
-// can be picked, and the one picked otherwise.
+// showing returns the index of the option the field shows. That is normally
+// the option picked. With previewing on, it's the option under the cursor
+// while the menu is open, once the user has moved the cursor and if that
+// option can be picked.
 func (m *Select[T]) showing() int {
 	if m.preview && m.moved && m.menu.IsOpen() {
 		if i := m.cursor(); i >= 0 && !m.opts[i].Disabled {
@@ -615,8 +641,8 @@ func (m *Select[T]) showing() int {
 	return m.chosen
 }
 
-// sync sends a [PreviewMsg] once the option the field shows has changed,
-// such as when the cursor moved, or the menu closed without a pick.
+// sync sends a [PreviewMsg] if the option the field shows has changed, for
+// example because the cursor moved or the menu closed without a pick.
 func (m *Select[T]) sync() tea.Cmd {
 	i := m.showing()
 	if i == m.sent {
@@ -633,12 +659,13 @@ func (m *Select[T]) sync() tea.Cmd {
 	return func() tea.Msg { return msg }
 }
 
-// find moves the cursor to the next option whose label starts with what's
-// been typed, with s typed now, opening the menu if it's closed.
+// find adds s to the letters typed so far, and moves the cursor to the next
+// option whose label starts with them. It opens the menu if it's closed.
 func (m *Select[T]) find(s string) tea.Cmd {
-	// The first letter moves past the cursor, as a letter repeated does,
-	// but not past where the menu opens with nothing picked: the first
-	// option.
+	// A first letter, or the same letter repeated, searches from the option
+	// after the cursor. If the menu just opened with nothing picked, the
+	// cursor is on the first option only by default, so the search includes
+	// that option.
 	past := m.menu.IsOpen() || m.chosen >= 0
 	open := m.Open()
 	prefix, next := m.typed.Type(m.now(), s)
@@ -654,15 +681,17 @@ func (m *Select[T]) find(s string) tea.Cmd {
 	return tea.Batch(open, moved, m.after(typeahead.Timeout+50*time.Millisecond))
 }
 
-// typingNow returns what's been typed to find an option, while it still
-// goes on with the next letter.
+// typingNow returns the letters typed to find an option, while the next
+// letter would still add to them.
 func (m *Select[T]) typingNow() string { return m.typed.Typed(m.now()) }
 
-// typeKey finds an option by the text of k, if it types and the select
-// finds options by their labels. Space goes on what's being typed, and is
-// otherwise left to the keys that open the menu and pick. While the menu is
-// closed, a letter no option starts with is left to the nodes around the
-// select, such as the program's own keys.
+// typeKey finds an option by the text of k, if k types text and typeahead
+// is on.
+//
+// Space adds to letters already being typed. Otherwise it's left to the keys
+// that open the menu and pick. While the menu is closed, a letter that no
+// option starts with is left to the nodes around the select, for example for
+// the program's own keys.
 func (m *Select[T]) typeKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !m.typeahead || !m.opens() || !key.IsText(k) {
 		return nil, false
@@ -676,13 +705,14 @@ func (m *Select[T]) typeKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return m.find(k.Text), true
 }
 
-// findable is option i's label, and whether typing can find it: it can be
-// picked.
+// findable returns option i's label, and whether typing can find the option,
+// which is so if it can be picked.
 func (m *Select[T]) findable(i int) (string, bool) { return m.opts[i].Label, !m.opts[i].Disabled }
 
-// handlers are the field's bindings: while the menu is open, it captures
-// every key, so the options take the arrows before the nodes around the
-// select do, and letters find options before the program's keys run.
+// handlers returns the field's key handlers. While the menu is open, the
+// field captures every key. The options therefore take the arrows before the
+// nodes around the select do, and letters find options before the program's
+// keys run.
 func (m *Select[T]) handlers() []key.Handler {
 	km := m.km()
 	open := m.menu.IsOpen
@@ -694,10 +724,10 @@ func (m *Select[T]) handlers() []key.Handler {
 	}
 }
 
-// HandleKey handles the keys of the field and of the open menu while the
-// select has focus, given f, the frame on screen, as [key.Run] does. It's
-// for a program that routes keys itself rather than with
-// [bloom.Root.Update].
+// HandleKey handles the keys of the field while the select has focus, and
+// those of the menu while it's open, as [key.Run] does. f is the frame on
+// screen. It reports whether it used k. It's for a program that routes keys
+// itself rather than with [bloom.Root.Update].
 func (m *Select[T]) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
 	if !m.Focused() && !m.menu.IsOpen() {
 		return nil, false
@@ -714,22 +744,25 @@ func (m *Select[T]) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool)
 	return m.menu.HandleKey(k, f)
 }
 
-// Update handles the select's own messages, given f, the frame on screen,
-// reporting whether it used msg: its menu closing, which puts back the
-// value it previewed, and, given the model's focus, closing its menu once
-// the focus has moved out of it, or its field has left the screen.
+// Update handles the select's menu closing, and puts back the value if
+// another was previewed. If the select has the model's focus (see
+// [Select.FocusFrom]), Update also closes the menu once the focus has moved
+// out of it, or once the field has left the screen. f is the frame on
+// screen. Update reports whether it used msg.
 //
-// Pass it every message, after [bloom.Root.Update] has had it, so the menu
-// closes as the focus moves before the next frame is drawn. It leaves key
-// presses, which reach the select's nodes there, or [Select.HandleKey].
+// Pass it every message after [bloom.Root.Update] has handled it, so that
+// the menu closes before the next frame is drawn when the focus moves.
+//
+// Update ignores key presses. They reach the select's nodes with
+// Root.Update, or through [Select.HandleKey].
 func (m *Select[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if msg, ok := msg.(overlay.ClosedMsg); ok && msg.ID == m.menu.ID() {
 		return m.sync(), true
 	}
 	cmd, _ := m.menu.Update(msg, f)
 	if !m.menu.IsOpen() {
-		// Closed some other way than Close, such as by Blur, the menu
-		// puts back the value it previewed now.
+		// If something other than Close closed the menu, for example Blur,
+		// put back the value it previewed now.
 		cmd = tea.Batch(cmd, m.sync())
 	}
 	return cmd, false

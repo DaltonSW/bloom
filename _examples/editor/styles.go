@@ -10,11 +10,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the example's styles. newStyles makes them all from one
+// bloom/style theme, so none of them is a package global.
+//
+// The model keeps the styles, and gives a copy to each component it keeps. A
+// component that is built again for each frame takes a pointer to its
+// builder's styles, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -22,19 +23,19 @@ type styles struct {
 	title   lipgloss.Style // the text's name, on the frame
 	counter lipgloss.Style // how many lines the text has, on the frame
 	status  lipgloss.Style // the status line
-	hint    lipgloss.Style // where the caret is, and the keys
+	hint    lipgloss.Style // the caret's position and the state beside it
 	numbers lipgloss.Style // the line numbers
 	current lipgloss.Style // the line the caret is on
 
-	// The scrollbars on the text's frame, and while the pointer is over
-	// them.
+	// The scrollbars on the text's frame. barHover is for while the pointer
+	// is over one.
 	bar      bloom.ScrollbarStyle
 	barHover bloom.ScrollbarStyle
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light. The line the caret is on is shaded as a surface is.
+// theme for a role, and never for a color, so the example reads well on any
+// theme, dark or light. The caret's line has the fill of the surface layer.
 func newStyles(t *style.Theme) styles {
 	return styles{
 		theme:    t,

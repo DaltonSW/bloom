@@ -2,44 +2,48 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command editor is a small text editor built from a bloom.Viewport and
-// the bloom.Buffer it shows. The viewport is given a caret, a range kept in
-// the model, and bloom does the rest of what the mouse does with it; the
-// editor is the keymap, the undo history, and what it says in its status
-// line. Every key costs a few microseconds of editing and the frame,
-// however long the text is.
+// Command editor demonstrates a small text editor, built from a
+// bloom.Viewport and the bloom.Buffer it shows. The model keeps the caret as
+// a range, and gives it to the viewport. Bloom then draws the caret and
+// handles the mouse. The editor adds only the keymap, the undo history, and
+// the messages in its status line. However long the text is, a key costs a
+// few microseconds of editing plus drawing the frame.
 //
 //	editor [-lines n] [file]
 //
-// It opens the file named, or a sample text without one. With -lines, the
-// sample is followed by generated lines until there are n, such as a
-// million, to show that typing and jumping about stay instant.
+// It opens the named file, or a sample text if there is none. With -lines,
+// generated lines follow the text until there are n. Try a million, to see
+// that typing and jumping about stay instant.
 //
-//   - The caret moves by the rows the lines wrap to, keeps its column
-//     while moving up and down, and the terminal cursor is drawn at it.
-//     End takes it to the very end of a row a line wraps after, where it
-//     stays on that row, and a page up or down keeps it on its row of the
-//     screen as the text scrolls under it.
-//   - The mouse puts the caret under the pointer, shift+click selects to
-//     it, a drag selects, a double click selects a word and a triple click
-//     a line, and the wheel scrolls. Dragging past the edge scrolls too.
-//   - Copying sweeps a band across what was copied. Pasting from the
-//     terminal, as with ctrl+shift+v, puts in what it sends.
-//   - Undo and redo restore the caret as well as the text, from snapshots
-//     of the buffer that cost a step to take and to restore; typing in a
-//     row is one step.
+//   - The caret moves by the rows that lines wrap to, and keeps its column
+//     while moving up and down. The terminal cursor is drawn at the caret.
+//     End takes the caret to the very end of a wrapped row, and it stays on
+//     that row. Page up and page down keep the caret on the same row of the
+//     screen while the text scrolls under it.
+//   - The mouse puts the caret under the pointer. Shift+click extends the
+//     selection to the pointer, a drag selects, a double click selects a
+//     word, and a triple click a line. The wheel scrolls, and so does
+//     dragging past the edge.
+//   - Copying sweeps a band across the copied text. A paste from the
+//     terminal, for example with ctrl+shift+v, inserts the text the terminal
+//     sends.
+//   - Undo and redo restore the caret as well as the text. Each step holds a
+//     snapshot of the buffer, which takes the same short time to make and to
+//     restore however long the text is. Consecutive typing is one step.
 //
 // Keys: arrows move the caret, by words with ctrl; home and end go to the
-// ends of the row, pgup and pgdown a page, ctrl+home and ctrl+end the ends
-// of the text; with shift, each of them selects. ctrl+a selects all; ctrl+c
-// copies, or quits when nothing is selected; ctrl+x cuts, and ctrl+v pastes
-// what was last copied or cut; ctrl+z undoes, and ctrl+y or ctrl+shift+z
-// redoes; alt+z turns wrapping on and off; ctrl+s saves a file opened; esc
-// clears the selection; ctrl+q quits; f1 lists every key. Each is a
-// bloom/key binding with an ID: the text's in textarea.go, on its node,
-// which also captures what is typed, and the app's in keys.go. The status
-// bar's keys are the help petal's, made from those bindings. The styles are
-// made from a bloom/style theme in styles.go.
+// ends of the row, pgup and pgdown move a page, and ctrl+home and ctrl+end go
+// to the ends of the text; with shift, each of them selects. ctrl+a selects
+// all; ctrl+c copies, or quits when nothing is selected; ctrl+x cuts, and
+// ctrl+v pastes what was last copied or cut; ctrl+z undoes, and ctrl+y or
+// ctrl+shift+z redoes; alt+z turns wrapping on and off; ctrl+s saves a file
+// that was opened; esc clears the selection; ctrl+q quits; f1 lists every
+// key.
+//
+// Each key is a bloom/key binding with an ID. The text's bindings are in
+// textarea.go, on the text's node, which also captures what is typed. The
+// app's are in keys.go. The help petal draws the keys in the status bar, from
+// those bindings. The styles are made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -68,18 +72,19 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar     // the keys, as the status bar shows them
-	help *help.Overlay // every key, on f1
+	bar  *help.Bar     // the key hints, in the status bar
+	help *help.Overlay // lists every key, opened with f1
 
 	text   textarea // the text, in its pane
-	saving bool     // a save is under way, which the next waits for
-	clip   string   // the text last copied or cut, which ctrl+v pastes
+	saving bool     // a save is under way, and another can't start until it ends
+	clip   string   // the text last copied or cut, for ctrl+v to paste
 
 	status string
 }
 
-// newModel returns an editor of the file at path, or of the sample text
-// without one, followed by generated lines until there are lines of them.
+// newModel returns an editor of the file at path, or of the sample text if
+// path is empty. Generated lines follow the text until it has at least the
+// given number of lines.
 func newModel(path string, lines int) (*model, error) {
 	m := &model{st: newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)), keys: defaultKeys()}
 	m.status = "type away; " + m.keys.Quit.HelpKey() + " quits"
@@ -92,7 +97,7 @@ func newModel(path string, lines int) (*model, error) {
 		st.Bar = st.Bar.Padding(0, 1)
 		return st
 	})
-	// ? types, so f1 opens every key.
+	// ? types a character here, so f1 opens the list of keys instead.
 	km := help.DefaultKeyMap()
 	km.Toggle = km.Toggle.WithKeys("f1")
 	m.help = help.NewOverlay(m.ui).KeyMap(km)
@@ -120,8 +125,8 @@ func newModel(path string, lines int) (*model, error) {
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
-// savedMsg reports that the text was saved, as it was at revision rev of
-// the buffer, or why not.
+// savedMsg reports the end of a save. rev is the revision of the buffer that
+// was written, and err says why the save failed, if it did.
 type savedMsg struct {
 	rev uint64
 	err error
@@ -131,7 +136,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
-		// What the terminal pastes, such as with ctrl+shift+v.
+		// The terminal sends this for its own paste, for example
+		// ctrl+shift+v.
 		m.text.replace(m.text.sel.From(), m.text.sel.To(), msg.Content, joinNone)
 		m.text.show(m.ui.Frame())
 		m.status = fmt.Sprintf("pasted %q", preview(msg.Content))
@@ -147,22 +153,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "not saved: " + msg.err.Error()
 			break
 		}
-		// What was typed while it was being written is not saved yet.
+		// Text typed during the save is not in the file, so compare revisions
+		// to tell whether there are unsaved changes.
 		m.text.changed, m.status = m.text.buf.Rev() != msg.rev, "saved "+m.text.path
 	}
 	return m, cmd
 }
 
 func (m *model) View() tea.View {
-	// The text, and the status bar under it.
+	// Show the text, with the status bar under it.
 	return m.ui.View(m.help.Attach(bloom.Column(
 		bloom.Fill(&m.text),
 		statusbar{st: &m.st, status: m.status, bar: m.bar, text: &m.text},
 	).Keys(m.handlers()...)))
 }
 
-// handlers are the app's bindings, on the outermost node: the clipboard,
-// through the Root, so that what is copied flashes, saving and quitting.
+// handlers returns the app's bindings, for the outermost node: the clipboard,
+// saving and quitting. Copying goes through the Root, which flashes the
+// copied text.
 func (m *model) handlers() []key.Handler {
 	t := &m.text
 	selected := func() bool { return !t.sel.Empty() }
@@ -172,8 +180,8 @@ func (m *model) handlers() []key.Handler {
 			m.status = fmt.Sprintf("selected all %s lines", count(t.buf.Len()))
 			return nil
 		}),
-		// Copy and cut work with something selected; without, ctrl+c goes
-		// on to quit.
+		// Copy and cut work only while something is selected. Otherwise
+		// ctrl+c goes on to quit.
 		key.Do(m.keys.Copy, func() tea.Cmd {
 			text, _ := m.ui.Selection()
 			copied := m.ui.CopySelection()
@@ -200,8 +208,9 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// annotate sums up selecting, whose keys are secondary, as one hint,
-// "shift selects", kept as long as moving.
+// annotate shows the selecting keys as one hint, "shift selects". Those keys
+// are secondary, so none of them would show otherwise. The hint has the same
+// weight as the arrows, so a narrow bar keeps both equally long.
 func (m *model) annotate(h *help.Hint) {
 	tk := &m.text.keys
 	switch h.ID {
@@ -210,15 +219,16 @@ func (m *model) annotate(h *help.Hint) {
 	}
 }
 
-// save writes the text to the file it was opened from, from a snapshot,
-// which may be read while the buffer goes on changing.
+// save writes the text to the file it was opened from. It writes from a
+// snapshot, which is safe to read in the command's goroutine while the buffer
+// changes.
 func (m *model) save() tea.Cmd {
 	if m.text.path == "" {
 		m.status = "nothing to save to: name a file to edit"
 		return nil
 	}
 	if m.saving {
-		// One write at a time, so that an older one cannot land last.
+		// Allow one write at a time, so that an older one can't finish last.
 		m.status = "still saving: try again in a moment"
 		return nil
 	}
@@ -238,7 +248,7 @@ func count(n int) string {
 	return s
 }
 
-// preview is s cut to a line short enough for the status line.
+// preview returns s on one line, cut short enough for the status line.
 func preview(s string) string {
 	s = strings.ReplaceAll(s, "\n", "⏎")
 	if r := []rune(s); len(r) > 32 {

@@ -18,15 +18,15 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// anagrams are the words shown, one after the other.
+// anagrams are the words shown, one after another.
 var anagrams = []string{"listen", "silent", "enlist", "tinsel", "inlets"}
 
-// anagram is a card with one of the anagrams in it, whose letters fly to
-// their places in the next word, and light up under the pointer.
+// anagram is a card that shows one of the anagrams. Its letters fly to their
+// places in the next word, and light up under the pointer.
 type anagram struct {
 	st     styles
 	word   int
-	hover  int // the glyph of the anagram under the pointer, or -1
+	hover  int // the index of the glyph under the pointer, or -1
 	clicks int
 }
 
@@ -44,7 +44,8 @@ func (a *anagram) Layout(bloom.Context) bloom.Child {
 		Edge(bloom.Bottom, bloom.End, bloom.Text(fmt.Sprintf(" hover or click a letter · %d clicks ", a.clicks)).Style(a.st.dim))
 }
 
-// words are the anagrams, the one shown highlighted, each shown by a click.
+// words returns the list of anagrams, with the one shown highlighted. A
+// click on a word shows it.
 func (a *anagram) words() bloom.Child {
 	chips := make([]bloom.Child, len(anagrams))
 	for i, w := range anagrams {
@@ -60,8 +61,8 @@ func (a *anagram) words() bloom.Child {
 	return bloom.Row(chips...).Gap(1)
 }
 
-// glyphHandlers lights up a letter of the anagram while the pointer is over
-// it, and counts clicks on it.
+// glyphHandlers returns the handlers of one letter of the anagram. They
+// light it up while the pointer is over it, and count clicks on it.
 func (a *anagram) glyphHandlers(g fig.Glyph) []on.Handler {
 	return []on.Handler{
 		on.Hover(func(over bool) tea.Cmd {
@@ -80,8 +81,8 @@ func (a *anagram) glyphHandlers(g fig.Glyph) []on.Handler {
 	}
 }
 
-// wordPaint colors each letter of the anagram, and the one under the
-// pointer bold, in the body text's color.
+// wordPaint returns the paint that colors each letter of the anagram. The
+// letter under the pointer is bold, in the body text's color.
 func (a *anagram) wordPaint() fig.Paint {
 	if a.hover < 0 {
 		return a.st.wordPaint

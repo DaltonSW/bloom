@@ -13,10 +13,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Spin is how a [Spinner] moves: its frames, shown in turn, one every
-// Every. Each frame is a row of cells, as wide as each other frame, so
-// what follows the spinner holds still. Make one with [NewSpin], or take
-// one of the package's, such as [Dots] or [Scanner].
+// Spin holds the frames of a [Spinner]'s animation, which show in turn.
+// Every frame is a row of cells of the same width, so what follows the
+// spinner doesn't move. Make one with [NewSpin], or use one of the
+// package's, such as [Dots] or [Scanner].
 type Spin struct {
 	// Every is how long each frame shows.
 	Every time.Duration
@@ -26,18 +26,18 @@ type Spin struct {
 
 // Cell is one cell of a [Spin]'s frame.
 type Cell struct {
-	// Glyph is what the cell shows.
+	// Glyph is the character the cell shows.
 	Glyph string
-	// Lit is how bright it is, from 0 to 1: 1 is the spinner's color, and
-	// 0 has faded to [SpinnerStyles.Dim], such as the end of a trail.
-	// Where colors can't be mixed, as with 16 colors, it's drawn in one of
-	// three steps: bold, plain and dim.
+	// Lit is how bright the cell is, from 0 to 1. At 1 it's the spinner's
+	// color, and at 0 it's faded to [SpinnerStyles.Dim], as at the end of a
+	// trail. Where colors can't be mixed, for example with 16 colors, it's
+	// drawn in one of three steps: bold, plain or dim.
 	Lit float64
 }
 
-// NewSpin returns a spin of frames, each shown for every, its cells fully
-// lit. Each frame is split into its graphemes, and those narrower than the
-// widest frame are padded with spaces after them:
+// NewSpin returns a spin of frames, each shown for every. Each frame is
+// split into its graphemes, and each grapheme becomes a fully lit [Cell].
+// Frames narrower than the widest are padded with spaces at the end:
 //
 //	feedback.NewSpin(100*time.Millisecond, "◐", "◓", "◑", "◒")
 func NewSpin(every time.Duration, frames ...string) Spin {
@@ -59,7 +59,7 @@ func NewSpin(every time.Duration, frames ...string) Spin {
 	return sp
 }
 
-// graphemes yields s's graphemes, each with how many cells wide it is.
+// graphemes yields each grapheme of s with its width in cells.
 func graphemes(s string) iter.Seq2[string, int] {
 	return func(yield func(string, int) bool) {
 		for s != "" {
@@ -72,10 +72,10 @@ func graphemes(s string) iter.Seq2[string, int] {
 	}
 }
 
-// Len returns how many frames it has.
+// Len returns the number of frames.
 func (sp Spin) Len() int { return len(sp.Frames) }
 
-// Width returns how many cells wide its frames are: the widest of them.
+// Width returns the width in cells of the widest frame.
 func (sp Spin) Width() int {
 	w := 0
 	for _, f := range sp.Frames {
@@ -91,8 +91,8 @@ func (sp Spin) Width() int {
 // Period returns how long it takes to show every frame once.
 func (sp Spin) Period() time.Duration { return sp.Every * time.Duration(len(sp.Frames)) }
 
-// Index returns which frame shows once it has spun for d, looping back to
-// the first after the last.
+// Index returns the index of the frame that shows after spinning for d.
+// After the last frame it loops back to the first.
 func (sp Spin) Index(d time.Duration) int {
 	if len(sp.Frames) == 0 || sp.Every <= 0 || d <= 0 {
 		return 0
@@ -100,8 +100,8 @@ func (sp Spin) Index(d time.Duration) int {
 	return int((d / sp.Every) % time.Duration(len(sp.Frames)))
 }
 
-// Frame returns frame i, looping back to the first after the last, or nil
-// for a spin without frames.
+// Frame returns frame i, or nil for a spin without frames. An index past
+// either end loops around.
 func (sp Spin) Frame(i int) []Cell {
 	if len(sp.Frames) == 0 {
 		return nil
@@ -113,8 +113,8 @@ func (sp Spin) Frame(i int) []Cell {
 	return sp.Frames[i]
 }
 
-// Text returns frame i's glyphs, unstyled, for drawing in a style of one's
-// own, such as on a button's fill.
+// Text returns the glyphs of frame i without styles. Use it to draw the spin
+// in a style of your own, for example on a button's fill.
 func (sp Spin) Text(i int) string {
 	var sb strings.Builder
 	for _, c := range sp.Frame(i) {
@@ -123,7 +123,8 @@ func (sp Spin) Text(i int) string {
 	return sb.String()
 }
 
-// lit returns sp with frame i's cells lit levels[i].
+// lit sets how lit the cells of each frame of sp are, and returns sp. Frame
+// i takes levels[i], and the levels repeat if there are more frames.
 func lit(sp Spin, levels ...float64) Spin {
 	for i, f := range sp.Frames {
 		for j := range f {
@@ -133,9 +134,8 @@ func lit(sp Spin, levels ...float64) Spin {
 	return sp
 }
 
-// The spins of one cell, drawn from fonts most terminals have. Each is
-// shown in its color, or along a gradient as time goes, as
-// [SpinnerStyles.Gradient] colors it.
+// Spins one cell wide, made of glyphs that most terminal fonts have. With a
+// [SpinnerStyles.Gradient], they change color over time.
 var (
 	// Dots is a dot that runs around a braille cell: ⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏.
 	Dots = NewSpin(80*time.Millisecond, "⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
@@ -143,16 +143,16 @@ var (
 	Braille = NewSpin(80*time.Millisecond, "⣾", "⣽", "⣻", "⢿", "⡿", "⣟", "⣯", "⣷")
 	// Line is a line that turns, in plain ASCII: | / - \.
 	Line = NewSpin(110*time.Millisecond, "|", "/", "-", `\`)
-	// Arc is a quarter of a circle that runs around it: ◜ ◠ ◝ ◞ ◡ ◟.
+	// Arc is an arc that runs around a circle: ◜ ◠ ◝ ◞ ◡ ◟.
 	Arc = NewSpin(100*time.Millisecond, "◜", "◠", "◝", "◞", "◡", "◟")
 	// Bounce is a dot that falls down a braille cell and comes back up:
 	// ⠁ ⠂ ⠄ ⡀ ⠄ ⠂.
 	Bounce = NewSpin(120*time.Millisecond, "⠁", "⠂", "⠄", "⡀", "⠄", "⠂")
-	// Pulse is a dot that swells and brightens, then shrinks and fades:
+	// Pulse is a dot that grows and brightens, then shrinks and fades:
 	// · • ● •.
 	Pulse = lit(NewSpin(150*time.Millisecond, "·", "•", "●", "•"), 0.3, 0.65, 1, 0.65)
-	// Clock is a quarter of a circle that goes around like a clock's hand:
-	// ◴ ◷ ◶ ◵.
+	// Clock is a quarter of a circle that goes around like the hand of a
+	// clock: ◴ ◷ ◶ ◵.
 	Clock = NewSpin(130*time.Millisecond, "◴", "◷", "◶", "◵")
 	// Grow is a bar that rises and falls, brighter the taller it is:
 	// ▁ ▂ ▃ ▄ ▅ ▆ ▇ █ ▇ ▆ ▅ ▄ ▃ ▂.
@@ -160,20 +160,20 @@ var (
 		0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4)
 )
 
-// The spins of more than one cell, which move across them.
+// Spins several cells wide, which move across their cells.
 var (
 	// Meter is a meter of three cells that fills and empties: ▱▱▱ ▰▱▱
 	// ▰▰▱ ▰▰▰ ▰▰▱ ▰▱▱.
 	Meter = NewSpin(140*time.Millisecond, "▱▱▱", "▰▱▱", "▰▰▱", "▰▰▰", "▰▰▱", "▰▱▱")
-	// Points is a dot that steps along three, lit, as the others fade:
-	// ●∙∙ ∙●∙ ∙∙●.
+	// Points is a lit dot that steps along a row of three, with the other
+	// two dim: ●∙∙ ∙●∙ ∙∙●.
 	Points = points()
-	// Orbit is a comet that circles a ring of braille two cells wide, its
+	// Orbit is a dot that circles a ring of braille two cells wide, with a
 	// tail fading behind it.
 	Orbit = orbit()
 )
 
-// points is [Points]: a dot lit among dim ones, stepping along them.
+// points makes [Points]: a lit dot that steps along a row of dim ones.
 func points() Spin {
 	sp := Spin{Every: 160 * time.Millisecond, Frames: make([][]Cell, 3)}
 	for i := range sp.Frames {
@@ -187,9 +187,9 @@ func points() Spin {
 	return sp
 }
 
-// orbitPath is the ring of braille dots [Orbit] circles, clockwise from
-// the top left, as a column of four dots across two cells and a row of
-// four down them.
+// orbitPath is the ring of braille dots that [Orbit] circles, clockwise from
+// the top left. Each entry is a dot's x, from 0 to 3 across the two cells,
+// then its y, from 0 to 3 down them.
 var orbitPath = [...][2]int{
 	{0, 0},
 	{1, 0},
@@ -205,12 +205,12 @@ var orbitPath = [...][2]int{
 	{0, 1},
 }
 
-// brailleBit is the bit of a braille cell's dot at x, y, x from 0 to 1 and
-// y from 0 to 3.
+// brailleBit[x][y] is the bit for the dot at x, y in a braille cell. x is 0
+// or 1, and y is 0 to 3.
 var brailleBit = [2][4]rune{{0x01, 0x02, 0x04, 0x40}, {0x08, 0x10, 0x20, 0x80}}
 
-// orbit is [Orbit]: a head and a tail of three dots on [orbitPath], each
-// cell as lit as the brightest of its dots.
+// orbit makes [Orbit]: a head and a tail of three dots on [orbitPath]. Each
+// cell is as lit as the brightest dot in it.
 func orbit() Spin {
 	const tail = 3
 	n := len(orbitPath)
@@ -233,9 +233,9 @@ func orbit() Spin {
 	return sp
 }
 
-// Scanner returns a spin width cells wide, of a light that sweeps back and
-// forth along a track of dots, a fading trail behind it: ··•●····. It's at
-// least two cells wide.
+// Scanner returns a spin of a light that sweeps back and forth along a track
+// of dots, with a fading trail behind it: ··•●····. It's width cells wide,
+// and at least two.
 func Scanner(width int) Spin {
 	const trail = 3
 	w := max(width, 2)
@@ -264,11 +264,11 @@ func Scanner(width int) Spin {
 // waveBars are the bars of [Wave], from lowest to highest.
 var waveBars = [...]string{"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"}
 
-// Wave returns a spin width cells wide, of bars that rise and fall in a
-// wave that travels along them, as a level meter does, each brighter the
-// taller it is: ▂▄▆█▆▄▂▁. It's at least one cell wide.
+// Wave returns a spin of bars that rise and fall like a level meter, in a
+// wave that travels along them: ▂▄▆█▆▄▂▁. Taller bars are brighter. It's
+// width cells wide, and at least one.
 func Wave(width int) Spin {
-	const n, length = 16, 8.0 // frames, and cells in one wavelength
+	const n, length = 16, 8.0 // the number of frames, and the wavelength in cells
 	w := max(width, 1)
 	sp := Spin{Every: 70 * time.Millisecond, Frames: make([][]Cell, n)}
 	for i := range n {
@@ -283,24 +283,26 @@ func Wave(width int) Spin {
 	return sp
 }
 
-// Scramble returns a spin width cells wide, of braille that changes at
-// random, each cell its own, and twinkles: a cell's light changes with it.
-// Given a [SpinnerStyles.Gradient] that flows, it reads as static on a
-// screen tuned between colors. It's at least one cell wide, and the same
-// each time, so a test can draw it.
+// Scramble returns a spin of braille that changes at random. Each cell
+// changes on its own, and its brightness changes with it, so it twinkles.
+// With a [SpinnerStyles.Gradient] that flows, it looks like colored static
+// on a screen.
+//
+// It's width cells wide, and at least one. The frames are the same each
+// time, so a test can compare them.
 func Scramble(width int) Spin {
 	var braille []string
-	// Any braille but the blank one.
+	// Every braille character except the blank one.
 	for r := rune(0x2801); r <= 0x28ff; r++ {
 		braille = append(braille, string(r))
 	}
 	return scramble(width, braille)
 }
 
-// ScrambleOf returns a spin like [Scramble], of glyphs in place of braille:
-// such as hex digits, for something being worked out, "01" for bits, or
-// "▖▗▘▝▚▞" for noise. Only its glyphs one cell wide are used; without any,
-// it's [Scramble].
+// ScrambleOf returns a spin like [Scramble] that uses glyphs in place of
+// braille. For example, use hex digits for something being computed, "01"
+// for bits, or "▖▗▘▝▚▞" for noise. Glyphs that aren't one cell wide, and
+// spaces, are left out. If none are left, it returns [Scramble].
 func ScrambleOf(width int, glyphs string) Spin {
 	var gs []string
 	for g, gw := range graphemes(glyphs) {
@@ -314,15 +316,16 @@ func ScrambleOf(width int, glyphs string) Spin {
 	return scramble(width, gs)
 }
 
-// scramble is a spin width cells wide, each cell one of glyphs, picked at
-// random, as is its light, in each frame.
+// scramble returns a spin width cells wide. In each frame, each cell's glyph
+// is picked at random from glyphs, and its brightness is random too.
 func scramble(width int, glyphs []string) Spin {
 	const n = 32
 	w := max(width, 1)
 	sp := Spin{Every: 60 * time.Millisecond, Frames: make([][]Cell, n)}
 	seed := uint32(0x9e3779b9)
 	next := func() uint32 {
-		// xorshift32: random enough to look it, and the same every time.
+		// xorshift32 looks random enough, and gives the same frames
+		// each time.
 		seed ^= seed << 13
 		seed ^= seed >> 17
 		seed ^= seed << 5

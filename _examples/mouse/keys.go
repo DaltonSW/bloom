@@ -6,9 +6,9 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, which go on the outermost node.
-// Copy and Quit share ctrl+c: copy works only while there is a selection,
-// so ctrl+c quits when there is none.
+// keys are the app's own bindings, which go on the outermost node. Copy and
+// Quit share ctrl+c. Copy works only while there is a selection, so ctrl+c
+// quits when there is none.
 type keys struct {
 	Copy, Clear, Quit key.Binding
 }
@@ -21,5 +21,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

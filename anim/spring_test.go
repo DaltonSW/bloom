@@ -62,7 +62,8 @@ func TestSpringStepWithoutFrequency(t *testing.T) {
 	}
 }
 
-// A spring is where the clock says, however far apart its frames are.
+// TestSpringFrameRateIndependent checks that a spring is where the clock
+// says, however far apart its frames are.
 func TestSpringFrameRateIndependent(t *testing.T) {
 	t.Parallel()
 

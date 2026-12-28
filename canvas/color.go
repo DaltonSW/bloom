@@ -10,10 +10,10 @@ import (
 
 // Env describes the screen a frame is drawn on.
 type Env struct {
-	// Fg and Bg are the colors a cell without a color of its own shows:
-	// those the program paints the screen with, or the terminal's own.
-	// Effects that blend colors need them for such cells; a frame drawn
-	// without them uses [DefaultEnv]'s.
+	// Fg and Bg are the colors shown by a cell without a color of its own.
+	// They are the colors the program paints the screen with, or the
+	// terminal's own. Effects that blend colors need them for such cells. A
+	// frame drawn without them uses those of [DefaultEnv].
 	Fg, Bg color.Color
 }
 
@@ -30,8 +30,8 @@ func sameColor(a, b color.Color) bool {
 	return toRGBA(a) == toRGBA(b)
 }
 
-// withDefaults returns e with the colors it lacks taken from [DefaultEnv],
-// so effects can blend with them.
+// withDefaults returns e with any missing colors taken from [DefaultEnv], so
+// that effects can blend with them.
 func (e Env) withDefaults() Env {
 	if e.Fg == nil {
 		e.Fg = DefaultEnv.Fg
@@ -43,7 +43,7 @@ func (e Env) withDefaults() Env {
 }
 
 // DefaultEnv is the [Env] used for colors that neither the program nor the
-// terminal gave: light gray on black.
+// terminal provided. It is light gray on black.
 var DefaultEnv = Env{
 	Fg: color.RGBA{R: 0xdd, G: 0xdd, B: 0xdd, A: 0xff},
 	Bg: color.RGBA{A: 0xff},
@@ -63,16 +63,16 @@ type mixKey struct {
 	t    uint16
 }
 
-// mixSteps is how finely blend amounts are told apart, which bounds how many
+// mixSteps is how many blend amounts are told apart, which limits how many
 // distinct colors a fade produces.
 const mixSteps = 1024
 
 // mixMemoLimit bounds the number of colors a [Mixer] remembers.
 const mixMemoLimit = 1 << 14
 
-// Mixer blends colors and remembers the results, since a frame tends to
-// blend the same few colors over and over and each new [color.Color] value
-// is an allocation.
+// Mixer blends colors and remembers the results. A frame tends to blend the
+// same few colors over and over, and each new [color.Color] value is an
+// allocation. The zero value is ready to use.
 type Mixer struct {
 	// recent is checked before memo: neighboring cells tend to share colors,
 	// and a direct-mapped slot is cheaper than a map lookup.
@@ -83,9 +83,9 @@ type Mixer struct {
 	memo map[mixKey]color.Color
 }
 
-// Mix returns the color t of the way from a to b, so a at t=0 and b at t=1.
-// A nil color is no color to move from or toward, so with one nil, Mix
-// returns the other, and with both nil, nil.
+// Mix returns the color t of the way from a to b, which is a at t=0 and b at
+// t=1. If one color is nil, there is nothing to blend, and Mix returns the
+// other. If both are nil, it returns nil.
 func (m *Mixer) Mix(a, b color.Color, t float64) color.Color {
 	return m.blend(opMix, a, b, t)
 }
@@ -97,7 +97,8 @@ func (m *Mixer) Gray(c color.Color, t float64) color.Color {
 }
 
 func (m *Mixer) blend(op mixOp, a, b color.Color, t float64) color.Color {
-	// Checked here, not in Mix and Gray, so that they can be inlined.
+	// Nil colors are checked here, not in Mix and Gray, so that those can
+	// be inlined.
 	switch {
 	case a == nil:
 		return b

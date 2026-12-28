@@ -2,15 +2,19 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command fig-mission is a dashboard under a FIGlet header that steps down to
-// smaller fonts as the window narrows, and to plain text when none fits,
-// with a shine sweeping across its strokes now and then: a [fig.PaintFunc]
-// over a gradient. Deploying shows a FIGlet
-// toast over the panels, sliding in from the top: a transparent layer, so the
-// panels show through between its strokes, or an opaque one, to compare.
+// Command fig-mission shows a dashboard with a FIGlet header that adapts to
+// the window, and a FIGlet toast.
 //
-// The styles are made from a bloom/style theme in styles.go, and the key
-// bindings are the app's, in keys.go, and the toast's, in toast.go.
+// The header steps down to smaller fonts as the window narrows, and to plain
+// text when none fits. Now and then a shine sweeps across its strokes, drawn
+// by a [fig.PaintFunc] over a gradient.
+//
+// Deploying shows the toast over the panels, sliding in from the top. Its
+// layer is transparent, so that the panels show through between its strokes.
+// It can be made opaque, to compare.
+//
+// The styles are made from a bloom/style theme in styles.go. The app's key
+// bindings are in keys.go, and the toast's are in toast.go.
 //
 // Keys: d deploys, t toggles the toast's transparency, q quits.
 package main
@@ -39,7 +43,7 @@ type model struct {
 
 	header header
 	toast  toast
-	bar    *help.Bar // the keys, at the bottom
+	bar    *help.Bar // lists the keys, at the bottom
 }
 
 func newModel() *model {
@@ -53,7 +57,8 @@ func newModel() *model {
 		},
 	}
 	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
-	// Narrow, the footer leaves out transparency first (see its weight).
+	// In a narrow window, the footer leaves out the transparency key first,
+	// because of its low weight.
 	m.bar = help.NewBar(m.ui).Look(help.Chips)
 	m.header = newHeader()
 	m.header.setStyles(m.st)
@@ -74,23 +79,23 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// deploy rolls out the next version, and shows the toast.
+// deploy rolls out the next version and shows the toast.
 func (m *model) deploy() tea.Cmd {
 	m.version++
 	m.deploys = append(m.deploys, fmt.Sprintf("v1.4.%d rolled out", m.version))
 	return m.toast.show()
 }
 
-// handlers are the app's bindings, on the outermost node, with the toast's,
-// whose layer isn't there while it's hidden, in the order the footer lists
-// them.
+// handlers returns the handlers for the outermost node, in the order the
+// footer lists them. They include the toast's, because the toast's own layer
+// isn't there while it is hidden.
 func (m *model) handlers() []key.Handler {
 	hs := append([]key.Handler{key.Do(m.keys.Deploy, m.deploy)}, m.toast.handlers()...)
 	return append(hs, key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// layout places the header and a summary over the panels, with the keys at
-// the bottom, and the toast over it all.
+// layout places the header and a summary over the panels, the keys at the
+// bottom, and the toast over everything.
 func (m *model) layout() bloom.Child {
 	up := servicesUp()
 	summary := bloom.Text(fmt.Sprintf("%s %d of %d services up  ·  us-east-1  ·  v1.4.%d live",

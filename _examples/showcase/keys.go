@@ -15,10 +15,11 @@ type keys struct {
 func defaultKeys() keys {
 	return keys{
 		NextTint: key.New("app.next-tint", "tint", "t"),
-		PrevTint: key.New("app.prev-tint", "previous tint", "T").WithSecondary(), // t's other way goes without saying
+		PrevTint: key.New("app.prev-tint", "previous tint", "T").WithSecondary(), // implied by t, so short help omits it
 		Quit:     key.New("app.quit", "quit", "q", "ctrl+c").WithWeight(1),
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

@@ -21,16 +21,16 @@ func TestTooltips(t *testing.T) {
 	move := func(x, y int) *steep.Harness { return h.Mouse(vt.MouseMotion, vt.MouseUnknown, x, y) }
 	h.Wait("Deployments").Sleep(demo.Hold(800 * time.Millisecond))
 
-	// The toolbar is on row 1, with its buttons' icons at 17, 21, 25, 29,
-	// and 33. The pointer rests on the first, whose tooltip shows after the
-	// delay.
+	// The toolbar is on row 1, with its buttons' icons at x=17, 21, 25, 29,
+	// and 33. The pointer comes to rest on the first, whose tooltip shows
+	// after the delay.
 	for _, x := range []int{40, 28, 17} {
 		move(x, 5).Sleep(demo.Hold(120 * time.Millisecond))
 	}
 	move(17, 1).Wait("Refresh").Sleep(demo.Hold(900 * time.Millisecond))
 
-	// Moving along the toolbar, each next tooltip shows at once. Settings
-	// asks for its right side.
+	// As the pointer moves along the toolbar, each next tooltip shows at
+	// once. Settings asks for its right side.
 	for _, b := range []struct {
 		x   int
 		tip string
@@ -39,24 +39,24 @@ func TestTooltips(t *testing.T) {
 		move(b.x, 1).Wait(b.tip).Sleep(demo.Hold(550 * time.Millisecond))
 	}
 
-	// The payments row is row 6. Its image, from 15 to 50, is cut, and
-	// unfolds in place, over the status from 52.
+	// The payments row is row 6. Its image, from x=15 to 50, is cut. It
+	// unfolds in place, over the status, which starts at x=52.
 	move(33, 3).Sleep(demo.Hold(150 * time.Millisecond))
 	move(32, 6).Wait("hotfix.2").Sleep(demo.Hold(1200 * time.Millisecond))
 
-	// Moving on along the row, the unfold stays while the pointer is over
-	// the image, and closes once it moves onto the status, whose own tooltip
-	// shows at once.
+	// The unfolded image stays open while the pointer moves along it. It
+	// closes once the pointer moves onto the status, whose own tooltip shows
+	// at once.
 	for _, x := range []int{38, 44, 49} {
 		move(x, 6).Sleep(demo.Hold(120 * time.Millisecond))
 	}
 	move(53, 6).WaitNot("hotfix.2").Wait("2 of 3 replicas").Sleep(demo.Hold(1400 * time.Millisecond))
 
-	// Its secret is cut too, but has NoTooltip, so it shows nothing.
+	// The secret is cut too, but has NoTooltip, so it shows nothing.
 	move(66, 6).WaitNot("2 of 3 replicas").Sleep(demo.Hold(900 * time.Millisecond))
 
-	// The failed deploy on the last row explains itself below, in the empty
-	// space, rather than over the row above.
+	// The tooltip of the failed deploy on the last row goes below it, in the
+	// empty space, rather than over the row above.
 	move(60, 9).Wait("CrashLoopBackOff").Sleep(demo.Hold(1400 * time.Millisecond))
 
 	// t sends tooltips to the status line.
@@ -71,14 +71,16 @@ func TestTooltips(t *testing.T) {
 	h.Key("j").WaitNot("build.8812").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("j").Wait("hotfix.2").Sleep(demo.Hold(900 * time.Millisecond))
 
-	// Tab moves the focus along the toolbar, which shows each tooltip.
+	// Tab moves the focus along the toolbar, and each focused button shows
+	// its tooltip.
 	h.Key("tab").Wait("Refresh").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Key("tab").WaitNot("Refresh").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Key("tab").Wait("Roll back")
 	h.AssertSnapshot()
 	h.Sleep(demo.Hold(1200 * time.Millisecond))
 
-	// esc clears the selection and the focus, which closes both.
+	// Esc clears the selection and the focus, which closes both the pinned
+	// image and the tooltip.
 	h.Key("esc").WaitNot("hotfix.2").WaitNot("Roll back").Sleep(demo.Hold(1000 * time.Millisecond))
 
 	h.Key("q")

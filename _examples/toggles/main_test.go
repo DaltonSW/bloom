@@ -24,33 +24,34 @@ func TestToggles(t *testing.T) {
 	beat(700)
 	h.AssertSnapshot(snapshot.WithSuffix("start"))
 
-	// The select-all is mixed, as only some of its items are checked:
-	// flipping it checks every one that can be changed, then unchecks
-	// them, which leaves it mixed, as billing can't be changed.
+	// Only some items are checked, so the select-all is mixed. Flipping it
+	// checks every item that can be changed. Flipping it again unchecks
+	// them, which leaves it mixed, because billing stays checked and can't
+	// be changed.
 	h.Key("space").Wait("all: checked")
 	beat(700)
 	h.Key("space").Wait("all: mixed")
 	beat(700)
 
-	// An item changes on its own.
+	// An item can be changed on its own.
 	h.Key("tab")
 	beat(300)
 	h.Key("space").Wait("deploys: checked")
 	beat(600)
 
-	// A click on a label flips its checkbox, and one that can't be
-	// changed says why.
+	// A click on a label flips its checkbox. One that can't be changed
+	// says why.
 	h.Locate(reel.Contains("Weekly digest")).LeftClick().Wait("digest: checked")
 	beat(600)
 	h.Locate(reel.Contains("Billing")).LeftClick().Wait("Only admins can change billing")
 	beat(1200)
 	h.AssertSnapshot(snapshot.WithSuffix("why"))
 
-	// The last item checked checks the select-all too.
+	// Checking the last unchecked item checks the select-all too.
 	h.Locate(reel.Contains("Incidents")).LeftClick().Wait("all: checked")
 	beat(700)
 
-	// The switches' knobs slide, by a key or a click.
+	// The knobs of the switches slide after a key or a click.
 	h.Locate(reel.Contains("Dry run")).LeftClick().Wait("dry run: checked")
 	beat(600)
 	h.Key("tab")

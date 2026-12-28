@@ -15,15 +15,15 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// ScrollbarNode is a scrollbar, one column wide, or one row tall when
-// horizontal, that shows which part of some content is in view. Build one
+// ScrollbarNode is a scrollbar that shows which part of some content is in
+// view. It is one column wide, or one row tall when horizontal. Build one
 // with [Scrollbar] or [ScrollbarOf].
 //
-// It is drawn only while the content is bigger than its view, so given to
-// [BoxNode.Edge] on a border, it shows over the border while there is more
-// to scroll to, and takes no space. Its natural length is zero, so place it
-// with [Stretch] there, or in a [Row], or a [Column] when horizontal, which
-// stretches it across.
+// It is drawn only while the content is bigger than its view. Given to
+// [BoxNode.Edge] on a border, it is drawn over the border while there is
+// more to scroll to, and takes no space. Its natural length is zero, so
+// place it there with [Stretch]. A [Row] stretches it to full length by
+// itself, and so does a [Column] when it is horizontal.
 type ScrollbarNode struct {
 	meta
 
@@ -36,47 +36,52 @@ type ScrollbarNode struct {
 	hoverLook *ScrollbarStyle
 }
 
-// ScrollbarStyle is how a scrollbar looks: its thumb, the part for what is
-// in view, and its track, the rest. The zero value is the default look.
+// ScrollbarStyle is how a scrollbar looks. The thumb is the part that marks
+// what is in view, and the track is the rest of the scrollbar. The zero
+// value is the default look.
 type ScrollbarStyle struct {
-	// Thumb is the glyph of the thumb, repeated along it. Empty is the
-	// default: "┃", or "━" when horizontal. A hover style with "█" grows a
-	// vertical thumb under the pointer; no glyph a row tall grows as evenly
-	// from the middle of a cell.
+	// Thumb is the glyph of the thumb, repeated along its length. When
+	// empty, it is "┃", or "━" for a horizontal scrollbar.
+	//
+	// A hover style with "█" makes a vertical thumb grow under the pointer.
+	// No glyph grows a horizontal thumb as evenly from the middle of a cell.
 	Thumb      string
 	ThumbStyle lipgloss.Style
 
-	// Track is the glyph of the track. Empty draws nothing there, leaving a
-	// border beneath it shown.
+	// Track is the glyph of the track. When empty, the track is not drawn,
+	// so a border beneath it stays visible.
 	Track      string
 	TrackStyle lipgloss.Style
 }
 
-// Scrollbar returns a scrollbar for content of total rows, visible of them
-// in view from row offset, as a Bubbles viewport reports with
-// TotalLineCount, VisibleLineCount, and YOffset. When horizontal, they are
-// columns.
+// Scrollbar returns a scrollbar for content of total rows, of which visible
+// rows are in view, starting at row offset. A Bubbles viewport reports these
+// as TotalLineCount, VisibleLineCount, and YOffset. For a horizontal
+// scrollbar, they are columns.
 func Scrollbar(total, visible, offset int) ScrollbarNode {
 	return ScrollbarNode{total: total, visible: visible, offset: offset}
 }
 
-// ScrollbarOf returns a scrollbar for the [Scroll] that the node with ID id
-// is in, or for the [List] with ID id, in items, which follows it from its
-// layout, with no state of its own. It is not drawn while there is no such
-// node on screen.
+// ScrollbarOf returns a scrollbar that follows the node with ID id. It reads
+// the node's layout, so it needs no state of its own. The ID is that of a
+// [List], of a [Viewport], or of any node inside a [Scroll]. For a List, the
+// scrollbar counts items rather than rows. It is not drawn while no such
+// node is on screen.
 func ScrollbarOf(id ID) ScrollbarNode {
 	return ScrollbarNode{of: id}
 }
 
-// Horizontal makes the scrollbar one row tall, for content scrolled sideways,
-// such as with [ScrollNode.X], and for a border's top or bottom.
+// Horizontal makes the scrollbar one row tall. Use it for content scrolled
+// sideways, for example with [ScrollNode.X], and on the top or bottom of a
+// border.
 func (n ScrollbarNode) Horizontal() ScrollbarNode { n.horizontal = true; return n }
 
-// OnScroll runs fn with the offset to scroll to when the scrollbar is used
-// with the mouse, so it needs no state in the model beyond the offset
-// itself. Pressing on the thumb and moving drags it; pressing on the rest of
-// the scrollbar jumps so the thumb is centered on the pointer, and holding
-// the button down drags it from there.
+// OnScroll runs fn with the offset to scroll to when the mouse is used on
+// the scrollbar. The model needs no state beyond the offset itself.
+//
+// Pressing on the thumb and moving drags it. Pressing anywhere else on the
+// scrollbar jumps so that the thumb is centered on the pointer, and moving
+// with the button held drags it from there.
 func (n ScrollbarNode) OnScroll(fn func(offset int) tea.Cmd) ScrollbarNode {
 	n.onScroll = fn
 	return n
@@ -90,23 +95,25 @@ func (n ScrollbarNode) Style(style ScrollbarStyle) ScrollbarNode {
 }
 
 // HoverStyle sets how the scrollbar looks while the pointer is over it, or
-// while it is being dragged, in place of its [ScrollbarNode.Style], whole.
-// Without one, it looks the same under the pointer. To grow a vertical
-// thumb, set its glyph to "█":
+// while it is being dragged. It replaces all of [ScrollbarNode.Style],
+// including the fields it leaves empty. Without a hover style, the scrollbar
+// looks the same under the pointer. To grow a vertical thumb, set its glyph
+// to "█":
 //
 //	sb.Style(bloom.ScrollbarStyle{ThumbStyle: thumb}).
 //		HoverStyle(bloom.ScrollbarStyle{Thumb: "█", ThumbStyle: thumb})
 //
-// Only a scrollbar that takes the mouse, with [ScrollbarNode.OnScroll] or
-// from the viewport it follows, is hovered, which needs mouse motion
-// reported with no button down, as [Root.View] then asks for.
+// A scrollbar is hovered only if it takes the mouse, either with
+// [ScrollbarNode.OnScroll] or through the viewport it follows. Hovering
+// needs mouse motion to be reported with no button down, which [Root.View]
+// then asks for.
 func (n ScrollbarNode) HoverStyle(style ScrollbarStyle) ScrollbarNode {
 	n.hoverLook = &style
 	return n
 }
 
-// look returns the style of the scrollbar, hovered or not, with its thumb
-// glyph filled in.
+// look returns the style to draw the scrollbar with, hovered or not, with
+// its thumb glyph filled in.
 func (n ScrollbarNode) look(hovered bool) ScrollbarStyle {
 	s := n.style
 	if hovered && n.hoverLook != nil {
@@ -129,16 +136,17 @@ func (n ScrollbarNode) thumbSpan(length int) (start, end int) {
 	if length <= 0 || n.visible <= 0 || scrollable <= 0 {
 		return 0, 0
 	}
-	// While there is more to scroll to, the thumb leaves a cell to move in,
-	// unless the track has only the one.
+	// The thumb leaves at least one cell to move into, unless the track is
+	// only one cell long.
 	size := min(max((length*n.visible+n.total/2)/n.total, 1), max(length-1, 1))
 	offset := min(max(n.offset, 0), scrollable)
 	start = ((length-size)*offset + scrollable/2) / scrollable
 	return start, start + size
 }
 
-// offsetAt returns the offset that puts the start of a thumb size cells long
-// at cell at of a track length cells long, the inverse of thumbSpan.
+// offsetAt returns the offset that puts the start of the thumb at cell at.
+// The thumb is size cells long, on a track length cells long. It is the
+// inverse of thumbSpan.
 func (n ScrollbarNode) offsetAt(at, size, length int) int {
 	room, scrollable := length-size, n.total-n.visible
 	if room <= 0 || scrollable <= 0 {
@@ -147,11 +155,12 @@ func (n ScrollbarNode) offsetAt(at, size, length int) int {
 	return (min(max(at, 0), room)*scrollable + room/2) / room
 }
 
-// moved returns the offset after the thumb, size cells long on a track
-// length cells long, moves by cells from offset from. It is measured from
-// where the drag started, so a drag that comes back to where it started
-// gives back the offset it started from, which a cell of the track may not
-// be able to show exactly.
+// moved returns the offset after the thumb moves by cells from offset from.
+// The thumb is size cells long, on a track length cells long.
+//
+// The move is measured from where the drag started. A drag that comes back
+// to its start therefore gives back the exact offset it started from, even
+// if no thumb position shows that offset exactly.
 func (n ScrollbarNode) moved(from, cells, size, length int) int {
 	room, scrollable := length-size, n.total-n.visible
 	if room <= 0 || scrollable <= 0 {
@@ -166,15 +175,17 @@ func (n ScrollbarNode) moved(from, cells, size, length int) int {
 	return min(max(from+step/room, 0), scrollable)
 }
 
-// scrollbarDrag is the drag of a scrollbar going on: where the pointer
-// pressed, and the offset it moves from, after any jump.
+// scrollbarDrag is the state of a scrollbar drag in progress. at is where
+// the pointer pressed, and offset is what the drag moves from, after any
+// jump.
 type scrollbarDrag struct {
 	at, offset int
 }
 
 // scrollbarOf fills in n's total, visible, and offset from the layout of the
-// list with n's ID, or of the [Scroll] around the node with it, reporting
-// false if there is none on screen.
+// node with ID n.of. For a list or a viewport, it reads that node. For any
+// other node, it reads the nearest [Scroll] around it. It reports false if
+// there is none on screen.
 func (e *engine) scrollbarOf(n ScrollbarNode) (ScrollbarNode, bool) {
 	i, _ := e.shown(n.of)
 	if i < 0 {
@@ -191,7 +202,8 @@ func (e *engine) scrollbarOf(n ScrollbarNode) (ScrollbarNode, bool) {
 		}
 		return n, false
 	}
-	// The scroll's child, which is laid out whole.
+	// When p is a scroll, k is its child, which is laid out at its full
+	// size.
 	for k, p := i, e.boxes[i].parent; p >= 0; k, p = p, e.boxes[p].parent {
 		if _, ok := e.boxes[p].child.(ScrollNode); ok {
 			view, content := e.boxes[p].rect, e.boxes[k].rect
@@ -206,9 +218,9 @@ func (e *engine) scrollbarOf(n ScrollbarNode) (ScrollbarNode, bool) {
 	return n, false
 }
 
-// viewportScrollbar fills in scrollbar n for viewport vp, shown as v: in
-// rows, or in columns when horizontal. Without an OnScroll of its own, it
-// scrolls the viewport with the viewport's.
+// viewportScrollbar fills in scrollbar n for viewport vp, shown as v, in
+// rows, or in columns when horizontal. If n has no OnScroll of its own, it
+// scrolls the viewport with the viewport's OnScroll.
 func viewportScrollbar(n ScrollbarNode, vp ViewportNode, v ViewportView) ScrollbarNode {
 	if n.horizontal {
 		n.total, n.visible, n.offset = v.Widest, v.Width, v.Pos.X
@@ -231,8 +243,9 @@ func viewportScrollbar(n ScrollbarNode, vp ViewportNode, v ViewportView) Scrollb
 	return n
 }
 
-// paintScrollbar adds the ops for scrollbar n, box b at index i, clipped to
-// clip, and the entry its mouse handler needs, under entry parent.
+// paintScrollbar adds the ops that draw scrollbar n, which is box b at index
+// i, clipped to clip. It also adds the entry that the scrollbar's mouse
+// handler needs, under entry parent.
 func (r *renderer) paintScrollbar(i int, b *box, n ScrollbarNode, clip image.Rectangle, parent int) {
 	if !n.of.IsZero() {
 		var ok bool
@@ -240,8 +253,8 @@ func (r *renderer) paintScrollbar(i int, b *box, n ScrollbarNode, clip image.Rec
 			return
 		}
 	}
-	// One column at the left of the box, or one row at its top, which a row
-	// or column may give more room.
+	// The scrollbar is one column at the left of its box, or one row at its
+	// top. A row or column may give the box more room than that.
 	rect, length := b.rect, b.rect.Dy()
 	if n.horizontal {
 		rect.Max.Y, length = min(rect.Max.Y, rect.Min.Y+1), rect.Dx()
@@ -252,14 +265,15 @@ func (r *renderer) paintScrollbar(i int, b *box, n ScrollbarNode, clip image.Rec
 	if start == end {
 		return
 	}
-	// Only a scrollbar that takes the mouse is hovered, as its look is what
-	// tells it does.
+	// Only a scrollbar that takes the mouse is hovered, because the hover
+	// look is what shows the user that it does.
 	hovered := false
 	if n.onScroll != nil {
 		b.meta.handlers = append(slices.Clip(b.meta.handlers), r.scrollbarDrag(n, length, start, end))
 	}
 	if n.onScroll != nil || r.hasEntry(b) {
-		// Its entry is the cells it draws, which paintBox does not know.
+		// The entry covers only the cells the scrollbar draws, which
+		// paintBox does not know.
 		e := r.addEntry(i, rect.Intersect(clip), clip, parent)
 		if n.onScroll != nil && n.hoverLook != nil && !b.inert {
 			r.entries[e].hoverable = true
@@ -281,8 +295,8 @@ func (r *renderer) paintScrollbar(i int, b *box, n ScrollbarNode, clip image.Rec
 // scrollbarDrag returns the drag handler of scrollbar n, whose track is
 // length cells long with the thumb over cells start to end.
 func (r *renderer) scrollbarDrag(n ScrollbarNode, length, start, end int) on.Handler {
-	// Only what the handler needs is kept, not n, whose styles would make the
-	// handler, made for each frame, many times bigger.
+	// Capture only what the handler needs, not n. A handler is made for each
+	// frame, and the styles in n would make it many times bigger.
 	fn, horizontal, size := n.onScroll, n.horizontal, end-start
 	total, visible, offset := n.total, n.visible, n.offset
 	return on.Drag(func(e on.Event) tea.Cmd {
@@ -294,9 +308,9 @@ func (r *renderer) scrollbarDrag(n ScrollbarNode, length, start, end int) on.Han
 		next := offset
 		switch e.Msg.(type) {
 		case tea.MouseClickMsg:
-			// The drag moves from where it pressed, kept for the rest of the
-			// drag, for which this handler is made again with each frame. A
-			// press beside the thumb jumps there first.
+			// Keep where the drag started in the renderer, because this
+			// handler is made again with each frame. A press beside the
+			// thumb jumps there first.
 			if at < start || at >= end {
 				next = sb.offsetAt(at-size/2, size, length)
 			}
@@ -313,7 +327,8 @@ func (r *renderer) scrollbarDrag(n ScrollbarNode, length, start, end int) on.Han
 	})
 }
 
-// columnMemo is a scrollbar's track or thumb, as last rendered for a box.
+// columnMemo caches a scrollbar's track or thumb, as last rendered for a
+// box.
 type columnMemo struct {
 	glyph      string
 	style      lipgloss.Style
@@ -322,8 +337,9 @@ type columnMemo struct {
 	out        string
 }
 
-// column returns glyph, styled, repeated n times down, or across when
-// horizontal, kept at index i of the renderer's columns from frame to frame.
+// column returns glyph drawn in style and repeated n times, downward, or
+// across when horizontal. The result is cached from frame to frame, at index
+// i of the renderer's columns.
 func (r *renderer) column(i int, glyph string, style lipgloss.Style, n int, horizontal bool) string {
 	if !r.parse {
 		return ""

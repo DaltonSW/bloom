@@ -9,20 +9,21 @@ import (
 	"strings"
 )
 
-// Tone is what something is about, which picks its hue: a danger button, a
-// success badge, the primary action. Widgets ask for a tone, never a color.
+// Tone is what something is about, such as danger, success, or the primary
+// action. The tone picks the hue. Widgets ask for a tone, never for a color.
 type Tone uint8
 
 // Tones.
 const (
-	// Neutral says nothing about status: a plain button, a gray label.
+	// Neutral says nothing about status. It suits a plain button or a
+	// gray label.
 	Neutral Tone = iota
-	// Primary is the theme's own color: focus, the current thing, the main
-	// action.
+	// Primary is the theme's own color. It marks focus, the current item,
+	// and the main action.
 	Primary
 	// Secondary is a second color, for variety without meaning.
 	Secondary
-	// Info, Success, Warning and Danger are status.
+	// Info, Success, Warning and Danger show status.
 	Info
 	Success
 	Warning
@@ -50,25 +51,26 @@ func (t Tone) String() string {
 	return "tone(" + strconv.Itoa(int(t)) + ")"
 }
 
-// Variant is how a tone is drawn. Every widget that shows a tone takes one,
-// so a button, a badge and an alert in the same tone and variant look like
-// they belong together.
+// Variant is how a tone is drawn. Every widget that shows a tone accepts a
+// variant. A button, a badge and an alert in the same tone and variant
+// therefore look like they belong together.
 type Variant uint8
 
 // Variants, loudest first.
 const (
-	// Solid is filled with the tone, with the text that reads on it.
+	// Solid is filled with the tone. Its text is a color readable on
+	// that fill.
 	Solid Variant = iota
-	// Soft is filled with the tone faded into what it's drawn on, with the
-	// tone as text.
+	// Soft is filled with the tone faded into the layer it is drawn on. Its
+	// text is in the tone.
 	Soft
-	// Outline is the tone as text, inside a line in the tone. The style
-	// sets the line's color; the widget chooses whether to draw one.
+	// Outline is text in the tone, with a border in the tone. The style only
+	// sets the border's color. The widget decides whether to draw a border.
 	Outline
-	// Ghost is the tone as text, with no fill until it's hovered or
-	// pressed.
+	// Ghost is text in the tone, with no fill until it is hovered
+	// or pressed.
 	Ghost
-	// Link is the tone as underlined text.
+	// Link is underlined text in the tone.
 	Link
 )
 
@@ -93,8 +95,9 @@ func (v Variant) String() string {
 	return "variant(" + strconv.Itoa(int(v)) + ")"
 }
 
-// State is what's happening to a part of a widget. States combine, such as
-// a selected row under the pointer ([Selected]|[Hover]); [Idle] is none.
+// State is what is happening to a part of a widget. States combine. For
+// example, a selected row under the pointer is [Selected]|[Hover]. [Idle]
+// means that no state applies.
 type State uint8
 
 // States.
@@ -103,20 +106,20 @@ const (
 	Idle State = 0
 	// Hover is a part under the pointer.
 	Hover State = 1 << (iota - 1)
-	// Focus is a part that has the keyboard's focus. For a row, it's
-	// whether the list it's in has focus: an unfocused list marks its
-	// selection quietly.
+	// Focus is a part that has the keyboard's focus. For a row, it means
+	// that the row's list has focus. A list without focus marks its
+	// selection less strongly.
 	Focus
 	// Active is a part being pressed.
 	Active
 	// Selected is the chosen part, such as a list's current row or the
 	// active tab.
 	Selected
-	// Disabled is a part that can't be used. It wins over hover, active
-	// and focus, which don't show on it.
+	// Disabled is a part that can't be used. It wins over hover, active and
+	// focus, which are then not shown.
 	Disabled
-	// Invalid is a part whose value isn't accepted: it takes the [Danger]
-	// tone.
+	// Invalid is a part whose value isn't accepted. It is drawn in the
+	// [Danger] tone.
 	Invalid
 
 	numStates = iota - 1
@@ -136,8 +139,8 @@ func States() []State {
 // Has reports whether s includes every state in o.
 func (s State) Has(o State) bool { return s&o == o }
 
-// String returns the states' names joined by "|", such as "selected|hover",
-// or "idle".
+// String returns the states' names joined by "|", such as "hover|selected".
+// For no states, it returns "idle".
 func (s State) String() string {
 	if s == Idle {
 		return "idle"
@@ -154,25 +157,27 @@ func (s State) String() string {
 	return b.String()
 }
 
-// Layer is what a part is drawn on. The surfaces stack by shade, from the
-// background up: a bar, then a dialog, then a menu that floats over it; an
-// input is inset into whatever it's on. Where the terminal can't show the
-// shades apart, lines come back: see [Scope.Shaded].
+// Layer is what a part is drawn on. Surfaces stack by shade, from the
+// background up: a bar, then a dialog, then a menu that floats over the
+// dialog. An input is inset into whatever layer it is on. Where the terminal
+// can't show the shades, lines set the layers apart instead
+// (see [Scope.Shaded]).
 type Layer uint8
 
 // Layers.
 const (
 	// Background is the page itself.
 	Background Layer = iota
-	// Surface is a bar or side panel: a step off the background.
+	// Surface is a bar or side panel, one step off the background.
 	Surface
 	// Raised is a dialog or toast.
 	Raised
 	// Overlay is a menu, dropdown or tooltip, which can float over a dialog.
 	Overlay
-	// Inset is a well, such as an input or a code block.
+	// Inset is a sunken area, such as an input or a code block.
 	Inset
-	// SelectedRow is the page's selected row, for drawing what sits on it.
+	// SelectedRow is the page's selected row. Use it to draw what is on
+	// that row.
 	SelectedRow
 )
 
@@ -197,22 +202,22 @@ func (l Layer) String() string {
 	return "layer(" + strconv.Itoa(int(l)) + ")"
 }
 
-// Depth is how many colors the terminal draws, which decides how a palette
-// is fitted and what stands in for the colors it can't draw.
+// Depth is how many colors the terminal can draw. It decides how a palette
+// is fitted, and what replaces the colors that can't be drawn.
 type Depth uint8
 
 // Depths, most colors first.
 const (
-	// DepthTrue draws colors as they are.
+	// DepthTrue draws colors exactly.
 	DepthTrue Depth = iota
-	// Depth256 snaps colors to the 256-color palette, keeping neighboring
-	// shades apart.
+	// Depth256 snaps colors to the 256-color palette. Neighboring shades are
+	// kept from becoming the same color.
 	Depth256
-	// Depth16 uses the terminal's own 16 colors, so its palette shows
-	// through. Shades can't be drawn, so lines and attributes stand in.
+	// Depth16 uses the terminal's own 16 colors. Shades can't be drawn, so
+	// lines and attributes replace them.
 	Depth16
-	// DepthNone uses no color: bold, faint, underline and reverse carry
-	// state.
+	// DepthNone uses no color. Attributes such as bold, faint, underline and
+	// reverse show state instead.
 	DepthNone
 )
 
@@ -229,8 +234,8 @@ func (d Depth) String() string {
 // Attr is a set of text attributes. Where a color can't be drawn, an
 // attribute stands in for it, so color is never the only signal.
 //
-// The bits match bubbletint's roles.Attr, so a palette mapped from it keeps
-// them as they are.
+// The bits match those of roles.Attr in bubbletint, so a palette mapped from
+// there can use its values unchanged.
 type Attr uint8
 
 // Attributes.

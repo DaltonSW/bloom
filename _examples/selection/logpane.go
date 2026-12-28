@@ -22,24 +22,25 @@ const (
 	debug = "DEBUG"
 )
 
-// requests is how many requests the list holds, far more than it shows.
+// requests is how many requests the list holds, which is far more than it
+// shows at once.
 const requests = 10_000
 
-// logpane is the pane that shows the log, or the requests in its place.
-// Its handlers scroll it, so it is placed by pointer.
+// logpane is the pane that shows the log, or the requests in its place. Its
+// handlers scroll it, so it is placed by pointer.
 type logpane struct {
 	st     styles
 	log    *bloom.Buffer
 	at     bloom.ViewportPos // where the log is scrolled to
-	listed bool              // the requests are shown in the log's place
+	listed bool              // whether the requests are shown in the log's place
 	first  int               // the first request shown
 }
 
 // newLogpane returns the pane, showing the log.
 func newLogpane() logpane { return logpane{log: &bloom.Buffer{}} }
 
-// setStyles sets the styles the pane is drawn with, of which it keeps a copy,
-// and writes the log, whose levels are colored with them.
+// setStyles sets the styles the pane is drawn with, and writes the log again,
+// because its colors come from them. The pane keeps a copy of st.
 func (p *logpane) setStyles(st styles) *logpane {
 	p.st = st
 	p.log.SetContent(logLines(&p.st))
@@ -48,10 +49,13 @@ func (p *logpane) setStyles(st styles) *logpane {
 
 func (p *logpane) Layout(ctx bloom.Context) bloom.Child {
 	if p.listed {
-		// Only the rows in sight are built for a frame, and a selection
-		// builds those it covers out of sight when its text is read. The
-		// wheel scrolls from where the list was, three rows a notch, and so
-		// does a drag held past its edge.
+		// The list builds only the rows in sight for a frame. When a
+		// selection's text is read, the list also builds the rows it covers
+		// out of sight.
+		//
+		// The wheel scrolls from the row that was first in the last frame,
+		// three rows a notch by default. A drag held past the list's edge
+		// scrolls it the same way.
 		return p.st.pane("requests", bloom.List(requests, p.requestRow).ID(requestsList).Offset(p.first).Selectable().
 			On(on.Scroll(func(_, dy int) tea.Cmd {
 				v, _ := ctx.Frame().List(requestsList)
@@ -59,15 +63,15 @@ func (p *logpane) Layout(ctx bloom.Context) bloom.Child {
 				return nil
 			})))
 	}
-	// All of the log is selectable, so a selection takes what is scrolled
-	// out of sight too.
+	// The whole log is selectable, so a selection includes text that is
+	// scrolled out of sight.
 	return p.st.pane("server.log", bloom.Viewport(p.log).ID(logText).At(p.at).Selectable().
 		OnScroll(func(pos bloom.ViewportPos) tea.Cmd { p.at = pos; return nil }))
 }
 
-// requestRow is request i of the list: a row of cells, each a node of its
-// own, so that a selection joins them with a space. The path is cut to fit,
-// but copied whole.
+// requestRow returns the row of request i. Each cell of the row is a node of
+// its own, so a selection joins the cells with a space. The path is cut to
+// fit, but copied whole.
 func (p *logpane) requestRow(i int) bloom.Child {
 	method, code := "GET", "200"
 	switch i % 5 {
@@ -91,7 +95,7 @@ func (p *logpane) requestRow(i int) bloom.Child {
 	).Gap(1)
 }
 
-// logLines is a made-up server log.
+// logLines returns a made-up server log.
 func logLines(st *styles) string {
 	msgs := []struct {
 		level string

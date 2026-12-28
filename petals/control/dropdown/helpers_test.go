@@ -17,8 +17,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// regions are the options of the tests: two groups, details, a hint, and
-// one that can't be picked.
+// regions returns the options for the tests: two groups, with details, a
+// hint, and one option that can't be picked.
 func regions() []Option[string] {
 	return []Option[string]{
 		{Value: "eu-west-1", Label: "Dublin", Detail: "eu-west-1", Group: "Europe", Hint: "Ireland, three zones"},
@@ -29,15 +29,15 @@ func regions() []Option[string] {
 	}
 }
 
-// still is st with its menu opening and closing at once, as a Root
-// rendered without a program's frames draws it.
+// still returns st with a menu that opens and closes at once, because no
+// program runs here to draw the frames of a fade.
 func still(st SelectStyles) SelectStyles {
 	st.Float.Open, st.Float.Close = style.Transition{}, style.Transition{}
 	return st
 }
 
-// screen is s without its styles, the spaces at the ends of its lines
-// trimmed.
+// screen returns s without its styles, and without the spaces at the ends of
+// its lines.
 func screen(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -46,7 +46,7 @@ func screen(s string) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// press is the key k pressed, such as "enter", "down" or a letter.
+// press returns the press of key k, for example "enter", "down" or a letter.
 func press(k string) tea.KeyPressMsg {
 	switch k {
 	case "enter":
@@ -68,8 +68,8 @@ func press(k string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: k}
 }
 
-// rig is a select in a Root, laid out on the second row of a w×h screen,
-// at y rows down, with the messages it sent.
+// rig is a select in a Root, laid out y rows down a w×h screen. sent holds
+// the messages the select sent.
 type rig struct {
 	ui    *bloom.Root
 	focus *bloom.Focus
@@ -77,7 +77,7 @@ type rig struct {
 	w, h  int
 	y     int
 	sent  []tea.Msg
-	// layoutW is how wide the select is laid out, 24 by default.
+	// layoutW is the width of the select's slot. The default is 24.
 	layoutW int
 }
 
@@ -85,7 +85,7 @@ func newRig(s *Select[string], w, h, y int) *rig {
 	fc := &bloom.Focus{}
 	r := &rig{ui: bloom.New(bloom.WithFocus(fc)), focus: fc, s: s, w: w, h: h, y: y, layoutW: 24}
 	s.FocusFrom(fc).Styles(still(s.st()))
-	// Commands run at once here, which don't wait for a redraw.
+	// Commands run at once in these tests, so don't wait for a redraw.
 	s.after = func(time.Duration) tea.Cmd { return nil }
 	s.Focus()
 	r.draw()
@@ -100,10 +100,10 @@ func (r *rig) layout() bloom.Child {
 	)
 }
 
-// draw draws the screen, and returns it without its styles.
+// draw draws the screen and returns it without its styles.
 func (r *rig) draw() string { return screen(r.ui.Render(r.w, r.h, r.layout())) }
 
-// key presses k, as Root.Key routes it, and draws the screen.
+// key presses k, routed by Root.Key, and draws the screen.
 func (r *rig) key(k string) *rig {
 	cmd, _ := r.ui.Key(press(k))
 	r.run(cmd)
@@ -111,8 +111,9 @@ func (r *rig) key(k string) *rig {
 	return r
 }
 
-// run runs cmd and what it leads to, giving the select each message, as a
-// program passes it every message, and noting the select's own.
+// run runs cmd and the commands that follow from it. It gives every
+// message to the select, as a program does, and records the messages the
+// select sent.
 func (r *rig) run(cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -135,20 +136,20 @@ func (r *rig) run(cmd tea.Cmd) {
 	}
 }
 
-// take returns the messages the select sent since it was last asked.
+// take returns the messages the select sent since the last call to take.
 func (r *rig) take() []tea.Msg {
 	out := r.sent
 	r.sent = nil
 	return out
 }
 
-// noColor is a scope with no color, where only attributes mark state.
+// noColor returns a scope with no color, where only attributes show state.
 func noColor() style.Scope {
 	return style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
 }
 
-// depths are the color depths frames are drawn in: a true color theme of
-// its own, the terminal's 16 colors, and none.
+// depths returns a scope for each color depth the frames are drawn in: true
+// color with a theme of its own, the terminal's 16 colors, and no color.
 func depths() map[string]style.Scope {
 	return map[string]style.Scope{
 		"truecolor": style.New(style.Derive(style.Colors{

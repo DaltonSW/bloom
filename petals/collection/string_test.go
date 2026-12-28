@@ -10,7 +10,7 @@ import (
 )
 
 // TestStrings checks the names of the first and last value of each type, and
-// what one past the last is written as.
+// the string for the value after the last.
 func TestStrings(t *testing.T) {
 	t.Parallel()
 	for _, tt := range []struct {

@@ -12,9 +12,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// RowAt returns the line that row y shows, and the cells of it the row
-// takes, from a up to end, which for its last row is past the end of the
-// line. Wrapped rows are worked out in scratch.
+// RowAt returns the line that row y shows, and the cells of the line that
+// the row takes, from a up to end. For the last row of a line, end is
+// [math.MaxInt]. The starts of wrapped rows are computed in scratch.
 func (r Index) RowAt(y int, scratch *[]int) (line, a, end int) {
 	line, sub := r.LineAt(y)
 	if r.Uniform() || r.RowsOf(line) == 1 {
@@ -28,10 +28,10 @@ func (r Index) RowAt(y int, scratch *[]int) (line, a, end int) {
 	return line, a, end
 }
 
-// PosAt returns the position in the text of the character drawn at cell
-// of row: the end of the row for a cell past its text, which for a row a
-// line wraps at is where the next row starts, the start of the text for a
-// row before the first, and its end for one past the last.
+// PosAt returns the position in the text of the character drawn at cell of
+// row. A cell past the row's text gives the end of the row. On a row that
+// its line wraps after, that is where the next row starts. A row before the
+// first gives the start of the text, and one past the last gives its end.
 func (r Index) PosAt(row, cell int, scratch *[]int) Pos {
 	switch {
 	case r.s.Len() == 0 || row < 0:
@@ -43,10 +43,11 @@ func (r Index) PosAt(row, cell int, scratch *[]int) Pos {
 	return r.s.Clamp(Pos{Line: line, Col: r.s.ByteAt(line, r.key.method, r.rowCell(a, end, cell))})
 }
 
-// rowCell returns the cell of a line that cell of its row, from cell a of
-// the line up to end, is at: end, where the next row starts, for a cell
-// past the row's text on a row the line wraps after, either at or past end
-// or past the width, among the spaces that hang off a row wrapped at words.
+// rowCell converts cell of a row to a cell of its line, where the row takes
+// the line's cells from a up to end. On a row that the line wraps after, a
+// cell past the row's text gives end, where the next row starts. Such a cell
+// is at or past end, or past the wrap width, among the spaces that hang off
+// a row wrapped at words.
 func (r Index) rowCell(a, end, cell int) int {
 	c := a + max(cell, 0)
 	if end != math.MaxInt && (c >= end || cell >= r.key.width) {
@@ -55,9 +56,10 @@ func (r Index) rowCell(a, end, cell int) int {
 	return c
 }
 
-// After returns the position after the character drawn at cell of row, as
-// PosAt finds it: where the next character starts, or the end of the row,
-// or PosAt's own for a cell past the text of the row.
+// After returns the position after the character drawn at cell of row, for
+// the same cell as [Index.PosAt]. That is where the next character starts,
+// or the end of the row. For a cell past the text of the row, it returns
+// what PosAt does.
 func (r Index) After(row, cell int, scratch *[]int) Pos {
 	p := r.PosAt(row, cell, scratch)
 	if row < 0 || row >= r.Total() {
@@ -76,8 +78,9 @@ func (r Index) After(row, cell int, scratch *[]int) Pos {
 	return p
 }
 
-// CharAt returns the position of the character drawn at cell of row, and
-// whether there is one: none for a cell past the text of its row.
+// CharAt returns the position of the character drawn at cell of row. It
+// returns false when there is none, for example for a cell past the text of
+// the row.
 func (r Index) CharAt(row, cell int, scratch *[]int) (Pos, bool) {
 	if r.s.Len() == 0 || cell < 0 || row < 0 || row >= r.Total() {
 		return Pos{}, false
@@ -93,10 +96,10 @@ func (r Index) CharAt(row, cell int, scratch *[]int) (Pos, bool) {
 	return r.s.Clamp(Pos{Line: line, Col: r.s.ByteAt(line, r.key.method, a+cell)}), true
 }
 
-// CellOf returns the row and the cell of it that position p, clamped to
-// the text, is drawn at. A position where a line wraps is at the start of
-// the row after, or with end, as a caret at the end of a row is, past the
-// cells of the row before.
+// CellOf returns the row, and the cell of the row, that position p is drawn
+// at. p is clamped to the text first. A position where a line wraps is at
+// the start of the row after the wrap. With end set, it is past the cells of
+// the row before the wrap instead, like a caret at the end of a row.
 func (r Index) CellOf(p Pos, end bool, scratch *[]int) (row, cell int) {
 	if r.s.Len() == 0 {
 		return 0, 0
@@ -119,9 +122,9 @@ func (r Index) CellOf(p Pos, end bool, scratch *[]int) (row, cell int) {
 	return row + k, c - starts[k]
 }
 
-// CaretIn is CellOf with a cell past the width of a wrapped row, among the
-// spaces that hang off it or past them, at the column past the width, as
-// a caret is drawn past the row's text.
+// CaretIn is [Index.CellOf] for drawing a caret. On a wrapped row, the
+// spaces that hang off the row put some positions past its width. CaretIn
+// returns the first column past the width for all of them.
 func (r Index) CaretIn(p Pos, end bool, scratch *[]int) (row, cell int) {
 	row, cell = r.CellOf(p, end, scratch)
 	if !r.Uniform() {
@@ -130,12 +133,14 @@ func (r Index) CaretIn(p Pos, end bool, scratch *[]int) (row, cell int) {
 	return row, cell
 }
 
-// RowEnd returns the end of row, as the end key moves a caret to it, and
-// whether it is the place its line wraps after it: the end of the line on
-// its last row, and on a row the line wraps after, the place it wraps,
-// where the next row starts, after any spaces that hang off a row wrapped
-// at words. A tab the line wraps inside has no place there, and the row
-// ends before it.
+// RowEnd returns the end of row, where the end key moves a caret to. On the
+// last row of a line, that is the end of the line. On a row that the line
+// wraps after, it is the place the line wraps, where the next row starts.
+// That is after any spaces that hang off a row wrapped at words.
+//
+// wraps reports whether p is the place that the line wraps after the row. A
+// tab that the line wraps inside has no position there. The row then ends
+// before the tab, and wraps is false.
 func (r Index) RowEnd(row int, scratch *[]int) (p Pos, wraps bool) {
 	line, _, end := r.RowAt(row, scratch)
 	if end == math.MaxInt {
@@ -145,9 +150,9 @@ func (r Index) RowEnd(row int, scratch *[]int) (p Pos, wraps bool) {
 	return p, r.s.CellOf(line, r.key.method, p.Col) == end
 }
 
-// EndsRow reports whether p, clamped, is the end of row, a row its line
-// wraps after: the place it wraps, which a caret at the end of the row is
-// at.
+// EndsRow reports whether p, which must be clamped, is the end of row and
+// the place that row's line wraps after it. A caret at the end of such a row
+// is at that place.
 func (r Index) EndsRow(p Pos, row int, scratch *[]int) bool {
 	if row < 0 || row >= r.Total() {
 		return false
@@ -156,22 +161,23 @@ func (r Index) EndsRow(p Pos, row int, scratch *[]int) bool {
 	return end != math.MaxInt && p.Line == line && r.s.CellOf(line, r.key.method, p.Col) == end
 }
 
-// AtColumn returns the position on row at the character boundary nearest
-// column of the row, never inside a wide character or a tab, or the end of
-// the row, as RowEnd has it, for a column at or past the row's cells, and
-// whether that is the place the row's line wraps after it.
+// AtColumn returns the position on row at the character boundary nearest to
+// column. The position is never inside a wide character or a tab. For a
+// column at or past the row's cells, it is the end of the row, as
+// [Index.RowEnd] returns it. The bool reports whether the position is the
+// place that the line wraps after the row.
 func (r Index) AtColumn(row, column int, scratch *[]int) (Pos, bool) {
 	line, a, end := r.RowAt(row, scratch)
 	last := r.s.Measure(r.key.method).Width(line)
 	if end != math.MaxInt {
-		// The cells the row shows, without the spaces that hang off it.
+		// The cells that the row shows, without the spaces that hang off it.
 		last = min(end, a+r.key.width)
 	}
 	c := a + max(column, 0)
 	if c >= last {
 		return r.RowEnd(row, scratch)
 	}
-	// The character the column falls in, and the one after it.
+	// p is the character that the column falls in. Look for the next one.
 	p := r.s.Clamp(Pos{Line: line, Col: r.s.ByteAt(line, r.key.method, c)})
 	pc := r.s.CellOf(line, r.key.method, p.Col)
 	if pc >= c {
@@ -194,10 +200,10 @@ func (r Index) AtColumn(row, column int, scratch *[]int) (Pos, bool) {
 	return p, false
 }
 
-// BlockText returns the text of the cells from x0 up to x1, inclusive, of
-// each row from y0 up to y1, inclusive, as laid out, a line to a row, with
-// the spaces at the end of each left out. The rows up to y1 must be rows
-// of r.
+// BlockText returns the text of the cells from x0 to x1 of each row from y0
+// to y1, all inclusive, with one line for each row as laid out. The spaces
+// at the end of each row, and the empty rows at the end, are left out. The
+// rows up to y1 must be rows of r.
 func (r Index) BlockText(x0, y0, x1, y1 int) string {
 	var b strings.Builder
 	var scratch []int
@@ -212,7 +218,7 @@ func (r Index) BlockText(x0, y0, x1, y1 int) string {
 	return strings.TrimRight(b.String(), "\n")
 }
 
-// RowMemo is the row whose cells [Rows.RowCells] last cut.
+// RowMemo keeps the cells of the row that [Index.RowCells] last cut.
 type RowMemo struct {
 	s     *Store
 	rev   uint64
@@ -221,9 +227,9 @@ type RowMemo struct {
 	cells string
 }
 
-// RowCells returns the cells of row y, all of it from its first cell, kept
-// in m for the next call, as reading the cells of a selection asks for
-// each cell of a row in turn.
+// RowCells returns the cells of row y, from its first cell to its end. The
+// result is kept in m for the next call, because reading the cells of a
+// selection asks for each cell of a row in turn.
 func (r Index) RowCells(y int, m *RowMemo) string {
 	if m.s == r.s && m.rev == r.s.Rev() && m.key == r.key && m.y == y {
 		return m.cells
@@ -234,14 +240,15 @@ func (r Index) RowCells(y int, m *RowMemo) string {
 	return m.cells
 }
 
-// RowSpan is a row of the lines in sight: the cells from A up to B of
-// line Line, and which of the line's rows, Sub, it is.
+// RowSpan is a visible row: the cells from A up to B of line Line. Sub is
+// which of the line's rows it is, counted from 0.
 type RowSpan struct{ Line, Sub, A, B int }
 
-// Covered returns the cells of row, one of those in sight, that the text
-// from from up to to takes, from lo up to hi, cells of its line, and
-// whether it takes any. A row the text runs on past has [math.MaxInt] for
-// hi, for the line break or the wrap after it.
+// Covered returns which cells of row the text from from up to to covers, and
+// whether it covers any. row is one of the visible rows. The cells run from
+// lo up to hi, and are cells of the line. When the text goes on past the
+// row, hi is [math.MaxInt], to include the line break or the wrap after the
+// row.
 func (r Index) Covered(row RowSpan, from, to Pos) (lo, hi int, ok bool) {
 	if row.Line < from.Line || row.Line > to.Line {
 		return 0, 0, false
@@ -251,7 +258,7 @@ func (r Index) Covered(row RowSpan, from, to Pos) (lo, hi int, ok bool) {
 	if row.Line == from.Line {
 		lo = max(lo, r.s.CellOf(row.Line, r.key.method, from.Col))
 		if lo >= row.B && !last {
-			return 0, 0, false // it starts on a later row of the line
+			return 0, 0, false // the text starts on a later row of the line
 		}
 	}
 	if row.Line == to.Line {
@@ -262,12 +269,13 @@ func (r Index) Covered(row RowSpan, from, to Pos) (lo, hi int, ok bool) {
 	return lo, hi, lo < hi
 }
 
-// InSight appends to out the rows in sight of a viewport h rows tall whose
-// top row is row sub of line, and returns it: of a line the rows leave
-// whole, the cells from column col on, and of one they wrap, each of its
-// rows, as many cells of each as the rows are wide at most.
+// InSight appends to out the rows visible in a viewport, and returns it. The
+// viewport is h rows tall, and its top row is row sub of line. A line that
+// is not wrapped gives its cells from column col on. A wrapped line gives
+// each of its rows. No row has more cells than the wrap width.
 func (r Index) InSight(line, sub, h, col int, out []RowSpan) []RowSpan {
-	// The widths of lines, without the widest, which the caller has.
+	// This gives the widths of lines, but leaves Widest unset, because the
+	// caller already has it.
 	m := Measure{s: r.s, method: r.key.method}
 	var scratch []int
 	for y := 0; y < h && line < r.s.Len(); line++ {
@@ -292,9 +300,10 @@ func (r Index) InSight(line, sub, h, col int, out []RowSpan) []RowSpan {
 	return out
 }
 
-// CountRows returns how many rows the lines of the store take wrapped w
-// cells wide with mode, measured with method, counting no further than
-// most, for whether they fill a height without counting all of them.
+// CountRows returns how many rows the store's lines take when wrapped to w
+// cells with mode, measured with method. It stops counting once it reaches
+// most. Use it to tell whether the lines fill a height, without counting all
+// of them.
 func (b *Store) CountRows(method ansi.Method, mode Mode, w, most int) int {
 	m := b.Measure(method)
 	h := 0

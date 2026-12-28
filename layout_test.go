@@ -224,17 +224,17 @@ func TestEmptySlotTakesNoGap(t *testing.T) {
 			t.Fatalf("natural size: %q", got)
 		}
 	}
-	// A growing slot with no content still takes its gap, so measuring
-	// leaves room for it rather than wrapping the text.
+	// A growing slot with no content still takes its gap. Measuring must
+	// leave room for the gap, so that the text does not wrap.
 	if got := Render(0, 0, Row(Text("a b"), Space()).Gap(1)); got != "a b " {
 		t.Fatalf("natural size with Space: %q", got)
 	}
 }
 
 // TestColumnCutsOffTheEnd checks that a column too short for its children
-// keeps the first at their natural size and cuts off the last, rather than
-// shrinking each and losing rows from the middle, while fixed and growing
-// children keep their sizes and collapsible ones are dropped first.
+// keeps the first at their natural size and cuts off the last. It must not
+// shrink every child and lose rows from the middle. Fixed and growing
+// children keep their sizes, and collapsible ones are dropped first.
 func TestColumnCutsOffTheEnd(t *testing.T) {
 	t.Parallel()
 
@@ -260,7 +260,8 @@ func TestColumnCutsOffTheEnd(t *testing.T) {
 		want []string
 	}{
 		{"rows", 20, 6, Column(texts("row %d", 20)...), []string{"row 1", "row 2", "row 3", "row 4", "row 5", "row 6"}},
-		// A row cut off takes no gap, which the rows before it keep.
+		// A row that is cut off takes no gap, so the rows before it keep
+		// that space.
 		{"rows with gaps", 20, 6, Column(texts("row %d", 20)...).Gap(1), []string{"row 1", "", "row 2", "", "row 3", ""}},
 		{
 			"a details panel", 34, 8,
@@ -334,9 +335,9 @@ func TestColumnCutsOffTheEnd(t *testing.T) {
 }
 
 // TestRowKeepsACellEach checks that a row too narrow for its children
-// shrinks each in proportion, keeping a cell of each while they all fit
-// one, and when they do not, cuts off the last rather than any from the
-// middle.
+// shrinks them in proportion, and keeps one cell of each for as long as they
+// all fit. When they do not, it must cut off the last children and none from
+// the middle.
 func TestRowKeepsACellEach(t *testing.T) {
 	t.Parallel()
 
@@ -366,9 +367,9 @@ func TestRowKeepsACellEach(t *testing.T) {
 	}
 }
 
-// TestFillNaturalSize checks that growing children, which share space by
-// weight rather than by size, each get at least their natural size when
-// their row is at its natural size.
+// TestFillNaturalSize checks a row of growing children drawn at its natural
+// size. The children share space by weight, not by size, but each must get
+// at least its natural size.
 func TestFillNaturalSize(t *testing.T) {
 	t.Parallel()
 	row := Row(
@@ -376,14 +377,14 @@ func TestFillNaturalSize(t *testing.T) {
 		Fill(Text("abcdef")).ID("b"),
 		Grow(2, Text("abcd")).ID("c"),
 	).Gap(1)
-	// 22 cells, plus the gaps, is the least in which b gets its 6.
+	// 22 cells, plus the gaps, is the smallest width in which b gets its 6.
 	f := Solve(0, 0, row)
 	expectRect(t, f, "a", image.Rect(0, 0, 5, 1))
 	expectRect(t, f, "b", image.Rect(6, 0, 12, 1))
 	expectRect(t, f, "c", image.Rect(13, 0, 24, 1))
 
-	// A child held to its Min or Max leaves the others the rest, as
-	// sharing out space does, so the row needs no more than their sizes.
+	// A child held to its Min or Max leaves the rest of the space to the
+	// others. The row therefore needs only the sum of the children's sizes.
 	for want, row := range map[int]Child{
 		11: Row(Fill(Text("x")).Max(1), Fill(Text("abcdefghij"))),
 		30: Row(Fill(Text("x")).Min(20), Fill(Text("abcdefghij"))),
@@ -394,8 +395,8 @@ func TestFillNaturalSize(t *testing.T) {
 		}
 	}
 
-	// A column measures the row's height at that size, so the row is as tall
-	// stretched across the column as it is at its natural size.
+	// A column measures the row's height at the row's width. The row is as
+	// tall when stretched across the column as at its natural size.
 	for _, w := range []int{0, 40} {
 		if r, _ := Solve(w, 0, Column(row, Text("end").ID("end"))).Rect("end"); r.Min.Y != 1 {
 			t.Fatalf("at width %d, the row is %d lines tall; want 1", w, r.Min.Y)
@@ -406,13 +407,13 @@ func TestFillNaturalSize(t *testing.T) {
 func TestGridRowHeights(t *testing.T) {
 	t.Parallel()
 	grid := Grid(1, Text("a").ID("a"), Text("b\nc\nd").ID("b"))
-	// Extra height is shared on top of each row's own height, so no row
-	// loses content it had at its natural height.
+	// Extra height is added to each row's own height, so no row loses
+	// content that it had at its natural height.
 	for h, want := range map[int][2]image.Rectangle{
 		4: {image.Rect(0, 0, 1, 1), image.Rect(0, 1, 1, 4)},
 		6: {image.Rect(0, 0, 1, 2), image.Rect(0, 2, 1, 6)},
 		7: {image.Rect(0, 0, 1, 2), image.Rect(0, 2, 1, 7)},
-		// Short of height, rows give it up in proportion to their own.
+		// When there is too little height, the last row gives it up first.
 		2: {image.Rect(0, 0, 1, 1), image.Rect(0, 1, 1, 2)},
 	} {
 		f := Solve(1, h, grid)
@@ -456,8 +457,9 @@ func TestBoxEdges(t *testing.T) {
 func TestBoxEdgesShareWhatIsLeft(t *testing.T) {
 	t.Parallel()
 
-	// The ends are placed first and given what they want while there is
-	// room; the middle gets what is left, centered as far as the ends allow.
+	// The children at the ends are placed first, and get what they want
+	// while there is room. The middle gets what is left, and is centered as
+	// far as the ends allow.
 	box := Box(rounded, nil).
 		Edge(Top, Center, Text("mid").ID("mid")).
 		Edge(Top, Start, Text("abcdef").ID("a")).
@@ -472,7 +474,8 @@ func TestBoxEdgesShareWhatIsLeft(t *testing.T) {
 	f = Solve(20, 3, box)
 	expectRect(t, f, "mid", image.Rect(9, 0, 12, 1))
 
-	// Clipped to the room there is, rather than drawn over the corner.
+	// A child is clipped to the room there is, and not drawn over the
+	// corner.
 	if got := ansi.Strip(Render(8, 3, Box(rounded, nil).Edge(Top, Start, Text("abcdefgh")))); !strings.HasPrefix(got, "╭─abcd─╮") {
 		t.Fatalf("got:\n%s", got)
 	}
@@ -519,8 +522,8 @@ func TestBoxEdgeTextRunsDownTheSides(t *testing.T) {
 func TestBoxEdgeAt(t *testing.T) {
 	t.Parallel()
 
-	// Junctions at exact cells, corners included, counted from either end,
-	// beside a title placed with Edge, which keeps its own place.
+	// Junctions go at exact cells, counted from either end, and may be on a
+	// corner. A title placed with Edge beside them keeps its own place.
 	box := Box(rounded, Text("")).
 		EdgeAt(Top, 4, Text("┬")).
 		EdgeAt(Top, -3, Text("┬").ID("back")).
@@ -544,7 +547,8 @@ func TestBoxEdgeAt(t *testing.T) {
 		t.Fatal("a child past the end of the side was shown")
 	}
 
-	// Drawn in the order given: the title covers a junction under it.
+	// Children are drawn in the order given, so the title covers the
+	// junction under it.
 	box = Box(rounded, Text("")).EdgeAt(Top, 2, Text("┬")).Edge(Top, Start, Text("ab"))
 	if got := ansi.Strip(Render(8, 3, box)); !strings.HasPrefix(got, "╭─ab───╮") {
 		t.Fatalf("got:\n%s", got)
@@ -562,7 +566,7 @@ func TestBoxEdgeAt(t *testing.T) {
 func TestCenteredIgnoresSlotSizing(t *testing.T) {
 	t.Parallel()
 
-	// A slot's sizing applies in a row or column, not in Centered, which
+	// A slot's sizing applies in a row or column, but not in Centered, which
 	// places its child at its natural size.
 	for _, c := range []Child{
 		Centered(Fill(Text("x").ID("x"))),
@@ -573,8 +577,9 @@ func TestCenteredIgnoresSlotSizing(t *testing.T) {
 	}
 }
 
-// sided is a menu that draws an arrow toward the node its layer is against,
-// and is taller below it than above it, as given by its Context.
+// sided is a menu that reads its side from the Context. It draws an arrow
+// toward the node its layer is against, and is taller below the node than
+// above it.
 type sided struct{}
 
 func (sided) Layout(ctx Context) Child {
@@ -588,18 +593,18 @@ func (sided) Layout(ctx Context) Child {
 	return Column(Text("^^^^").ID("arrow"), Text("item"), Text("item"), Text("item"))
 }
 
-// pointerLayout is a component only as a pointer.
+// pointerLayout implements Child only on its pointer.
 type pointerLayout struct{}
 
 func (*pointerLayout) Layout(Context) Child { return Text("laid out") }
 
-// selfView is a component laid out as a View of itself.
+// selfView is a component whose Layout returns a View of itself.
 type selfView string
 
 func (v selfView) Layout(Context) Child { return View(v) }
 func (v selfView) View() string         { return string(v) }
 
-// both is a component with a View for where a string is wanted.
+// both is a component with a Layout, and with a View for use as a string.
 type both struct{}
 
 func (both) Layout(Context) Child { return Text("laid out") }
@@ -644,7 +649,7 @@ func TestLayoutFunc(t *testing.T) {
 	expectRect(t, f, "x", image.Rect(0, 0, 10, 2))
 }
 
-// counted counts the times it is laid out, and reads the sizes in reads.
+// counted counts how often it is laid out, and reads the sizes set in reads.
 type counted struct {
 	n     *int
 	reads uint32
@@ -666,8 +671,8 @@ func (c counted) Layout(ctx Context) Child {
 	return Box(rounded, Column(Auto(c.inner), Text(label)))
 }
 
-// chain returns depth components, each in the one before it, counting into
-// counts, outermost first, and reading the sizes in reads.
+// chain returns nested components, one for each of counts, outermost first.
+// Each counts its layouts in counts, and reads the sizes set in reads.
 func chain(counts []int, reads uint32) Child {
 	var c Child
 	for d := len(counts) - 1; d >= 0; d-- {
@@ -683,14 +688,14 @@ func TestLayoutReusedForSizesNotRead(t *testing.T) {
 	counts := make([]int, 5)
 	Render(80, 24, tree(chain(counts, 0)))
 	for _, n := range counts {
-		// Placed twice, and laid out once in each place.
+		// The component is placed twice, and laid out once in each place.
 		if n != 2 {
 			t.Fatalf("reading no size: laid out %v times, outermost first", counts)
 		}
 	}
 
-	// Reading only the width, measuring at a different height does not lay
-	// it out again.
+	// A component that reads only its width is not laid out again when it is
+	// measured at a different height.
 	counts = make([]int, 3)
 	Render(80, 24, Column(Auto(chain(counts, readW)), Fill(Text("x"))))
 	for _, n := range counts {
@@ -700,7 +705,7 @@ func TestLayoutReusedForSizesNotRead(t *testing.T) {
 	}
 
 	// A component that reads its size is laid out for each size it is given,
-	// and draws the same either way.
+	// and must draw the same result every time.
 	counts = make([]int, 3)
 	got := Render(80, 24, tree(chain(counts, readW|readH)))
 	if counts[0] < 2 || counts[len(counts)-1] <= counts[0] {
@@ -712,7 +717,7 @@ func TestLayoutReusedForSizesNotRead(t *testing.T) {
 	}
 }
 
-// viewCount counts the times its View is called.
+// viewCount counts how often its View is called.
 type viewCount struct{ n *int }
 
 func (v viewCount) View() string { *v.n++; return "view" }
@@ -743,15 +748,15 @@ func TestContextSide(t *testing.T) {
 		)
 	}
 
-	// Below the field, with room.
+	// There is room below the field.
 	r := New()
 	r.Render(10, 10, tree(2))
 	f := r.Frame()
 	expectRect(t, f, "menu", image.Rect(0, 3, 4, 7))
 	expectRect(t, f, "arrow", image.Rect(0, 3, 4, 4))
 
-	// Near the bottom, the menu is built again for the top, at its size
-	// there, with the arrow toward the field.
+	// Near the bottom, the menu is built again for the top. It has its size
+	// for that side, and its arrow points toward the field.
 	r.Render(10, 10, tree(8))
 	f = r.Frame()
 	expectRect(t, f, "menu", image.Rect(0, 5, 4, 8))
@@ -761,14 +766,14 @@ func TestContextSide(t *testing.T) {
 		t.Fatalf("row above the field is %q, want the arrow\n%s", got, strings.Join(lines, "\n"))
 	}
 
-	// A gap below the field stays a gap above it, once built again.
+	// A gap set below the field is kept above it when the menu flips.
 	r.Render(10, 10, Overlay(
 		Column(Fixed(8, nil), Text("field").ID("field")),
 		Layer(sided{}).ID("menu").AnchorTo("field", Bottom).Offset(0, 1),
 	))
 	expectRect(t, r.Frame(), "menu", image.Rect(0, 4, 4, 7))
 
-	// Select all finds what is on screen, not what was built for the
+	// SelectAll finds what is on screen, and not what was built for the
 	// bottom before the menu flipped.
 	r.Render(10, 10, Overlay(
 		Column(Fixed(8, nil), Text("field").ID("field")),
@@ -781,7 +786,7 @@ func TestContextSide(t *testing.T) {
 		t.Fatalf("selected %q", got)
 	}
 
-	// Outside an anchored layer, there is no side.
+	// A component outside an anchored layer has no side.
 	if got := ansi.Strip(Render(10, 1, sided{})); strings.TrimSpace(got) != "none" {
 		t.Fatalf("outside a layer drew %q", got)
 	}
@@ -793,9 +798,9 @@ func TestContextSide(t *testing.T) {
 func TestLayoutReadLater(t *testing.T) {
 	t.Parallel()
 
-	// The list builds its item after Layout returned, and the item reads the
-	// height the component was laid out at: once arranged at its natural
-	// height, it is laid out again for it.
+	// The list builds its item after Layout has returned, and the item reads
+	// the height of the component. The component is laid out again when it
+	// is arranged at its natural height, so the item must show that height.
 	c := LayoutFunc(func(ctx Context) Child {
 		return List(1, func(int) Child { return Text(strconv.Itoa(ctx.Height())) })
 	})
@@ -808,10 +813,10 @@ func TestLayoutReadLater(t *testing.T) {
 func TestLayoutReadAfterReuse(t *testing.T) {
 	t.Parallel()
 
-	// The outer component reads no size, so it is not laid out again when
-	// arranged narrower than it was measured, and the inner one reads the
-	// outer's width only once it is narrow: it reads the width the outer is
-	// arranged at, not the one it was measured at.
+	// The outer component reads no size, so it is not laid out again when it
+	// is arranged narrower than it was measured. The inner one reads the
+	// outer's width only once it is narrow. It must get the width the outer
+	// is arranged at, and not the one it was measured at.
 	outer := LayoutFunc(func(ctx Context) Child {
 		return LayoutFunc(func(in Context) Child {
 			if in.Width() < 5 {
@@ -842,7 +847,8 @@ func (responsive) Layout(ctx Context) Child {
 	return Column(Text("narrow-a"), Text("narrow-b"))
 }
 
-// hatch draws a pattern on every cell it is given, to show clipping.
+// hatch draws a pattern on every cell it is given and past their edges, to
+// show clipping.
 type hatch struct{}
 
 func (hatch) Draw(scr uv.Screen, area uv.Rectangle) {
@@ -942,7 +948,7 @@ func TestMinSize(t *testing.T) {
 		}
 	}
 
-	// No minimum on an axis is never too small on it.
+	// An axis without a minimum is never too small.
 	expectRect(t, Solve(5, 1, MinSize(0, 0, app)), "app", image.Rect(0, 0, 5, 1))
 	expectRect(t, Solve(80, 1, MinSize(80, -1, app)), "app", image.Rect(0, 0, 80, 1))
 }
@@ -967,7 +973,7 @@ func TestMinSizeNote(t *testing.T) {
 		if len(lines) != c.h {
 			t.Fatalf("%dx%d: %d lines", c.w, c.h, len(lines))
 		}
-		// One line, in the middle.
+		// The note is on one line, in the middle.
 		mid := lines[(c.h-1)/2]
 		lines[(c.h-1)/2] = ""
 		if strings.TrimSpace(mid) != c.want || strings.TrimSpace(strings.Join(lines, "")) != "" {
@@ -982,8 +988,9 @@ func TestMinSizeNote(t *testing.T) {
 func TestMinSizeNoteFaded(t *testing.T) {
 	t.Parallel()
 
-	// The note is drawn in a gray between the terminal's foreground and its
-	// background, white on black until the terminal reports its own.
+	// The note is drawn in a gray between the terminal's foreground and
+	// background. These are light gray on black until the terminal reports
+	// its own.
 	got := Render(40, 1, MinSize(80, 24, Text("app")))
 	var r, g, b int
 	at := strings.Index(got, "\x1b[38;2;")
@@ -998,7 +1005,7 @@ func TestMinSizeNoteFaded(t *testing.T) {
 func TestMinSizeNaturalSize(t *testing.T) {
 	t.Parallel()
 
-	// Drawn at its natural height, it is given its minimum height.
+	// Drawn at its natural height, the node gets its minimum height.
 	got := Render(30, 0, MinSize(0, 5, Text("app")))
 	if lines := strings.Split(got, "\n"); len(lines) != 5 || !strings.HasPrefix(lines[0], "app") {
 		t.Fatalf("natural height:\n%s", got)
@@ -1007,7 +1014,8 @@ func TestMinSizeNaturalSize(t *testing.T) {
 		t.Fatalf("view: %q", got)
 	}
 
-	// In a slot sized by its content, it asks for its minimum where it fits.
+	// In a slot sized by its content, the node asks for its minimum when
+	// there is room for it.
 	f := Solve(40, 3, Row(Auto(MinSize(12, 0, Text("app"))).ID("side"), Fill(Text("main"))))
 	expectRect(t, f, "side", image.Rect(0, 0, 12, 3))
 	f = Solve(40, 3, Row(Auto(MinSize(5, 0, Text("a long label"))).ID("side"), Fill(Text("main"))))

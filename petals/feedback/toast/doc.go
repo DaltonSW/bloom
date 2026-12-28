@@ -3,9 +3,9 @@
 // the LICENSE file.
 
 // Package toast shows results and events briefly in a corner of the screen,
-// without taking the focus: a [Stack] of toasts, the newest nearest the
-// edge, each in a tone, marked with a glyph, that slides in, counts down,
-// and goes on its own.
+// without taking the focus. A [Stack] holds the toasts, with the newest
+// nearest the edge. Each toast has a tone and a glyph. It slides in, counts
+// down, and goes away on its own.
 //
 //	╭──────────────────────────────╮
 //	│ ✓ Deployed web-api           │
@@ -26,31 +26,33 @@
 //
 // # Toasts
 //
-// A [Toast] is a value: [Info], [Success], [Warning], [Error] and
-// [Neutral] make one in their tone, and [Of] in any other, such as
-// [style.Primary]. Its methods return a changed copy: [Toast.Detail] adds a
-// quieter second line, [Toast.Action] a button, such as Undo, and
-// [Toast.Duration] how long it shows.
+// A [Toast] is a value. [Info], [Success], [Warning], [Error] and [Neutral]
+// make one in their tone, and [Of] makes one in any other, such as
+// [style.Primary]. Its methods return a changed copy. [Toast.Detail] adds a
+// quieter second line, [Toast.Action] adds a button, such as Undo, and
+// [Toast.Duration] sets how long it shows.
 //
-// Showing a toast that says the same as one that shows counts that one up,
-// "Connection lost ×3", restarting its time, rather than stacking another.
-// Showing one with the [Toast.ID] of one that shows changes that one in
-// place. Past [Stack.Max] toasts, the oldest go.
+// If a toast says the same as one that already shows, that one is counted up
+// instead, as in "Connection lost ×3", and its time restarts. If a toast has
+// the [Toast.ID] of one that shows, that one is changed in place. Once there
+// are more than [Stack.Max] toasts, the oldest go.
 //
 // # Time
 //
-// A toast shows for 4 seconds, an error for 8, and one with actions for 10
-// (see [Stack.Durations]), with a bar that empties as its time runs out. The
-// time of all of them stands still while the pointer is over them, while
-// the focus is in them, and while the terminal isn't focused, which a
-// program learns of with [tea.View] ReportFocus. A toast with a
-// [Toast.Duration] below zero shows until it's dismissed.
+// A toast shows for 4 seconds, an error for 8, and a toast with actions for
+// 10 (see [Stack.Durations]). A bar empties as its time runs out. A toast
+// with a [Toast.Duration] below zero shows until it's dismissed.
+//
+// The time of all toasts is paused while the pointer is over them, while the
+// focus is in them, and while the terminal isn't focused. To learn of the
+// terminal's focus, the program has to set ReportFocus on its [tea.View].
 //
 // # Work under way
 //
-// A [Loading] toast spins in place of its glyph, with no countdown, until
-// it's settled. [Stack.Promise] runs work behind one, and shows the toast
-// the work returns in its place:
+// A [Loading] toast shows a spinner in place of its glyph and has no
+// countdown. It shows until another toast replaces it. [Stack.Promise] shows
+// one while it runs some work, and then shows the toast that the work
+// returns in its place:
 //
 //	return m.toasts.Promise(toast.Loading("Publishing release"), func() toast.Toast {
 //		if err := publish(); err != nil {
@@ -59,34 +61,37 @@
 //		return toast.Success("Published v2.14.0")
 //	})
 //
-// An app that runs the work itself shows a Loading toast with an ID, and
-// later a toast with the same ID in its place.
+// An app that runs the work itself shows a Loading toast with an ID. Later
+// it shows a toast with the same ID, which takes the first one's place.
 //
 // # Actions
 //
-// An action is a button of the control petal on the toast. Its key works
-// wherever the focus is while the toast shows, given to the app's
-// outermost node by [Stack.Attach], or [Stack.Handlers], and a click on it
-// works too. Either dismisses the toast, and runs the action:
+// An action is a button on the toast, from the control petal. Clicking it,
+// or pressing its key, dismisses the toast and runs the action. The key
+// works wherever the focus is while the toast shows, because [Stack.Attach]
+// or [Stack.Handlers] gives it to the app's outermost node:
 //
 //	m.toasts.Show(toast.Neutral("Moved 3 files to the trash").Action("Undo", keys.Undo, m.undo))
 //
-// Where two toasts' actions take the same key, the newest's runs.
+// If the actions of two toasts have the same key, the newest toast's
+// action runs.
 //
 // # Focus
 //
-// Given the model's focus with [Stack.Focus], [KeyMap] Focus, alt+t, moves
-// the focus to the newest toast, to act on the toasts with the keyboard,
-// and back. The toasts take the focus only then, so they never join the
-// app's own order of focus, and their time stands still meanwhile. The
-// focus goes back as the last toast goes, as the focus leaves some other
-// way, or with a click elsewhere.
+// To let users act on the toasts with the keyboard, give the stack the
+// model's focus with [Stack.Focus]. Then [KeyMap] Focus, alt+t, moves the
+// focus to the newest toast, and back again.
+//
+// The toasts take the focus only when it's moved to them in this way, so
+// they never join the app's own focus order. Their time is paused while they
+// have the focus. The focus goes back when the last toast goes, when the
+// focus leaves some other way, or on a click elsewhere.
 //
 // # Mouse
 //
-// The pointer over the toasts stops their time, and shows a toast's ×,
-// whose click dismisses it, as [KeyMap] Dismiss does. A click on an action
-// runs it.
+// While the pointer is over the toasts, their time is paused, and the toast
+// under it shows an ×. A click on the × dismisses the toast, as [KeyMap]
+// Dismiss does. A click on an action runs it.
 //
 // # Keys
 //
@@ -103,18 +108,20 @@
 //
 // # Styles
 //
-// [Stack.Variant] is how toasts are drawn: a [Card], a box in a line of its
-// tone; a [Bar], a card set apart by a bar down its left edge; or a [Pill],
-// one line, filled with its tone, whose fill drains as its countdown. For
-// anything else, give [Stack.Styles] or [Stack.StylesFunc] a [Styles], from
-// [StylesFor] a variant. Each tone's look is a [Look] in [Styles.Tones],
-// built from
-// [bloomfx.dev/bloom/style] roles, so toasts read in 16 colors and in none:
-// each tone has its glyph, and a toast with the focus shows it by its
-// line's weight, its bar, or an underline, as well as by color.
+// [Stack.Variant] sets how toasts are drawn. A [Card] is a box with a border
+// in its tone. A [Bar] is a card with a bar down its left edge instead of a
+// border. A [Pill] is one line filled with its tone, and its fill drains as
+// its countdown.
 //
-// Toasts come in as the theme's [style.MotionToast], sliding in from the
-// edge they sit on, the others gliding out of the way, and go as its
-// [style.MotionClose], fading. With motion reduced, they only fade, and
-// with it off, they come and go at once.
+// For anything else, give [Stack.Styles] or [Stack.StylesFunc] a [Styles],
+// starting from [StylesFor] a variant. [Styles.Tones] holds a [Look] for
+// each tone, built from [bloomfx.dev/bloom/style] roles. Toasts can
+// therefore be read in 16 colors and in none. Each tone has its own glyph,
+// and the toast with the focus has a heavier border, a wider bar or an
+// underline as well as a different color.
+//
+// Toasts come in with the theme's [style.MotionToast] transition. They slide
+// in from the edge they sit on, and the others glide out of the way. They go
+// with its [style.MotionClose] transition, which fades them. With motion
+// reduced, they only fade. With motion off, they come and go at once.
 package toast

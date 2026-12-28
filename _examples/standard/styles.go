@@ -9,24 +9,25 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, so that no style is a package global.
+//
+// The model keeps a styles value, and gives a copy to each component it
+// keeps. A component built anew each frame instead takes a pointer to the
+// styles of whatever builds it, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
 	panel    lipgloss.Style // a frame
 	page     lipgloss.Style // the frame of the reader, padded
 	item     lipgloss.Style // a sidebar item
-	selected lipgloss.Style // the sidebar item of the page open
+	selected lipgloss.Style // the sidebar item of the open page
 	status   lipgloss.Style // the status bar
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
 	panel := t.Box(style.Idle)
 	return styles{

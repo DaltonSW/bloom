@@ -30,54 +30,63 @@ type TextNode struct {
 }
 
 // Text returns a node showing s, a string that may hold ANSI styles and
-// hyperlinks. A line wider than the node is given wraps onto the lines
-// after it, at a space where it can and mid-word where a word is too long,
-// and the node is measured that many lines tall. [TextNode.NoWrap] cuts it
-// off at the edge instead, and [TextNode.Truncate] keeps it to one line, cut
-// with "…". Escape sequences meant for the
-// terminal rather than for drawing text, such as images, are dropped unless
-// the text is [TextNode.Trusted].
+// hyperlinks.
+//
+// A line wider than the node wraps onto the lines after it. It wraps at a
+// space where it can, and mid-word where a word is too long. The node's
+// height is measured with the wrapped lines. To cut lines off at the edge
+// instead, use [TextNode.NoWrap]. To keep the text to one line, cut with
+// "…", use [TextNode.Truncate].
+//
+// Some escape sequences are meant for the terminal and don't draw text, for
+// example images. They are dropped unless the text is [TextNode.Trusted].
 func Text(s string) TextNode { return TextNode{s: s} }
 
 // String returns the text as it was given to [Text], with any ANSI styles in
-// it, on one line if it is [TextNode.Truncate]d. The node's own style is not
-// applied, and nothing is wrapped or cut, as that takes the size it is drawn
-// at.
+// it. The text is on one line if the node is [TextNode.Truncate]d. The
+// node's own style is not applied. Nothing is wrapped or cut, because that
+// depends on the size the node is drawn at.
 func (n TextNode) String() string { return n.s }
 
-// Trusted keeps the escape sequences in the text that are written to the
-// terminal as they are rather than drawn: APC, DCS, SOS and PM commands,
-// such as images drawn with the Kitty graphics protocol or sixel. They are
-// dropped otherwise, as text from outside the program, such as a log or a
-// file, could hold any of them, to delete images, query the terminal, and
-// such. Mark text trusted only when the program made all of it.
+// Trusted keeps escape sequences that are written to the terminal unchanged
+// instead of drawn. These are APC, DCS, SOS, and PM commands, for example
+// images drawn with the Kitty graphics protocol or sixel.
+//
+// Without Trusted, they are dropped. Text from outside the program, for
+// example a log or a file, could hold any of them, and use them to delete
+// images or query the terminal. Mark text trusted only when the program made
+// all of it.
 func (n TextNode) Trusted() TextNode { n.trusted = true; return n }
 
-// Style renders the text with style at the size the node is given, so a
-// background fills the node, and long lines wrap to its width less the
-// style's padding and borders. A width or height set on style itself is
+// Style renders the text with style at the size the node is given. A
+// background therefore fills the node, and long lines wrap to its width less
+// the style's padding and borders. A width or height set on style itself is
 // kept.
 func (n TextNode) Style(style lipgloss.Style) TextNode {
 	n.style, n.styled = style, true
 	return n
 }
 
-// Truncate shows one line, replacing newlines with spaces and cutting text
-// that does not fit with "…". Padding and borders count against its width.
-// With tooltips on (see [WithTooltips]), text that was cut shows the rest of
-// it as its tooltip, unless it has NoTooltip, and [Frame.Truncated] reports
-// whether it was cut.
+// Truncate shows the text on one line. It replaces newlines with spaces, and
+// cuts text that does not fit, ending it with "…". The style's padding and
+// borders count against the node's width.
+//
+// [Frame.Truncated] reports whether the text was cut. With tooltips on (see
+// [WithTooltips]), cut text shows its full text as its tooltip, unless the
+// node has NoTooltip.
 func (n TextNode) Truncate() TextNode {
 	n.s, n.truncate, n.nowrap = textfit.OneLine(n.s), true, false
 	return n
 }
 
-// NoWrap keeps each line whole rather than wrapping it, cutting off what
-// does not fit at the edge of the node, less a style's padding and borders,
-// for text laid out in columns of its own, such as a table or ASCII art. The
-// node is measured at its lines' natural width, and as many lines tall as
-// it has. It does nothing to text that is [TextNode.Truncate]d, which is
-// kept to one line already.
+// NoWrap keeps each line whole instead of wrapping it. Whatever does not fit
+// is cut off at the edge of the node, less a style's padding and borders.
+// Use it for text with its own column layout, for example a table or ASCII
+// art.
+//
+// The node's natural size is the width of its widest line and its number of
+// lines. NoWrap does nothing to text that is [TextNode.Truncate]d, which is
+// already kept to one line.
 func (n TextNode) NoWrap() TextNode { n.nowrap = !n.truncate; return n }
 
 // MarqueeNode is a line of text that scrolls when it does not fit. Build one
@@ -92,14 +101,17 @@ type MarqueeNode struct {
 }
 
 // Marquee returns a single line showing s, a string that may hold ANSI
-// styles and whose newlines are shown as spaces. Text that fits its width is
-// shown as it is, at its natural width, so the node shrinks in a [Fill] slot.
-// Text that does not fit is cut off with "…" while phase is 0, and otherwise
-// scrolls: phase from 0 to 1 moves it one full loop, the text and the gap
-// after it, wrapping around seamlessly. A phase outside that range wraps.
+// styles. Newlines in s are shown as spaces.
 //
-// Show a marquee at phase 0 until something, such as focus, gives it a
-// phase to scroll with. A looping Sequence from package anim can drive it:
+// Text that fits its width is shown unchanged, at its natural width. In a
+// [Fill] slot, the node takes the slot's width, so long text does not push
+// out the children beside it. Text that does not fit is cut off with "…"
+// while phase is 0, and scrolls for any other phase. A phase from 0 to 1
+// moves the text one full loop: the text and the gap after it, joined end to
+// start. A phase outside that range wraps around.
+//
+// Show a marquee at phase 0 until it should scroll, for example until it has
+// the focus. A looping Sequence from package anim can drive the phase:
 //
 //	anim.NewSequence(0, anim.Jump(0), anim.To(1, anim.Duration(8*time.Second), anim.Ease(anim.Linear)))
 func Marquee(s string, phase float64) MarqueeNode {
@@ -116,16 +128,16 @@ func Marquee(s string, phase float64) MarqueeNode {
 // in it and its newlines as spaces, wherever it is scrolled to.
 func (n MarqueeNode) String() string { return n.s }
 
-// Style renders the text with style, at the size the node is given as
-// [TextNode.Style] does, so a background fills it. The style's padding and
+// Style renders the text with style at the size the node is given, like
+// [TextNode.Style], so a background fills the node. The style's padding and
 // borders count against the width the text has to scroll in.
 func (n MarqueeNode) Style(style lipgloss.Style) MarqueeNode {
 	n.style, n.styled = style, true
 	return n
 }
 
-// Gap sets what is shown between the end of the text and its start again
-// while scrolling, three spaces by default.
+// Gap sets the text shown between the end of the text and its next start
+// while it scrolls. The default is three spaces.
 func (n MarqueeNode) Gap(s string) MarqueeNode {
 	n.gap = s
 	return n
@@ -152,8 +164,8 @@ func (n MarqueeNode) Layout(ctx Context) Child {
 	loop := n.s + n.gap + n.s + n.gap // two loops, so a window starting anywhere in the first fits
 
 	// Cut keeps a wide glyph that starts before its left edge, which would
-	// push everything after it out of place, so a glyph cut in half at the
-	// left is replaced by a space.
+	// shift everything after it. A glyph cut in half at the left edge is
+	// therefore replaced by a space.
 	lead := ""
 	if m.StringWidth(textfit.Cut(m, loop, 0, off)) < off {
 		lead, off = " ", off+1
@@ -179,9 +191,11 @@ type SkeletonNode struct {
 	phase  float64
 }
 
-// Skeleton returns a placeholder for content that is still loading: a bar
-// of blocks for each of lines, that many cells wide, with 0 for a blank
-// line. Give it a line for each line of the content it stands in for, so
+// Skeleton returns a placeholder for content that is still loading. It draws
+// one bar of blocks for each of lines, which are widths in cells. A width of
+// 0 is a blank line.
+//
+// Pass one width for each line of the content the skeleton stands in for, so
 // that nothing moves when the content arrives:
 //
 //	if !m.loaded {
@@ -189,22 +203,22 @@ type SkeletonNode struct {
 //	}
 //	return bloom.Box(card, bloom.Column(title, bloom.Fixed(1, nil), value, unit))
 //
-// Bars are cut to the width the skeleton is given. They are drawn in the
-// terminal's foreground, faded most of the way into its background, unless
-// given a [SkeletonNode.Style].
+// Bars are cut to the width the skeleton is given. Without a
+// [SkeletonNode.Style], they are drawn in the terminal's foreground, faded
+// most of the way into its background.
 func Skeleton(lines ...int) SkeletonNode {
 	return SkeletonNode{lines: lines}
 }
 
-// Style draws the bars with style, whose foreground colors them.
+// Style draws the bars with style, whose foreground sets their color.
 func (n SkeletonNode) Style(style lipgloss.Style) SkeletonNode {
 	n.style, n.styled = style, true
 	return n
 }
 
-// Shimmer sweeps a band of light across the skeleton, as [fx.Shimmer] does,
-// at phase from 0 to 1. A looping sequence from package anim can drive it,
-// started in Init and stopped once the content arrives:
+// Shimmer sweeps a band of light across the skeleton, like [fx.Shimmer],
+// with phase from 0 to 1. A looping sequence from package anim can drive the
+// phase. Start it in Init, and stop it once the content arrives:
 //
 //	shimmer: anim.NewLoop(1400 * time.Millisecond),
 //
@@ -235,8 +249,8 @@ func (n SkeletonNode) Layout(ctx Context) Child {
 		}
 	}
 
-	// The shimmer's band is off the skeleton at phase 0, so it is only drawn
-	// once it moves.
+	// The shimmer's band is off the skeleton at phase 0, so the effect is
+	// needed only for other phases.
 	text := Text(b.String())
 	switch {
 	case !n.styled:
@@ -248,9 +262,10 @@ func (n SkeletonNode) Layout(ctx Context) Child {
 	}
 }
 
-// skeletonBars draws an unstyled skeleton's bars, in the terminal's
-// foreground, faded most of the way into its background, with the shimmer's
-// band at t over them. It is one effect, so they are drawn on one surface.
+// skeletonBars is the effect that draws an unstyled skeleton. It fades the
+// bars from the terminal's foreground most of the way into its background,
+// and draws the shimmer's band at t over them. Both steps are in one effect
+// so that they are drawn on one surface.
 type skeletonBars struct{}
 
 // Apply implements [fx.Effect].
@@ -259,27 +274,31 @@ func (skeletonBars) Apply(s *canvas.Surface, t float64) {
 	fx.Shimmer{}.Apply(s, t)
 }
 
-// wraps reports whether text node n, box i, unstyled and set to wrap,
-// wraps when drawn w cells wide: whether a line of it is wider than w. A
-// cell takes at least a byte, so text no longer than w in bytes, as a label
-// tends to be, fits without being measured.
+// wraps reports whether text node n, box i, wraps when drawn w cells wide.
+// That is the case when n is unstyled, is set to wrap, and has a line wider
+// than w.
+//
+// A cell takes at least one byte, so text of at most w bytes fits without
+// being measured. Most labels are that short.
 func (e *engine) wraps(i int, n TextNode, w int) bool {
 	if n.styled || n.truncate || n.nowrap || w <= 0 || len(n.s) <= w {
 		return false
 	}
 	b := &e.boxes[i]
 	if b.textW == 0 {
-		b.textW, _ = e.cache.Size(n.s) // laid out without being measured
+		b.textW, _ = e.cache.Size(n.s) // the node was laid out without being measured
 	}
 	return b.textW > w
 }
 
-// clipLines returns styled node n with its text as its style renders it
-// before wrapping it, as [textfit.StyleText] makes it, and each line cut to
-// the room it has inside w cells, or inside the style's own width for a w
-// of zero, so that Lip Gloss has nothing to wrap. Lines are measured as Lip
-// Gloss measures them, whatever the renderer measures with, as it wraps any
-// line it finds wider. An inline style does not wrap, so is not cut.
+// clipLines returns styled node n with each line cut to the room it has
+// inside w cells, so that Lip Gloss has nothing to wrap. For a w of zero,
+// the lines are cut to the style's own width. The text is first changed the
+// way the style changes it before wrapping, with [textfit.StyleText].
+//
+// Lines are measured the way Lip Gloss measures them, whatever method the
+// renderer uses, because Lip Gloss wraps any line it finds too wide. An
+// inline style does not wrap, so its lines are not cut.
 func clipLines(n TextNode, w int) TextNode {
 	n.s, n.style = textfit.StyleText(n.s, n.style)
 	if w <= 0 {
@@ -300,11 +319,13 @@ func clipLines(n TextNode, w int) TextNode {
 	return n
 }
 
-// textOf returns what a text node shows at w×h, or at its natural size for
-// a w or h of zero, measuring with method. Lines wider than w wrap, unless
-// the node is truncated or does not wrap. A width or height the style sets itself is kept.
-// For a truncated node cut to fit, full is the line it was cut from, as its
-// style's transform made it; it is empty otherwise.
+// textOf returns what text node n shows at w×h, measured with method. A w or
+// h of zero means the node's natural size on that axis. Lines wider than w
+// wrap, unless the node is truncated or does not wrap. A width or height set
+// by the style itself is kept.
+//
+// For a truncated node that was cut to fit, full is the line it was cut
+// from, after the style's transform. Otherwise full is empty.
 func textOf(n TextNode, w, h int, method ansi.Method) (out, full string) {
 	if n.truncate {
 		var inner int
@@ -315,8 +336,8 @@ func textOf(n TextNode, w, h int, method ansi.Method) (out, full string) {
 	}
 	if !n.styled {
 		if w > 0 && !n.truncate && !n.nowrap {
-			// Unstyled text is drawn as it is, with no style to fill its
-			// box, so it is only wrapped, not padded to w×h.
+			// Unstyled text has no style to fill its box. It is only
+			// wrapped, and not padded to w×h.
 			return linebuf.Wrap(n.s, method, w), full
 		}
 		return n.s, full // cut off at the edge of its box if too wide
@@ -334,10 +355,13 @@ func textOf(n TextNode, w, h int, method ansi.Method) (out, full string) {
 	return textfit.Render(st, n.s), full
 }
 
-// truncLine returns truncated node n as its line is cut, w cells wide or at
-// its natural width for a w of zero: for a styled node, with its text as
-// its style renders it first, as [textfit.StyleText] makes it, so all of it
-// is kept to one line, and the room the line has.
+// truncLine returns truncated node n with its text ready to cut to one line,
+// and the room that line has in w cells. For a w of zero, only the style
+// limits the room.
+//
+// The text of a styled node is first changed the way its style changes it,
+// with [textfit.StyleText], so that text the style adds is kept to the one
+// line too.
 func truncLine(n TextNode, w int) (_ TextNode, room int) {
 	if n.styled {
 		s, style := textfit.StyleText(n.s, n.style)
@@ -352,8 +376,9 @@ func truncLine(n TextNode, w int) (_ TextNode, room int) {
 	return n, textfit.LineWidth(n.style, w)
 }
 
-// cutFrom returns the line truncated node n is cut from when w cells wide,
-// or "" when it fits, as [textOf] decides without drawing it.
+// cutFrom returns the line that truncated node n is cut from when it is w
+// cells wide, or "" when it fits. It gives the same answer as [textOf]
+// without rendering the node.
 func cutFrom(n TextNode, w int, method ansi.Method) string {
 	n, room := truncLine(n, w)
 	if method.StringWidth(n.s) > room {
@@ -362,11 +387,13 @@ func cutFrom(n TextNode, w int, method ansi.Method) string {
 	return ""
 }
 
-// measureText returns the natural size of a text node within avail. Text
-// too wide for avail wraps, and is measured wrapped, unless it is
-// truncated or does not wrap. A styled node is measured from its style's frame rather than
-// rendered, unless it wraps or its style changes it in ways only rendering
-// tells.
+// measureText returns the natural size of text node n, box i, within avail.
+// Text too wide for avail is measured wrapped, unless the node is truncated
+// or does not wrap.
+//
+// A styled node is measured from its style's frame, which is faster than
+// rendering it. It is rendered only when it wraps, or when its style changes
+// the text in ways that only rendering can show.
 func (e *engine) measureText(i int, n TextNode, avail Size) Size {
 	w, h, tab := e.cache.SizeTab(n.s)
 	e.boxes[i].textW = w
@@ -385,14 +412,15 @@ func (e *engine) measureText(i int, n TextNode, avail Size) Size {
 		w += f.l + f.r
 	}
 	h = max(h+f.t+f.b-f.my, st.GetHeight()) + f.my
-	// Tabs drawn as spaces, a string the style holds, a transform, and an
-	// inline style, which joins the lines of text not truncated to one
-	// already, change the text in ways only rendering tells.
+	// Some styles change the text in ways that only rendering can show: they
+	// draw tabs as spaces, hold a string, have a transform, or are inline.
+	// An inline style joins the lines of the text, which matters only if the
+	// text was not already truncated to one line.
 	changed := tab && textfit.TabWidth(st) >= 0 || st.GetTransform() != nil || st.Value() != "" || st.GetInline() && !n.truncate
 	if (n.truncate || n.nowrap) && !changed {
-		// Truncated or unwrapped lines are cut to fit rather than wrapped,
-		// so its size follows from the style alone, without rendering a
-		// long text.
+		// Truncated and unwrapped lines are cut to fit and never wrapped.
+		// The size follows from the style alone, without rendering a long
+		// text.
 		if mw := st.GetMaxWidth(); mw > 0 {
 			w = min(w, mw)
 		}
@@ -405,23 +433,25 @@ func (e *engine) measureText(i int, n TextNode, avail Size) Size {
 		return Size{W: w, H: h}
 	}
 	if changed || st.GetWidth() > 0 || st.GetMaxWidth() > 0 || st.GetMaxHeight() > 0 {
-		// The style changes the text, or wraps it to a width of its own.
+		// The style changes the text, or wraps it to its own width.
 		natural := e.rendered(i, n, 0).size
 		w, h = natural.W, natural.H
 	}
 	if w > avail.W {
-		// Too wide: rendered at the available width, where it wraps.
+		// Too wide, so it is rendered at the available width, where it
+		// wraps.
 		return e.rendered(i, n, avail.W).size
 	}
 	return Size{W: w, H: h}
 }
 
-// textWidth is a text node's box, and a width it was rendered at, or 0 for
-// its natural size.
+// textWidth is the key of a [textMemo]: a text node's box, and the width the
+// node was rendered at, or 0 for its natural size.
 type textWidth struct{ box, w int }
 
-// textMemo is the size of a text node as rendered at a width in the last
-// frame, and for an unstyled node, the text as wrapped to it.
+// textMemo is the size of a text node when rendered at some width in the
+// last frame. For an unstyled node, wrapped is its text wrapped to that
+// width.
 type textMemo struct {
 	style            lipgloss.Style
 	s                string
@@ -431,13 +461,14 @@ type textMemo struct {
 	wrapped          string
 }
 
-// rendered returns the memo of text node n, box i, rendered w cells wide,
-// or at its natural size for 0. Rendering with Lip Gloss is slow, and a
-// long text wrapped to fit, styled or not, takes long enough to wrap that
-// doing it every frame would be most of the frame, so it is kept from frame
-// to frame while the box shows the same text in the same style, at each
-// width that the last frame measured or drew it at: a row can measure a
-// child at more than one width in a frame.
+// rendered returns the memo of text node n, box i, rendered w cells wide, or
+// at its natural size for a w of 0.
+//
+// Rendering with Lip Gloss and wrapping a long text are both slow enough to
+// take up most of a frame. The result is therefore kept from frame to frame
+// while the box shows the same text in the same style. It is kept for each
+// width used in the last frame, because a row can measure a child at more
+// than one width.
 func (e *engine) rendered(i int, n TextNode, w int) *textMemo {
 	m := e.textMemos.At(textWidth{box: i, w: w})
 	e.scratch = n.style
@@ -448,16 +479,17 @@ func (e *engine) rendered(i int, n TextNode, w int) *textMemo {
 	sw, sh := e.cache.Size(out)
 	m.OK, m.V = true, textMemo{style: n.style, s: n.s, styled: n.styled, truncate: n.truncate, nowrap: n.nowrap, size: Size{W: sw, H: sh}}
 	if !n.styled {
-		// Kept for drawing it. A styled node is drawn at its height too, so
-		// what it was measured as is not what is drawn.
+		// Kept for drawing the text. A styled node is also drawn at a set
+		// height, so its measured text can't be reused for drawing.
 		m.V.wrapped = out
 	}
 	return &m.V
 }
 
-// WidthMethod returns how the renderer laying out with ctx measures text,
-// set with [WithWidthMethod], for a component that measures or cuts strings
-// itself, as with [ansi.Method.StringWidth] and [ansi.Method.Truncate].
+// WidthMethod returns the method the renderer measures text with, which is
+// set with [WithWidthMethod]. Use it in a component that measures or cuts
+// strings itself, for example with [ansi.Method.StringWidth] or
+// [ansi.Method.Truncate].
 func (ctx Context) WidthMethod() ansi.Method {
 	if ctx.wc {
 		return ansi.WcWidth

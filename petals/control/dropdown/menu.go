@@ -15,29 +15,29 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// widths is how wide the options' texts are, the widest of each, for
-// sizing a field and its menu, and lining the details up in a column.
+// widths holds the width of the widest of each of the options' texts. It's
+// used to size a field and its menu, and to line the details up in a column.
 type widths struct {
 	label, detail, why, group int
 	hints                     bool // whether any option has a hint
 }
 
-// add widens w to fit o.
+// add widens w to fit an option with these texts.
 func (w *widths) add(label, detail, why, group string, disabled, hint bool) {
 	w.label = max(w.label, ansi.StringWidth(label))
 	w.group = max(w.group, ansi.StringWidth(group))
 	w.hints = w.hints || hint
 	if disabled && why != "" {
-		// Why it can't be picked shows in place of its detail.
+		// The reason it can't be picked shows in place of its detail.
 		w.why = max(w.why, ansi.StringWidth(why))
 	} else {
 		w.detail = max(w.detail, ansi.StringWidth(detail))
 	}
 }
 
-// columns returns how wide the options' labels and details are, the
-// widest of each, for lining the details up in a column, with locked
-// before why an option can't be picked.
+// columns returns the widths of the widest label and the widest detail, for
+// lining the details up in a column. A reason an option can't be picked
+// counts as a detail, with locked before it.
 func (w *widths) columns(locked string) (label, detail int) {
 	detail = w.detail
 	if w.why > 0 {
@@ -46,9 +46,10 @@ func (w *widths) columns(locked string) (label, detail int) {
 	return w.label, detail
 }
 
-// rowWidth is how wide a row of the options is, as rs draws it: its label
-// and its detail, a column apart, with the row's marks and padding, or its
-// group's heading, whichever is wider.
+// rowWidth returns the width of a row of the options as rs draws it. That
+// is the label, the gap between the columns and the detail, plus the row's
+// marks and padding. If a group's heading is wider, it returns the
+// heading's width.
 func (w *widths) rowWidth(rs *list.Styles) int {
 	label, detail := w.columns(rs.Rows.Locked)
 	n := label
@@ -66,9 +67,10 @@ func (w *widths) rowWidth(rs *list.Styles) int {
 	return n
 }
 
-// optionRow is an option's row in a menu: its label, the letters at pos
-// lit up, and its detail, or why it can't be picked, in a column beside
-// it, lined up across the options as w has them.
+// optionRow returns an option's row in a menu. The letters of its label at
+// pos are highlighted. Beside the label is its detail, or the reason it
+// can't be picked. The details line up in a column across the options, using
+// the widths in w.
 func optionRow[T comparable](o *Option[T], r list.Row, pos []int, w *widths, locked string) bloom.Child {
 	base := r.TextStyle()
 	if o.Disabled {
@@ -91,8 +93,9 @@ func optionRow[T comparable](o *Option[T], r list.Row, pos []int, w *widths, loc
 	}
 	labelW, detailW := w.columns(locked)
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		// The labels keep their column while there's room for the details
-		// beside it, and give way to them as there isn't.
+		// The labels keep the full width of their column while the details
+		// fit beside it. When there's less room, the label column shrinks,
+		// but not below half the width.
 		cw := min(labelW, max(ctx.Width()-2-detailW, ctx.Width()/2))
 		return bloom.Row(
 			bloom.Fixed(cw, title),
@@ -101,10 +104,10 @@ func optionRow[T comparable](o *Option[T], r list.Row, pos []int, w *widths, loc
 	})
 }
 
-// hintLine is text, the hint of the option under a menu's cursor, in line
-// with the options' labels as rs draws them, wrapped at words to n lines,
-// the last cut with "…" when it doesn't fit, and then shown whole as its
-// tooltip.
+// hintLine returns text, the hint of the option under a menu's cursor,
+// aligned with the options' labels as rs draws them. It wraps at words to at
+// most n lines. If it doesn't fit, the last line is cut with "…", and the
+// hint's tooltip shows the whole text.
 func hintLine(text string, rs *list.Styles, hs lipgloss.Style, n int) bloom.Child {
 	if text == "" {
 		return nil
@@ -121,8 +124,9 @@ func hintLine(text string, rs *list.Styles, hs lipgloss.Style, n int) bloom.Chil
 	})))
 }
 
-// menuScrollbar puts the scrollbar of l on the menu box's right border, in
-// st, its thumb taking the border's color where it has none of its own.
+// menuScrollbar puts the scrollbar of l on the right border of node, the
+// menu's box. If the scrollbar's thumb has no color of its own, it takes the
+// border's color.
 func menuScrollbar(node bloom.BoxNode, ctx bloom.Context, l *list.Model, st *MenuStyles) bloom.BoxNode {
 	bars := st.List.Rows.Scrollbar
 	if _, unset := bars.ThumbStyle.GetForeground().(lipgloss.NoColor); unset {
@@ -131,8 +135,8 @@ func menuScrollbar(node bloom.BoxNode, ctx bloom.Context, l *list.Model, st *Men
 	return node.Edge(bloom.Right, bloom.Stretch, l.Scrollbar(ctx).Style(bars))
 }
 
-// hintLines is how many lines the hint of the option under the cursor
-// has, in a menu of st: its HintLines, while any option has a hint.
+// hintLines returns how many lines a menu of st keeps for the hint of the
+// option under the cursor: its HintLines, or zero if no option has a hint.
 func (w *widths) hintLines(st *MenuStyles) int {
 	if st.HintLines > 0 && w.hints {
 		return st.HintLines
@@ -140,7 +144,7 @@ func (w *widths) hintLines(st *MenuStyles) int {
 	return 0
 }
 
-// rowsTall is how tall n rows are, with gap lines between them.
+// rowsTall returns how tall n rows are, with gap lines between them.
 func rowsTall(n, gap int) int {
 	if n <= 0 {
 		return 0
@@ -148,9 +152,9 @@ func rowsTall(n, gap int) int {
 	return n + (n-1)*gap
 }
 
-// barBeside reports whether the scrollbar goes in a column beside the n
-// rows of a menu of st, h rows tall, with foot lines under the rows: one
-// without a right border, whose rows don't all fit.
+// barBeside reports whether the scrollbar goes in a column beside the n rows
+// of a menu of st, which is h rows tall and has foot lines under the rows.
+// It does if the menu has no right border and its rows don't all fit.
 func barBeside(st *MenuStyles, n, h, foot int) bool {
 	if st.Menu.GetBorderRightSize() > 0 {
 		return false

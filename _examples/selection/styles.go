@@ -10,11 +10,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the example's styles. newStyles makes them all from one
+// bloom/style theme, so none of them is a package global.
+//
+// The model keeps the styles, and gives a copy to each component it keeps. A
+// component that is built again for each frame takes a pointer to its
+// builder's styles, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -23,9 +24,9 @@ type styles struct {
 	label     lipgloss.Style // a field's name, a timestamp, and the gutter
 	value     lipgloss.Style // a field's value, and the text of the log
 	caret     lipgloss.Style // the character under the note's caret
-	status    lipgloss.Style // the keys, under the panes
-	message   lipgloss.Style // the status line, above the keys
-	selection lipgloss.Style // what is selected, wherever it is
+	status    lipgloss.Style // the mouse hints, under the panes
+	message   lipgloss.Style // the status line, above the hints
+	selection lipgloss.Style // selected text, in any node
 
 	dialog      lipgloss.Style // the dialog's frame
 	dialogTitle lipgloss.Style // the dialog's title, inside it
@@ -36,8 +37,8 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, and never for a color, so the example reads well on any
+// theme, dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
 	raised := t.On(style.Raised) // the styles for drawing on the dialog
 
@@ -51,10 +52,11 @@ func newStyles(t *style.Theme) styles {
 		caret:   value.Reverse(true),
 		status:  t.Muted(),
 		message: t.Text(),
-		// The selected row's fill alone, which keeps the colors of the log's
-		// levels.
+		// Use only the selected row's fill, which keeps the colors of the
+		// log's levels.
 		selection: t.Row(style.Selected | style.Focus),
-		// The dialog is raised, framed in the primary tone.
+		// The dialog is on the raised layer, with a frame in the primary
+		// tone.
 		dialog:      raised.Frame(style.Primary, style.Idle).Padding(1, 2),
 		dialogTitle: raised.ToneText(style.Primary).Bold(true),
 		dialogText:  raised.Muted(),
@@ -68,7 +70,7 @@ func newStyles(t *style.Theme) styles {
 	}
 }
 
-// pane frames body, with title on the top of its frame.
+// pane frames body, with title on the top edge of the frame.
 func (st *styles) pane(title string, body bloom.Child) bloom.Child {
 	return bloom.Box(st.panel, body).Edge(bloom.Top, bloom.Start, bloom.Text(title).Style(st.title))
 }

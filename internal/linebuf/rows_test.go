@@ -42,8 +42,9 @@ func TestRows(t *testing.T) {
 			t.Errorf("After(%d, %d) = %v, want %v", tc.row, tc.cell, got, tc.after)
 		}
 	}
-	// The place the line wraps is at the start of the row after, or at the
-	// end of the row before for a caret there.
+	// A position where the line wraps is at the start of the row after the
+	// wrap. With end set, for a caret there, it is at the end of the row
+	// before.
 	for _, tc := range []struct {
 		p         Pos
 		end       bool
@@ -79,7 +80,7 @@ func TestRows(t *testing.T) {
 		ok        bool
 	}{
 		{0, 5, Pos{0, 5}, true},
-		{0, 6, Pos{}, false}, // the space hanging off the row is past its text
+		{0, 6, Pos{}, false}, // the space that hangs off the row is past its text
 		{1, 4, Pos{0, 10}, true},
 		{1, 5, Pos{}, false},
 		{0, -1, Pos{}, false},
@@ -92,8 +93,9 @@ func TestRows(t *testing.T) {
 		t.Errorf("BlockText = %q", got)
 	}
 
-	// A column inside a wide character goes to the nearer side of it, and
-	// a caret past the width of a wrapped row stays in the column past it.
+	// A column inside a wide character goes to the nearer side of it. A
+	// caret past the width of a wrapped row stays in the first column past
+	// the width.
 	w := newStore("日本").Index(ansi.GraphemeWidth, Chars, 3)
 	if p, _ := w.AtColumn(0, 1, &scratch); p != (Pos{0, 0}) {
 		t.Errorf("column 1 of 日 is %v", p)
@@ -119,7 +121,7 @@ func TestRowsInSight(t *testing.T) {
 			t.Fatalf("in sight %+v, want %+v", got, want)
 		}
 	}
-	// Not wrapped, from a column on.
+	// Lines that are not wrapped, from column 3 on.
 	if flat := s.Index(ansi.GraphemeWidth, Chars, 20).InSight(0, 0, 9, 3, nil); len(flat) != 3 || flat[1] != (RowSpan{Line: 1, A: 3, B: 23}) {
 		t.Fatalf("unwrapped in sight %+v", flat)
 	}
@@ -135,8 +137,9 @@ func TestRowsInSight(t *testing.T) {
 func TestRowsCovered(t *testing.T) {
 	t.Parallel()
 
-	// "hello world" wrapped at words six wide, "hello " and "world", then
-	// "next": the cells of each row that a span of the text takes.
+	// "hello world" wraps at words six wide to "hello " and "world", and
+	// "next" follows. Each case gives the cells of each row that a span of
+	// the text covers.
 	s := newStore("hello world\nnext")
 	r := s.Index(ansi.GraphemeWidth, Words, 6)
 	rows := r.InSight(0, 0, 3, 0, nil)
@@ -145,7 +148,8 @@ func TestRowsCovered(t *testing.T) {
 		want     [3][2]int // lo and hi of each row, or -1 for none
 	}{
 		{Pos{0, 2}, Pos{0, 4}, [3][2]int{{2, 4}, {-1, -1}, {-1, -1}}},
-		// Across the wrap: the first row to its end, the second up to the text's.
+		// Across the wrap: the first row to its end, and the second up to
+		// the end of the span.
 		{Pos{0, 2}, Pos{0, 8}, [3][2]int{{2, math.MaxInt}, {6, 8}, {-1, -1}}},
 		// From the wrap point: nothing of the first row.
 		{Pos{0, 6}, Pos{0, 8}, [3][2]int{{-1, -1}, {6, 8}, {-1, -1}}},
@@ -165,8 +169,8 @@ func TestRowsCovered(t *testing.T) {
 		}
 	}
 
-	// The cells kept for a row are cut again when another row, the text, or
-	// the width they were wrapped at changes.
+	// The cells kept for a row are cut again when another row is asked for,
+	// or when the text or the wrap width changes.
 	var m RowMemo
 	if got := r.RowCells(1, &m); got != "world" {
 		t.Fatalf("row 1 is %q", got)

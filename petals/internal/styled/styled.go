@@ -2,8 +2,9 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package styled keeps a petal's styles: its own, made from the theme it's
-// drawn with, or those the program gives it.
+// Package styled holds the styles a petal is drawn in. They are either the
+// petal's own, made from the theme it's drawn with, or styles the program
+// gives it.
 package styled
 
 import (
@@ -12,48 +13,51 @@ import (
 	"bloomfx.dev/bloom/style"
 )
 
-// Styles is a petal's styles S. Make one with [New].
+// Styles holds the styles of a petal, of type S. Make one with [New].
 type Styles[S any] struct {
-	own    func(style.Scope) S    // the petal's, from the options it's set to
-	custom func(style.Scope) S    // the program's, from Func, in place of them, or nil
-	finish func(S, style.Scope) S // the options that change either, or nil
+	own    func(style.Scope) S    // makes the petal's own styles from its options
+	custom func(style.Scope) S    // makes the program's styles, from Func, instead of own, or nil
+	finish func(S, style.Scope) S // applies options that change either's styles, or nil
 
-	sc     style.Scope      // what the petal was last drawn on
-	s      S                // the program's, while fixed is set, or the petal's own, while ok is
+	sc     style.Scope      // the theme and layer the petal was last drawn on
+	s      S                // the program's styles if fixed is set, the petal's own if ok is
 	fixed  bool             // s is what Set was given, before finish
-	ok     bool             // s is the petal's own, for sc and motion
-	motion anim.MotionLevel // the program's, which the theme's transitions follow
+	ok     bool             // s is the petal's own styles, made for sc and motion
+	motion anim.MotionLevel // the motion level s was made for, which transitions follow
 }
 
-// New returns the styles own makes, which are kept until the theme, the
-// layer the petal is drawn on, or [anim.Motion] changes, or [Styles.Reset].
+// New returns a Styles that uses the petal's own styles, made by own. They
+// are cached until [Styles.Reset] or [Styles.Refresh] is called, or until
+// the theme, the layer the petal is drawn on, or [anim.Motion] changes.
 func New[S any](own func(style.Scope) S) Styles[S] { return Styles[S]{own: own} }
 
-// Finish sets fn to change the styles, the petal's own or the program's, for
-// the options that go for both, such as a box around it.
+// Finish sets fn to change the styles before they are used, whether they are
+// the petal's own or the program's. Use it for options that apply to both,
+// such as a box around the petal.
 func (s Styles[S]) Finish(fn func(S, style.Scope) S) Styles[S] { s.finish = fn; return s }
 
-// Set has the petal drawn in s, whatever the theme.
+// Set draws the petal in s, whatever the theme.
 func (s *Styles[S]) Set(st S) { s.s, s.fixed, s.ok, s.custom = st, true, false, nil }
 
-// Func has the petal drawn in what fn returns, called each time it's drawn, as
-// what it returns may change with more than the theme.
+// Func draws the petal in the styles fn returns. fn is called each time the
+// petal is drawn, because its result can depend on more than the theme.
 func (s *Styles[S]) Func(fn func(style.Scope) S) { s.custom, s.fixed, s.ok = fn, false, false }
 
-// Reset makes the petal's own styles again, as an option they're made from
-// changed, in place of the program's, if it had set some.
+// Reset drops any styles the program set, and makes the petal's own styles
+// again. Call it when an option they are made from changes.
 func (s *Styles[S]) Reset() { s.custom, s.fixed, s.ok = nil, false, false }
 
-// Refresh makes the petal's own styles again, as an option [Styles.Finish]
-// reads changed, leaving the program's be.
+// Refresh makes the petal's own styles again, but keeps any styles the
+// program set. Call it when an option that [Styles.Finish] reads changes.
 func (s *Styles[S]) Refresh() { s.ok = false }
 
 // In returns the styles for drawing in ctx.
 func (s *Styles[S]) In(ctx bloom.Context) S { return s.On(ctx.Theme()) }
 
-// Beside returns the styles for a part of the petal placed apart from the rest
-// of it, such as its scrollbar on the border of a box around it, by the layout
-// of ctx: with ctx's theme, for the layer the petal was last drawn on.
+// Beside returns the styles for a part of the petal that the layout of ctx
+// places apart from the rest of it, such as a scrollbar on the border of a
+// box around the petal. They use the theme of ctx, for the layer the petal
+// was last drawn on.
 func (s *Styles[S]) Beside(ctx bloom.Context) S {
 	sc := ctx.Theme()
 	if s.sc.Theme() != nil {
@@ -62,15 +66,17 @@ func (s *Styles[S]) Beside(ctx bloom.Context) S {
 	return s.On(sc)
 }
 
-// On returns the styles for drawing on sc.
+// On returns the styles for drawing on sc, and remembers sc
+// for [Styles.Get].
 func (s *Styles[S]) On(sc style.Scope) S {
 	s.ok = s.ok && sc == s.sc
 	s.sc = sc
 	return s.Get()
 }
 
-// Get returns the styles for what the petal was last drawn on, or on the
-// [style.Default] theme's background before then.
+// Get returns the styles for the theme and layer the petal was last drawn
+// on. Before the petal is drawn, it uses the background of the
+// [style.Default] theme.
 func (s *Styles[S]) Get() S {
 	if s.sc.Theme() == nil {
 		s.sc = style.Default().Scope

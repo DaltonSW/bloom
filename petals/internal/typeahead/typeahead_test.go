@@ -22,9 +22,9 @@ func TestBuffer(t *testing.T) {
 			next   bool
 		}{
 			{"b", 0, "b", true},                        // the first letter moves on
-			{"l", 100 * time.Millisecond, "bl", false}, // more narrow from here
+			{"l", 100 * time.Millisecond, "bl", false}, // more letters narrow from here
 			{"x", 2 * time.Second, "x", true},          // a pause starts over
-			{"x", 100 * time.Millisecond, "x", true},   // a letter repeated moves on
+			{"x", 100 * time.Millisecond, "x", true},   // a repeated letter moves on
 			{"x", 100 * time.Millisecond, "x", true},
 			{"y", 100 * time.Millisecond, "xxxy", false},
 		}
@@ -49,8 +49,8 @@ func TestFind(t *testing.T) {
 		want   int
 	}{
 		{0, "b", 1},
-		{2, "b", 1},  // around, passing over blueberry
-		{-1, "a", 0}, // from no item
+		{2, "b", 1},  // wraps around, skipping blueberry
+		{-1, "a", 0}, // with no current item
 		{0, "BAN", 1},
 		{0, "z", -1},
 	}

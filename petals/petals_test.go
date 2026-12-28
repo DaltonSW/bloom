@@ -32,8 +32,8 @@ func newTheme(bg, fg string) *style.Theme {
 	}, style.DepthTrue), style.WithMotion(anim.Off))
 }
 
-// look is a petal set to a look by its options, and one like it given the
-// styles that draw it, made for sc.
+// look is two ways to draw one petal: options sets its look with the petal's
+// options, and styles gives it the equivalent styles, made for sc.
 type look struct {
 	options func() bloom.Child
 	styles  func(sc style.Scope) bloom.Child
@@ -161,9 +161,10 @@ func looks() map[string]look {
 	}
 }
 
-// A petal's options are its styles' in the theme and on the layer it's drawn
-// on, which it follows as they change, while the styles a program gives it
-// stay as they are.
+// TestLooksFollowTheTheme checks that a petal set up with options draws the
+// same as one given the equivalent styles, and that it follows changes of
+// the theme and of the layer it's drawn on. Styles that a program gives a
+// petal must not change with the theme.
 func TestLooksFollowTheTheme(t *testing.T) {
 	t.Parallel()
 
@@ -200,8 +201,9 @@ func TestLooksFollowTheTheme(t *testing.T) {
 	}
 }
 
-// StylesFunc is asked each time the petal is drawn, so it can go by more than
-// the theme, and an option set after it takes over from it.
+// TestStylesFunc checks that the function is called each time the petal is
+// drawn, so its result can depend on more than the theme, and that an option
+// set afterwards replaces it.
 func TestStylesFunc(t *testing.T) {
 	t.Parallel()
 
@@ -221,7 +223,8 @@ func TestStylesFunc(t *testing.T) {
 	}
 }
 
-// Those the root draws follow its theme too.
+// TestRootPetalsFollowTheTheme checks that petals drawn by the root, over
+// the page, follow the root's theme too.
 func TestRootPetalsFollowTheTheme(t *testing.T) {
 	t.Parallel()
 
@@ -251,8 +254,10 @@ func TestRootPetalsFollowTheTheme(t *testing.T) {
 	}
 }
 
-// A program gives the root and every petal every message: a key press is
-// handled once, by the root, or by HandleKey for a program without it.
+// TestEveryMessageToBoth checks that a key press is handled only once when a
+// program gives every message to both the root and every petal. The root
+// handles the key, or HandleKey does in a program that doesn't give keys to
+// the root.
 func TestEveryMessageToBoth(t *testing.T) {
 	t.Parallel()
 
@@ -283,8 +288,8 @@ func TestEveryMessageToBoth(t *testing.T) {
 	}
 }
 
-// TestStylesFollowMotion checks that styles kept while the program's motion is
-// turned down are made again once it's turned back up.
+// TestStylesFollowMotion checks that styles cached while the program's
+// motion is turned down are made again once it's turned back up.
 func TestStylesFollowMotion(t *testing.T) { //nolint:paralleltest // it sets the program's motion.
 	t.Cleanup(func() { anim.SetMotion(anim.Full) })
 	st := styled.New(feedback.DefaultSpinnerStyles)

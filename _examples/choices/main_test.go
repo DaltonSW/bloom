@@ -24,12 +24,13 @@ func TestChoices(t *testing.T) {
 	beat(700)
 	h.AssertSnapshot(snapshot.WithSuffix("start"))
 
-	// The schedule has to be answered, and saving says so.
+	// The schedule requires an answer, and saving without one shows
+	// an error.
 	h.Key("ctrl+s").Wait("can't save: required").Wait("✗ required")
 	beat(900)
 
-	// The arrows choose as they move, passing over what can't be chosen,
-	// and a letter chooses its option.
+	// The arrows choose as they move, and skip options that can't be chosen.
+	// A letter chooses its option.
 	h.Key("up").Wait("strategy: rolling")
 	beat(500)
 	h.Key("down").Wait("strategy: blue/green")
@@ -37,7 +38,7 @@ func TestChoices(t *testing.T) {
 	h.Key("r").Wait("strategy: rolling")
 	beat(600)
 
-	// The thumb of segments slides along to the option chosen.
+	// The thumb of the segments slides to the chosen option.
 	h.Key("tab")
 	beat(400)
 	h.Key("right").Wait("view: traces")
@@ -56,7 +57,8 @@ func TestChoices(t *testing.T) {
 	h.Locate(reel.Contains("Weekly")).LeftClick().Wait("schedule: weekly").WaitNot("✗ required")
 	beat(600)
 
-	// A cycle steps through its options, going round, by its arrows too.
+	// A cycle steps through its options and wraps around. A click on its
+	// arrows steps it too.
 	h.Key("tab")
 	beat(400)
 	h.Key("right").Wait("retention: 90d")
@@ -68,7 +70,7 @@ func TestChoices(t *testing.T) {
 	h.Locate(reel.Contains("‹")).LeftClick().Wait("retention: 1y")
 	beat(600)
 
-	// Cards, across.
+	// The cards are laid out across, so left and right choose.
 	h.Key("tab")
 	beat(400)
 	h.Key("right").Wait("plan: scale")

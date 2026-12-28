@@ -2,23 +2,26 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command list is a tour of the list petal, in four lists: services in
-// groups under headings, with versions and badges, one read-only, marked
-// with space, a click or a drag, and filtered as / is typed into, the
-// letters matched highlighted; the same services, inverted, each with its
-// status on a line under it; actions under an arrow, one dangerous, with
-// their keys; and incidents, of which there are none, which says what to
-// do next.
+// Command list is a tour of the list petal, in four lists:
 //
-// Each list takes the model's focus, so tab and a click move between them,
-// and Root.Update routes keys to the focused one. The line at the bottom says
-// what the lists last did, beside the keys that work now, from the help
-// petal.
+//   - Services are in groups under headings, with versions and badges. One
+//     of them is read-only. Space, a click, or a drag marks them. Typing
+//     after / filters them, and highlights the letters that matched.
+//   - The same services are shown inverted, each with its status on a line
+//     under it.
+//   - Actions are listed with their keys, with an arrow as the cursor. One
+//     of them is dangerous.
+//   - Incidents is a list with nothing in it, which says what to do next.
+//
+// Every list shares the model's focus, so tab and a click move between them,
+// and Root.Update routes keys to the focused one. The line at the bottom
+// shows what the lists did last and the keys that work now, listed by the
+// help petal.
 //
 // Keys: tab and shift+tab move the focus, the arrows (or j and k) move,
-// space marks, / filters, enter applies the filter, or picks, esc clears
-// it, z changes the density, and q quits. A click picks, a drag marks, and
-// the wheel moves.
+// space marks, and / filters. Enter applies the filter, or picks, and esc
+// clears the filter. z changes the density, and q quits. A click picks, a
+// drag marks, and the wheel moves.
 package main
 
 import (
@@ -52,13 +55,13 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// service is a service the lists show.
+// service is a service shown in the lists.
 type service struct {
 	name, env, version, status string
 	fresh, readOnly            bool
 }
 
-// The environments the services are in.
+// The environments that services run in.
 const (
 	deployed = "deployed"
 	staging  = "staging"
@@ -99,7 +102,7 @@ func newModel() *model {
 		bloom.WithTooltips(bloom.Tooltips{Style: t.On(style.Overlay).Fill().Padding(0, 1)}),
 	)
 
-	// The services, in groups under their environments.
+	// Put the services in groups, each under the name of its environment.
 	var grouped list.Items
 	for i, s := range services {
 		if i == 0 || services[i-1].env != s.env {
@@ -117,12 +120,12 @@ func newModel() *model {
 	m.services = m.newList("services", list.Bar, grouped).Title("Services").
 		Selection(list.SelectMultiple).NoMatch("No services match")
 
-	// The same, inverted, each with its status under it.
+	// List the same services inverted, each with its status under it.
 	m.statuses = m.newList("statuses", list.Inverted, list.Of(services, func(s service) list.Item {
 		return list.Item{Key: s.name, Title: s.name, Detail: s.status, Danger: strings.HasPrefix(s.status, "degraded")}
 	})).Title("Inverted · 2-line").DetailLines(1).NoMatch("No services match")
 
-	// Actions, one dangerous, with their keys.
+	// List actions with their keys. One of them is dangerous.
 	m.actions = m.newList("actions", list.Arrow, list.Items{
 		{Key: "rotate", Title: "Rotate keys", Hint: "R"},
 		{Key: "rollback", Title: "Roll back", Hint: "r"},
@@ -131,7 +134,7 @@ func newModel() *model {
 		{Key: "delete", Title: "Delete service", Danger: true, Hint: "d"},
 	}).Title("Arrow · compact").Filterable(false)
 
-	// Incidents, of which there are none.
+	// There are no incidents, so this list shows its empty state.
 	m.incidents = m.newList("incidents", list.Bar, nil).Title("Incidents").
 		Empty("No open incidents", "n opens one, from an alert")
 
@@ -140,8 +143,8 @@ func newModel() *model {
 	return m
 }
 
-// newList returns a list of src named name, in look, which takes the
-// model's focus and says what it did.
+// newList returns a list of src with ID name, drawn in look. It shares the
+// model's focus, and the status line shows what it did.
 func (m *model) newList(name string, look list.Look, src list.Source) *list.Model {
 	l := list.New(src).SetID(bloom.ID(name)).FocusFrom(&m.focus).
 		Look(look).Boxed(true).
@@ -161,7 +164,8 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	// Text the terminal pastes goes to a list's open filter.
+	// Pass every message to the lists too, so that an open filter gets
+	// pasted text.
 	for _, l := range m.lists {
 		if lcmd, used := l.Update(msg, m.ui.Frame()); used {
 			cmd = tea.Batch(cmd, lcmd)
@@ -176,7 +180,8 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// toggleDensity packs the rows, or gives them room.
+// toggleDensity switches between packed rows and rows with space
+// between them.
 func (m *model) toggleDensity() tea.Cmd {
 	m.comfortable = !m.comfortable
 	density := list.Compact

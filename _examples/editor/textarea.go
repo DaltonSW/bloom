@@ -18,15 +18,15 @@ import (
 // undoSteps is how many steps of the undo history are kept.
 const undoSteps = 1000
 
-// step is a step of the undo history: the text, and what was selected in
-// it, to go back to.
+// step is one step of the undo history. It holds the text and the selection
+// to go back to.
 type step struct {
 	text bloom.Snapshot
 	sel  bloom.Range
 }
 
-// The kinds of edit that join the one before of the same kind into one
-// step of the undo history.
+// The kinds of edit. An edit of any kind but joinNone joins the edit before
+// it into one undo step, if both are of the same kind.
 const (
 	joinNone   = ""
 	joinTyping = "typing"
@@ -56,15 +56,16 @@ type motionKeys struct {
 	Up, Down, PageUp, PageDown, Left, Right, WordLeft, WordRight, Home, End, Top, Bottom key.Binding
 }
 
-// newMotionKeys returns the keys that move the caret, or with selecting,
-// those that select as they move it: the same keys with shift.
+// newMotionKeys returns the keys that move the caret. If selecting is true,
+// it returns the keys that select while moving it, which are the same keys
+// with shift.
 func newMotionKeys(selecting bool) motionKeys {
 	b := func(name, label string, keys ...string) key.Binding {
 		if !selecting {
 			return key.New("editor."+name, label, keys...).WithSecondary()
 		}
 		for i, k := range keys {
-			// Modifiers are written ctrl, alt, shift, in that order.
+			// Key names list modifiers in the order ctrl, alt, shift.
 			if rest, ok := strings.CutPrefix(k, "ctrl+"); ok {
 				keys[i] = "ctrl+shift+" + rest
 			} else {
@@ -73,8 +74,8 @@ func newMotionKeys(selecting bool) motionKeys {
 		}
 		return key.New("editor.select-"+name, "select "+label, keys...).WithSecondary()
 	}
-	// Short help shows the arrows as one hint, "↑↓←→ move", and leaves the
-	// rest to full help.
+	// Short help shows the arrows as one hint, "↑↓←→ move". Only full help
+	// lists the other keys.
 	arrow := func(b key.Binding, glyph string) key.Binding {
 		if selecting {
 			return b
@@ -98,7 +99,7 @@ func newMotionKeys(selecting bool) motionKeys {
 	}
 }
 
-// motionKey is a binding of a motionKeys, and the motion it makes.
+// motionKey is a binding of [motionKeys], with the motion it makes.
 type motionKey struct {
 	b *key.Binding
 	m motion
@@ -122,7 +123,7 @@ func (km *motionKeys) motions() []motionKey {
 	}
 }
 
-// textareaKeys are the text's own bindings, besides the text it types.
+// textareaKeys are the text's own bindings, apart from typing.
 type textareaKeys struct {
 	Move   motionKeys // move the caret
 	Select motionKeys // select as the caret moves
@@ -147,28 +148,28 @@ func defaultTextareaKeys() textareaKeys {
 
 var _ = key.Register(defaultTextareaKeys())
 
-// textarea is the text being edited, in its pane: the buffer it is kept
-// in, the caret and where the viewport is scrolled to, and the undo
-// history. Its handlers change it, so it is placed by pointer.
+// textarea shows the text being edited, in its pane. It holds the buffer, the
+// caret, the viewport's scroll position, and the undo history. Its handlers
+// change it, so it is placed by pointer.
 type textarea struct {
 	st   styles
 	keys textareaKeys
-	say  func(string) // puts what the text says of an edit on the status line
+	say  func(string) // shows a message on the status line
 
 	buf  *bloom.Buffer
-	name string // what the title calls the text
+	name string // the text's name, shown in the title
 	path string // the file it is saved to, if it was opened from one
 
-	sel    bloom.Range       // what is selected, the caret at its Head
+	sel    bloom.Range       // the selection, whose Head is the caret
 	pos    bloom.ViewportPos // where the viewport is scrolled to
-	goal   int               // the column kept while moving up and down, or -1
+	goal   int               // the column kept while moving up and down, or -1 for none
 	wrap   bool
 	cursor *tea.Cursor
 
 	undo    []step
 	redo    []step
-	joins   string        // the kind of the last edit, which one of the same kind joins
-	cost    time.Duration // what the last edit cost
+	joins   string        // the kind of the last edit, which an edit of the same kind joins
+	cost    time.Duration // how long the last edit took
 	changed bool          // the text changed since it was opened or saved
 }
 
@@ -184,21 +185,22 @@ func newTextarea() textarea {
 		say:    func(string) {},
 	}
 	t.cursor.Shape = tea.CursorBar
-	// Words, for ctrl and the arrows and for a double click alike, are those
-	// of code, joined only across "_", rather than taking in a path or a URL
-	// whole, as they do by default.
+	// Use the words of code, which only "_" joins. By default, a path or a
+	// URL counts as one word. This applies both to ctrl with the arrows and
+	// to a double click.
 	t.buf.SetWordChars("_")
 	return t
 }
 
-// setStyles sets the styles the text is drawn with, of which it keeps a copy.
+// setStyles sets the styles the text is drawn with. The textarea keeps a copy
+// of st.
 func (t *textarea) setStyles(st styles) *textarea {
 	t.st = st
 	return t
 }
 
-// typeKey types text in place of what is selected, and leaves every other
-// key to the bindings.
+// typeKey handles a key that types text, by replacing the selection with it.
+// It leaves every other key to the bindings.
 func (t *textarea) typeKey(f *bloom.Frame, msg tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !key.IsText(msg) {
 		return nil, false
@@ -207,16 +209,16 @@ func (t *textarea) typeKey(f *bloom.Frame, msg tea.KeyPressMsg) (tea.Cmd, bool) 
 	return nil, true
 }
 
-// edit replaces what is selected with text, as an edit of kind, and keeps
-// the caret in sight.
+// edit replaces the selection with text, and scrolls to keep the caret in
+// sight. kind is the kind of edit, for the undo history.
 func (t *textarea) edit(f *bloom.Frame, text, kind string) {
 	t.replace(t.sel.From(), t.sel.To(), text, kind)
 	t.goal = -1
 	t.show(f)
 }
 
-// erase deletes what is selected, or with nothing selected, the character
-// before the caret, or with forward, the one after it.
+// erase deletes the selection. If nothing is selected, it deletes the
+// character before the caret, or the one after it if forward is true.
 func (t *textarea) erase(f *bloom.Frame, forward bool) {
 	from, to, kind := t.sel.From(), t.sel.To(), joinNone
 	if t.sel.Empty() {
@@ -232,10 +234,12 @@ func (t *textarea) erase(f *bloom.Frame, forward bool) {
 	t.show(f)
 }
 
-// handlers are the text's bindings, on its node: it captures text, so a
-// letter is typed rather than reaching a binding around it, while chords,
-// such as the app's ctrl+s, still go around it. They read the rows of the
-// text from frame, the frame on screen, which knows how its lines wrap.
+// handlers returns the text's bindings, for its node. The node captures text,
+// so a letter is typed and doesn't reach a binding on a node around it.
+// Chords, for example the app's ctrl+s, still reach those nodes.
+//
+// frame returns the frame on screen. The handlers read the rows of the text
+// from it, because it knows how the lines wrap.
 func (t *textarea) handlers(frame func() *bloom.Frame) []key.Handler {
 	hs := []key.Handler{
 		key.Captures(key.CaptureText),
@@ -303,14 +307,15 @@ func (t *textarea) Layout(ctx bloom.Context) bloom.Child {
 	return pane
 }
 
-// move moves the caret by mv, or with extend, the Head of the selection,
-// and keeps it in sight. Each motion moves the Head, and the selection is
-// collapsed to it unless it extends the selection.
+// move moves the caret by mv, and scrolls to keep it in sight. If extend is
+// true, it extends the selection to the caret. Otherwise it collapses the
+// selection to the caret.
 func (t *textarea) move(f *bloom.Frame, mv motion, extend bool) {
 	v, _ := f.Viewport(paneText)
 	sel, head, page := t.sel, t.sel.Head, max(v.Rows-1, 1)
 	switch mv {
-	// Up and down keep the column the caret was at; the other keys forget it.
+	// Up, down and paging keep the caret's column. The other motions forget
+	// it.
 	case moveUp, moveDown:
 		n := 1
 		if mv == moveUp {
@@ -320,7 +325,7 @@ func (t *textarea) move(f *bloom.Frame, mv motion, extend bool) {
 		t.show(f)
 		return
 	case movePageUp, movePageDown:
-		// A page, keeping the caret on the row of the viewport it was on.
+		// Scroll a page, and keep the caret on the same row of the viewport.
 		n := page
 		if mv == movePageUp {
 			n = -page
@@ -345,8 +350,9 @@ func (t *textarea) move(f *bloom.Frame, mv motion, extend bool) {
 		sel = sel.WithHead(t.buf.PrevWord(head))
 	case moveWordRight:
 		sel = sel.WithHead(t.buf.NextWord(head))
-	// Home and end go to the ends of the row the caret is drawn on, end to
-	// the very end of a row the line wraps after, where the caret stays.
+	// Home and end go to the ends of the row the caret is drawn on. On a row
+	// that the line wraps after, end goes to the very end, and the caret
+	// stays on that row.
 	case moveHome:
 		sel = v.RowStart(sel)
 	case moveEnd:
@@ -361,8 +367,9 @@ func (t *textarea) move(f *bloom.Frame, mv motion, extend bool) {
 	t.show(f)
 }
 
-// moveTo makes sel, its Head moved, what is selected, or without extend,
-// the caret at its Head.
+// moveTo sets the selection to sel, whose Head has been moved. Without
+// extend, it first collapses sel to its Head. Either way, the next edit
+// starts a new undo step.
 func (t *textarea) moveTo(sel bloom.Range, extend bool) {
 	if !extend {
 		sel = sel.Collapse()
@@ -370,8 +377,8 @@ func (t *textarea) moveTo(sel bloom.Range, extend bool) {
 	t.sel, t.joins = sel, joinNone
 }
 
-// column returns the column kept while moving up and down, that of the
-// caret before it first moved up or down.
+// column returns the column to keep while moving up and down. It is the
+// caret's column before the first of those moves.
 func (t *textarea) column(v bloom.ViewportView) int {
 	if t.goal < 0 {
 		t.goal = v.Column(t.sel)
@@ -379,7 +386,7 @@ func (t *textarea) column(v bloom.ViewportView) int {
 	return t.goal
 }
 
-// show scrolls the viewport as little as it takes for the caret to be in
+// show scrolls the viewport as little as possible to bring the caret into
 // sight.
 func (t *textarea) show(f *bloom.Frame) {
 	if v, ok := f.Viewport(paneText); ok {
@@ -387,10 +394,10 @@ func (t *textarea) show(f *bloom.Frame) {
 	}
 }
 
-// replace replaces the text from from up to to with text, puts the caret
-// after it, and notes the step in the undo history, unless it joins the
-// last one: an edit of a kind other than joinNone joins the edit before it
-// of the same kind, so that typing in a row is undone at once.
+// replace replaces the text between from and to with text, and puts the caret
+// after it. It adds a step to the undo history, unless the edit joins the
+// last one. An edit joins the edit before it if both are of the same kind and
+// that kind isn't joinNone. Consecutive typing is therefore undone at once.
 func (t *textarea) replace(from, to bloom.Pos, text, kind string) {
 	if from == to && text == "" {
 		return
@@ -409,9 +416,9 @@ func (t *textarea) replace(from, to bloom.Pos, text, kind string) {
 	t.joins, t.changed = kind, true
 }
 
-// undoStep puts the text and the selection back as they were before the
-// last step of the undo history. It returns what the status line says of
-// it, and whether there was a step to undo.
+// undoStep takes back the last step of the undo history, and restores the
+// text and the selection from before it. It returns a message for the status
+// line, and whether there was a step to undo.
 func (t *textarea) undoStep() (string, bool) {
 	if t.travel(&t.undo, &t.redo) {
 		return fmt.Sprintf("undone; %d more to undo", len(t.undo)), true
@@ -419,8 +426,8 @@ func (t *textarea) undoStep() (string, bool) {
 	return "", false
 }
 
-// redoStep takes the step undone last again. It returns what the status
-// line says of it, and whether there was a step to redo.
+// redoStep repeats the step that was undone last. It returns a message for
+// the status line, and whether there was a step to redo.
 func (t *textarea) redoStep() (string, bool) {
 	if t.travel(&t.redo, &t.undo) {
 		return fmt.Sprintf("redone; %d more to redo", len(t.redo)), true
@@ -428,8 +435,9 @@ func (t *textarea) redoStep() (string, bool) {
 	return "", false
 }
 
-// travel goes back to the last step of from, keeping where it is now as a
-// step of to, and reports whether there was a step to go to.
+// travel restores the last step of from and removes it. It first saves the
+// current text and selection as a step of to, so that the move can be
+// reversed. It reports whether from had a step.
 func (t *textarea) travel(from, to *[]step) bool {
 	if len(*from) == 0 {
 		return false
@@ -444,16 +452,16 @@ func (t *textarea) travel(from, to *[]step) bool {
 	return true
 }
 
-// indent returns the spaces and tabs the caret's line starts with, up to
-// the caret, for a new line to start with too.
+// indent returns the spaces and tabs that the caret's line starts with, up to
+// the caret. A new line starts with the same ones.
 func (t *textarea) indent() string {
 	at := t.sel.From()
 	text := t.buf.Text(at.Line)[:at.Col]
 	return text[:len(text)-len(strings.TrimLeft(text, " \t"))]
 }
 
-// caretMoved forgets the column kept while moving up and down, and ends the
-// typing an undo step joins, when the mouse moves the caret.
+// caretMoved runs when the mouse moves the caret. It forgets the column kept
+// for moving up and down, and makes the next edit start a new undo step.
 func (t *textarea) caretMoved(bloom.Range) tea.Cmd {
 	t.goal, t.joins = -1, joinNone
 	return nil

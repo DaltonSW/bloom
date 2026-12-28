@@ -2,32 +2,35 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command logs tails a server log of a quarter of a million lines, which
-// grows as it is shown, in a bloom.Viewport. The viewport lays out and
-// draws only the lines in sight, so appending to the log and scrolling
-// through it cost the same at any length.
+// Command logs demonstrates tailing a long, growing log in a bloom.Viewport.
+// The log starts with a quarter of a million lines, and grows while it is
+// shown. The viewport lays out and draws only the lines in sight, so
+// appending and scrolling cost the same at any length.
 //
-//   - It follows the end of the log while it is there, as tail -f does,
-//     and stays put when scrolled away from it.
-//   - Lines wrap at words, or are cut off and scroll sideways, and either
-//     way the top line stays at the top when the wrapping changes.
+//   - While the log is scrolled to its end, it follows new lines as tail -f
+//     does. Scrolled anywhere else, it stays put.
+//   - Lines either wrap at words, or are cut off and scroll sideways. The top
+//     line stays at the top when wrapping is turned on or off.
 //   - A search marks every match of a regular expression in the lines in
-//     sight, and moves between them, through the lines out of sight too.
-//   - The scrollbars on the border follow it, and drag it, and the wheel
-//     scrolls it, with the same function.
-//   - Text is selected with the mouse, and the rows of a wrapped line are
-//     copied as the one line it is, without the line numbers beside it.
+//     sight. Moving between matches also reaches the lines out of sight.
+//   - The scrollbars on the border show the scroll position, and can be
+//     dragged. Dragging them and turning the wheel both scroll through the
+//     same OnScroll function.
+//   - The mouse selects text. The rows of a wrapped line are copied as one
+//     line, without the line numbers beside them.
 //
-// Keys: up/down or j/k scroll a line, pgup/pgdown a page, home/end or g/G
-// go to the start or the end; left/right or h/l scroll sideways; w wraps;
-// # shows line numbers; / searches, n and N move between matches, and esc
-// clears the search; p pauses the log; ctrl+c copies the selection, or quits
-// when there is none; ? lists every key; q quits. They are bloom/key
-// bindings: the log's on its viewport, in logview.go, and the app's on the
-// outermost node, in keys.go. The status bar's keys are the help petal's,
-// made from those bindings. The query captures text while it is typed, so
-// "q" types a q there. The styles are made from a bloom/style theme in
-// styles.go.
+// Keys: up/down or j/k scroll a line, pgup/pgdown a page, home/end or g/G go
+// to the start or the end; left/right or h/l scroll sideways; w turns
+// wrapping on and off; # shows or hides line numbers; / searches, n and N
+// move between matches, and esc clears the search; p pauses the log; ctrl+c
+// copies the selection, or quits when there is none; ? lists every key; q
+// quits.
+//
+// The keys are bloom/key bindings. The log's are on its viewport, in
+// logview.go, and the app's are on the outermost node, in keys.go. The help
+// petal draws the keys in the status bar, from those bindings. The query
+// takes every key while it is typed, so "q" types a letter there. The styles
+// are made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -64,8 +67,8 @@ type model struct {
 	keys keys
 
 	log    *logview
-	bar    *help.Bar     // the keys, as the status bar's last line shows them
-	help   *help.Overlay // every key, on ?
+	bar    *help.Bar     // the key hints, on the status bar's last line
+	help   *help.Overlay // lists every key, opened with ?
 	paused bool
 	status string
 }
@@ -95,8 +98,9 @@ func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), tick()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	// Text the terminal pastes goes to the query, while it's typed, or to the
-	// filter of every key, while it's open.
+	// Text pasted from the terminal arrives in its own message. It goes to
+	// the query while that is typed, or to the filter in the list of keys
+	// while that is open.
 	qcmd, _ := m.log.query.Update(msg, m.ui.Frame())
 	hcmd, _ := m.help.Update(msg, m.ui.Frame())
 	cmds = append(cmds, qcmd, hcmd)
@@ -120,7 +124,7 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.layout())
 }
 
-// handlers are the app's bindings, on the outermost node.
+// handlers returns the app's bindings, for the outermost node.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Pause, func() tea.Cmd {
@@ -138,8 +142,8 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// annotate shows esc while there's a search to clear, and calls the
-// query's submit "find".
+// annotate shows the hint for esc only once a search was made, and labels the
+// query's submit key "find".
 func (m *model) annotate(h *help.Hint) {
 	k := &m.log.keys
 	switch h.ID {
@@ -150,7 +154,7 @@ func (m *model) annotate(h *help.Hint) {
 	}
 }
 
-// preview is s cut to a line short enough for the status line.
+// preview returns s on one line, cut short enough for the status line.
 func preview(s string) string {
 	s = strings.ReplaceAll(s, "\n", "⏎")
 	if r := []rune(s); len(r) > 40 {
@@ -161,7 +165,7 @@ func preview(s string) string {
 
 // layout places the log, and the status bar under it.
 func (m *model) layout() bloom.Child {
-	// Help's overlay goes over it all, and ? opens it from anywhere.
+	// The help overlay goes over everything, and ? opens it from anywhere.
 	return m.help.Attach(bloom.Column(
 		bloom.Fill(m.log),
 		statusbar{

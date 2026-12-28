@@ -2,20 +2,26 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command backdrops shows every backdrop effect. Behind the screen, an
-// ambient effect draws a moving texture of glyphs into its empty cells:
-// rings that ripple out from clicks and from the pointer as it moves,
-// patches of glyphs that drift and gather around the pointer, or falling
-// rain, all on one anim.Ticker. Over it, a dialog's backdrop changes the
-// screen beneath it, fading in and out with the dialog: dimmed,
-// desaturated, recolored, spotlit, redrawn in braille, or with an ambient
-// effect of its own.
+// Command backdrops shows every backdrop effect, both behind the whole
+// screen and beneath a dialog.
 //
-// Keys: tab and the arrows switch the screen's backdrop, b the dialog's, d
-// opens and closes the dialog, space pauses, q quits. Click anywhere to drop
-// a ripple. They are bloom/key bindings: the app's on the outermost node, in
-// keys.go, and the dialog's on its buttons, in dialog.go. The styles are made
-// from a bloom/style theme in styles.go.
+// Behind the screen, an ambient effect draws a moving texture of glyphs into
+// the empty cells. It is one of three: rings that ripple out from clicks and
+// from the pointer as it moves, patches of glyphs that drift and gather
+// around the pointer, or falling rain. All three run on one anim.Ticker.
+//
+// Over the screen, a dialog's backdrop changes the screen beneath it, and
+// fades in and out with the dialog. The screen is dimmed, desaturated,
+// recolored, spotlit, redrawn in braille, or given an ambient effect of
+// its own.
+//
+// Keys: tab and the arrows switch the screen's backdrop, b switches the
+// dialog's, d opens and closes the dialog, space pauses, q quits. Click
+// anywhere to drop a ripple.
+//
+// The keys are bloom/key bindings. The app's are on the outermost node, in
+// keys.go, and the dialog's are on its buttons, in dialog.go. The styles are
+// made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -41,15 +47,15 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar // the keys, made from the bindings
+	bar  *help.Bar // lists the keys, from the bindings
 
 	clock   anim.Ticker
 	drops   fx.Drops
-	pointer image.Point // where the pointer is, and where it last left a drop
-	trail   image.Point
-	hovered bool           // whether the pointer has moved since starting
-	screens *nav.Tabs[int] // the screen's backdrop, by its index into screens
-	backed  int            // index into dialogs
+	pointer image.Point    // where the pointer is
+	trail   image.Point    // where the pointer last left a drop
+	hovered bool           // whether the pointer has moved since the start
+	screens *nav.Tabs[int] // pick the screen's backdrop, by its index in screens
+	backed  int            // the dialog's backdrop, by its index in dialogs
 	dialog  *dialog
 }
 
@@ -90,19 +96,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	v := m.ui.View(m.layout())
-	// The clock slows while the terminal is not focused.
+	// Focus reports let the clock slow down while the terminal is
+	// not focused.
 	v.ReportFocus = true
-	// The pointer is followed everywhere, not just over hoverable nodes.
+	// Follow the pointer everywhere, rather than only over hoverable nodes.
 	v.MouseMode = tea.MouseModeAllMotion
 	return v
 }
 
-// handlers are the app's bindings, which open the dialog, switch its
-// backdrop, and pause.
+// handlers returns the handlers of the app's bindings, which open the
+// dialog, switch its backdrop, pause, and quit.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
-		// The first press opens the dialog; while it is open, its own b
-		// switches its backdrop.
+		// The first press opens the dialog. While the dialog is open, its
+		// own binding for b switches its backdrop instead.
 		key.Do(m.keys.Backdrop, func() tea.Cmd { return m.showDialog(m.backed) }),
 		key.Do(m.keys.Dialog, m.dialog.presence.Show),
 		key.Do(m.keys.Pause, m.clock.Toggle),
@@ -116,8 +123,8 @@ func (m *model) showDialog(i int) tea.Cmd {
 	return m.dialog.presence.Show()
 }
 
-// lens is the radius the drift gathers in around the pointer, once it has
-// moved.
+// lens returns the radius around the pointer in which the drift gathers. It
+// is zero until the pointer has moved.
 func (m *model) lens() int {
 	if !m.hovered {
 		return 0
@@ -125,8 +132,8 @@ func (m *model) lens() int {
 	return 16
 }
 
-// layout places the panel over the screen's backdrop, with the keys at the
-// bottom, and the dialog over it all.
+// layout places the panel over the screen's backdrop, the keys at the
+// bottom, and the dialog over everything.
 func (m *model) layout() bloom.Child {
 	i, _ := m.screens.Value()
 	screen, backed := screens[i], dialogs[m.backed]
@@ -147,8 +154,9 @@ func (m *model) layout() bloom.Child {
 		footer,
 	)
 
-	// The screen's backdrop draws into the empty cells of the whole screen,
-	// behind the panel, whose own background keeps it out.
+	// The screen's backdrop draws into the empty cells of the whole
+	// screen. The panel has a background of its own, which keeps the
+	// effect out of it.
 	base := bloom.Transition(1, page, screen.effects(m)...)
 
 	return bloom.Overlay(base, m.dialog.Layer(backed, backed.effects(m)...)).Keys(m.handlers()...)

@@ -58,7 +58,8 @@ func TestTruncateKeepsStyleLimits(t *testing.T) {
 	tall := Text("x").Style(lipgloss.NewStyle().Height(3)).Truncate()
 	expectRect(t, Solve(0, 0, Column(tall, Text("y").ID("y"))), "y", image.Rect(0, 3, 1, 4))
 
-	// A transform that lengthens the text or adds lines is cut to one line too.
+	// Text that a transform lengthens or adds lines to is cut to one line
+	// too.
 	for _, tf := range []func(string) string{
 		func(s string) string { return strings.Repeat(s, 4) },
 		func(s string) string { return s + "\n" + s },
@@ -78,8 +79,8 @@ func TestTruncateKeepsStyleLimits(t *testing.T) {
 	}
 }
 
-// TestTruncateMeasuresAsDrawn checks that a truncated line's measured size,
-// worked out from its style, is the size it is drawn at.
+// TestTruncateMeasuresAsDrawn checks that the measured size of a truncated
+// line, which is worked out from its style, is the size it is drawn at.
 func TestTruncateMeasuresAsDrawn(t *testing.T) {
 	t.Parallel()
 	base := lipgloss.NewStyle()
@@ -112,9 +113,10 @@ func TestTruncateMeasuresAsDrawn(t *testing.T) {
 func TestMarquee(t *testing.T) {
 	t.Parallel()
 
-	// A loop of the text is 13 cells with the default gap, 10 without. at
-	// returns the phase for a cell of it, in the middle of the cell so that
-	// rounding cannot move it.
+	// A loop of the text is 13 cells with the default gap, and 10 without a
+	// gap. The at function returns the phase that starts at the given cell.
+	// It aims for the middle of the cell, so that rounding cannot move it to
+	// another.
 	const text = "0123456789"
 	at := func(cell, period float64) float64 { return (cell + 0.5) / period }
 	tests := []struct {
@@ -166,7 +168,7 @@ func TestMarqueeNaturalSize(t *testing.T) {
 		t.Fatalf("View = %q", v)
 	}
 
-	// It shrinks in a slot, instead of pushing its neighbours out.
+	// In a slot the marquee shrinks, instead of pushing its neighbors out.
 	got := ansi.Strip(Render(20, 1, Row(Fixed(5, Text("ab")), Fill(Marquee("hello world", 0)), Fixed(1, Text("|")))))
 	if want := "ab   hello world   |"; got != want {
 		t.Fatalf("in a row: %q, want %q", got, want)
@@ -180,8 +182,8 @@ func TestMarqueeNaturalSize(t *testing.T) {
 func TestMarqueeWide(t *testing.T) {
 	t.Parallel()
 
-	// Each glyph is two cells wide: a loop is 10+3 cells. Whichever cell the
-	// cut lands on, the line is as wide as asked, and a glyph is never half
+	// Each glyph is two cells wide, so a loop is 10+3 cells. Whichever cell
+	// the cut lands on, the line is as wide as asked, and no glyph is half
 	// shown.
 	const text = "世界你好啊"
 	n := 13
@@ -255,7 +257,8 @@ func TestMarqueeStyle(t *testing.T) {
 		}
 	}
 
-	// Padding is part of the natural width, and counts against a fit.
+	// Padding is part of the natural width, and leaves less room for the
+	// text.
 	if got := ansi.Strip(Render(0, 0, Marquee("abc", 0).Style(st))); got != " abc " {
 		t.Fatalf("natural width with padding = %q", got)
 	}
@@ -264,8 +267,8 @@ func TestMarqueeStyle(t *testing.T) {
 	}
 }
 
-// BenchmarkMarqueeFrame lays out and draws a frame of 30 scrolling marquees
-// and a selection of truncated ones, as in a list, on a 200×60 terminal.
+// BenchmarkMarqueeFrame lays out and draws a list on a 200×60 terminal, with
+// one selected marquee that scrolls and the others truncated.
 func BenchmarkMarqueeFrame(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	st := benchItem
@@ -309,8 +312,9 @@ func TestSkeleton(t *testing.T) {
 	}
 }
 
-// TestSkeletonColors checks that an unstyled skeleton is drawn in a color
-// faded from the terminal's, and a styled one in its style's.
+// TestSkeletonColors checks that a skeleton without a style is drawn in a
+// faded form of the terminal's color, and that one with a style is drawn in
+// the style's color.
 func TestSkeletonColors(t *testing.T) {
 	t.Parallel()
 
@@ -324,9 +328,9 @@ func TestSkeletonColors(t *testing.T) {
 	}
 }
 
-// TestTextSizeKept checks that the size of a wrapped text, styled or not,
-// kept from frame to frame rather than wrapped again, follows its text,
-// style, and width as they change.
+// TestTextSizeKept checks the size of wrapped text, with and without a
+// style. The size is kept from frame to frame instead of wrapping the text
+// again, and must still follow changes to the text, style, and width.
 func TestTextSizeKept(t *testing.T) {
 	t.Parallel()
 
@@ -371,9 +375,10 @@ func TestTextSizeKept(t *testing.T) {
 	}
 }
 
-// TestTextWrapsHyphenRuns checks that text wrapped where a run of hyphens
-// meets the end of a row drops none of them, styled or not, plain or not:
-// the run stays whole, or breaks after one of its hyphens.
+// TestTextWrapsHyphenRuns checks that no hyphen is lost when text wraps
+// where a run of hyphens meets the end of a row. The run stays whole, or
+// breaks after one of its hyphens. This must hold with and without a style,
+// and for text that is not plain ASCII.
 func TestTextWrapsHyphenRuns(t *testing.T) {
 	t.Parallel()
 
@@ -412,9 +417,9 @@ func TestTextWrapsHyphenRuns(t *testing.T) {
 	}
 }
 
-// TestTextWraps checks that text too wide for the space it is given wraps
-// to it and is measured that many lines tall, styled or not, and that
-// truncated text is cut to one line instead.
+// TestTextWraps checks that text too wide for its space wraps to that space,
+// and is measured as tall as the lines it wraps to, with and without a
+// style. Truncated text is cut to one line instead.
 func TestTextWraps(t *testing.T) {
 	t.Parallel()
 
@@ -439,7 +444,7 @@ func TestTextWraps(t *testing.T) {
 			"  the quick brown fox jumps", "  short",
 		}},
 		{"truncated, not wrapped", Text(long).Truncate().NoWrap(), []string{"the quick brown fox jumps ove…"}},
-		// Lip Gloss draws a tab as spaces, by default 4, and wraps to a
+		// Lip Gloss draws a tab as spaces, 4 by default. It wraps to a
 		// style's own width even at the node's natural size.
 		{"tabs, not wrapped", Text("a\tbcde\nx").Style(lipgloss.NewStyle().Width(6)).NoWrap(), []string{"a    b", "x"}},
 		{"no tabs, not wrapped", Text("a\tbcdefg").Style(lipgloss.NewStyle().Width(6).TabWidth(0)).NoWrap(), []string{"abcdef"}},
@@ -458,8 +463,8 @@ func TestTextWraps(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			tree := Column(tt.node.ID("text"), Text("end").ID("end"))
-			// The column is as tall as all of the lines, and the text below
-			// them follows them.
+			// The column is as tall as all of the text's lines, and the next
+			// text comes right after them.
 			f := Solve(30, 0, tree)
 			if r, _ := f.Rect("end"); r.Min.Y != len(tt.want) {
 				t.Fatalf("end at row %d, want %d", r.Min.Y, len(tt.want))
@@ -479,7 +484,7 @@ func TestTextWraps(t *testing.T) {
 		t.Fatalf("natural size: %q", got)
 	}
 
-	// Its measured size is the size it is drawn at.
+	// The measured size of the text is the size it is drawn at.
 	for _, s := range []string{"ab", long, "a\nmuch longer line with\nlines of its own", "wide 字字字 glyphs, wrapped"} {
 		for _, avail := range []int{0, 2, 5, 9, 14, 30, 80} {
 			n := Text(s)
@@ -492,8 +497,8 @@ func TestTextWraps(t *testing.T) {
 		}
 	}
 
-	// Text that does not wrap is measured as it is drawn too, its lines cut
-	// inside its style's frame, at any width with room for the frame.
+	// Text that does not wrap is also measured as it is drawn. Its lines are
+	// cut inside its style's frame, at any width with room for the frame.
 	framed := lipgloss.NewStyle().Border(lipgloss.NormalBorder()).Padding(0, 1)
 	for _, s := range []string{"ab", long, "a\nmuch longer line with\nlines of its own", "wide 字字字 glyphs, cut"} {
 		for _, avail := range []int{0, 4, 5, 9, 14, 30, 80} {
@@ -507,15 +512,15 @@ func TestTextWraps(t *testing.T) {
 		}
 	}
 
-	// Styles and links go on across the rows they wrap to, as they do for
-	// styled text.
+	// Styles and links continue across the rows that the text wraps to, as
+	// they do for styled text.
 	styled := "\x1b[31mred words that wrap around\x1b[m and " + ansi.SetHyperlink("https://example.com") + "a link that wraps" + ansi.ResetHyperlink()
 	if got, want := Render(12, 0, Text(styled)), Render(12, 0, Text(styled).Style(lipgloss.NewStyle())); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 
-	// Truncated text that fits is not cut where an inline style ignores its
-	// padding, nor laid out on more than a line where tabs are kept.
+	// Truncated text that fits is not cut when its inline style ignores its
+	// padding. It is also laid out on only one line when its tabs are kept.
 	inlinePad := Row(Auto(Text("abc").Style(lipgloss.NewStyle().Inline(true).PaddingLeft(1)).Truncate()), Text("|"))
 	if got := ansi.Strip(Render(10, 0, inlinePad)); !strings.HasPrefix(got, "abc") || strings.Contains(got, "…") {
 		t.Fatalf("inline, truncated: %q", got)
@@ -531,20 +536,22 @@ func TestTextWraps(t *testing.T) {
 		t.Fatalf("inline: %q", got)
 	}
 
-	// At its natural width, tabs count as the spaces they are drawn as.
+	// At the text's natural width, tabs count as the spaces they are drawn
+	// as.
 	if got := ansi.Strip(Render(0, 0, Text("a\tbcde\nx").Style(lipgloss.NewStyle().MaxWidth(20)).NoWrap())); got != "a    bcde\nx        " {
 		t.Fatalf("tabs at its natural width: %q", got)
 	}
 
-	// Styled text that does not wrap is cut as Lip Gloss measures it, so it
-	// has nothing to wrap, whatever the renderer measures with.
+	// Styled text that does not wrap is cut to the width that Lip Gloss
+	// measures, whatever the renderer measures with, so that Lip Gloss has
+	// nothing left to wrap.
 	hearts := Text("❤️❤️❤️\nabc").Style(lipgloss.NewStyle()).NoWrap()
 	if got := ansi.Strip(newRenderer(ansi.WcWidth).render(4, 0, Column(hearts, Text("end")))); !strings.HasSuffix(got, "\nabc\nend") || strings.Count(got, "\n") != 2 {
 		t.Fatalf("WcWidth, not wrapped: %q", got)
 	}
 
-	// It wraps at the width the renderer measures with: "❤️" is one cell to
-	// WcWidth and two to GraphemeWidth.
+	// Text wraps at the width that the renderer measures. "❤️" is one cell
+	// to WcWidth and two to GraphemeWidth.
 	if got := ansi.Strip(newRenderer(ansi.WcWidth).render(4, 0, Text("❤️❤️❤️❤️❤️❤️abc"))); got != "❤️❤️❤️❤️\n❤️❤️ab\nc   " {
 		t.Fatalf("WcWidth: %q", got)
 	}

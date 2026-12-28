@@ -18,10 +18,10 @@ import (
 	"getsteep.dev/steep/reel/vt"
 )
 
-// term is a program around a tree, for steep to drive through a terminal:
-// a Root routes its keys and the mouse, and the line under it says where
-// the cursor is and what the tree last sent. Asked for a branch's children,
-// it fails the first time, and gives them the next.
+// term is a program around a tree, for steep to drive through a terminal. A
+// Root routes its keys and the mouse. The line under the tree says where the
+// cursor is and what the tree last sent. When asked for a branch's children,
+// term fails the first time and gives them the second time.
 type term struct {
 	ui    *bloom.Root
 	focus bloom.Focus
@@ -37,7 +37,8 @@ func (a *term) Init() tea.Cmd { return nil }
 func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := a.ui.Update(msg)
 	if _, key := msg.(tea.KeyPressMsg); !key {
-		// The spinner's frames, and text pasted into the filter.
+		// The tree takes the spinner's frames, and text pasted into the
+		// filter.
 		tc, _ := a.tree.Update(msg, a.ui.Frame())
 		cmd = tea.Batch(cmd, tc)
 	}
@@ -52,7 +53,7 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.tries++
 	case DropMsg:
 		a.last = fmt.Sprintf("dropped %s in %q before %q", strings.Join(msg.Keys, ","), msg.Parent, msg.Before)
-	case string: // the test's own: the children read
+	case string: // sent by the test to end the read
 		if a.tries < 2 {
 			a.tree.Loaded(msg, errors.New("permission denied"))
 			break
@@ -76,8 +77,9 @@ func (a *term) View() tea.View {
 	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.tree), bloom.Fixed(1, status)))
 }
 
-// drive runs m, of src, with the model's focus on it, in a w×h terminal, h
-// rows of it and the status line, with the program quit when the test ends.
+// drive runs m, whose items are src, with the model's focus on it, in a
+// terminal w wide, with h rows for m and one more for the status line. The
+// program quits when the test ends.
 func drive(t *testing.T, m *Model, src Items, w, h int) *steep.Harness {
 	t.Helper()
 	a := &term{tree: m, src: src}
@@ -93,7 +95,7 @@ func TestMouseArrow(t *testing.T) {
 
 	src := files()
 	h := drive(t, New(src), src, 60, 8)
-	// The arrow is left of the text, past the space before it.
+	// The arrow is two cells left of the text, with a space between them.
 	h.Locate(reel.Contains("src/")).Offset(-2, 0).LeftClick()
 	h.Wait("expanded src true").Wait("main.go")
 	// A click on a leaf activates it.
@@ -133,7 +135,7 @@ func TestMouseMove(t *testing.T) {
 func TestMouseFilterLine(t *testing.T) {
 	t.Parallel()
 
-	// A press on the filter's line opens it again, after enter applied it.
+	// After enter applied the filter, a press on its line opens it again.
 	src := files()
 	m := New(src)
 	h := drive(t, m, src, 60, 8)
@@ -142,9 +144,9 @@ func TestMouseFilterLine(t *testing.T) {
 	h.Type("e").Wait("/ gene")
 }
 
-// moveDrag drags from from to to in one move of the pointer, as a drag
-// interpolated across the rows between them would, as the rows are drawn
-// meanwhile, drop where it passed instead.
+// moveDrag drags from from to to in one move of the pointer. A drag that
+// moved over the rows in between could drop on one of those, depending on
+// when the rows are drawn.
 func moveDrag(h *steep.Harness, from, to steep.Location) {
 	h.Mouse(vt.MousePress, vt.MouseLeft, from.X, from.Y)
 	h.Mouse(vt.MouseMotion, vt.MouseLeft, to.X, to.Y)

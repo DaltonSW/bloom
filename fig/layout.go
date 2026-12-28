@@ -10,14 +10,14 @@ import (
 	"unicode/utf8"
 )
 
-// The builder below follows C figlet 2.2.5's getletter, smushamt, addchar,
-// splitline, and main loop closely, including how it treats rows of
-// different lengths, so that its output matches figlet's byte for byte. It
-// also records which glyph drew each cell, and every cell where two glyphs'
-// characters met.
+// The builder below closely follows the getletter, smushamt, addchar, and
+// splitline functions and the main loop of C figlet 2.2.5. It even treats
+// rows of different lengths the same way, so that its output matches
+// figlet's byte for byte. It also records which glyph drew each cell, and
+// every cell where two glyphs' characters met.
 
-// cellp is a cell of a row being built: a sub-character, and the glyph that
-// drew it, or -1.
+// cellp is a cell of a row being built. It holds a sub-character and the
+// index of the glyph that drew it, or -1 if no glyph did.
 type cellp struct {
 	s sub
 	g int32
@@ -28,14 +28,14 @@ type placed struct {
 	r   rune // as written
 	src int  // byte offset in the text
 	gl  *glyph
-	// cols is the column of each row's first sub-character. Rows of a glyph
-	// can move apart: figlet joins rows of different lengths, and cuts each
-	// row to fit a line on its own.
+	// cols is the column of each row's first sub-character. The rows of a
+	// glyph can move apart, because figlet joins rows of different lengths
+	// and cuts each row to fit a line on its own.
 	cols []int
 }
 
-// column returns cols for a glyph h rows tall, every row starting in column
-// x.
+// column returns the cols of a glyph that is h rows tall and has every row
+// starting in column x.
 func column(x, h int) []int {
 	cols := make([]int, h)
 	for i := range cols {
@@ -52,8 +52,9 @@ type lseam struct {
 	merge       Merge
 }
 
-// inchar is a character of the text: as written, as mapped by the font's
-// control file, and where it is.
+// inchar is a character of the text. r is the character as written, c is the
+// character after the control file's mapping, and src is its byte offset in
+// the text.
 type inchar struct {
 	r, c rune
 	src  int
@@ -82,7 +83,8 @@ type builder struct {
 	lines  []fline
 }
 
-// hmode returns the smushmode for o, as figlet's options set it.
+// hmode returns the horizontal layout bits for o, which figlet calls
+// the smushmode.
 func hmode(fc *face, o Options) int {
 	font := fc.layout
 	if o.Rules&hRules != 0 {
@@ -158,9 +160,10 @@ func (f *Font) layout(text string, o Options) *Figure {
 	return b.figure(width, j, vmode(fc, o))
 }
 
-// input decodes text into the characters figlet's main loop sees: after
-// paragraph joining and the control file's mapping, with tabs as spaces,
-// other whitespace as line breaks, and other control characters dropped.
+// input decodes text into the characters that figlet's main loop sees. It
+// joins paragraphs and applies the control file's mapping. Tabs become
+// spaces, other whitespace becomes line breaks, and other control characters
+// are dropped.
 func input(text string, paragraph bool, ctl *Control) []inchar {
 	out := make([]inchar, 0, len(text))
 	lastEOL := false
@@ -196,15 +199,15 @@ func input(text string, paragraph bool, ctl *Control) []inchar {
 
 func isSpace(c rune) bool { return c == ' ' || c >= '\t' && c <= '\r' }
 
-// run is figlet's main loop, which breaks lines at spaces when they get too
-// wide.
+// run is figlet's main loop. It breaks lines at spaces when they get
+// too wide.
 func (b *builder) run(in []inchar) {
-	// wordbreak, as figlet's wordbreakmode:
+	// wordbreak has the values of figlet's wordbreakmode:
 	//	-1: blanks are absorbed, after a line was broken by a blank or by a
 	//	    character wider than a line
-	//	 0: nothing but blanks yet, which are not absorbed
-	//	 1: no word break yet
-	//	 2: after a word, and the blanks after it
+	//	 0: nothing but blanks so far, which are not absorbed
+	//	 1: no word break so far
+	//	 2: after a word, and in the blanks after it
 	//	 3: in a word, after an earlier word break
 	wordbreak := 0
 	for _, c := range in {
@@ -273,15 +276,16 @@ func (b *builder) printline() {
 	b.clearline()
 }
 
-// oversize puts a glyph too wide for a line on a line of its own, cut to the
-// line's width: its right end for right-to-left text, as in figlet.
+// oversize puts a glyph that is too wide for a line on a line of its own.
+// The glyph is cut to the line's width. Right-to-left text keeps the glyph's
+// right end, as in figlet.
 func (b *builder) oversize(c inchar) {
 	gl := b.fc.lookup(c.c)
 	cols := make([]int, len(gl.rows))
 	for i, row := range gl.rows {
 		cut := 0
 		if b.rtl && len(row) > b.limit {
-			// Right to left, each row keeps its own end.
+			// Right to left, each row keeps its own right end.
 			cut = len(row) - b.limit
 			cols[i] = -cut
 		}
@@ -291,7 +295,8 @@ func (b *builder) oversize(c inchar) {
 	b.printline()
 }
 
-// owned returns subs as cells drawn by glyph g, blanks drawn by none.
+// owned returns subs as cells drawn by glyph g. Blanks are drawn by
+// no glyph.
 func owned(subs []sub, g int32) []cellp {
 	cells := make([]cellp, len(subs))
 	for i, s := range subs {
@@ -303,8 +308,8 @@ func owned(subs []sub, g int32) []cellp {
 	return cells
 }
 
-// splitline breaks the line at its last run of blanks, prints the part
-// before it, and starts a new line with the part after it.
+// splitline breaks the line at its last run of blanks. It prints the part
+// before the blanks, and starts a new line with the part after them.
 func (b *builder) splitline() {
 	in := b.in
 	gotspace, last, i := false, len(in)-1, len(in)-1
@@ -349,8 +354,7 @@ func cellAt(row []cellp, i int) cellp {
 	return row[i]
 }
 
-// addchar adds c to the line, reporting false if the line has no room for
-// it.
+// addchar adds c to the line. It returns false if the line has no room.
 func (b *builder) addchar(c inchar) bool {
 	gl := b.fc.lookup(c.c)
 	b.smusher.prev, b.smusher.cur = b.smusher.cur, gl.width
@@ -378,8 +382,8 @@ func (b *builder) addchar(c inchar) bool {
 	return true
 }
 
-// gap puts n blank columns where the next glyph goes, for a positive
-// [Options.Tracking].
+// gap adds n blank columns where the next glyph goes. It is used for a
+// positive [Options.Tracking].
 func (b *builder) gap(n int) {
 	blanks := make([]cellp, n)
 	for i := range blanks {
@@ -404,8 +408,8 @@ func (b *builder) gap(n int) {
 	}
 }
 
-// smushamt returns how far the glyph can move into the line, as figlet's
-// smushamt does.
+// smushamt returns how many columns the glyph can move into the line, as
+// figlet's smushamt does.
 func (b *builder) smushamt(gl *glyph) int {
 	if b.mode&(smSmush|smKern) == 0 {
 		return 0
@@ -449,8 +453,8 @@ func (b *builder) smushamt(gl *glyph) int {
 	return best
 }
 
-// merge merges l and r, the cells on the left and right, where newer is the
-// glyph being added, on the right unless rtl. It records a seam when both
+// merge merges two cells, l on the left and r on the right. The cell of the
+// glyph being added is r, or l if rtl is set. merge records a seam when both
 // cells hold something.
 func (b *builder) merge(l, r cellp, x, y int) cellp {
 	res, how := b.smushem(l.s, r.s)
@@ -481,8 +485,9 @@ func (b *builder) merge(l, r cellp, x, y int) cellp {
 	return cellp{s: res, g: older.g}
 }
 
-// stacked returns which of two overlapping characters is drawn on top: the
-// newer or older one, as [Options.Stacking] says, unless it is a hardblank.
+// stacked returns which of two overlapping characters is shown.
+// [Options.Stacking] decides between the newer and the older one, but a
+// hardblank is never shown over the other character.
 func (b *builder) stacked(older, newer sub) sub {
 	top, under := newer, older
 	if b.stack == EarlierOnTop {
@@ -494,8 +499,9 @@ func (b *builder) stacked(older, newer sub) sub {
 	return top
 }
 
-// put writes c at i of row as C writes a character into a string: past its
-// end it is lost, at its end it extends it, and a NUL ends it.
+// put writes c at index i of row, as C writes a character into a string. A
+// character past the end of the row is lost. One at the end extends the row.
+// A NUL ends the row at i.
 func put(row []cellp, i int, c cellp) []cellp {
 	switch {
 	case i < len(row) && c.s == subNone:
@@ -536,8 +542,9 @@ func (b *builder) addRTL(gl *glyph, amt int, gi int32) {
 		}
 		b.rows[y] = tmp
 	}
-	// What was on the line moved right; the seams just recorded are at
-	// their places already.
+	// Everything that was on the line before has moved right, so its seams
+	// and glyph columns are moved too. The seams recorded just now, for the
+	// new glyph, are already in the right place.
 	fresh := 0
 	for i := len(b.seams) - 1; i >= 0 && b.seams[i].over == gi; i-- {
 		fresh++

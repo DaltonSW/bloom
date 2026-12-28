@@ -11,8 +11,8 @@ import (
 	"unsafe"
 )
 
-// passedThrough reports whether a cell of s parsed holds a command written
-// to the terminal as it is.
+// passedThrough reports whether parsing s leaves a command in a cell, which
+// would be written to the terminal as it is.
 func passedThrough(s string) bool {
 	c := Parse(s, method)
 	for y := range c.Height() {
@@ -83,7 +83,7 @@ func TestSanitize(t *testing.T) {
 }
 
 func TestSanitizeKeepsString(t *testing.T) { //nolint:paralleltest // AllocsPerRun.
-	// Nothing to take out costs no copy.
+	// A string with nothing to take out is not copied.
 	s := strings.Repeat("a\x1b[31mb\x1b[m 世界", 100)
 	if got := Sanitize(s); unsafe.StringData(got) != unsafe.StringData(s) {
 		t.Fatal("Sanitize copied a string with nothing to take out")

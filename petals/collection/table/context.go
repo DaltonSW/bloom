@@ -12,11 +12,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Target is what a right click, or [KeyMap] Menu, was on.
+// Target is the part of a table that a right click or the [KeyMap] Menu key
+// was on.
 type Target uint8
 
 const (
-	// TargetRow is a row, with a row cursor, or a row's gutter.
+	// TargetRow is a row, with a row cursor, or a row's gutter or details.
 	TargetRow Target = iota
 	// TargetCell is a cell, with a cell cursor.
 	TargetCell
@@ -24,10 +25,11 @@ const (
 	TargetHeader
 	// TargetGroup is a group's heading.
 	TargetGroup
-	// TargetFooter is the footer, under a column, or under the count of
+	// TargetFooter is the footer, either under a column or under the number of
 	// rows.
 	TargetFooter
-	// TargetEmpty is the room below the rows, or the table with none.
+	// TargetEmpty is the room below the rows, or the body of a table with no
+	// rows.
 	TargetEmpty
 )
 
@@ -41,27 +43,29 @@ func (t Target) String() string {
 	return "target(" + strconv.Itoa(int(t)) + ")"
 }
 
-// ContextMsg is a right click on the table, or [KeyMap] Menu pressed, for
-// the program to open a menu of what can be done to what it was on, as
-// given to [Model.OnContext].
+// ContextMsg says what a right click or the [KeyMap] Menu key was on, and
+// where it was. [Model.OnContext] receives it, so the program can open a
+// menu of what can be done there.
 type ContextMsg[T any] struct {
-	// Event is the row, or with a cell cursor, the cell, the menu is for: on
-	// a row, the cursor's moved onto it first. For a column's title or the
-	// footer, Column is the column, or -1 under the count of rows, and Key
-	// and Row are empty; for a group's heading, Group is the group's.
+	// Event is what the menu is for. On a row, it's that row, or with a cell
+	// cursor, the cell, and the cursor has already moved there. For a group's
+	// heading, Group is the group's name. For a column's title or the footer,
+	// Key and Row are empty and Column is the column, or -1 under the number of
+	// rows.
 	Event[T]
 
-	// Target is what was clicked, or under the cursor for the key.
+	// Target is what was clicked, or what the cursor was on for the key.
 	Target Target
-	// X and Y are where to open a menu, on screen: where the pointer was,
-	// or for the key, under the start of the cursor's cell or row.
+	// X and Y are where to open the menu, on screen. For a click, that's the
+	// pointer's position. For the key, it's the line under the start of the
+	// cursor's cell or row.
 	X, Y int
 }
 
-// OnContext sets fn to run on a right click on the table, and for
-// [KeyMap] Menu, with what it was on, so the program can open a menu there,
-// such as an [overlay.Float]. Without it, right clicks go on to what the
-// table is in, and Menu does nothing.
+// OnContext sets fn to run on a right click on the table, or when the
+// [KeyMap] Menu key is pressed. Use it to open a menu, for example an
+// [overlay.Float], at the position in the message. Without it, right clicks
+// pass to whatever contains the table, and the Menu key does nothing.
 //
 // [overlay.Float]: https://pkg.go.dev/bloomfx.dev/petals/overlay#Float
 func (m *Model[T]) OnContext(fn func(msg ContextMsg[T]) tea.Cmd) *Model[T] {
@@ -69,8 +73,8 @@ func (m *Model[T]) OnContext(fn func(msg ContextMsg[T]) tea.Cmd) *Model[T] {
 	return m
 }
 
-// context runs OnContext for target, at x, y on screen, of the row shown as
-// e, or none for a row of -1 and no group, in column c.
+// context runs OnContext for target at x, y on screen. e is the row or
+// heading it's for, or the entry none when there isn't one. c is the column.
 func (m *Model[T]) context(target Target, e entry, c, x, y int) tea.Cmd {
 	if m.onContext == nil {
 		return on.Pass
@@ -82,12 +86,12 @@ func (m *Model[T]) context(target Target, e entry, c, x, y int) tea.Cmd {
 	return m.onContext(ContextMsg[T]{Event: ev, Target: target, X: x, Y: y})
 }
 
-// none is the entry of no row.
+// none is the entry used when there is no row.
 var none = entry{row: -1}
 
-// rightClick is a handler for a right click on target, of the row shown as
-// e, in column c, with the cursor moved onto the row with key k first,
-// unless k is empty, and onto column c with a cell cursor.
+// rightClick returns a handler for a right click on target, in the row e and
+// the column c. Unless k is empty, the handler first moves the cursor to the
+// row with key k, and for a cell, to column c.
 func (m *Model[T]) rightClick(target Target, k string, e entry, c int) on.Handler {
 	return on.RightClickAt(func(ev on.Event) tea.Cmd {
 		if m.onContext == nil || m.edit != nil {
@@ -103,8 +107,9 @@ func (m *Model[T]) rightClick(target Target, k string, e entry, c int) on.Handle
 	})
 }
 
-// menu runs OnContext for the row or the cell under the cursor, as
-// [KeyMap] Menu does, with f the frame on screen, which says where it is.
+// menu runs OnContext for the row, cell or heading under the cursor, as the
+// [KeyMap] Menu key does. f is the frame on screen, used to find where to
+// open the menu.
 func (m *Model[T]) menu(f *bloom.Frame) tea.Cmd {
 	e, k, ok := m.cursorEntry()
 	if !ok {
@@ -117,8 +122,9 @@ func (m *Model[T]) menu(f *bloom.Frame) tea.Cmd {
 	case m.cursor == CursorCell:
 		target, c = TargetCell, m.col
 	}
-	// Under the start of the cursor's cell, or of its row's first cell, or
-	// with the row out of sight, over the rows.
+	// Open the menu under the start of the cursor's cell, or for a row, under
+	// the start of its first cell. If the row is out of sight, open it at the
+	// top left of the rows.
 	var x, y int
 	if f != nil {
 		if row, shown := f.Rect(m.rowID(k)); shown {

@@ -13,8 +13,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// screen is s without its styles, the spaces at the ends of its lines
-// trimmed.
+// screen returns s without its styles, and without the spaces at the ends of
+// its lines.
 func screen(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -23,7 +23,7 @@ func screen(s string) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// down and up are the left button going down and coming up at x, y.
+// down and up return the left mouse button going down and coming up at x, y.
 func down(x, y int) tea.Msg {
 	return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}
 }
@@ -32,11 +32,11 @@ func up(x, y int) tea.Msg {
 	return tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft}
 }
 
-// letter is the key of r pressed.
+// letter returns the press of the key for r.
 func letter(r rune) tea.KeyPressMsg { return tea.KeyPressMsg{Code: r, Text: string(r)} }
 
-// depths are the color depths frames are drawn in: a true color theme of
-// its own, the terminal's 16 colors, and none.
+// depths returns a scope for each color depth the frames are drawn in: true
+// color with a theme of its own, the terminal's 16 colors, and no color.
 func depths() map[string]style.Scope {
 	return map[string]style.Scope{
 		"truecolor": style.New(style.Derive(style.Colors{

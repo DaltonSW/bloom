@@ -27,8 +27,8 @@ type Step struct {
 	opts   []Option
 }
 
-// To is a step that animates to target, from wherever the value is, ending
-// when it gets there. Options such as [Duration], [Ease], and [Spring]
+// To is a step that animates to target from wherever the value is. It ends
+// when the value gets there. Options such as [Duration], [Ease], and [Spring]
 // override the sequence's for this step only.
 func To(target float64, opts ...Option) Step {
 	return Step{kind: stepTo, target: target, opts: opts}
@@ -37,18 +37,19 @@ func To(target float64, opts ...Option) Step {
 // Hold is a step that leaves the value as it is for d.
 func Hold(d time.Duration) Step { return Step{kind: stepHold, hold: max(d, 0)} }
 
-// Jump is a step that sets the value to target without animating, as to
-// restart a looping sequence from its start.
+// Jump is a step that sets the value to target without animating, for example
+// to restart a looping sequence from its start.
 func Jump(target float64) Step { return Step{kind: stepJump, target: target} }
 
 // Sequence is a number that runs through a list of steps, one after the
-// other: animating, holding, and jumping. It replaces chaining animations
-// with timers, and a step starts when the one before it was due to end rather
-// than when its frame happened to arrive, so a sequence does not drift.
+// other: animating, holding, and jumping. Use it instead of chaining
+// animations with timers. Each step starts when the one before it was due to
+// end, rather than when its frame happened to arrive, so a sequence does
+// not drift.
 //
 // Use it like a [Value]: return the command from [Sequence.Play] or
-// [Sequence.Loop], and pass every message to Update. The zero Sequence has
-// no steps; make one with [NewSequence].
+// [Sequence.Loop], and pass every message to Update. Make one with
+// [NewSequence], because the zero Sequence has no steps.
 type Sequence struct { //nolint:recvcheck // With configures a sequence before it is used, as a builder.
 	v    Value  // the value being animated, and its id and generation
 	base config // the options steps start from
@@ -62,16 +63,16 @@ type Sequence struct { //nolint:recvcheck // With configures a sequence before i
 	loop    bool
 }
 
-// NewSequence returns a stopped sequence at start that runs steps. Its steps
-// default to [NewValue]'s options; change them with [Sequence.With].
+// NewSequence returns a stopped sequence at start that runs steps. The steps
+// use the default options of [NewValue], which [Sequence.With] can change.
 func NewSequence(start float64, steps ...Step) Sequence {
 	v := NewValue(start)
 	return Sequence{v: v, base: v.config, steps: steps, step: -1}
 }
 
-// With sets the options steps start from, such as [Duration] and [Ease], and
-// [FPS], [UnfocusedFPS], and [Clock] for the whole sequence. It returns the changed sequence,
-// to be used before it is played.
+// With returns the sequence with opts applied, to be used before it is
+// played. Options such as [Duration] and [Ease] are what each step starts
+// from. [FPS], [UnfocusedFPS], and [Clock] apply to the whole sequence.
 func (s Sequence) With(opts ...Option) Sequence {
 	s.base = s.base.with(opts)
 	s.v.config = s.base
@@ -79,9 +80,9 @@ func (s Sequence) With(opts ...Option) Sequence {
 }
 
 // NewLoop returns a sequence that runs from 0 to 1 at an even pace over
-// period, and then from 0 again, such as the phase of a shimmer or of
-// scrolling text. Start it with [Sequence.Loop]; opts are as for
-// [Sequence.With].
+// period, and then from 0 again. Use it, for example, for the phase of a
+// shimmer or of scrolling text. Start it with [Sequence.Loop]. opts are
+// applied as by [Sequence.With].
 func NewLoop(period time.Duration, opts ...Option) Sequence {
 	return NewSequence(0, Jump(0), To(1, Duration(period), Ease(Linear))).With(opts...)
 }
@@ -104,14 +105,15 @@ func (s *Sequence) Step() int {
 	return s.step
 }
 
-// Play runs the steps once, from the first, restarting if already running.
-// It starts from the current value, so begin with [Jump] to start elsewhere.
-// It returns the command for the first frame, or nil if there is nothing to
-// wait for.
+// Play runs the steps once, from the first, restarting if the sequence is
+// already running. It starts from the current value, so begin with a [Jump]
+// to start elsewhere. It returns the command for the first frame, or nil if
+// there is nothing to wait for.
 func (s *Sequence) Play() tea.Cmd { return s.start(false) }
 
-// Loop runs the steps over and over, until [Sequence.Stop] or another call
-// to Play or Loop. A run through the steps that takes no time ends the loop.
+// Loop runs the steps over and over, until [Sequence.Stop] or another call to
+// Play or Loop. The loop also ends if a run through all the steps takes
+// no time.
 func (s *Sequence) Loop() tea.Cmd { return s.start(true) }
 
 // Stop stops the sequence where it is.
@@ -121,8 +123,9 @@ func (s *Sequence) Stop() {
 	s.v.gen++
 }
 
-// Update advances the sequence for its own [FrameMsg], returning the command
-// for the next one while it is running. It notes focus as [Value.Update] does.
+// Update advances the sequence for its own [FrameMsg]. It returns the command
+// for the next one while the sequence is running. It also tracks focus, as
+// [Value.Update] does.
 func (s *Sequence) Update(msg tea.Msg) tea.Cmd {
 	s.v.noteFocus(msg)
 	if !s.v.own(msg) || !s.running {
@@ -144,7 +147,7 @@ func (s *Sequence) start(loop bool) tea.Cmd {
 	return s.advance()
 }
 
-// advance runs the steps due by now, returning the command for the next
+// advance runs the steps due by now. It returns the command for the next
 // frame, or nil if the sequence is done.
 func (s *Sequence) advance() tea.Cmd {
 	now := s.v.now()
@@ -160,9 +163,9 @@ func (s *Sequence) advance() tea.Cmd {
 				s.Stop()
 				break
 			}
-			// Every run through the steps ends the same way, so whole runs
-			// missed, as while the program was suspended, are skipped rather
-			// than replayed.
+			// Every run through the steps ends the same way. Whole runs that
+			// were missed, for example while the program was suspended, are
+			// therefore skipped rather than replayed.
 			if run, missed := s.at.Sub(s.cycle), now.Sub(s.at); missed >= run {
 				s.at = s.at.Add(missed - missed%run)
 			}
@@ -177,20 +180,20 @@ func (s *Sequence) advance() tea.Cmd {
 	if st.kind != stepHold {
 		return s.v.frame()
 	}
-	// Nothing changes until the hold ends: wait for exactly that.
+	// Nothing changes until the hold ends, so wait for exactly that long.
 	msg := FrameMsg{id: s.v.id, gen: s.v.gen}
 	return tea.Tick(max(s.at.Add(st.hold).Sub(now), time.Millisecond), func(time.Time) tea.Msg { return msg })
 }
 
-// enter starts the current step, due to start at s.at.
+// enter starts the current step, which was due to start at s.at.
 func (s *Sequence) enter() {
 	st := s.steps[s.step]
 	switch st.kind {
 	case stepJump:
 		s.v.current, s.v.target, s.v.velocity = st.target, st.target, 0
 	case stepTo:
-		// A step changes how the value moves, but not how often it asks for
-		// frames, or its clock.
+		// A step can change how the value moves, but not how often it asks
+		// for frames, or its clock.
 		s.v.curve = s.base.with(st.opts).curve
 		if !Animates() {
 			s.v.duration, s.v.spring = 0, false
@@ -200,13 +203,14 @@ func (s *Sequence) enter() {
 	}
 }
 
-// done moves the current step to where it is at now, returning when it ended
-// if it has.
+// done moves the current step to where it is at now. It reports whether the
+// step has ended, and if so, when.
 func (s *Sequence) done(now time.Time) (end time.Time, done bool) {
 	switch st := s.steps[s.step]; st.kind {
 	case stepHold:
 		if s.loop && !Animates() {
-			// Steps that take no time end the loop, rather than blinking forever.
+			// The hold takes no time, so that the loop ends rather than
+			// blinking forever.
 			return s.at, true
 		}
 		end = s.at.Add(st.hold)

@@ -3,27 +3,28 @@
 // the LICENSE file.
 
 // Command combobox is a tour of the dropdown petal's combo, a text input
-// whose menu suggests the options matching what's typed, in three fields of
-// a deploy form:
+// whose menu suggests the options that match what is typed. It has three
+// fields of a deploy form:
 //
-//   - the service, strict, so its value is one of the services: they're
-//     matched as fzf matches, best first, the letters that matched lit up,
-//     the services picked last come first before anything is typed, and a
-//     name that isn't one of them can be created;
-//   - the image, free text, so any image can be typed: its options come
-//     from a registry, searched as typing pauses, which takes a moment, and
-//     a row says so meanwhile; "private/" isn't allowed to be searched;
-//   - the branch, with no menu: the branch that completes what's typed
-//     shows after it as ghost text, as a shell does.
+//   - The service is strict, so its value must be one of the services. They
+//     are matched fuzzily, as fzf does, with the best match first and the
+//     matched letters highlighted. Before anything is typed, the services
+//     picked last come first. A name that isn't in the list can be created.
+//   - The image is free text, so any image can be typed. Its options come
+//     from a registry, which is searched when typing pauses. The search
+//     takes a moment, and a row says so meanwhile. Searching for "private/"
+//     fails, to show an error.
+//   - The branch has no menu. The branch that completes what is typed shows
+//     after it as ghost text, as in a shell.
 //
-// Each combo keeps its menu in a layer of its own layout, floating over
-// the fields under it. The line at the bottom says what the combos last
-// did, beside the keys that work now, from the help petal.
+// Each combo keeps its menu in a layer of its own layout, floating over the
+// fields under it. The line at the bottom shows what the combos did last and
+// the keys that work now, listed by the help petal.
 //
-// Keys: tab and shift+tab move the focus, typing narrows, down and up move
-// through the options, enter picks, tab, right or end take the ghost text,
-// esc closes a menu, and ctrl+c quits. A click on a field opens its menu,
-// and one on an option picks it.
+// Keys: tab and shift+tab move the focus, typing narrows the options, down
+// and up move through them, and enter picks one. Tab, right, or end takes
+// the ghost text, esc closes a menu, and ctrl+c quits. A click on a field
+// opens its menu, and a click on an option picks it.
 package main
 
 import (
@@ -46,7 +47,7 @@ import (
 )
 
 // keys are the app's bindings. The fields take text, so quitting is a
-// priority chord.
+// priority binding on a chord, which works while typing.
 type keys struct{ Quit key.Binding }
 
 func defaultKeys() keys {
@@ -58,7 +59,8 @@ var _ = key.Register(defaultKeys())
 // svc is the detail of a service that runs all the time.
 const svc = "svc"
 
-// services are what can be deployed. Their values label them.
+// services are what can be deployed. They have no label, so each shows
+// its value.
 var services = []dropdown.Option[string]{
 	{Value: "checkout-api", Detail: svc},
 	{Value: "billing-worker", Detail: "job"},
@@ -71,18 +73,19 @@ var services = []dropdown.Option[string]{
 	{Value: "legacy-proxy", Disabled: true, Why: "retired"},
 }
 
-// images are what the registry has.
+// images are the images in the mock registry.
 var images = []string{
 	"nginx:1.27-alpine", "nginx:1.26", "postgres:16-alpine", "postgres:15",
 	"redis:7.4", "golang:1.25", "node:22-slim", "python:3.13-slim",
 	"grafana/grafana:11.3", "prom/prometheus:v3.0",
 }
 
-// errPrivate is what the registry says to a search of its private images.
+// errPrivate is what the registry answers to a search for its
+// private images.
 var errPrivate = errors.New("registry: private images need a login")
 
-// search is the registry's search, which takes a moment, unless what's
-// typed changes first.
+// search searches the mock registry. It takes a moment to answer, unless ctx
+// is canceled first because what is typed has changed.
 func search(ctx context.Context, q string) ([]dropdown.Option[string], error) {
 	select {
 	case <-ctx.Done():
@@ -101,7 +104,7 @@ func search(ctx context.Context, q string) ([]dropdown.Option[string], error) {
 	return out, nil
 }
 
-// branches are those the branch field completes.
+// branches are the names the branch field can complete.
 var branches = []dropdown.Option[string]{
 	{Value: "main"}, {Value: "feat/petals"}, {Value: "feat/combo"}, {Value: "fix/menu-width"},
 }
@@ -128,7 +131,7 @@ func newModel() *model {
 
 	m.service = m.newCombo("service", "Service", services...).Placeholder("Search services").
 		Recent(3).SetRecent(services[0], services[4])
-	// A service that isn't one of them is added, and picked.
+	// A service that isn't in the list is added to it, and picked.
 	m.service.OnCreate(func(msg dropdown.CreateMsg) tea.Cmd {
 		o := dropdown.Option[string]{Value: msg.Text, Detail: "new"}
 		m.service.SetOptions(append(m.service.Options(), o)...).SetValue(o.Value)
@@ -146,8 +149,8 @@ func newModel() *model {
 	return m
 }
 
-// newCombo returns a combo of opts with ID id, labeled label, which takes
-// the model's focus and says what it did.
+// newCombo returns a combo of opts with ID id, labeled label. It shares the
+// model's focus, and the status line shows what it did.
 func (m *model) newCombo(id bloom.ID, label string, opts ...dropdown.Option[string]) *dropdown.Combo[string] {
 	return dropdown.NewCombo(opts...).SetID(id).Label(label).FocusFrom(&m.focus).
 		Look(dropdown.Boxed).
@@ -168,8 +171,9 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	// The combos see the focus leave, and get the options they load, and the
-	// text the terminal pastes.
+	// The combos need every message. From them, they notice the focus
+	// leaving, and get the options they load and any text pasted in
+	// the terminal.
 	for _, c := range []*dropdown.Combo[string]{m.service, m.image, m.branch} {
 		cmd, _ := c.Update(msg, m.ui.Frame())
 		cmds = append(cmds, cmd)

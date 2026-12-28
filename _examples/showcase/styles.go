@@ -12,13 +12,17 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's colors and styles, all made from one bloom/style
-// theme by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame. Only the screen, the panes,
-// and what is raised above them, set a background; the rest are drawn over
-// theirs.
+// styles holds the example's colors and styles. newStyles makes them all from
+// one bloom/style theme, so none of them is a package global.
+//
+// The model keeps the styles, and gives a copy to each component it keeps. A
+// component that is built again for each frame takes a pointer to its
+// builder's styles, which avoids copying them every frame.
+//
+// The styles of the screen, the panes, and what is raised above them set a
+// background, and so do those of highlighted rows, badges and swatches. The
+// styles of plain text don't. Text is drawn over the background of whatever
+// it is on.
 type styles struct {
 	tint      *tint.Tint   // the tint the theme is made from, whose name is shown
 	theme     *style.Theme // the theme every style is made from
@@ -41,25 +45,27 @@ type styles struct {
 	current   lipgloss.Style // the current tint's name, on its selected row
 	toast     lipgloss.Style
 	tour      lipgloss.Style
-	status    [3]lipgloss.Style // by a service's status.
+	status    [3]lipgloss.Style // indexed by a service's status
 	shadow    color.Color
-	bars      []color.Color       // the activity bars' gradient.
-	swatches  [2][]lipgloss.Style // the theme's tones, solid, then soft.
-	dots      [][]lipgloss.Style  // a few of each of the tints' tones.
+	bars      []color.Color       // the activity bars' gradient
+	swatches  [2][]lipgloss.Style // the theme's tones, solid, then soft
+	dots      [][]lipgloss.Style  // a few tones of each tint, indexed like tints
 }
 
-// dotTones are the tones of the dots beside each tint's name.
+// dotTones holds the tones of the dots beside each tint's name.
 var dotTones = []style.Tone{style.Danger, style.Warning, style.Success, style.Info, style.Secondary}
 
-// newStyles makes the example's styles from theme t, made from tint tn.
-// Every style asks the theme for a role, never a color, so the example reads
-// on any theme, dark or light. The raw colors, which effects and the bars'
-// gradient blend, are the theme's own swatches. The dots beside each tint's
-// name are drawn from that tint's theme, of those in all.
+// newStyles makes the example's styles from theme t, which was made from tint
+// tn. Every style asks the theme for a role, and never for a color, so the
+// example reads well on any theme, dark or light. Effects and the bars'
+// gradient need plain colors, which come from the theme's palette.
+//
+// all holds the themes of every tint. The dots beside a tint's name are drawn
+// with that tint's theme.
 func newStyles(tn *tint.Tint, t *style.Theme, all []*style.Theme) styles {
 	raised := t.On(style.Raised) // for drawing on the toast and the tour's note
-	// Text on the selected row is drawn from its own scope, so it reads on
-	// the row.
+	// Text on the selected row takes its styles from the row's own scope, so
+	// that it is readable there.
 	onRow := t.On(style.SelectedRow)
 	pal := t.Palette()
 
@@ -101,8 +107,8 @@ func newStyles(tn *tint.Tint, t *style.Theme, all []*style.Theme) styles {
 		toast:     raised.Frame(style.Primary, style.Idle).Padding(0, 2),
 		tour:      raised.Frame(style.Info, style.Idle).Padding(0, 2),
 		status:    [3]lipgloss.Style{t.ToneText(style.Success), t.ToneText(style.Warning), t.ToneText(style.Danger)},
-		// The shadow under a dragged pane is the inset's shade, a step
-		// darker than the background.
+		// The shadow under a dragged pane is the color of an inset, which is
+		// a step darker than the background.
 		shadow:   pal.Inset.Fill.Color,
 		bars:     []color.Color{pal.Background.Info.Text.Color, pal.Background.Secondary.Text.Color, pal.Background.Danger.Text.Color},
 		swatches: swatches,

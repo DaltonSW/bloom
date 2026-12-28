@@ -13,7 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// presses is a spread of the key presses terminals send.
+// presses returns a wide range of the key presses that terminals send.
 func presses() []tea.KeyPressMsg {
 	out := []tea.KeyPressMsg{
 		{Code: 'g', Text: "g"},
@@ -59,8 +59,9 @@ func TestIsMatchesString(t *testing.T) {
 	}
 }
 
-// TestValid checks that the keys terminals send are valid as they are
-// written, and that keys that can't be pressed as written are not.
+// TestValid checks that the keys terminals send are valid in the form that
+// String writes. It also checks that keys that can't be pressed as written
+// are invalid.
 func TestValid(t *testing.T) {
 	t.Parallel()
 	for _, p := range presses() {
@@ -123,7 +124,7 @@ func TestMatchSequence(t *testing.T) {
 	space := tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	f := tea.KeyPressMsg{Code: 'f', Text: "f"}
 	top := New("list.top", "first", "g g", "home")
-	find := New("app.find", "find", "space  f") // extra spaces are one
+	find := New("app.find", "find", "space  f") // repeated spaces count as one
 	tests := []struct {
 		b       Binding
 		pressed []tea.KeyPressMsg
@@ -234,13 +235,14 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// TestStrokeMsg checks that a stroke's key press is the key as written.
+// TestStrokeMsg checks that the message of a stroke has the String the
+// stroke was parsed from, and that a binding on that key matches it.
 func TestStrokeMsg(t *testing.T) {
 	t.Parallel()
 	keys := []string{"g", "G", ":", "space", "ctrl+space", "ctrl+r", "alt+b", "ctrl+shift+z", "👍🏽", "?", "backspace", "esc", "f5", "shift+tab", "alt++"}
 	for _, n := range names() {
 		keys = append(keys, n)
-		if !strings.HasSuffix(n, "ctrl") { // ctrl with a ctrl key is that key
+		if !strings.HasSuffix(n, "ctrl") { // a ctrl key pressed with ctrl is written as the key alone
 			keys = append(keys, "ctrl+"+n)
 		}
 	}
@@ -259,8 +261,8 @@ func TestStrokeMsg(t *testing.T) {
 	}
 }
 
-// TestSetGlyphs isn't parallel: it changes the program's glyphs, which the
-// parallel tests don't read until it's done.
+// TestSetGlyphs isn't parallel because it changes the program's glyphs. The
+// parallel tests only read them after it is done.
 func TestSetGlyphs(t *testing.T) {
 	b := New("x", "x", "ctrl+s")
 	if Format("ctrl+s") != "ctrl+s" || b.Glyph() != "ctrl+s" {
@@ -283,8 +285,8 @@ func TestSetGlyphs(t *testing.T) {
 		t.Errorf("a set of the app's own: Format = %q, want cmd+k", got)
 	}
 
-	// The program's glyphs change only with SetGlyphs, whatever is done
-	// with the names given to it or read from it.
+	// Only SetGlyphs changes the program's glyphs. Changing the names given
+	// to it, or those that Glyphs returned, has no effect.
 	mac.Names["enter"] = "ret"
 	Glyphs().Names["enter"] = "⏎"
 	if got := Format("enter"); got != "return" {
@@ -361,7 +363,7 @@ func TestHandler(t *testing.T) {
 	}
 }
 
-// lookup rebinds by ID, as an app's keymap does.
+// lookup is a [Lookup] that rebinds by ID, as an app's keymap does.
 type lookup struct {
 	keys map[string][]string
 	ver  uint64
@@ -379,16 +381,17 @@ func (l *lookup) Version() uint64 { return l.ver }
 type keymap struct {
 	Up, Down Binding
 	Inner    struct{ Pick Binding }
-	private  Binding //nolint:unused // left out of All
+	private  Binding //nolint:unused // left out by All
 }
 
-// The app's keys replace the site's by ID, Disabled holds through them,
-// and a change to the lookup is taken on the next Get.
+// TestKeysOrder checks that the app's keys replace, by ID, those set where
+// the widget is built. It also checks that Disabled holds through that, and
+// that the next Get picks up a change to the lookup.
 func TestKeysOrder(t *testing.T) {
 	t.Parallel()
 	own := keymap{Up: New("t.up", "up", "up"), Down: New("t.down", "down", "down")}
 	own.Inner.Pick = New("t.pick", "pick", "enter")
-	own.Up.Keys = []string{"k"} // the site's change
+	own.Up.Keys = []string{"k"} // the change made where the widget is built
 	own.Down.Disabled = true
 	k := NewKeys(own)
 	l := &lookup{keys: map[string][]string{"t.up": {"w"}, "t.down": {"s"}}}
@@ -540,9 +543,9 @@ func TestHandlerConflicts(t *testing.T) {
 	}
 }
 
-// TestKeymapLists checks that arrays and slices of bindings, and of structs
-// of them, are walked, and that a lookup over a widget's keymap doesn't
-// change the keymap it was given.
+// TestKeymapLists checks that All and Keys visit arrays and slices, both of
+// bindings and of structs of bindings. It also checks that applying a lookup
+// to a widget's keymap doesn't change the keymap it was given.
 func TestKeymapLists(t *testing.T) {
 	t.Parallel()
 	type pane struct{ Open Binding }
@@ -578,8 +581,8 @@ func TestKeymapLists(t *testing.T) {
 	}
 }
 
-// Each changes a keymap's bindings in place, but not those of the keymap it
-// was copied from.
+// TestEach checks that Each changes a keymap's bindings in place, but not
+// those of the keymap it was copied from.
 func TestEach(t *testing.T) {
 	t.Parallel()
 	type keymap struct {
@@ -606,7 +609,8 @@ func TestEach(t *testing.T) {
 	Each(km, func(*Binding) {})
 }
 
-// Rebinding keeps what help shows of a binding but its keys.
+// TestResolveKeepsHelpClass checks that rebinding changes only a binding's
+// keys and Help, and keeps how help lists it.
 func TestResolveKeepsHelpClass(t *testing.T) {
 	t.Parallel()
 
@@ -621,7 +625,8 @@ func TestResolveKeepsHelpClass(t *testing.T) {
 	}
 }
 
-// Swallow takes every key, so the handlers after it get none.
+// TestSwallow checks that Swallow takes every key, so that the handlers
+// after it get none.
 func TestSwallow(t *testing.T) {
 	t.Parallel()
 

@@ -11,7 +11,7 @@ import (
 	"bloomfx.dev/bloom/style"
 )
 
-// A click on a row runs its command.
+// TestClickRuns checks that a click on a row runs its command.
 func TestClickRuns(t *testing.T) {
 	t.Parallel()
 
@@ -22,7 +22,8 @@ func TestClickRuns(t *testing.T) {
 	}
 }
 
-// A click outside the palette closes it, putting back what it previewed.
+// TestClickOutside checks that a click outside the palette closes it, and
+// reverts what it previewed.
 func TestClickOutside(t *testing.T) {
 	t.Parallel()
 
@@ -35,8 +36,8 @@ func TestClickOutside(t *testing.T) {
 	}
 }
 
-// A click on a row of a page opens its page, and one on a page's title
-// goes back to it.
+// TestClickCrumb checks that a click on a row opens the command's page, and
+// that a click on an earlier page's title goes back to that page.
 func TestClickCrumb(t *testing.T) {
 	t.Parallel()
 
@@ -58,8 +59,9 @@ func TestClickCrumb(t *testing.T) {
 	}
 }
 
-// A click on a mode opens it: on a sheet's edge, or a dialog's tab, which
-// keeps what's typed, from one to another, and back to the first page.
+// TestClickMode checks that a click on a mode opens it, on a sheet's edge
+// and on a dialog's tab. In a dialog, what's typed is kept when switching
+// from one mode to another, and back to the first page.
 func TestClickMode(t *testing.T) {
 	t.Parallel()
 

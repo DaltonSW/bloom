@@ -7,10 +7,10 @@ package main
 import "bloomfx.dev/bloom/key"
 
 // keys are the desktop's own bindings, which go on the outermost node. The
-// window manager's go on the window in front.
+// window manager's bindings go on the window in front.
 type keys struct {
 	Quit, Logout key.Binding
-	// Launch opens the apps, in the order of apps.All.
+	// Launch holds the bindings that open the apps, in the order of apps.All.
 	Launch [4]key.Binding
 }
 
@@ -27,5 +27,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

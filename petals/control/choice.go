@@ -21,49 +21,50 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Option is one of the options of a [Choice] of values of type T.
+// Option is one of the options of a [Choice] whose values have type T.
 type Option[T comparable] struct {
-	// Value is what choosing the option chooses.
+	// Value is the choice's value while the option is chosen.
 	Value T
-	// Label names the option, and Detail says more about it, under the
-	// label, for radios and cards: segments don't show it.
+	// Label names the option. Detail says more about it, under the label,
+	// for [Radios] and [Cards]. The other looks don't show it.
 	Label, Detail string
-	// Key chooses the option while the choice has focus, such as "b" or
-	// "alt+b": where it's one letter of the label, with or without
+	// Key chooses the option while the choice has focus, for example "b" or
+	// "alt+b". If the key is one letter of the label, with or without
 	// modifiers, that letter is underlined.
 	Key string
-	// Disabled shows the option, but it can't be chosen: the keys pass it
-	// over, and a click or its key shows Why, its tooltip, such as "needs
-	// a paid plan".
+	// Disabled shows the option but keeps it from being chosen. The keys
+	// pass over it. Why is its tooltip, for example "needs a paid plan",
+	// which also shows for a while after a click on the option or a press of
+	// its key.
 	Disabled bool
 	Why      string
 }
 
-// ErrRequired is the error of a [Choice.Required] choice with no option
+// ErrRequired is the error of a [Choice.Required] choice while no option is
 // chosen.
 var ErrRequired = errors.New("required")
 
-// ChoiceMsg is another option chosen by the user, as sent without
-// [Choice.OnChange].
+// ChoiceMsg is sent when the user chooses another option, by a choice that
+// has no [Choice.OnChange].
 type ChoiceMsg[T comparable] struct {
-	// ID is the choice's.
+	// ID is the ID of the choice.
 	ID bloom.ID
-	// Index is the option's, and Value its value.
+	// Index is the index of the option chosen, and Value is its value.
 	Index int
 	Value T
 }
 
-// Choice is one of a few options, chosen as radio buttons, segments or
-// cards, as its styles' [ChoiceLook] lays them out. It's one stop for tab,
-// and its keys choose as they move, as radio buttons do. Make one with
-// [NewChoice].
+// Choice lets the user choose one of a few options. It's laid out as radio
+// buttons, segments, cards or a cycle, as the [ChoiceLook] of its styles
+// says. It's one stop for tab. As with radio buttons, moving with its keys
+// also chooses. Make one with [NewChoice].
 type Choice[T comparable] struct {
 	id       bloom.ID
 	opts     []Option[T]
 	chosen   int  // -1 for none
-	auto     bool // chosen as the choice started, not by anyone
+	auto     bool // chosen by default, not by the user or the program
 	required bool
-	shown    bool // the error shows, since [Choice.Check]
+	shown    bool // the error shows, because [Choice.Check] was called
 	across   bool
 	styles   styled.Styles[ChoiceStyles]
 	look     ChoiceLook
@@ -79,22 +80,22 @@ type Choice[T comparable] struct {
 	now     func() time.Time
 	hovered int // -1 for none
 
-	// Why the option pinned can't be chosen shows until pinTo, after a
-	// click or its key.
+	// pinned is the option whose Why shows until pinTo, after a click on it
+	// or a press of its key. It's -1 for none.
 	pinned int
 	pinTo  time.Time
 
-	// The thumb of segments slides from cells [fromX, fromX+fromW) to the
-	// option chosen, since slideAt.
+	// The thumb of segments slides to the chosen option from cells
+	// [fromX, fromX+fromW), starting at slideAt.
 	fromX, fromW float64
 	slideAt      time.Time
 	slideFor     style.Transition
 	frames       anim.Ticker
 }
 
-// NewChoice returns a choice of opts, laid out down, with the first
-// option that can be chosen chosen, unless it's made [Choice.Required],
-// and the default styles and keys.
+// NewChoice returns a choice of opts with the default styles and keys, laid
+// out down. The first option that can be chosen starts chosen, unless the
+// choice is made [Choice.Required].
 func NewChoice[T comparable](opts ...Option[T]) *Choice[T] {
 	c := &Choice[T]{
 		id:      bloom.NewID("choice"),
@@ -112,17 +113,19 @@ func NewChoice[T comparable](opts ...Option[T]) *Choice[T] {
 	return c
 }
 
-// ID returns the choice's ID, the ID of its node in the frame, which takes
-// focus.
+// ID returns the choice's ID. It's the ID of the choice's node in the frame,
+// which takes focus.
 func (c *Choice[T]) ID() bloom.ID { return c.id }
 
-// SetID sets the choice's ID, such as one of the program's for
-// [bloom.Focus] to focus, in place of the one [NewChoice] made.
+// SetID sets the choice's ID, in place of the one [NewChoice] made. Use
+// it to give the choice an ID the program knows, for example to focus it
+// with [bloom.Focus].
 func (c *Choice[T]) SetID(id bloom.ID) *Choice[T] { c.id = id; return c }
 
-// SetOptions replaces the options, keeping the value chosen where one of
-// them has it, or none where none was chosen, and choosing the first that
-// can be chosen otherwise, or none for a required choice.
+// SetOptions replaces the options. A value chosen by the user or the program
+// stays chosen if one of the new options has it, and a choice they left with
+// none chosen still has none. Otherwise, the first option that can be chosen
+// is chosen, or none for a required choice.
 func (c *Choice[T]) SetOptions(opts ...Option[T]) *Choice[T] {
 	v, ok := c.Value()
 	auto := c.auto
@@ -136,8 +139,8 @@ func (c *Choice[T]) SetOptions(opts ...Option[T]) *Choice[T] {
 	return c
 }
 
-// chooseFirst chooses the first option that can be chosen, as no one has
-// chosen one, unless the choice is required, which starts with none.
+// chooseFirst puts the choice in its default state: the first option that
+// can be chosen is chosen, or none if the choice is required.
 func (c *Choice[T]) chooseFirst() {
 	c.endSlide()
 	c.chosen, c.auto = -1, true
@@ -146,10 +149,10 @@ func (c *Choice[T]) chooseFirst() {
 	}
 }
 
-// Required has the choice start with no option chosen, rather than the
-// first, so the user has to choose one, and makes it invalid until they
-// do, with [ErrRequired], such as for a form that won't go on without an
-// answer. An option already chosen, with [Choice.SetValue] or by the user,
+// Required makes the choice start with no option chosen, rather than the
+// first, so that the user has to choose one. Until they do, [Choice.Err]
+// returns [ErrRequired]. Use it for a form that needs an answer, for
+// example. An option already chosen, by the user or with [Choice.SetValue],
 // stays chosen.
 func (c *Choice[T]) Required(required bool) *Choice[T] {
 	c.required = required
@@ -162,8 +165,8 @@ func (c *Choice[T]) Required(required bool) *Choice[T] {
 // IsRequired reports whether the user has to choose an option.
 func (c *Choice[T]) IsRequired() bool { return c.required }
 
-// Err returns the choice's error, [ErrRequired] while it's required with
-// no option chosen, whether it shows yet or not.
+// Err returns [ErrRequired] while the choice is required and no option is
+// chosen, whether or not the error shows yet. Otherwise it returns nil.
 func (c *Choice[T]) Err() error {
 	if c.required && c.chosen < 0 {
 		return ErrRequired
@@ -171,9 +174,9 @@ func (c *Choice[T]) Err() error {
 	return nil
 }
 
-// Check returns the choice's error, if any, and shows it under the
-// options from now on, while there is one, such as when a form is
-// submitted.
+// Check returns the choice's error, if it has one. From then on, the choice
+// shows its error under the options whenever it has one. Call it when a form
+// is submitted, for example.
 func (c *Choice[T]) Check() error {
 	c.shown = true
 	return c.Err()
@@ -185,26 +188,28 @@ func (c *Choice[T]) ShowsErr() bool { return c.shown && c.Err() != nil }
 // Options returns the options.
 func (c *Choice[T]) Options() []Option[T] { return c.opts }
 
-// Across lays the options out across, side by side, rather than down, one
-// under another. [Segments] are always across.
+// Across sets whether the options are laid out side by side, rather than one
+// under another. [Segments] and [Cycle] are always laid out across.
 func (c *Choice[T]) Across(across bool) *Choice[T] { c.across = across; return c }
 
-// Look sets how the options are laid out: [Radios] unless it's set.
+// Look sets how the options are laid out. The default is [Radios].
 func (c *Choice[T]) Look(l ChoiceLook) *Choice[T] { c.look = l; return c.restyle() }
 
-// Tone sets the tone of the option chosen: [style.Primary] unless it's set.
+// Tone sets the tone of the chosen option. The default is [style.Primary].
 func (c *Choice[T]) Tone(t style.Tone) *Choice[T] { c.tone = t; return c.restyle() }
 
 func (c *Choice[T]) restyle() *Choice[T] { c.styles.Reset(); return c }
 
-// Styles sets how the choice looks, whatever the theme, in place of those of
-// its [Choice.Look] and [Choice.Tone].
+// Styles sets how the choice looks, whatever the theme. It replaces the
+// styles of its [Choice.Look] and [Choice.Tone].
 func (c *Choice[T]) Styles(s ChoiceStyles) *Choice[T] { c.styles.Set(s); return c }
 
-// StylesFunc sets fn to give the styles each time the choice is drawn, for the
-// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
-// those of its [Choice.Look] and [Choice.Tone]. It runs each time, so styles
-// that are slow to make are best kept until what they're made from changes.
+// StylesFunc sets fn to return the choice's styles, in place of those of its
+// [Choice.Look] and [Choice.Tone]. The scope passed to fn is for the theme
+// and the layer the choice is drawn on (see [bloom.Context.Theme]).
+//
+// fn runs each time the choice is drawn. If the styles are slow to make,
+// keep them until what they're made from changes.
 func (c *Choice[T]) StylesFunc(fn func(sc style.Scope) ChoiceStyles) *Choice[T] {
 	c.styles.Func(fn)
 	return c
@@ -215,14 +220,14 @@ func (c *Choice[T]) st() ChoiceStyles { return c.styles.Get() }
 // KeyMap sets the keys the choice handles while it has focus.
 func (c *Choice[T]) KeyMap(km ChoiceKeyMap) *Choice[T] { c.keys.Set(km); return c }
 
-// Rebind has the choice take its keys from lk, such as the user's keymap,
-// by the IDs of its [ChoiceKeyMap].
+// Rebind makes the choice look up the keys of its [ChoiceKeyMap] by ID in
+// lk, for example in the user's keymap.
 func (c *Choice[T]) Rebind(lk key.Lookup) *Choice[T] { c.keys.Use(lk); return c }
 
 func (c *Choice[T]) km() *ChoiceKeyMap { return c.keys.Get() }
 
-// Disabled stops the choice from being changed or taking focus, and dims
-// it. For one option, see [Option.Disabled].
+// Disabled stops the choice from being changed or taking focus, and dims it.
+// To disable one option, use [Option.Disabled].
 func (c *Choice[T]) Disabled(disabled bool) *Choice[T] {
 	c.disabled = disabled
 	if disabled {
@@ -242,13 +247,14 @@ func (c *Choice[T]) OnChange(fn func(ChoiceMsg[T]) tea.Cmd) *Choice[T] {
 	return c
 }
 
-// FocusFrom has the choice take focus from f, the model's focus: it's focused
-// while f has its ID, and its node can be focused, so tab and a click focus
-// it, with [bloom.WithFocus]. Without it, the choice keeps its own, which
-// only [Choice.Focus] and [Choice.Blur] move. Keeping its own, it's drawn
-// focused only while the focus reaches it too: while the nearest node around
-// it that can take the focus has it, if there's one (see
-// [bloom.Context.Focus]).
+// FocusFrom makes the choice take its focus from f, the model's focus. The
+// choice is then focused while f has its ID, and with [bloom.WithFocus], tab
+// and a click can focus it.
+//
+// Without FocusFrom, the choice keeps its own focus, which only
+// [Choice.Focus] and [Choice.Blur] change. If a node around the choice can
+// take the model's focus, the choice is then drawn focused only while the
+// nearest such node has that focus (see [bloom.Context.Focus]).
 func (c *Choice[T]) FocusFrom(f *bloom.Focus) *Choice[T] { c.focus = f; return c }
 
 // Focus focuses the choice, unless it's disabled.
@@ -282,10 +288,10 @@ func (c *Choice[T]) Focused() bool {
 	return c.focused
 }
 
-// Index returns the index of the option chosen, or -1 for none.
+// Index returns the index of the chosen option, or -1 if none is chosen.
 func (c *Choice[T]) Index() int { return c.chosen }
 
-// Value returns the value of the option chosen, and whether one is.
+// Value returns the value of the chosen option, and whether one is chosen.
 func (c *Choice[T]) Value() (T, bool) {
 	if c.chosen < 0 {
 		var zero T
@@ -294,9 +300,9 @@ func (c *Choice[T]) Value() (T, bool) {
 	return c.opts[c.chosen].Value, true
 }
 
-// SetValue chooses the first option of value v, whether or not it can be
-// chosen by the user, reporting whether there is one. It doesn't run
-// [Choice.OnChange], or slide the thumb of segments.
+// SetValue chooses the first option with value v, even one the user can't
+// choose. It reports whether there is such an option. It doesn't run
+// [Choice.OnChange] or slide the thumb of segments.
 func (c *Choice[T]) SetValue(v T) bool {
 	for i, o := range c.opts {
 		if o.Value == v {
@@ -307,7 +313,8 @@ func (c *Choice[T]) SetValue(v T) bool {
 	return false
 }
 
-// Select chooses option i, as [Choice.SetValue] does, or none for -1.
+// Select chooses option i as [Choice.SetValue] does, or no option if i is
+// -1. It does nothing if i is out of range.
 func (c *Choice[T]) Select(i int) *Choice[T] {
 	if i < -1 || i >= len(c.opts) {
 		return c
@@ -317,12 +324,12 @@ func (c *Choice[T]) Select(i int) *Choice[T] {
 	return c
 }
 
-// Clear chooses no option, such as for a question that must be answered,
-// until the user chooses one.
+// Clear leaves no option chosen until the user chooses one, for example for
+// a question that must be answered.
 func (c *Choice[T]) Clear() *Choice[T] { return c.Select(-1) }
 
-// step returns the first option after from, going by dir, that can be
-// chosen, or -1 for none.
+// step returns the first option that can be chosen after from, moving by
+// dir, or -1 if there is none.
 func (c *Choice[T]) step(from, dir int) int {
 	for i := from + dir; i >= 0 && i < len(c.opts); i += dir {
 		if !c.opts[i].Disabled {
@@ -332,8 +339,8 @@ func (c *Choice[T]) step(from, dir int) int {
 	return -1
 }
 
-// choose chooses option i for the user, sliding the thumb to it, and
-// sending what changed, unless it can't be chosen, which shows why.
+// choose chooses option i for the user. It slides the thumb to the option
+// and sends the change. If the option can't be chosen, it shows why instead.
 func (c *Choice[T]) choose(i int) tea.Cmd {
 	if c.disabled || i < 0 || i >= len(c.opts) {
 		return nil
@@ -341,7 +348,8 @@ func (c *Choice[T]) choose(i int) tea.Cmd {
 	if c.opts[i].Disabled {
 		return c.pin(i)
 	}
-	// Why another can't be chosen is answered.
+	// The user chose an option that can be chosen, so stop showing why
+	// another one can't be.
 	c.pinned = -1
 	if i == c.chosen {
 		return nil
@@ -355,9 +363,9 @@ func (c *Choice[T]) choose(i int) tea.Cmd {
 	return tea.Batch(slide, func() tea.Msg { return msg })
 }
 
-// move chooses the next option that can be chosen going by dir, or leaves
-// the key to the nodes around the choice where there's none. [Cycle] goes
-// round, from the last to the first.
+// move chooses the next option that can be chosen, moving by dir. If there
+// is none, it leaves the key to the nodes around the choice. [Cycle] wraps
+// around from the last option to the first.
 func (c *Choice[T]) move(dir int) tea.Cmd {
 	from := c.chosen
 	if from < 0 {
@@ -373,8 +381,8 @@ func (c *Choice[T]) move(dir int) tea.Cmd {
 	return c.choose(i)
 }
 
-// endOf is where to step from by dir to reach the first option from the
-// end it starts at: before the first for 1, past the last for -1.
+// endOf returns the index to step from by dir to reach every option: before
+// the first for 1, or past the last for -1.
 func (c *Choice[T]) endOf(dir int) int {
 	if dir < 0 {
 		return len(c.opts)
@@ -382,13 +390,14 @@ func (c *Choice[T]) endOf(dir int) int {
 	return -1
 }
 
-// end chooses the first option that can be chosen, from the start for dir
-// 1, or from the end for -1.
+// end chooses the first option that can be chosen, counting from the start
+// for dir 1, or from the end for dir -1.
 func (c *Choice[T]) end(dir int) tea.Cmd {
 	return c.choose(c.step(c.endOf(dir), dir))
 }
 
-// pin shows why option i can't be chosen, for a while.
+// pin shows why option i can't be chosen, for a while. It shows nothing if
+// the option has no Why.
 func (c *Choice[T]) pin(i int) tea.Cmd {
 	c.pinned = -1
 	if c.opts[i].Why == "" {
@@ -398,13 +407,14 @@ func (c *Choice[T]) pin(i int) tea.Cmd {
 	return redraw.After(redraw.TipFor)
 }
 
-// pinnedAt reports whether why option i can't be chosen shows now.
+// pinnedAt reports whether the reason option i can't be chosen shows now.
 func (c *Choice[T]) pinnedAt(i int) bool { return c.pinned == i && c.now().Before(c.pinTo) }
 
-// HandleKey handles the keys of the choice's [ChoiceKeyMap] and its options'
-// while it has focus, as [key.Run] does, leaving the rest, such as an arrow
-// past the last option, to the owner. It's for a program that routes keys
-// itself rather than with [bloom.Root.Update].
+// HandleKey handles the keys of the choice's [ChoiceKeyMap] and of its
+// options while it has focus, as [key.Run] does. It reports whether it used
+// k, so that the owner can handle the keys it didn't use, for example an
+// arrow past the last option. It's for a program that routes keys itself
+// rather than with [bloom.Root.Update].
 func (c *Choice[T]) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !c.Focused() {
 		return nil, false
@@ -413,10 +423,11 @@ func (c *Choice[T]) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return key.Run(k, c.handlers(&st)...)
 }
 
-// Update handles the choice's own messages, reporting whether it used msg:
-// the frames of the thumb of segments as it slides. Pass it every message:
-// it leaves key presses, which reach the choice's node with
-// [bloom.Root.Update], or [Choice.HandleKey].
+// Update handles the frames of the thumb of segments as it slides, and
+// reports whether it used msg. Pass it every message.
+//
+// Update ignores key presses. They reach the choice's node with
+// [bloom.Root.Update], or through [Choice.HandleKey].
 func (c *Choice[T]) Update(msg tea.Msg) (tea.Cmd, bool) {
 	if !c.frames.Animating() {
 		return nil, false
@@ -429,13 +440,14 @@ func (c *Choice[T]) Update(msg tea.Msg) (tea.Cmd, bool) {
 	return cmd, cmd != nil
 }
 
-// handlers are the choice's bindings, for while it has focus: its
-// KeyMap's, and its options' keys.
+// handlers returns the choice's key handlers, for while it has focus: those
+// of its KeyMap, then those of its options' keys.
 func (c *Choice[T]) handlers(st *ChoiceStyles) []key.Handler {
 	km := c.km()
-	// An option's key, such as "l" for "Logs", chooses it, as the letter
-	// underlined in its label says, so the keys that move give it up.
-	// Keys are compared as key.Conflicts does, with single spaces.
+	// An option's key, for example "l" for "Logs", chooses that option, as
+	// the underlined letter in its label tells the user. It's therefore
+	// removed from the keys that move. Keys are compared as key.Conflicts
+	// compares them, with single spaces.
 	norm := func(k string) string { return strings.Join(strings.Fields(k), " ") }
 	taken := make(map[string]bool, len(c.opts))
 	for _, o := range c.opts {
@@ -448,8 +460,9 @@ func (c *Choice[T]) handlers(st *ChoiceStyles) []key.Handler {
 		return b
 	}
 	up, down, left, right := free(km.Up), free(km.Down), free(km.Left), free(km.Right)
-	// Help shows the arrows the choice is laid out by. The others work as
-	// well, but for [Cycle], which leaves them to the nodes around it.
+	// Help shows only the arrows that match the layout. The other arrows
+	// still work, except in [Cycle], which leaves them to the nodes
+	// around it.
 	if c.isAcross(st) {
 		up.Hidden, down.Hidden = true, true
 	} else {
@@ -471,8 +484,8 @@ func (c *Choice[T]) handlers(st *ChoiceStyles) []key.Handler {
 		if o.Key == "" {
 			continue
 		}
-		// It shows on the option, so short help doesn't repeat it. Its ID is
-		// the option's, for help to run it by.
+		// The option shows the key, so short help doesn't repeat it. The
+		// binding's ID is the option's, so that help can run it by ID.
 		b := key.New(string(c.id.Sub(i)), o.Label, o.Key).WithSecondary()
 		hs = append(hs, key.Do(b, func() tea.Cmd { return c.choose(i) }))
 	}
@@ -484,9 +497,9 @@ func (c *Choice[T]) isAcross(st *ChoiceStyles) bool {
 	return c.across || st.Look == Segments || st.Look == Cycle
 }
 
-// startSlide starts the thumb of segments sliding to option to, from where
-// it is now, unless the styles say it moves at once. It returns the
-// command for its frames.
+// startSlide starts the thumb of segments sliding from where it is now to
+// option to. If the styles say the thumb moves at once, it doesn't slide. It
+// returns the command for the slide's frames.
 func (c *Choice[T]) startSlide(to int) tea.Cmd {
 	st := c.st()
 	if st.Look != Segments || !st.Slide.Enabled() || c.chosen < 0 || to == c.chosen {
@@ -497,20 +510,21 @@ func (c *Choice[T]) startSlide(to int) tea.Cmd {
 	c.slideAt, c.slideFor = c.now(), st.Slide
 	cmd := c.frames.Start()
 	if !c.frames.Animating() {
-		// Motion went off since the styles were made: no frames come.
+		// Motion was turned off after the styles were made, so no frames
+		// will come.
 		c.endSlide()
 	}
 	return cmd
 }
 
-// endSlide puts the thumb where it's going.
+// endSlide puts the thumb at the end of its slide.
 func (c *Choice[T]) endSlide() {
 	c.slideFor = style.Transition{}
 	c.frames.Stop()
 }
 
-// slid is how far the thumb has slid, eased, from 0 to 1, where it's at
-// rest.
+// slid returns how far the thumb has slid, eased, from 0 to 1. It's 1 while
+// the thumb is at rest.
 func (c *Choice[T]) slid() float64 {
 	d := c.slideFor.Duration
 	if d <= 0 {
@@ -529,8 +543,9 @@ func (c *Choice[T]) slid() float64 {
 	return t
 }
 
-// segments returns where each segment's cells start, after the bar's open
-// end, and how wide each is.
+// segments returns the first cell of each segment, counted from the start of
+// the bar, and the width of each. The first segment starts after the bar's
+// Open end.
 func (c *Choice[T]) segments(st *ChoiceStyles) (xs, ws []int) {
 	xs, ws = make([]int, len(c.opts)), make([]int, len(c.opts))
 	x := ansi.StringWidth(st.Open)
@@ -545,9 +560,10 @@ func (c *Choice[T]) segments(st *ChoiceStyles) (xs, ws []int) {
 	return xs, ws
 }
 
-// thumb returns where the thumb of segments is now, in cells from the
-// bar's start, and how wide it is, and whether it shows: on the option
-// chosen, or on its way there.
+// thumb returns the first cell of the thumb of segments now, counted from
+// the start of the bar, and its width. The thumb is on the chosen option or
+// on its way there. ok is false if no option is chosen, because the thumb
+// then doesn't show.
 func (c *Choice[T]) thumb(st *ChoiceStyles) (x, w float64, ok bool) {
 	if c.chosen < 0 {
 		return 0, 0, false

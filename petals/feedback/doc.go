@@ -2,15 +2,18 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package feedback holds the petals that say how things stand: a
-// [Spinner], for something working, a [Progress] bar, for how far along it
-// is, a [Checklist], for steps that run in the open, and [Status], for
-// whether an action can run.
+// Package feedback holds petals that show the state of work and of actions.
+// They are:
+//
+//   - [Spinner] shows that something is working.
+//   - [Progress] shows how much of something is done.
+//   - [Checklist] shows a list of steps as they run.
+//   - [Status] marks whether an action can run.
 //
 // # Spinners
 //
-// A [Spinner] is a small animated glyph, with a label, if it has one, and
-// the time spent, if it shows it. It finishes with a mark of how it went:
+// A [Spinner] is a small animated glyph with an optional label and the time
+// spent. When the work ends, a mark of how it went replaces the glyph:
 //
 //	⠹ Building bloom 12s
 //	✓ Built bloom 14s
@@ -25,48 +28,63 @@
 //	// once the work is done:
 //	m.build.Finish(feedback.Succeeded)
 //
-// How it moves is a [Spin], its frames. The package has spins of one cell,
-// [Dots], [Braille], [Line], [Arc], [Bounce], [Pulse], [Clock] and [Grow],
-// and of more, [Meter], [Points] and [Orbit], and makes spins of any width:
-// [Scanner], a light that sweeps along a track, its trail fading; [Wave],
-// bars that rise and fall like a level meter; and [Scramble], braille that
-// changes at random, or [ScrambleOf], glyphs of one's own that do. [NewSpin]
-// makes one of frames of one's own. Each cell of a frame is lit from 0 to
-// 1, so trails fade and pulses swell, in color, or in steps of bold, plain
-// and dim where colors can't be mixed.
+// The frames of a spinner's animation are a [Spin]. The package has these:
 //
-// [Spinner.Spin] sets it, and [Spinner.Tone] colors it in one tone, or along
-// a gradient of several that flows across it. Its label can shimmer, a band
-// of light sweeping across it ([Spinner.Shimmer]), or be followed by dots
-// that count up ([Spinner.Ellipsis]). [Spinner.Reverse] runs it all
-// backwards: the spin, the gradient's flow and the shimmer. Its time can
-// turn to the warning tone once it's slow ([Spinner.SlowAfter]), and
-// [Spinner.Delay] keeps it hidden for work that's done before it would be
-// worth showing. [Spinner.Entrance] has it come in a cell and a
-// character at a time, at random, as if tuned in. For anything else, give
-// [Spinner.Styles] or [Spinner.StylesFunc] a [SpinnerStyles], from
-// [SpinnerStylesFor] a spin and its tones.
+//   - One cell wide: [Dots], [Braille], [Line], [Arc], [Bounce], [Pulse],
+//     [Clock] and [Grow].
+//   - Several cells wide: [Meter], [Points] and [Orbit].
+//   - Any width: [Scanner], [Wave], [Scramble] and [ScrambleOf].
 //
-// A spinner is drawn again only as what it draws changes, such as with each
-// frame of its spin, and not at all while it isn't laid out, such as in a
-// tab that isn't shown, until it shows again. The spinners in a program
-// share their beats, as they're passed each other's, so a page of them, such
-// as a step of a build each, is drawn together, at most 20 times a second,
-// rather than once for each. A [Metronome] given to some of them sets how
-// often they're drawn, apart from the rest:
+// [Scanner] is a light that sweeps along a track with a fading trail. [Wave]
+// is a row of bars that rise and fall like a level meter. [Scramble] is
+// braille that changes at random, and [ScrambleOf] does the same with your
+// own glyphs. [NewSpin] makes a spin from your own frames.
+//
+// Each cell of a frame is lit from 0 to 1, which lets a trail fade or a
+// pulse swell. Where colors can't be mixed, the light changes in steps of
+// bold, plain and dim.
+//
+// These options change how a spinner looks and moves:
+//
+//   - [Spinner.Spin] sets the spin.
+//   - [Spinner.Tone] colors the spin in one tone, or with a gradient of
+//     several that flows across it.
+//   - [Spinner.Shimmer] sweeps a band of light across the label.
+//   - [Spinner.Ellipsis] adds dots after the label that count up.
+//   - [Spinner.Reverse] runs the spin, the gradient's flow and the
+//     shimmer backwards.
+//   - [Spinner.SlowAfter] draws the time in the warning tone once the work
+//     is slow.
+//   - [Spinner.Delay] keeps the spinner hidden at first, so it doesn't show
+//     for work that's done quickly.
+//   - [Spinner.Entrance] fills the spinner in one cell and one character at
+//     a time, in random order.
+//
+// For anything else, give [Spinner.Styles] or [Spinner.StylesFunc] a
+// [SpinnerStyles], starting from [SpinnerStylesFor] a spin and its tones.
+//
+// A spinner is drawn again only when what it draws changes, for example with
+// each frame of its spin. While it isn't laid out, for example in a hidden
+// tab, it isn't drawn again until it shows.
+//
+// The spinners in a program share their beats, because each is passed the
+// others' messages. A page of them, such as one for each step of a build,
+// is therefore drawn together, at most 20 times a second, rather than once
+// for each. To draw some of them at a different rate from the rest, give
+// them a [Metronome]:
 //
 //	slow := feedback.NewMetronome().FPS(10)
 //	s := feedback.NewSpinner("Indexing").Metronome(slow)
 //
-// With motion reduced, the spin stands still as "…", breathing in and out
-// where colors can be mixed, and with motion off, it's still. The time
+// With motion reduced or off, the spin is replaced by a still "…". With
+// motion reduced, it also fades in and out, if colors can be mixed. The time
 // spent still counts up.
 //
 // # Progress bars
 //
-// A [Progress] bar is how far along something is: a bar, filled as much as
-// is done, with readouts after it, the percent, the count, the rate, and
-// the time spent and left ([Readout]):
+// A [Progress] bar shows how much of something is done. Readouts after it
+// can show the percent, the count, the rate, and the time spent and left
+// (see [Readout]):
 //
 //	Downloading ████████▋░░░░░  62% 18 MB/s eta 7s
 //
@@ -82,47 +100,59 @@
 //		return m, cmd
 //	}
 //
-// It has no label of its own: put one beside it, so a label can be styled,
-// truncated, or lined up in a column with others, as you like:
+// It has no label of its own. Put one beside it, so you can style it,
+// truncate it, or line it up in a column with others:
 //
 //	bloom.Row(bloom.Fixed(12, bloom.Text("Downloading").Truncate()), bloom.Fill(m.dl)).Gap(1)
 //
-// Its values are fractions, from 0 to 1, until [Progress.Total] sets how
-// much there is. [Progress.To] and [Progress.Add] spring the fill to the
-// new value, and [Progress.Set] jumps there. Its edge moves in eighths of
-// a cell. The rate is a moving average of the last few seconds, which
-// fades once the work stalls, and the time left is worked out from it.
+// Its values are fractions from 0 to 1, until [Progress.Total] sets how much
+// there is to do. [Progress.To] and [Progress.Add] spring the fill to the
+// new value, and [Progress.Set] jumps there. The end of the fill moves in
+// eighths of a cell. The rate is a moving average of the last few seconds,
+// and fades once the work stalls. The time left is computed from the rate.
 //
-// [Progress.Bar] is what it's drawn of: [BlockBar], [LineBar], a thin gauge,
-// or [SegmentBar], a segment for each step. [Progress.Tone] colors it in one
-// tone, or along a gradient of several, which spans what's done, or with
-// [Progress.Across] the whole bar, so more of it shows as the bar fills.
-// [Progress.Thresholds] colors it, and its percent, by how much is done, such
-// as a disk turning to the warning tone once it's 70% full. For anything
-// else, give [Progress.Styles] or [Progress.StylesFunc] a [ProgressStyles],
-// from [ProgressStylesFor] a bar and its tones, whose [ProgressStyles.Color]
-// colors each cell, a [ColorFunc] of how much is done and where the cell is.
-// Where colors blend, a block bar draws its fill in half cells,
-// each of two colors, so a gradient is smooth, and its track as a fill of
-// the track's color ([ProgressStyles.TrackFill]). With 16 colors or none,
-// it's drawn of whole cells and the track's glyph.
-// [Progress.Inside] draws the percent over the bar's middle.
+// These options change how a bar looks:
 //
-// While its total isn't known, a band of light sweeps across the bar, to
-// say it's working. [Progress.Glint] passes a band of light over the
-// fill of a bar whose total is known, while the work moves on. Bars share
-// the beats of the spinners in the program, on a [Metronome], and ask for
-// them only while what they draw moves with time: as they sweep or glint,
-// or show a time or a rate. With motion reduced or off, the fill jumps to
-// each value, there's no glint, and the sweep stands still in the middle,
-// breathing while motion is reduced.
+//   - [Progress.Bar] sets its glyphs: [BlockBar], the thin [LineBar], or
+//     [SegmentBar], which has a segment for each step.
+//   - [Progress.Tone] colors the fill in one tone, or with a gradient of
+//     several that spans the fill.
+//   - [Progress.Across] makes that gradient span the whole bar instead, so
+//     more of it shows as the bar fills.
+//   - [Progress.Thresholds] colors the bar and its percent by how much is
+//     done. For example, a disk can turn to the warning tone once it's
+//     70% full.
+//   - [Progress.Inside] draws the percent over the middle of the bar.
+//
+// For anything else, give [Progress.Styles] or [Progress.StylesFunc] a
+// [ProgressStyles], starting from [ProgressStylesFor] a bar and its tones.
+// Its [ProgressStyles.Color] is a [ColorFunc], which colors each cell by how
+// much is done and where the cell is.
+//
+// Where colors can be mixed, a block bar draws a gradient with two colors in
+// each cell, so it's smooth. Its track is a fill of the track's color (see
+// [ProgressStyles.TrackFill]). With 16 colors or none, the bar uses one
+// color for each cell, and the track is drawn with its glyph.
+//
+// While its total isn't known, a band of light sweeps across the bar to show
+// that it's working. If the total is known, [Progress.Glint] can pass a band
+// of light over the fill until everything is done.
+//
+// Bars share beats with the spinners in the program, on a [Metronome]. They
+// ask for beats only while something they draw moves with time: a sweep, a
+// glint, a time or a rate.
+//
+// With motion reduced or off, the fill jumps to each value, there's no
+// glint, and the sweep stands still in the middle. With motion reduced, the
+// sweep also fades in and out.
 //
 // # Checklists
 //
-// A [Checklist] is steps that run in the open: each shows where it stands,
-// how long it took, and what it printed. Steps can have sub-steps, and a
-// step with them stands as they do. The first step that fails stops it
-// there: the steps yet to run are skipped, and what's done stays done.
+// A [Checklist] shows a list of steps as they run. Each step shows its
+// state, how long it took, and what it printed. Steps can have sub-steps,
+// and the state of a step with sub-steps comes from theirs. The first step
+// that fails stops the checklist: the steps that haven't started are
+// skipped, and finished steps stay as they are.
 //
 //	╭─ CI ──────────────────── running ─╮
 //	│ ✓ Checkout                   0.6s │
@@ -149,35 +179,43 @@
 //		return m, cmd
 //	}
 //
-// The program runs the steps, and says how each goes. [Checklist.Next] is
-// the next step yet to run, for running them one after another, until one
-// fails. A step can finish with a warning, !, which doesn't stop it. A
-// step that's running shows the last line it printed, one that warned, what
-// it warned of, and one that failed, its last lines and why it failed. A
-// click on a step shows what it printed, in a viewport scrolled to its end,
-// following it as it prints, or hides it; on a step with sub-steps, it
-// shows or hides them, which a step that's done folds away.
+// The program runs the steps and reports how each one goes. To run them one
+// after another until one fails, use [Checklist.Next], which returns the
+// next step to run. A step can also finish with a warning, !, which doesn't
+// stop the checklist.
 //
-// What a step prints is kept in a [bloom.Buffer], all of it, which
-// [Checklist.Output] returns. It's an [io.Writer], which takes a line in
-// parts, and starts a line over at a carriage return, as a terminal shows a
-// progress meter, so what a command writes can be written to it as it comes,
-// in Update. The program can show it elsewhere too, such as in a viewport of
-// its own, or have [Checklist.Detail] show something else under a step in
-// place of it, such as a log viewer with a search.
+// A running step shows the last line it printed. A step that warned shows
+// its warning. A failed step shows its last lines and why it failed. A click
+// on a step shows or hides everything it printed, in a viewport that starts
+// at the end and follows new output. A click on a step with sub-steps shows
+// or hides them. They're hidden once the step is done.
 //
-// [Checklist.Look] lays it out as a [ChecklistLook]: [ChecklistPlain],
-// its sub-steps indented, [ChecklistTree], joined to their step with lines,
-// or [ChecklistBoxed], in a box with the title and where it stands on its
-// border, showing more of what a running step prints. Running steps are
-// spinners, which turn together, and share their beats with the program's
-// other spinners.
+// Everything a step prints is kept in a [bloom.Buffer], which
+// [Checklist.Output] returns. The buffer is an [io.Writer], so in Update you
+// can write a command's output to it as it arrives. It accepts a line in
+// parts, and starts a line over at a carriage return, as a terminal does for
+// a progress meter.
+//
+// The program can also show the buffer elsewhere, for example in a viewport
+// of its own. [Checklist.Detail] replaces the viewport under a step with
+// something else, for example a log viewer with a search.
+//
+// [Checklist.Look] sets the layout, a [ChecklistLook]:
+//
+//   - [ChecklistPlain] indents sub-steps under their step.
+//   - [ChecklistTree] joins sub-steps to their step with lines.
+//   - [ChecklistBoxed] draws a box with the title and the state of the
+//     whole checklist on its border. It also shows more of what a running
+//     step prints.
+//
+// Running steps are marked with spinners. They turn together, and share
+// their beats with the program's other spinners.
 //
 // # Status
 //
-// [Status] is one vocabulary for whether an action can run, marked the
-// same way wherever the action shows, in a footer, help, a menu, a button
-// or a command palette, so users learn the marks once:
+// [Status] says whether an action can run. It's marked in the same way
+// wherever the action shows: in a footer, help, a menu, a button or a
+// command palette. Users then learn the marks only once:
 //
 //	allowed      d delete
 //	unknown      d? delete     not checked yet, so it can still be tried
@@ -186,9 +224,10 @@
 //	read-only  ◇ d delete      the app's read-only mode blocks it
 //	pending    ⧗ d delete      runs once something else, such as an approval
 //
-// Denied, unavailable and read-only are dimmed, and read-only and pending
-// are marked in the info tone, since neither is a problem with what the
-// user may do. Color is never the only sign: each has its mark.
+// Denied, unavailable and read-only actions are dimmed. The marks for
+// read-only and pending are in the info tone, because neither is a problem
+// with what the user may do. Every status except allowed has its own mark,
+// so none depends on color alone.
 //
 //	st := feedback.DefaultStyles(theme.On(style.Surface))
 //
@@ -199,40 +238,42 @@
 //
 // # Why it can't run
 //
-// Every marked hint and item has a tooltip saying why it can't run, or may
-// not: the app's own reason, or else what its status means, as [Tip] says.
-// An action that doesn't run (see [Status.Runs]) still answers its key and
-// its click, by saying why and sending nothing, rather than doing nothing.
+// Every marked hint and item has a tooltip that says why the action can't
+// run, or may not. It's the app's own reason, or else what the status
+// means (see [Tip]). An action that doesn't run (see [Status.Runs]) should
+// still respond to its key and its click, by saying why rather than by
+// doing nothing.
 //
 // # Where it shows
 //
-//   - In a footer or help: [Styles.Hint], a key and its label, marked.
-//   - In a menu or palette: [Styles.Item], or [Styles.Marked] for text to
-//     place yourself.
-//   - On a button: its [Mark.Prefix] before its label, in the button's own
-//     style, and [Styles.State] for its [style.Scope.Tone], which dims it
-//     where its status does.
+//   - In a footer or help, use [Styles.Hint] for a marked key and label.
+//   - In a menu or palette, use [Styles.Item], or [Styles.Marked] for text
+//     that you place yourself.
+//   - On a button, put [Mark.Prefix] before the label, in the button's own
+//     style. Pass [Styles.State] to [style.Scope.Tone], which dims the
+//     button if its status is dimmed.
 //
 // # Styles
 //
-// [Styles] has a [Mark] for each status, made of the three ways a status
-// shows: a prefix mark before it, a suffix after its key, as unknown's "?",
-// and dimming. [DefaultStyles] draws keys bold, as a footer does, and
-// [StylesFor] with the app's own [key.Kbd], such as keycaps.
+// [Styles] has a [Mark] for each status. A mark combines up to three things:
+// a prefix before the action, a suffix after its key, such as the "?" of
+// unknown, and dimming. [DefaultStyles] draws keys in bold, as in a footer.
+// [StylesFor] draws them with the app's own [key.Kbd], such as keycaps.
 //
 // # Keys
 //
-// Only a [Checklist] takes keys, while it has focus ([ChecklistKeyMap]):
+// Of these petals, only a [Checklist] takes keys, while it has focus
+// (see [ChecklistKeyMap]):
 //
-//	checklist.up         ↑/k     the step before
-//	checklist.down       ↓/j     the step after
+//	checklist.up         ↑/k     the previous step
+//	checklist.down       ↓/j     the next step
 //	checklist.first      home    the first step
 //	checklist.last       end     the last step
-//	checklist.toggle     enter   show or hide what's under the step: its output, or its sub-steps (also space)
-//	checklist.open       →/l     show it, or move to its first sub-step
-//	checklist.close      ←/h     hide it, or move to the step it's under
-//	checklist.page-up    pgup    scroll what the step printed, expanded, up a page
-//	checklist.page-down  pgdown  scroll it down a page
+//	checklist.toggle     enter   show or hide the step's output or sub-steps (also space)
+//	checklist.open       →/l     show them, or move to the first sub-step
+//	checklist.close      ←/h     hide them, or move to the parent step
+//	checklist.page-up    pgup    scroll an expanded step's output up a page
+//	checklist.page-down  pgdown  scroll an expanded step's output down a page
 //
-// The other petals take no keys of their own, and have no keymap.
+// The other petals have no keymap.
 package feedback

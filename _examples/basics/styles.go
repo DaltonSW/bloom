@@ -10,9 +10,9 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles. render makes them, and passes them to the examples, so that
-// nothing is a package global.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme. render makes them and passes them to the
+// examples, so that no style is a package global.
 type styles struct {
 	border    lipgloss.Style // a rounded frame
 	padded    lipgloss.Style // the rounded frame, padded, around the paragraph
@@ -23,9 +23,9 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light. The frames are in the primary tone and the chips in the
-// secondary, and the headings are plain bold text, apart from both.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light. The frames are in the primary tone and the chips in the
+// secondary. The headings are plain bold text, to stand apart from both.
 func newStyles(t *style.Theme) styles {
 	border := t.Frame(style.Primary, style.Idle)
 	chip := t.Tone(style.Secondary, style.Solid, style.Idle).Padding(0, 1)
@@ -39,8 +39,8 @@ func newStyles(t *style.Theme) styles {
 	}
 }
 
-// card is text in a rounded frame.
+// card returns text in a rounded frame.
 func (st *styles) card(s string) bloom.Child { return bloom.Box(st.border, bloom.Text(s)) }
 
-// tag is text on a colored background.
+// tag returns text on a colored background.
 func (st *styles) tag(s string) bloom.Child { return bloom.Text(s).Style(st.chip) }

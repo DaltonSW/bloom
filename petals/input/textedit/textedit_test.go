@@ -15,8 +15,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// show draws the text with the cursor as | and the anchor as ^, when
-// something is selected.
+// show returns the text with | at the caret. If something is selected, ^
+// marks the anchor.
 func show(m *Model) string {
 	var out []rune
 	for i := range m.Len() {
@@ -86,8 +86,8 @@ func typed(m *Model, s string) {
 	}
 }
 
-// Empty text is one empty line, as a viewport shows it, before an edit as
-// after one.
+// TestEmptyIsALine checks that empty text is one empty line, both before any
+// edit and after one, because that's how a viewport shows it.
 func TestEmptyIsALine(t *testing.T) {
 	m := New().Multiline(true)
 	if n := m.Buffer().Len(); n != 1 {
@@ -256,9 +256,9 @@ func TestCut(t *testing.T) {
 	}
 }
 
-// What goes in is cleaned: escape sequences and control characters are
-// dropped, and a single-line model joins lines with spaces, turns tabs into
-// spaces, and drops line breaks at either end.
+// TestClean checks that text put in is cleaned. Escape sequences and control
+// characters are dropped. A single-line model also joins lines with spaces,
+// turns tabs into spaces, and drops line breaks at either end.
 func TestClean(t *testing.T) {
 	for _, tt := range []struct{ in, single, multi string }{
 		{"plain", "plain", "plain"},
@@ -292,7 +292,7 @@ func TestRestrict(t *testing.T) {
 	if len(m.undo) != steps {
 		t.Fatalf("typing let in nothing, so it must not add an undo step: %d steps, from %d", len(m.undo), steps)
 	}
-	// Nor does it replace a selection with nothing.
+	// A rejected letter also doesn't delete the selection.
 	m.SelectAll()
 	typed(m, "x")
 	if got, want := m.Value(), "12345"; got != want {
@@ -315,7 +315,7 @@ func TestAccept(t *testing.T) {
 	if got, want := m.Value(), "912.34"; got != want {
 		t.Fatalf("a fourth digit must be turned away: got %q", got)
 	}
-	// Deleting the point would leave "91234", which isn't accepted either.
+	// Deleting the point would leave "91234", which isn't accepted.
 	press(t, m, "end", "left", "left", "backspace")
 	if got, want := m.Value(), "912.34"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
@@ -324,16 +324,16 @@ func TestAccept(t *testing.T) {
 	if got, want := m.Value(), "12.34"; got != want {
 		t.Fatalf("undo: got %q, want %q", got, want)
 	}
-	// Deleting to the line's end with the point selected is turned away,
-	// rather than deleting from the caret instead.
+	// Ctrl+k deletes the selected point, which is rejected. It must not delete
+	// from the caret to the end of the line instead.
 	press(t, m, "home", "right", "right", "shift+right", "ctrl+k")
 	if got, want := m.Value(), "12.34"; got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
-// The default keys are on one node, so none may take the same key as
-// another without When.
+// TestHandlersDontConflict checks that no two default bindings take the same
+// key, unless they have a When. They're all on one node.
 func TestHandlersDontConflict(t *testing.T) {
 	for _, multi := range []bool{false, true} {
 		if cs := key.HandlerConflicts(New().Multiline(multi).Handlers(nil)...); len(cs) > 0 {
@@ -342,7 +342,8 @@ func TestHandlersDontConflict(t *testing.T) {
 	}
 }
 
-// The text is kept as it's given, a newline at its end included.
+// TestValueRoundTrips checks that the text is kept exactly as given,
+// including a newline at its end.
 func TestValueRoundTrips(t *testing.T) {
 	for _, s := range []string{"", "\n", "a\n", "a\n\n", "a\nb"} {
 		if got := New().Multiline(true).Reset(s).Value(); got != s {

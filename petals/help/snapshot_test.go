@@ -13,11 +13,11 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The frames are steep snapshots, stored in testdata. To rewrite them, run
+// the tests with UPDATE_SNAPSHOTS=true.
 
-// depths are the color depths the frames are drawn in: a true color theme
-// of its own, the terminal's 16 colors, and none.
+// depths returns the color depths that frames are drawn in: a true color
+// theme with its own colors, the terminal's 16 colors, and no color.
 func depths() map[string]style.Scope {
 	return map[string]style.Scope{
 		"truecolor": style.New(style.Derive(style.Colors{

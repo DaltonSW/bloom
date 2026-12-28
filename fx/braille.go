@@ -14,34 +14,41 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// Braille redraws everything as braille dots in grays, so what is beneath a
+// Braille redraws everything as gray braille dots, so what is beneath a
 // dialog reads as a texture rather than as text. It suits backdrops, where t
 // is the strength.
 //
 // Each glyph becomes a pattern made from it, so the dots change as what is
-// beneath them does. Lines and blocks keep their shape: box drawing becomes
-// dotted lines that still meet, half blocks and quadrants fill the matching
-// dots, and shades become dithers. Text keeps the outline of its words,
-// with ascenders and descenders, and braille is kept as it is.
+// beneath them does. Different glyphs keep different features:
+//
+//   - Box drawing becomes dotted lines that still meet.
+//   - Half blocks and quadrants fill the matching dots, and shades
+//     become dithers.
+//   - Text keeps the outline of its words, with ascenders and descenders.
+//   - Braille is kept as it is.
 //
 // Backgrounds become the terminal's. A cell whose background stood out from
-// it is filled with an even dither instead, denser the more it stood out,
-// with its glyph, if any, cut out of the fill. Blank cells on the terminal's
-// background stay blank, so the dots keep the shape of what was drawn.
+// the terminal's is filled with an even dither instead, which is denser the
+// more it stood out. The cell's glyph, if any, is cut out of the fill, or
+// drawn over it if the fill is the sparsest one. Blank cells on the
+// terminal's background stay blank, so the dots keep the shape of what
+// was drawn.
 //
 // The dots take the gray of their color, faded toward the gray of the
-// terminal's background by Amount; follow Braille with [Recolor] to tint them. As t
-// rises, colors fade to gray and cells turn to dots in a scattered order,
-// all of them by the time t reaches 0.85.
+// terminal's background by Amount. To tint them, follow Braille
+// with [Recolor].
+//
+// As t rises, colors fade to gray, and cells turn to dots in a scattered
+// order. All of them have turned by the time t reaches 0.85.
 type Braille struct {
 	// Amount is how far the dots' grays move toward the terminal's
-	// background, from 0 to 1; zero is 0.65.
+	// background, from 0 to 1. Zero means 0.65.
 	Amount float64
-	// Seed picks the order cells turn to dots in.
+	// Seed picks the order in which cells turn to dots.
 	Seed uint32
 }
 
-// brailleSpread is the strength by which every cell has turned to dots.
+// brailleSpread is the strength at which every cell has turned to dots.
 const brailleSpread = 0.85
 
 // Apply implements [Effect].
@@ -54,7 +61,7 @@ func (e Braille) Apply(s *canvas.Surface, t float64) {
 		amount = 0.65
 	}
 	// Dots fade toward the gray of the terminal's background, so they stay
-	// gray on a tinted one.
+	// gray even when that background is tinted.
 	f, env := min(amount*t, 1), s.Env.Bg
 	fade := s.Gray(env, 1)
 	ink := func(c color.Color) color.Color { return s.Mix(s.Gray(c, t), fade, f) }
@@ -73,7 +80,8 @@ func (e Braille) Apply(s *canvas.Surface, t float64) {
 			}
 
 			if t < 1 && hash(x, y, e.Seed)*brailleSpread >= t {
-				// Not turned yet: fading, keeping its glyph.
+				// This cell has not turned yet, so it fades but keeps
+				// its glyph.
 				c.Style.Attrs &^= uv.AttrReverse
 				c.Style.Fg = ink(fg)
 				if c.Style.Bg = bg; bg != nil {
@@ -119,7 +127,8 @@ func (e Braille) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// brailleCell returns the content of a cell with dots: a blank for none.
+// brailleCell returns the content of a cell that shows dots, or a space if
+// there are none.
 func brailleCell(dots uint8) string {
 	if dots == 0 {
 		return " "
@@ -127,9 +136,9 @@ func brailleCell(dots uint8) string {
 	return brailleGlyphs[dots]
 }
 
-// The dithers a background is filled with, by how far it stands out from
-// the terminal's: two, four, six, and all eight dots of a cell, laid out to
-// tile evenly across cells.
+// fills are the dithers a background is filled with, ordered by how far the
+// background stands out from the terminal's. They have two, four, six, and
+// all eight dots of a cell, laid out to tile evenly across cells.
 var fills = [...]uint8{
 	dot(0, 0) | dot(1, 2),
 	dot(0, 0) | dot(1, 1) | dot(0, 2) | dot(1, 3),
@@ -137,9 +146,9 @@ var fills = [...]uint8{
 	0xff,
 }
 
-// fillDots returns the dither for a cell with background bg over the
-// terminal's background env, or none when bg is close to it. How far it
-// stands out is the largest difference in a channel.
+// fillDots returns the dither for a cell with background bg, or 0 if bg is
+// close to env, the terminal's background. How far bg stands out is the
+// largest difference in any one channel.
 func fillDots(bg, env color.Color) uint8 {
 	r1, g1, b1, _ := bg.RGBA()
 	r2, g2, b2, _ := env.RGBA()
@@ -157,9 +166,9 @@ func fillDots(bg, env color.Color) uint8 {
 	return fills[3]
 }
 
-// overFill returns the dots of a glyph over a fill, and whether they take
-// the fill's color: a sparse fill is drawn with the glyph, and the glyph is
-// cut out of a denser one.
+// overFill returns the dots of a glyph over a fill, and whether they take the
+// fill's color. The sparsest fill is drawn together with the glyph, in the
+// glyph's color. A denser fill has the glyph cut out of it.
 func overFill(glyph, fill uint8) (dots uint8, filled bool) {
 	switch {
 	case fill == 0:
@@ -189,8 +198,9 @@ func dot(col, row int) uint8 {
 	return 1 << (row + 3*col)
 }
 
-// dots returns the bits of the dots in cols, 0 for the left column, 1 for
-// the right, and 2 for both, of rows from to to, inclusive.
+// dots returns the bits of the dots in cols, for the rows between from and
+// to, inclusive. cols is 0 for the left column, 1 for the right, and 2
+// for both.
 func dots(cols, from, to int) uint8 {
 	var d uint8
 	for row := from; row <= to; row++ {
@@ -204,8 +214,8 @@ func dots(cols, from, to int) uint8 {
 	return d
 }
 
-// braillePattern returns the pattern of dots for cell i of a glyph, wide
-// when it covers more than one: none for a blank.
+// braillePattern returns the pattern of dots for cell i of a glyph, or 0 for
+// a blank. wide is set if the glyph covers more than one cell.
 func braillePattern(content string, i int, wide bool) uint8 {
 	r, size := utf8.DecodeRuneInString(content)
 	switch {
@@ -223,8 +233,8 @@ func braillePattern(content string, i int, wide bool) uint8 {
 		return 0
 	}
 
-	// Anything else: a pattern picked by the glyph, as tall as a letter of
-	// its kind, or denser for a wide glyph.
+	// Anything else gets a pattern picked by hashing the glyph. The pattern
+	// is as tall as a letter of the glyph's kind, or denser for a wide glyph.
 	seed := uint32(i) //nolint:gosec // a small part index.
 	for j := range len(content) {
 		seed = seed*16777619 ^ uint32(content[j])
@@ -245,10 +255,14 @@ func pick(shapes []uint8, r rune, seed uint32) uint8 {
 	return shapes[int(hash(int(r), 0, seed)*float64(len(shapes)))]
 }
 
-// The shapes a glyph's pattern is picked from: the four dots between the
-// baseline and x-height, for lowercase letters; dots reaching from the cap
-// height to the baseline, for capitals, digits, and letters without case;
-// a few dots anywhere, for symbols; and more of them, for wide glyphs.
+// These are the shapes a glyph's pattern is picked from:
+//
+//   - lowerShapes, for lowercase letters, use only the four dots between the
+//     baseline and x-height.
+//   - tallShapes, for capitals, digits, and letters without case, reach from
+//     the cap height to the baseline.
+//   - symbolShapes, for symbols, have a few dots anywhere.
+//   - wideShapes, for wide glyphs, have more dots anywhere.
 var lowerShapes, tallShapes, symbolShapes, wideShapes = func() (lower, tall, symbol, wide []uint8) {
 	top, mid, base := dots(2, 0, 0), dots(2, 1, 1), dots(2, 2, 2)
 	for m := 1; m < 256; m++ {
@@ -270,9 +284,9 @@ var lowerShapes, tallShapes, symbolShapes, wideShapes = func() (lower, tall, sym
 	return lower, tall, symbol, wide
 }()
 
-// asciiDots holds the pattern of each ASCII glyph. Punctuation is drawn
-// after its shape, and letters and digits are picked from the shapes for
-// their kind, with ascenders and descenders.
+// asciiDots holds the pattern of each ASCII glyph. Punctuation is drawn to
+// resemble its shape. Letters and digits are picked from the shapes for their
+// kind, and letters also get their ascenders and descenders.
 var asciiDots = func() (a [128]uint8) {
 	d := dot
 	shapes := map[byte]uint8{
@@ -289,7 +303,7 @@ var asciiDots = func() (a [128]uint8) {
 		'#': dots(2, 0, 2), '%': d(0, 0) | d(1, 1) | d(0, 2) | d(1, 2) | d(1, 0),
 		'?': d(0, 0) | d(1, 0) | d(1, 1) | d(0, 3), '@': dots(2, 0, 2) | d(1, 3),
 		'$': d(1, 0) | d(0, 1) | d(1, 2) | d(0, 3) | dots(0, 1, 2), '&': d(0, 0) | d(0, 1) | d(1, 1) | dots(2, 2, 2),
-		// The stems and their dots.
+		// Letters drawn as a stem and a dot.
 		'i': d(0, 0) | d(0, 2) | d(1, 2), 'j': d(1, 0) | d(1, 2) | dots(2, 3, 3),
 	}
 	for c := byte('!'); c <= '~'; c++ {
@@ -322,9 +336,9 @@ var asciiDots = func() (a [128]uint8) {
 	return a
 }()
 
-// boxDots holds the pattern of each box-drawing glyph, from U+2500: lines
-// along the second row and the left column, so that they meet across cells
-// as the glyphs do.
+// boxDots holds the pattern of each box-drawing glyph, from U+2500. Lines run
+// along the second row and the left column, so they meet across cells as the
+// glyphs do.
 var boxDots = func() (b [128]uint8) {
 	const (
 		left = 1 << iota
@@ -370,9 +384,9 @@ var boxDots = func() (b [128]uint8) {
 	return b
 }()
 
-// blockDots holds the pattern of each block element, from U+2580: the dots
-// each covers, the nearest when it covers part of one, and dithers for the
-// shades.
+// blockDots holds the pattern of each block element, from U+2580. A block
+// fills the dots it covers, or the nearest ones where it covers part of a
+// dot. Shades become dithers.
 var blockDots = [32]uint8{
 	dots(2, 0, 1), dots(2, 3, 3), dots(2, 3, 3), dots(2, 2, 3), // ▀ ▁ ▂ ▃
 	dots(2, 2, 3), dots(2, 1, 3), dots(2, 1, 3), dots(2, 1, 3), // ▄ ▅ ▆ ▇

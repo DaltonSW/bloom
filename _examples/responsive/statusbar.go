@@ -11,12 +11,12 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// statusbar is a plain Bubble Tea component and a [bloom.Measurer]: one
-// row, of any width, as the column it is in stretches it across.
+// statusbar is a plain Bubble Tea component and a [bloom.Measurer]. It asks
+// for one row and no width, because the column it is in stretches it across.
 type statusbar struct {
 	st    *styles
-	size  bloom.Size   // the window's
-	frame *bloom.Frame // the frame about to be drawn, or nil while it is solved
+	size  bloom.Size   // the window's size
+	frame *bloom.Frame // the frame about to be drawn, or nil while solving it
 }
 
 func (s statusbar) View() string { return s.st.bar.Render(" " + s.text()) }
@@ -24,7 +24,7 @@ func (s statusbar) View() string { return s.st.bar.Render(" " + s.text()) }
 func (statusbar) Measure(bloom.Size) bloom.Size { return bloom.Size{H: 1} }
 
 // text says which panes fit and where the reader is, in the frame about to
-// be drawn, and nothing while there is no frame yet.
+// be drawn. It is empty while there is no frame yet.
 func (s statusbar) text() string {
 	if s.frame == nil {
 		return ""

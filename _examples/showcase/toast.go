@@ -13,16 +13,17 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// toast is a note that slides in from the right, decoding its text.
+// toast is a note that slides in from the right while its text decodes into
+// place.
 type toast struct {
 	st    styles
 	shown anim.Presence
-	text  anim.Value // decodes the toast's text.
+	text  anim.Value // decodes the toast's text
 	note  string
-	notes uint32 // how many toasts there have been, to vary the decode.
+	notes uint32 // how many toasts there have been, to vary the decoding
 }
 
-// Update moves the toast's animations along, and takes the new styles of a
+// Update advances the toast's animations, and takes the new styles from a
 // themeMsg.
 func (t *toast) Update(msg tea.Msg) tea.Cmd {
 	if msg, ok := msg.(themeMsg); ok {
@@ -31,14 +32,14 @@ func (t *toast) Update(msg tea.Msg) tea.Cmd {
 	return anim.Update(msg, &t.shown, &t.text)
 }
 
-// notify shows text in the toast, decoding it into place.
+// notify shows text in the toast, and decodes it into place.
 func (t *toast) notify(text string) tea.Cmd {
 	t.note = text
 	t.notes++
 	return tea.Batch(t.shown.ShowFor(2*time.Second), t.text.Play(0, 1))
 }
 
-// Layer slides the toast in from the right, decoding its text.
+// Layer returns the toast's layer, which slides in from the right.
 func (t *toast) Layer() bloom.LayerNode {
 	text := bloom.Transition(
 		t.text.Float(),

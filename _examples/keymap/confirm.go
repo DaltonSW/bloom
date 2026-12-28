@@ -26,25 +26,26 @@ func defaultConfirmKeys() confirmKeys {
 
 var _ = key.Register(defaultConfirmKeys())
 
-// answerMsg is the dialog answered: whether to open name.
+// answerMsg reports the answer given in the dialog: whether to open name.
 type answerMsg struct {
 	name string
 	yes  bool
 }
 
-// confirmDialog asks whether to open a file. It's a modal layer: while it's
-// open, keys stop at it, but for priority bindings.
+// confirmDialog asks whether to open a file. It is a modal layer, so while
+// it's open, only its own keys and priority bindings work.
 type confirmDialog struct {
 	id      bloom.ID
 	look    *look
 	keys    confirmKeys
 	name    string          // the file asked about, or "" while closed
-	yes, no *control.Button // each with its key, and a click answers too
+	yes, no *control.Button // each pressed by its key or a click
 }
 
 func newConfirmDialog(id bloom.ID, lk *look) *confirmDialog {
 	d := &confirmDialog{id: id, look: lk, keys: defaultConfirmKeys()}
-	// The buttons have the keys, which help lists with the dialog's layer.
+	// The keys are on the buttons, and help lists them with the
+	// dialog's layer.
 	d.yes = control.NewButton("open").Key(d.keys.Yes).OnPress(d.answer(true)).Tone(style.Primary)
 	d.no = control.NewButton("cancel").Key(d.keys.No).OnPress(d.answer(false)).Variant(style.Soft)
 	return d
@@ -66,7 +67,8 @@ func (d *confirmDialog) answer(yes bool) func() tea.Cmd {
 	}
 }
 
-// Layer is the dialog, for the app's overlay, while it's open.
+// Layer returns the dialog's layer, for the app's overlay while the dialog
+// is open.
 func (d *confirmDialog) Layer() bloom.LayerNode {
 	return bloom.Layer(d).ID(d.id).Modal().Shadow(1, 1)
 }

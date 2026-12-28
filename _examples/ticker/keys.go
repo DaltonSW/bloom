@@ -7,7 +7,7 @@ package main
 import "bloomfx.dev/bloom/key"
 
 // keys are the app's own bindings, which go on the outermost node. The
-// watchlist's are in watchlist.go, and the banner's in banner.go.
+// watchlist's are in watchlist.go, and the banner's are in banner.go.
 type keys struct {
 	Pause, Quit key.Binding
 }
@@ -19,5 +19,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var _ = key.Register(defaultKeys())

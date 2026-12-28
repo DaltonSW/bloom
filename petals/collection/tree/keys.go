@@ -10,20 +10,20 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// KeyMap is the tree's own keys: those of its filter, and to read a
-// branch's children again. The keys that move through the rows, expand and
-// collapse them, select, activate and move them are the collection's (see
-// [Model.RowKeyMap]).
+// KeyMap is the tree's own keys, which are those of its filter and the one
+// that reads a branch's children again. The keys that move through the rows,
+// expand and collapse branches, and select, activate and move items are the
+// collection's (see [Model.RowKeyMap]).
 type KeyMap struct {
 	// Filter opens the filter for typing.
 	Filter key.Binding
-	// Apply closes the filter for typing, keeping what it shows, so the
-	// keys move through the rows again.
+	// Apply closes the filter for typing and keeps what it shows. The keys
+	// then move through the rows again.
 	Apply key.Binding
 	// Clear clears the filter and closes it.
 	Clear key.Binding
 	// Retry reads the children of the branch under the cursor again, after
-	// they couldn't be.
+	// they couldn't be read.
 	Retry key.Binding
 }
 
@@ -38,16 +38,17 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the tree's IDs.
+// Register the keys, so that a [key.Map] knows the tree's IDs.
 var _ = key.Register(DefaultKeyMap())
 
-// shell is the keys of km the filter takes.
+// shell returns the keys of km that the filter takes.
 func (km *KeyMap) shell() shell.Keys {
 	return shell.Keys{Filter: km.Filter, Apply: km.Apply, Clear: km.Clear}
 }
 
-// handlers are the tree's bindings, for its node, after those of its rows
-// and its filter, and the program's after them.
+// handlers returns the bindings for the tree's node: the tree's own, then
+// the program's. Keys reach the rows' and the filter's own bindings before
+// these.
 func (m *Model) handlers() []key.Handler {
 	km := m.keys.Get()
 	k := km.shell()

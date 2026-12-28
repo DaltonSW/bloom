@@ -18,8 +18,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// confirmKeys are the dialog's bindings, besides its buttons', which enter
-// and space press. Cancel is the cancel button's own, which shows on it.
+// confirmKeys are the dialog's bindings, apart from enter and space, which
+// press its buttons. Cancel belongs to the cancel button, which shows the key
+// on itself.
 type confirmKeys struct {
 	Switch, Cancel key.Binding
 }
@@ -33,20 +34,21 @@ func defaultConfirmKeys() confirmKeys {
 
 var _ = key.Register(defaultConfirmKeys())
 
-// confirm is the dialog that asks before restarting a service, which slides
-// up over a dimmed backdrop.
+// confirm is the dialog that asks before restarting a service. It slides up
+// over a dimmed backdrop.
 type confirm struct {
 	st              styles
 	keys            confirmKeys
 	shown           anim.Presence
-	restart, cancel *control.Button // they take the model's focus
+	restart, cancel *control.Button // they use the model's focus
 
-	// close closes the dialog, restarting the service if restart is true.
+	// close closes the dialog. If restart is true, it also restarts the
+	// service.
 	close func(restart bool) tea.Cmd
 }
 
-// newConfirm returns the dialog, whose buttons take focus from focus, and
-// which closes with done.
+// newConfirm returns the dialog. Its buttons use focus, and the dialog calls
+// done to close.
 func newConfirm(st styles, focus *bloom.Focus, done func(restart bool) tea.Cmd) confirm {
 	button := func(label string, tone style.Tone, restart bool) *control.Button {
 		return control.NewButton(label).Tone(tone).FocusFrom(focus).
@@ -68,8 +70,8 @@ func (c *confirm) open() tea.Cmd {
 	return tea.Batch(c.restart.Focus(), c.shown.Show())
 }
 
-// handlers are the dialog's bindings, on its layer. The layer is modal and
-// has the focus while it's shown, so the app's keys don't reach past it.
+// handlers returns the dialog's bindings, for its layer. The layer is modal
+// and has the focus while it is shown, so the app's keys don't work then.
 func (c *confirm) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(c.keys.Switch, func() tea.Cmd {
@@ -81,7 +83,7 @@ func (c *confirm) handlers() []key.Handler {
 	}
 }
 
-// Layer is the dialog, asking whether to restart service.
+// Layer returns the dialog's layer, which asks whether to restart service.
 func (c *confirm) Layer(service string) bloom.LayerNode {
 	body := bloom.Column(
 		bloom.Text("Restart "+service+"?").Style(c.st.dialogTitle),

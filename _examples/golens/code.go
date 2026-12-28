@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// pane is which list of the code view has the cursor.
+// pane is a list in the code view that can have the cursor.
 type pane uint8
 
 const (
@@ -35,10 +35,11 @@ func (m *model) openCode() tea.Cmd {
 	return m.code.Show()
 }
 
-// codeHandlers are the code view's bindings, on its layer.
+// codeHandlers returns the code view's bindings, for its layer.
 func (m *model) codeHandlers() []key.Handler {
 	k := m.keys.code
-	// all is past either end of either list.
+	// all is a distance that reaches past the end of either list from
+	// anywhere in it.
 	all := func() int { f := m.cur(); return len(f.calls) + len(f.callers) }
 	sel := func(delta func() int) func() tea.Cmd {
 		return func() tea.Cmd { m.moveCodeSel(delta()); return nil }
@@ -86,8 +87,8 @@ func (m *model) walkIn() tea.Cmd {
 	return m.goCallee(m.calleeSel)
 }
 
-// walkBack walks back to the function that called the selected one, with
-// the selected one selected among its callees.
+// walkBack goes back to the function before the selected one on the path. The
+// function it leaves is then selected among the callees.
 func (m *model) walkBack() tea.Cmd {
 	if len(m.path) < 2 {
 		return nil
@@ -117,8 +118,9 @@ func (m *model) goCallee(i int) tea.Cmd {
 	return m.walk(append(slices.Clone(m.path), i), bloom.Right)
 }
 
-// goCaller walks to caller in the code view: back up the path if it is the
-// function before, or else to it by the shortest path from a root.
+// goCaller walks to caller in the code view. If caller is on the current
+// path, it goes back up to it. Otherwise it takes the shortest path to caller
+// from a root.
 func (m *model) goCaller(caller *fn) tea.Cmd {
 	from := m.cur()
 	m.swapFrom = bloom.Left
@@ -129,15 +131,17 @@ func (m *model) goCaller(caller *fn) tea.Cmd {
 	return tea.Batch(cmd, m.swap.Play(0, 1))
 }
 
-// walk selects path from the code view, sliding the new code in from side.
+// walk selects the function at path from the code view, and slides its code
+// in from side.
 func (m *model) walk(path []int, side bloom.Direction) tea.Cmd {
 	m.swapFrom = side
 	m.focus = paneCalls
 	return tea.Batch(m.selectPath(path), m.swap.Play(0, 1))
 }
 
-// scrollToCallee scrolls the code so that the first call of the selected
-// callee is a few lines from the top.
+// scrollToCallee scrolls the code to the first call of the selected callee,
+// unless that call is already in view. The call ends up a third of the way
+// down.
 func (m *model) scrollToCallee() {
 	if m.prog == nil || len(m.path) == 0 {
 		return
@@ -156,8 +160,8 @@ func (m *model) scrollToCallee() {
 	}
 }
 
-// codeView shows the selected function's code, between the functions that
-// call it and those it calls.
+// codeView shows the selected function's code, between a list of the
+// functions that call it and a list of those it calls.
 func (m *model) codeView() bloom.Child {
 	f := m.cur()
 	icon, iconSt := m.st.icon(f)
@@ -213,8 +217,9 @@ func (m *model) codeView() bloom.Child {
 	))
 }
 
-// calls is a list of functions in the code view: those that call the
-// selected one, or those it calls.
+// calls returns a list of functions in the code view. p says whether fs holds
+// the functions that call the selected one or those it calls, and sel is the
+// function selected in the list.
 func (m *model) calls(title string, fs []*fn, p pane, sel int) bloom.Child {
 	focused := m.focus == p
 	titleSt := m.st.muted
@@ -268,8 +273,8 @@ func (m *model) calls(title string, fs []*fn, p pane, sel int) bloom.Child {
 	))
 }
 
-// codeLine is line i of f's code, with the selected callee's call sites
-// marked. A click on any call site walks into what it calls.
+// codeLine returns line i of f's code, with the selected callee's call sites
+// marked. A click on any call site walks into the function named there.
 func (m *model) codeLine(f *fn, i, gutter int) bloom.Child {
 	var marked *fn
 	if m.calleeSel < len(f.calls) {
@@ -293,7 +298,8 @@ func (m *model) codeLine(f *fn, i, gutter int) bloom.Child {
 		}))
 }
 
-// byteAt returns the byte of s at cell x.
+// byteAt returns the index of the byte at cell x of s, or len(s) if x is past
+// the end.
 func byteAt(s string, x int) int {
 	at := 0
 	for i, r := range s {

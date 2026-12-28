@@ -14,21 +14,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Paint chooses how each cell of a [Figure] is drawn. Paints made by this
-// package are comparable, so a figure remembers what it rendered with each;
-// one that is not, such as a [PaintFunc], is rendered each time.
+// Paint chooses the style of each cell of a [Figure]. The paints made by
+// this package can be compared, so a figure remembers what it rendered with
+// each of them. A paint that cannot be compared, such as a [PaintFunc], is
+// rendered again each time.
 type Paint interface {
 	// Shade returns the style of c, a cell of f.
 	Shade(f *Figure, c Cell) uv.Style
 }
 
-// PaintFunc adapts a function to a [Paint].
+// PaintFunc adapts a function to a [Paint]. A figure rendered with one is
+// rendered again each time.
 type PaintFunc func(f *Figure, c Cell) uv.Style
 
 // Shade implements [Paint].
 func (p PaintFunc) Shade(f *Figure, c Cell) uv.Style { return p(f, c) }
 
-// shows reports whether a cell shows a character a paint should color.
+// shows reports whether a cell shows a character that a paint should color.
 func shows(c Cell) bool { return c.Kind == KindStroke || c.Kind == KindSeam }
 
 // Solid draws every character in one color.
@@ -49,14 +51,14 @@ type Axis uint8
 const (
 	// ByColumn runs from the left column to the right. It is the default.
 	ByColumn Axis = iota
-	// ByGlyph colors each glyph in one color, from the first glyph to the
-	// last.
+	// ByGlyph gives each glyph a single color, from the first glyph to
+	// the last.
 	ByGlyph
 	// ByRow runs from the top row to the bottom.
 	ByRow
-	// ByDiagonal runs from the top left corner to the bottom right, at 45
-	// degrees as the terminal draws it, where a cell is twice as tall as it
-	// is wide.
+	// ByDiagonal runs from the top left corner to the bottom right. The
+	// diagonal is 45 degrees as it appears in a terminal, where a cell is
+	// twice as tall as it is wide.
 	ByDiagonal
 )
 
@@ -73,7 +75,7 @@ func (a Axis) String() string {
 // maxStops is how many colors a [GradientPaint] or [Palette] holds.
 const maxStops = 16
 
-// GradientPaint draws characters in colors blended from one stop to the
+// GradientPaint colors characters by blending from one color stop to the
 // next. Build one with [Gradient].
 type GradientPaint struct {
 	stops [maxStops]color.Color
@@ -82,9 +84,9 @@ type GradientPaint struct {
 	blend bool
 }
 
-// Gradient returns a paint blending from the first of stops to the last,
-// across the columns unless changed with [GradientPaint.By]. Up to 16 stops
-// are used.
+// Gradient returns a paint that blends from the first of stops to the last.
+// It runs across the columns unless [GradientPaint.By] changes that. Only
+// the first 16 stops are used.
 func Gradient(stops ...color.Color) GradientPaint {
 	var g GradientPaint
 	g.n = copy(g.stops[:], stops)
@@ -94,10 +96,10 @@ func Gradient(stops ...color.Color) GradientPaint {
 // By sets what the gradient runs along.
 func (g GradientPaint) By(a Axis) GradientPaint { g.axis = a; return g }
 
-// Blend colors the cells where glyphs met with the glyphs' colors mixed,
-// rather than in the color of the glyph whose character the cell shows. It
-// only applies [ByGlyph], as along the other axes, a cell's color follows
-// from where it is.
+// Blend mixes the glyphs' colors in the cells where glyphs met. Without it,
+// such a cell has the color of the glyph whose character it shows. Blend
+// only has an effect with [ByGlyph], because along the other axes the color
+// depends only on the cell's position.
 func (g GradientPaint) Blend() GradientPaint { g.blend = true; return g }
 
 // Shade implements [Paint].
@@ -155,15 +157,16 @@ func mix(a, b color.Color, t float64) color.Color {
 	return color.RGBA{R: ch(ar, br), G: ch(ag, bg), B: ch(ab, bb), A: 0xff}
 }
 
-// PalettePaint draws each glyph in the next of a list of colors. Build one
+// PalettePaint colors the glyphs with a list of colors in turn. Build one
 // with [Palette].
 type PalettePaint struct {
 	colors [maxStops]color.Color
 	n      int
 }
 
-// Palette returns a paint drawing each glyph that shows something in the next
-// of colors, starting over after the last. Up to 16 colors are used.
+// Palette returns a paint that gives each glyph the next of colors, starting
+// over after the last. Glyphs that show nothing, such as spaces, do not use
+// up a color. Only the first 16 colors are used.
 func Palette(colors ...color.Color) PalettePaint {
 	var p PalettePaint
 	p.n = copy(p.colors[:], colors)
@@ -192,8 +195,8 @@ func (rainbow) Shade(_ *Figure, c Cell) uv.Style {
 	return uv.Style{Fg: rainbowColors[(c.X/2+c.Y)%len(rainbowColors)]}
 }
 
-// Metal returns TOIlet's metal filter: shades of blue and gray in slanted
-// bands.
+// Metal returns TOIlet's metal filter: shades of blue and gray in
+// slanted bands.
 func Metal() Paint { return metal{} }
 
 type metal struct{}
@@ -207,9 +210,10 @@ func (metal) Shade(_ *Figure, c Cell) uv.Style {
 	return uv.Style{Fg: metalColors[((c.Y+c.X/8)/2)%len(metalColors)]}
 }
 
-// Fill returns p with the blanks inside letters, such as the middle of an
-// "O", filled with color inside, which makes outlined fonts look solid. p may
-// be nil to fill without coloring characters.
+// Fill returns p with the blanks inside letters filled with the color
+// inside. One such blank is the middle of an "O". Filling makes outlined
+// fonts look solid. p may be nil, which fills the blanks without coloring
+// any characters.
 func Fill(inside color.Color, p Paint) Paint { return fill{inside: inside, p: p} }
 
 type fill struct {
@@ -227,8 +231,9 @@ func (p fill) Shade(f *Figure, c Cell) uv.Style {
 	return p.p.Shade(f, c)
 }
 
-// cacheable reports whether p can be a map key, and cannot change without
-// changing p itself, so that what it rendered can be kept.
+// cacheable reports whether what p rendered can be kept. That requires p to
+// be usable as a map key, and to be unable to change without p
+// itself changing.
 func cacheable(p Paint) bool {
 	return same.Fixed(reflect.ValueOf(p))
 }

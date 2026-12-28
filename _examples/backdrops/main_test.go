@@ -44,7 +44,8 @@ func TestBackdrops(t *testing.T) {
 		h.LeftClick(w/4, ht/3).Sleep(demo.Hold(1600 * time.Millisecond))
 	}
 
-	// Each of the dialog's backdrops in turn over the screen, then none.
+	// Show each of the dialog's backdrops over the screen in turn, then
+	// close the dialog.
 	for _, d := range dialogs {
 		h.Key("b").Wait("Backdrop: " + d.name).Sleep(demo.Hold(1400 * time.Millisecond))
 	}

@@ -12,8 +12,8 @@ import (
 	"getsteep.dev/steep"
 )
 
-// TestInputs checks that the cursor is in the focused input, after typing,
-// a click, and tab, though both inputs report a cursor all along.
+// TestInputs checks that the cursor is in the focused input after typing, a
+// click, and tab, even though both inputs always report a cursor.
 func TestInputs(t *testing.T) {
 	t.Parallel()
 
@@ -31,7 +31,7 @@ func TestInputs(t *testing.T) {
 	h.Type("hello").Wait("left> hello")
 	cursorIn(paneLeft)
 
-	// A click on the right box focuses it; keys go there now.
+	// A click on the right box focuses it, and keys go there from then on.
 	h.LeftClick(w-5, 1).Wait("focus: right")
 	h.Type("world").Wait("right> world").Wait("left> hello")
 	cursorIn(paneRight)

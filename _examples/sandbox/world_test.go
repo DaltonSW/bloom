@@ -6,11 +6,13 @@ package main
 
 import "testing"
 
-// BenchmarkStep steps the world of a 200×120 cell screen, 200×240
-// pixels: in a rain that has fallen long enough to pile up, where most of
-// it has settled, and in a sand fall, where all of it is falling: a row of
-// sand is poured across the top each step, and what reaches the floor is
-// taken away.
+// BenchmarkStep times a step of the world of a 200×120 cell screen, which is
+// 200×240 pixels. It covers two cases:
+//
+//   - In rain, it has rained long enough to pile up, so most pixels have
+//     settled.
+//   - In falling, every pixel is falling. Each step pours a row of sand
+//     across the top, and removes what reaches the floor.
 func BenchmarkStep(b *testing.B) {
 	b.Run("rain", func(b *testing.B) {
 		wd := newWorld(1)
@@ -30,8 +32,9 @@ func BenchmarkStep(b *testing.B) {
 	})
 }
 
-// run steps wd warm times, then for the benchmark, calling each before
-// each step, and reports the time per pixel that isn't empty.
+// run takes warm steps of wd to set it up, then steps it for the benchmark.
+// It calls each before every step. It reports the time per pixel that isn't
+// empty, and the average number of those pixels.
 func run(b *testing.B, wd *world, warm int, each func(i int)) {
 	b.Helper()
 	for i := range warm {
@@ -48,9 +51,9 @@ func run(b *testing.B, wd *world, warm int, each func(i int)) {
 	b.ReportMetric(float64(grains)/float64(b.N), "grains")
 }
 
-// TestGrains checks the count of pixels that aren't empty against the
-// pixels, after liquids have flowed, steam has risen and vanished, and
-// pixels have been painted and erased.
+// TestGrains checks that the world's count of pixels that aren't empty
+// matches its pixels. It checks after liquids have flowed, steam has risen
+// and vanished, and pixels have been painted and erased.
 func TestGrains(t *testing.T) {
 	t.Parallel()
 	wd := newWorld(1)

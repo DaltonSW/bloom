@@ -222,8 +222,8 @@ func TestUnfold(t *testing.T) {
 			t.Fatalf("t=%.2f shows rows %v, want %v", tt.t, got, tt.rows)
 		}
 		if len(got) > 1 {
-			// The borders are intact from the start, the middle is the
-			// node's middle.
+			// The borders are intact from the start, and the rows between
+			// show the node's middle.
 			if top, bottom := rowText(s, got[0]), rowText(s, got[len(got)-1]); top != "┌────┐" || bottom != "└────┘" {
 				t.Fatalf("t=%.2f: band is %q ... %q", tt.t, top, bottom)
 			}
@@ -249,8 +249,8 @@ func TestIris(t *testing.T) {
 				down++
 			}
 		}
-		// Cells are twice as tall as wide, so the circle is twice as wide
-		// as it is tall, in cells.
+		// Cells are twice as tall as they are wide, so a round circle covers
+		// twice as many columns as rows.
 		if across < 2*down-3 || across > 2*down+3 {
 			t.Fatalf("%d cells across, %d rows down", across, down)
 		}
@@ -258,8 +258,8 @@ func TestIris(t *testing.T) {
 
 	t.Run("at", func(t *testing.T) {
 		t.Parallel()
-		// The button, in frame coordinates: a cell near the node's top
-		// right corner, which is at 4,2.
+		// The button is a cell near the node's top right corner, in frame
+		// coordinates. The node is placed at 4,2.
 		at := image.Pt(4+18, 2+1)
 		s := boxLayer(20, 9)
 		Iris{From: At(at)}.Apply(s, 0.15)
@@ -297,7 +297,8 @@ func TestShade(t *testing.T) {
 			}
 			if strings.ContainsAny(c.Content, "░▒▓") {
 				seen[c.Content]++
-				// No background of its own: it sits on the frame's red.
+				// A shade has no background of its own, so it sits on the
+				// frame's red.
 				if c.Style.Bg != nil || rgba(c.Style.Fg) != rgba(blue) {
 					t.Fatalf("shade at %d,%d is %v on %v, want the node's blue on the frame's background", x, y, c.Style.Fg, c.Style.Bg)
 				}
@@ -338,9 +339,9 @@ func TestBlinds(t *testing.T) {
 		name string
 		e    Blinds
 		t    float64
-		// The rows of an 8×8 node shown in its column 4, as 0/1, and the
-		// columns in its row 3: of 8, the slats of the edges opposite each
-		// other differ.
+		// rows is which rows of an 8×8 node are shown in its column 4, as 0s
+		// and 1s, and cols is which columns are shown in its row 3. At this
+		// size, slats from opposite edges show different cells.
 		rows string
 		cols string
 	}{
@@ -375,13 +376,14 @@ func TestWave(t *testing.T) {
 
 	for _, from := range []Direction{Bottom, Top, Left, Right} {
 		s := boxLayer(40, 12)
-		// A terminal foreground unlike the box's white, to tell the crest by.
+		// Use a terminal foreground unlike the box's white, to tell the
+		// crest by.
 		glow := color.RGBA{R: 0xff, G: 0xff, A: 0xff}
 		s.Env.Fg = glow
 		Wave{From: from}.Apply(s, 0.5)
 
-		// The front comes from the edge: cells at the start are shown, those
-		// at the far side are not.
+		// The front comes from the edge, so cells at the start are shown, and
+		// those at the far side are not.
 		near, far := image.Pt(20, 11), image.Pt(20, 0)
 		switch from {
 		case Bottom:
@@ -398,8 +400,8 @@ func TestWave(t *testing.T) {
 			t.Fatalf("from %d: near visible=%v, far visible=%v", from, s.Visible(near.X, near.Y), s.Visible(far.X, far.Y))
 		}
 
-		// A crest trails the front, both its colors moved toward the
-		// terminal's foreground; behind it, cells are as they were.
+		// A crest trails the front, with both of its colors moved toward the
+		// terminal's foreground. Cells behind the crest are as they were.
 		crest, lit, plain := 0, 0, 0
 		for y := range 12 {
 			for x := range 40 {
@@ -412,8 +414,8 @@ func TestWave(t *testing.T) {
 					plain++
 					continue
 				}
-				// The foreground moves more than the background, which the
-				// crest's faint tail leaves as it was.
+				// The foreground moves more than the background. The faint
+				// tail of the crest leaves the background as it was.
 				crest++
 				if fg.R != 0xff || fg.G != 0xff || fg.B == 0xff {
 					t.Fatalf("crest cell %d,%d has fg %v, not moved toward %v", x, y, fg, glow)
@@ -449,8 +451,9 @@ func TestWaveSettles(t *testing.T) {
 	}
 }
 
-// benchGrid returns a 200×60 grid of colored text and a function that puts
-// its cells back as they were, since effects change cells in place.
+// benchGrid returns a 200×60 grid of colored text, and a function that
+// restores its cells. Effects change cells in place, so they have to be
+// restored between runs.
 func benchGrid() (cells *canvas.Canvas, reset func()) {
 	var sb strings.Builder
 	for y := range 60 {
@@ -472,8 +475,8 @@ func benchGrid() (cells *canvas.Canvas, reset func()) {
 	}
 }
 
-// benchReveal measures e on a 200×60 node, including making the surface and
-// putting the cells back, which BenchmarkRevealReset measures alone.
+// benchReveal measures e on a 200×60 node. The time includes making the
+// surface and restoring the cells, which BenchmarkRevealReset measures alone.
 func benchReveal(b *testing.B, e Effect) {
 	b.Helper()
 	cells, reset := benchGrid()

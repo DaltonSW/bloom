@@ -13,19 +13,19 @@ import (
 )
 
 // look is what every component is drawn with: the theme, and how keys are
-// drawn, which the app changes as it runs. The glyphs keys are written in
-// are the program's, from key.SetGlyphs, so every component follows them
-// without being told.
+// drawn, which the app changes as it runs. The glyphs that keys are written
+// in are set for the whole program with key.SetGlyphs, so components follow
+// them without being told.
 type look struct {
 	theme *style.Theme
-	kbd   int // which of kbdLooks
+	kbd   int // the way keys are drawn, as an index into kbdLooks
 }
 
 func newLook() *look {
 	return &look{theme: theme.New(tint.TintTokyoNight, colorprofile.TrueColor)}
 }
 
-// kbdLooks are the ways keys are drawn, which ctrl+l cycles through.
+// kbdLooks are the ways keys can be drawn. ctrl+l cycles through them.
 var kbdLooks = []struct {
 	name string
 	kbd  func(style.Scope, style.State) key.Kbd
@@ -35,10 +35,11 @@ var kbdLooks = []struct {
 	{"bare", key.Bare},
 }
 
-// keys draws keys on sc, in state st, the way chosen.
+// keys returns how to draw keys on sc in state st, in the chosen way.
 func (l *look) keys(sc style.Scope, st style.State) key.Kbd { return kbdLooks[l.kbd].kbd(sc, st) }
 
-// state is the style state of a part that has focus when focused is set.
+// state returns the style state of a component, depending on whether it
+// has focus.
 func state(focused bool) style.State {
 	if focused {
 		return style.Focus

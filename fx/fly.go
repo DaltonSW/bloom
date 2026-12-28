@@ -14,31 +14,39 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// Fly flies a node's cells over to where they are: from where it was,
-// [canvas.Surface.From], for a slot or layer that moves with effects, such
-// as with [bloom.SlotNode.MoveWith], or out of a spot, From, such as a menu
-// flying out of where it was clicked, or a dialog out of the middle of the
-// screen. The node starts out whole where it was, squeezed or stretched to
-// the size it was there, or to a single cell at From. Its columns, or its
-// rows for a move mostly up or down, take off one after another, from the
-// edge facing where they go, each cell a little apart from its neighbors,
-// arc over, and land.
+// Fly flies a node's cells from somewhere else to where the node is. They
+// start from one of two places:
 //
-// A glyph in flight shows a bright random glyph in its own color, or itself
-// if Plain, and blank cells wait where they were until they land, so the
-// node is whole at both ends. Flights are the same for the same Seed. Run
-// backward, as when a layer's presence hides, the node flies back. Without
-// From, on a node that is not moving, it does nothing.
+//   - With From set, they fly out of that spot, for example a menu flying out
+//     of where it was clicked, or a dialog out of the middle of the screen.
+//   - Otherwise, they fly from where the node was, [canvas.Surface.From].
+//     That is set for a slot or layer that moves with effects, for example
+//     with [bloom.SlotNode.MoveWith].
+//
+// Without From, on a node that is not moving, Fly does nothing.
+//
+// The node starts out whole in its starting place, squeezed or stretched to
+// the size it had there, or to a single cell at From. Its columns then take
+// off one after another, from the edge facing where they go. For a move
+// mostly up or down, its rows do instead. Each cell takes off at a slightly
+// different time from its neighbors, arcs over, and lands.
+//
+// A glyph in flight shows as a bright random glyph in its own color, or as
+// itself if Plain is set. Blank cells are not drawn in flight, but they are
+// drawn before they take off and after they land, so the node is whole at
+// both ends. Flights are the same for the same Seed. Run backward, for
+// example when a layer's presence hides, the node flies back.
 //
 // [bloom.SlotNode.MoveWith]: https://pkg.go.dev/bloomfx.dev/bloom#SlotNode.MoveWith
 type Fly struct {
-	// From is where the node flies out of, its nearest cell for a spot off
-	// it, whether it moved or not. The zero value is where it was.
+	// From is the spot the node flies out of, whether or not the node moved.
+	// If the spot is outside the node, the node's nearest cell to it is used.
+	// The zero value means where the node was.
 	From Origin
 	Seed uint32
-	// Plain flies each glyph as itself, rather than as a bright random one
-	// deciphering in flight, such as for a quick flight, where the random
-	// glyphs would only flicker.
+	// Plain flies each glyph as itself, rather than as a bright random glyph
+	// that keeps changing. Use it for a quick flight, where the random glyphs
+	// would only flicker.
 	Plain bool
 }
 
@@ -46,7 +54,7 @@ const (
 	flySpread = 0.45 // how much of t is spent starting the columns
 	flyJitter = 0.12 // how much later than its column a cell may start
 	flyTime   = 1 - flySpread - flyJitter
-	flySteps  = 40 // how many times over a flight the glyphs change
+	flySteps  = 40 // how many times the glyphs change over a flight
 )
 
 // flyCell is a cell of a node that has not landed: where it lands, its
@@ -57,9 +65,12 @@ type flyCell struct {
 	c    uv.Cell
 }
 
-// flyBuf is what a flight needs between drawing its cells: those not landed,
-// and, for a node that changed size, which of them each of its cells is, or
-// was, for the rest of a wide glyph, counting from 1.
+// flyBuf holds what a flight needs between drawing its cells.
+//
+// cells holds the cells that have not landed. at is filled only for a node
+// that changed size. For each cell of the node, at holds the cell's index in
+// cells plus one, or 0 if the cell is not in cells. The rest of a wide glyph
+// has the index of its glyph.
 type flyBuf struct {
 	cells []flyCell
 	at    []int32
@@ -84,12 +95,12 @@ func (e Fly) Apply(s *canvas.Surface, t float64) {
 		flyBufs.Put(buf)
 	}()
 
-	shift := from.Min.Sub(to.Min) // from a node's cells to where it was
+	shift := from.Min.Sub(to.Min) // from where a cell of the node is to where it was
 	resized := from.Size() != to.Size()
 	waiting := e.lift(s, buf, from, t, resized)
 
-	// Cells waiting to leave are drawn where they were, and those in flight
-	// over them.
+	// Draw the cells waiting to leave where they were, and then the cells in
+	// flight over them.
 	if resized && waiting {
 		e.waitResized(s, buf, from, shift)
 	} else if !resized {
@@ -105,8 +116,8 @@ func (e Fly) Apply(s *canvas.Surface, t float64) {
 		if c.p <= 0 || c.c.Content == " " || c.c.Content == "" {
 			continue
 		}
-		// A cell starts as far into where the node was as it is into where
-		// it is.
+		// A cell starts at the same relative position in the area the node
+		// was in as it has in the node now.
 		start := shift
 		if resized {
 			start = start.Add(image.Pt(c.x*from.Dx()/s.Width()-c.x, c.y*from.Dy()/s.Height()-c.y))
@@ -129,19 +140,19 @@ func (e Fly) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// lift hides the cells of the node on s, flying from from, that have not
-// landed at t, keeping them in buf, with which of them each is if the node
-// was resized, and reports whether any are waiting to leave. Cells that have
-// landed stay where they are drawn.
+// lift hides the cells of the node on s that have not landed at t, and keeps
+// them in buf. from is where the node was. If the node was resized, lift also
+// fills buf.at. It reports whether any cells are still waiting to leave.
+// Cells that have landed stay where they are drawn.
 func (e Fly) lift(s *canvas.Surface, buf *flyBuf, from image.Rectangle, t float64, resized bool) (waiting bool) {
 	w, h := s.Width(), s.Height()
 	if resized {
 		buf.at = slices.Grow(buf.at[:0], w*h)[:w*h]
 		clear(buf.at)
 	}
-	// Parts leave in order from the edge facing where they go, by how the
-	// node's middle moves: columns for a move mostly across, rows for one
-	// mostly up or down.
+	// Parts leave in order, starting from the edge facing where they go. The
+	// parts are columns if the node's middle moves mostly across, and rows if
+	// it moves mostly up or down.
 	to := s.Rect()
 	d := from.Min.Add(from.Max).Sub(to.Min.Add(to.Max))
 	across := abs(d.X) >= abs(d.Y)
@@ -150,14 +161,14 @@ func (e Fly) lift(s *canvas.Surface, buf *flyBuf, from image.Rectangle, t float6
 		parts, toward = h, d.Y
 	}
 	for y := range h {
-		lifted := false // whether the last glyph was, for the rest of a wide one
+		lifted := false // whether the last glyph was lifted, for the rest of a wide one
 		for x := range w {
 			if !s.Visible(x, y) {
 				continue
 			}
 			if s.Cell(x, y).Width == 0 {
 				if lifted {
-					s.Hide(x, y) // drawn with its glyph, which Set makes whole
+					s.Hide(x, y) // Set draws it along with its glyph
 					if resized {
 						buf.at[y*w+x] = int32(len(buf.cells)) //nolint:gosec // a node has fewer cells.
 					}
@@ -188,9 +199,11 @@ func (e Fly) lift(s *canvas.Surface, buf *flyBuf, from image.Rectangle, t float6
 	return waiting
 }
 
-// waitResized draws the cells of a node that changed size waiting to leave,
-// squeezed or stretched to fill where it was, from, each cell there showing
-// the one as far into the node. A wide glyph waits as blanks in its style.
+// waitResized draws the cells that are waiting to leave, for a node that
+// changed size. They are squeezed or stretched to fill from, which is where
+// the node was. Each cell of from shows the cell at the same relative
+// position in the node. A wide glyph is drawn as blanks in its style while
+// it waits.
 func (e Fly) waitResized(s *canvas.Surface, buf *flyBuf, from image.Rectangle, shift image.Point) {
 	w, h := s.Width(), s.Height()
 	for oy := range from.Dy() {

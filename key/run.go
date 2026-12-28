@@ -6,36 +6,38 @@ package key
 
 import tea "charm.land/bubbletea/v2"
 
-// Run gives msg to hs, the handlers of one node, in the order bloom's
-// Root.Key gives a key to that node: bindings with [Binding.Priority]
-// first, unless the node captures the key ([Captures]), then every handler
-// in the order given. It returns the command of the handler that used msg,
-// and whether one did, along with the commands of [Func] handlers that
-// didn't use it, as Root.Key does.
+// Run gives msg to hs, the handlers of one node, in the order that bloom's
+// Root.Key does. Bindings with [Binding.Priority] come first, unless the
+// node captures the key (see [Captures]). The other handlers follow, in the
+// order given.
 //
-// A program that gives its keys to Root.Update or Root.Key doesn't need Run:
-// the handlers on a node already take their keys there, with everything
-// Root.Key does. Run is for a component's HandleKey, so that a program that
-// routes keys itself, without the Root, can hand them to the component:
+// It returns the command of the handler that used msg, and whether one did.
+// As in Root.Key, the commands of [Func] handlers that didn't use msg are
+// returned as well.
+//
+// A program that gives its keys to Root.Update or Root.Key doesn't need Run,
+// because the handlers on a node already get their keys there. Run is for a
+// component's HandleKey method. A program that routes keys itself, without
+// the Root, can then pass them to the component:
 //
 //	func (t *Tabs) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 //		return key.Run(k, t.handlers()...)
 //	}
 //
-// Leave key presses out of the component's Update, if it has one: a program
-// passes every message to it and to Root.Update, so a key handled in both
+// Don't also handle key presses in the component's Update, if it has one. A
+// program passes every message to that Update and to Root.Update, so the key
 // would count twice.
 //
-// It knows only the one node and the one key, so it does less than
-// Root.Key does:
+// Run knows only the one node and the one key, so it does less
+// than Root.Key:
 //
-//   - A sequence such as "g g" doesn't match: the keys before the last
-//     aren't kept. A binding's single keys still do.
-//   - Nothing around the node takes a key it doesn't use, and nothing takes
-//     one before it, so [Captures] decides only the order of the node's own
-//     handlers.
-//   - The bindings are used as given, not as a [Lookup] given to the Root
-//     has them; a component rebinds its keys with its own keymap.
+//   - A sequence such as "g g" never matches, because earlier keys aren't
+//     kept. A binding's single keys still match.
+//   - No other node gets the key, before or after this one. [Captures]
+//     therefore only decides the order of the node's own handlers.
+//   - The bindings are used as given. A [Lookup] given to the Root doesn't
+//     apply to them, so a component has to rebind its keys with its
+//     own keymap.
 func Run(msg tea.KeyPressMsg, hs ...Handler) (tea.Cmd, bool) {
 	capture := CaptureNone
 	for _, h := range hs {
@@ -43,13 +45,12 @@ func Run(msg tea.KeyPressMsg, hs ...Handler) (tea.Cmd, bool) {
 			capture = c
 		}
 	}
-	// Priority bindings take their turn first, as on the path of a
-	// Root.Key, except while the node captures the key, when its handlers
-	// go in order.
+	// Priority bindings go first, as in Root.Key. If the node captures the
+	// key, its handlers go in the order given instead.
 	ordered := capture == CaptureAll || (capture == CaptureText && IsText(msg))
 
-	// The commands of raw handlers that didn't use the key, which run
-	// whoever uses it.
+	// The commands of Func handlers that didn't use the key. They run
+	// whether or not a later handler uses it.
 	var kept []tea.Cmd
 	done := func(cmd tea.Cmd, used bool) (tea.Cmd, bool) {
 		if len(kept) == 0 {
@@ -73,8 +74,8 @@ func Run(msg tea.KeyPressMsg, hs ...Handler) (tea.Cmd, bool) {
 				return h.Run()
 			}
 		case kindShow, kindCapture:
-			// Show only lists its binding, and Captures only orders the
-			// handlers, above.
+			// Show only lists its binding. Captures only affects the order
+			// of the handlers, which is settled above.
 		}
 		return nil, false
 	}

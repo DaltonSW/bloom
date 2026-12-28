@@ -10,27 +10,29 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Styles is how a [Float] is drawn, and how it comes and goes.
+// Styles is how a [Float] is drawn, and how it appears and goes. Make them
+// from a theme with [DefaultStyles].
 type Styles struct {
-	// Box is the float's box, around its content: the overlay layer's fill,
-	// with a line only where its shade can't set it apart, as menus and
-	// lists over the page have. Content that draws its own box, such as a
-	// list whose edge facing its field is open, sets it to a plain style.
+	// Box is the box around the float's content. By default it is the
+	// overlay layer's fill, with a line only if the shade can't set it
+	// apart, as for menus and lists over the page. If the content draws its
+	// own box, set Box to a plain style. An example is a list whose edge
+	// facing its field is open.
 	Box lipgloss.Style
-	// Framed is the float's box when it has an arrow, whose line always
-	// shows, so the arrow has a line to sit on and point from.
+	// Framed is the box of a float with an arrow. Its line always shows, so
+	// that the arrow has a line to sit on and point from.
 	Framed lipgloss.Style
-	// Arrow is the glyphs of the arrow, drawn on Framed's line facing what
-	// the float hangs from. See [ArrowFor].
+	// Arrow holds the glyphs of the arrow, which is drawn on the line of
+	// Framed that faces the float's anchor. See [ArrowFor].
 	Arrow bloom.Arrow
-	// Open is how the float comes in, and Close how it goes. The zero
-	// value of either is at once.
+	// Open is how the float appears, and Close is how it goes. The zero
+	// value of either is instant.
 	Open, Close style.Transition
 }
 
-// DefaultStyles returns t's styles for a float: a box on the [style.Overlay]
-// layer, an arrow of tees that join the theme's line, and the motion of a
-// popup, which only fades.
+// DefaultStyles returns the styles for a float in the theme t. It has a box
+// on the [style.Overlay] layer, an arrow of tees that join the theme's line,
+// and the motion of a popup, which only fades.
 func DefaultStyles(t *style.Theme) Styles {
 	sc := t.On(style.Overlay)
 	return Styles{
@@ -42,10 +44,11 @@ func DefaultStyles(t *style.Theme) Styles {
 	}
 }
 
-// ArrowFor returns the arrow that joins a box drawn with border b: tees of
-// its weight, such as ┴ on the top edge of a light line, with a line of the
-// same weight as its stem, across a gap to what the box points at. A line
-// that is not drawn with box drawing glyphs gets triangles, and no stem.
+// ArrowFor returns the arrow that joins a box with border b. Its glyphs are
+// tees of the border's weight, such as ┴ on the top edge of a light line.
+// Its stem, which crosses a gap to what the box points at, is a line of the
+// same weight. If the border isn't drawn with box drawing glyphs, the arrow
+// is a triangle without a stem.
 func ArrowFor(b lipgloss.Border) bloom.Arrow {
 	switch b.Top {
 	case "─", "╌", "┄", "┈":

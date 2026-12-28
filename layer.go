@@ -18,7 +18,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// OverlayNode puts layers over a base. Build one with [Overlay].
+// OverlayNode draws layers over a base. Build one with [Overlay].
 type OverlayNode struct {
 	meta
 
@@ -26,8 +26,8 @@ type OverlayNode struct {
 	layers []LayerNode
 }
 
-// Overlay draws layers, in order, over base, which gets all the overlay's
-// space. Layers do not take space from the base.
+// Overlay draws layers over base, in the order given. The base gets all of
+// the overlay's space, because layers do not take space from it.
 func Overlay(base Child, layers ...LayerNode) OverlayNode {
 	if base == nil {
 		base = Text("")
@@ -52,7 +52,7 @@ type LayerNode struct {
 	side      Direction // the side anchored to, or zero for a layer not anchored to a node
 	along     Align     // where an anchored layer lines up along the side of its node
 	within    image.Rectangle
-	in        bool // anchored to within, relative to the node, rather than to all of it
+	in        bool // anchored to within, relative to the node, instead of to the whole node
 	arrow     Arrow
 	modal     bool
 	float     bool
@@ -78,45 +78,49 @@ type layerMotion struct {
 	effects []fx.Effect
 }
 
-// Layer returns a layer showing child at its natural size, in the middle of
-// its overlay.
+// Layer returns a layer that shows child at its natural size, in the middle
+// of its overlay.
 func Layer(child Child) LayerNode {
 	return LayerNode{child: child, x: Center, y: Center, along: Start, t: 1}
 }
 
-// Anchor sets where the layer goes in its overlay on each axis.
+// Anchor sets where in its overlay the layer goes, on each axis.
 func (n LayerNode) Anchor(x, y Align) LayerNode { n.x, n.y = x, y; return n }
 
-// Offset moves the layer from where it is anchored.
+// Offset moves the layer by x and y from where it is anchored.
 func (n LayerNode) Offset(x, y int) LayerNode { n.offsetX, n.offsetY = x, y; return n }
 
-// Margin keeps the layer at least cells away from the overlay's edges, or
-// the screen's for a layer that floats, shrinking it if needed.
+// Margin keeps the layer at least cells away from the edges of the overlay,
+// or of the screen for a layer that floats. The layer shrinks if it has to.
 func (n LayerNode) Margin(cells int) LayerNode { n.margin = max(cells, 0); return n }
 
-// Size sets the layer's size; zero for either is the child's natural size
-// on that axis, measured with the other axis at the layer's size, so a layer
-// of fixed width is as tall as its content wraps to at that width. The size
-// is clamped to the overlay, or the screen for a layer that floats, less the
-// margin.
+// Size sets the layer's size. A zero width or height is the child's natural
+// size on that axis. It is measured with the other axis at the layer's size,
+// so a layer of fixed width is as tall as its content is when wrapped to
+// that width. The size is limited to that of the overlay, or of the screen
+// for a layer that floats, less the margin.
 func (n LayerNode) Size(w, h int) LayerNode { n.w, n.h = w, h; return n }
 
-// Max sets the largest the layer gets, as [SlotNode.Max] does for a slot: a
-// child of its natural size up to w×h, which content that wraps, such as
-// text, wraps to, and a list that scrolls scrolls in. Zero or less for
-// either is no limit on that axis but the overlay's, or the screen's. It
-// limits the size set with [LayerNode.Size] and the length [Stretch] gives
-// an anchored layer too, and the layer shrinks further where there isn't
-// that much room:
+// Max limits the layer to w×h, as [SlotNode.Max] does for a slot. The child
+// keeps its natural size up to that limit. Past it, content that wraps, such
+// as text, wraps to the width, and a list that scrolls does so within the
+// height. Zero or less for either means no limit on that axis other than the
+// overlay's or the screen's.
+//
+// The limit also applies to the size set with [LayerNode.Size] and to the
+// length that [Stretch] gives an anchored layer. The layer shrinks further
+// where there isn't that much room:
 //
 //	bloom.Layer(bloom.Box(card, help)).AnchorTo(id, bloom.Bottom).Max(40, 10)
 func (n LayerNode) Max(w, h int) LayerNode { n.maxW, n.maxH = max(w, 0), max(h, 0); return n }
 
 // Place puts the layer at r in its overlay, or on the screen for a layer
-// that floats, for a layer whose place and size the model keeps, such as a
-// window that is dragged around. It is Anchor(Start, Start), Offset to
-// r.Min, and Size of r's, which a zero width or height of r leaves to the
-// child as Size does, and it undoes AnchorTo.
+// that floats. Use it for a layer whose position and size the model keeps,
+// such as a window that can be dragged around.
+//
+// It is the same as Anchor(Start, Start), Offset with r.Min, and Size with
+// the size of r. As with Size, a zero width or height is left to the child.
+// Place undoes AnchorTo.
 func (n LayerNode) Place(r image.Rectangle) LayerNode {
 	n.x, n.y, n.anchor, n.side = Start, Start, "", 0
 	n.offsetX, n.offsetY = r.Min.X, r.Min.Y
@@ -125,54 +129,65 @@ func (n LayerNode) Place(r image.Rectangle) LayerNode {
 }
 
 // AnchorTo places the layer against side of the node with ID id, such as a
-// dropdown below its input, lined up with its start, as [LayerNode.AnchorAlign]
-// changes, and shifted along the side to stay inside the overlay. A corner
-// places the layer diagonally off that corner of the node, such as below it
-// and to its right for BottomRight. The zero value is Bottom.
+// dropdown below its input. The zero value of side is Bottom. The layer
+// lines up with the start of the side, unless [LayerNode.AnchorAlign] says
+// otherwise, and is shifted along the side to stay inside the overlay. A
+// corner places the layer diagonally off that corner of the node.
+// BottomRight, for example, places it below the node and to its right.
 //
-// A layer that does not fit on that side goes on the opposite one when it
-// fits there, such as above its input near the bottom of the screen. When it
-// fits on neither, it goes on the one with more room, preferring the side
-// asked for, and is made as big as the room there, so a list in a
-// [Scroll] or a [List] in it shows fewer rows and scrolls, rather than the
-// layer covering its node or running off the screen. Only beside a node
-// with no room on either side, such as one filling the screen, is the layer
-// shifted over it. A corner flips each way on its own. A component in the
-// layer reads the side it went on from [Context.Side], and the size it was
-// given from its Context, and [LayerNode.Offset] is mirrored with the side,
-// so a gap stays between the layer and the node.
+// A layer that does not fit on that side goes on the opposite side if it
+// fits there, for example above its input near the bottom of the screen. At
+// a corner, each axis flips on its own.
 //
-// The node can be anywhere laid out before the layer: in the overlay's base,
-// or, for a layer that floats, anywhere on screen. The layer is hidden while
-// no such node is on screen.
+// When the layer fits on neither side, it goes on the one with more room, or
+// on the side asked for when both have the same, and shrinks to fit there. A
+// list in it, such as a [Scroll] or a [List], then shows fewer rows and
+// scrolls, and the layer neither covers its node nor runs off the screen.
+// The layer is shifted over its node only when there is no room on either
+// side, for example when the node fills the screen.
+//
+// A component in the layer reads the side the layer went on from
+// [Context.Side], and the size it was given from its Context.
+// [LayerNode.Offset] is mirrored when the side flips, so a gap stays between
+// the layer and the node.
+//
+// The node can be anywhere that is laid out before the layer. That means in
+// the overlay's base, or for a layer that floats, anywhere on screen. The
+// layer is hidden while no such node is on screen.
 func (n LayerNode) AnchorTo(id ID, side Direction) LayerNode {
 	n.anchor, n.side = id, cmp.Or(side, Bottom)
 	return n
 }
 
 // AnchorAlign sets where a layer anchored to a side of its node lines up
-// along that side: Start, the default, lines it up with the node's left
-// edge, or its top for a side on the left or right; Center puts it in the
-// middle of the side; and End lines it up with the node's right edge or
-// bottom. Stretch lines it up with the start, and makes it at least as long
-// as the side, such as a select's list as wide as its field, unless
-// [LayerNode.Size] sets its size on that axis. A layer at a corner of its
-// node is beyond the corner each way, and ignores it.
+// along that side:
+//
+//   - Start, the default, lines it up with the node's left edge, or with its
+//     top for a side on the left or right.
+//   - Center puts it in the middle of the side.
+//   - End lines it up with the node's right edge, or with its bottom.
+//   - Stretch lines it up like Start, and makes it at least as long as the
+//     side, for example to make a select's list as wide as its field. A size
+//     set with [LayerNode.Size] on that axis is kept instead.
+//
+// A layer at a corner of its node ignores the alignment, because it is
+// beyond the corner on both axes.
 func (n LayerNode) AnchorAlign(a Align) LayerNode { n.along = a; return n }
 
-// AnchorIn anchors the layer to r rather than to all of its node, with r
-// relative to the node's top-left cell, such as the cell of a cursor in a
-// text field, for completions that open below where it is typing:
+// AnchorIn anchors the layer to r, a rectangle relative to the node's
+// top-left cell, instead of to the whole node. Use it, for example, to open
+// completions below the cursor in a text field:
 //
 //	bloom.Layer(completions).AnchorTo(fieldID, bloom.Bottom).AnchorIn(image.Rect(col, 0, col+1, 1))
 //
-// An empty r is the point at r.Min, the top-left corner of that cell, such
-// as where a menu was right clicked: a layer at BottomRight of it has its
-// top-left corner in that cell, and one that flips to TopLeft has its
-// bottom-right corner just above and to the left of it. The layer follows
-// the node as the node moves, as with AnchorTo, and is hidden while r is
-// not on screen, such as when that part of the node is scrolled out of
-// sight.
+// An empty r is the point r.Min, the top-left corner of the cell there, such
+// as where a menu was right clicked. A layer at BottomRight of the point has
+// its top-left corner in that cell. One that flips to TopLeft has its
+// bottom-right corner just above and to the left of the cell.
+//
+// The layer follows the node as the node moves, as with AnchorTo. It is
+// hidden while r is not on screen, for example when that part of the node is
+// scrolled out of sight.
 func (n LayerNode) AnchorIn(r image.Rectangle) LayerNode {
 	if r.Empty() {
 		r = image.Rectangle{Min: r.Min, Max: r.Min}
@@ -181,27 +196,34 @@ func (n LayerNode) AnchorIn(r image.Rectangle) LayerNode {
 	return n
 }
 
-// Arrow is the glyphs a layer anchored to a side of its node draws on its
-// own edge facing the node, pointing at it, such as a popover's notch: Up on
-// its top edge, for a layer below its node, Down on its bottom edge, Left on
-// its left edge, and Right on its right edge. Vertical and Horizontal are
-// its stem, drawn across a gap between the layer and the node, such as one
-// [LayerNode.Offset] leaves: Vertical for a layer above or below its node,
-// and Horizontal for one beside it. Each is a single cell wide; an empty one
-// draws nothing. See [LayerNode.Arrow].
+// Arrow holds the glyphs that make a layer anchored to a side of its node
+// point at the node, like a popover's notch. Pass it to [LayerNode.Arrow].
+// The layer draws one glyph on its own edge facing the node:
+//
+//   - Up on its top edge, for a layer below its node.
+//   - Down on its bottom edge, for a layer above its node.
+//   - Left on its left edge, for a layer to the right of its node.
+//   - Right on its right edge, for a layer to the left of its node.
+//
+// Vertical and Horizontal are the stem, drawn across a gap between the layer
+// and the node, such as one left by [LayerNode.Offset]. Vertical is for a
+// layer above or below its node, and Horizontal for one beside it.
+//
+// Each glyph must be one cell wide. An empty glyph draws nothing, and
+// neither does one of another width.
 type Arrow struct {
 	Up, Down, Left, Right string
 	Vertical, Horizontal  string
 	// Outside draws the glyph outside the layer, in the cell of the gap
-	// next to the node, leaving the layer's edge whole, such as a ▲ between
-	// a card and the node above it. The stem fills the rest of a wider gap.
-	// A layer with no gap, or with its arrow kept off a corner of its node,
-	// has the glyph on its edge.
+	// next to the node, such as a ▲ between a card and the node above it.
+	// The layer's edge stays whole, and the stem fills the rest of a wider
+	// gap. The glyph is still drawn on the edge when there is no gap, or
+	// when keeping it off a corner of the layer leaves it no longer beside
+	// the node.
 	Outside bool
 }
 
-// stem returns the glyph of a's stem, for a layer placed against side of its
-// node.
+// stem returns the stem glyph for a layer placed against side of its node.
 func (a Arrow) stem(side Direction) string {
 	if side == Left || side == Right {
 		return a.Horizontal
@@ -209,7 +231,7 @@ func (a Arrow) stem(side Direction) string {
 	return a.Vertical
 }
 
-// glyph returns the glyph of a, for a layer placed against side of its node.
+// glyph returns the edge glyph for a layer placed against side of its node.
 func (a Arrow) glyph(side Direction) string {
 	switch side {
 	case Bottom:
@@ -225,24 +247,30 @@ func (a Arrow) glyph(side Direction) string {
 	return ""
 }
 
-// Arrow draws a's glyphs on the edge of an anchored layer facing its node,
-// pointing at the node's middle, or at the middle of the part of it beside
-// the layer, kept off the corners of the layer so it lands on a border's
-// edge rather than its corner. The glyph replaces the cell drawn there,
-// keeping its style, so it takes the color of the layer's border. It goes
-// to the other edge with the glyph for it when the layer flips, and is not
-// drawn at a corner of the node, by a layer that covers its node, or by
-// one not anchored to a node. A box-drawing tee joins a border:
+// Arrow makes an anchored layer point at its node, by drawing a glyph of a
+// on the layer's edge facing the node. The glyph points at the middle of the
+// node, or of the part of the node that is beside the layer. It is kept off
+// the corners of the layer, so that it lands on a border's edge and not on
+// its corner.
+//
+// The glyph replaces the cell drawn there and keeps the cell's style, so it
+// takes the color of the layer's border. When the layer flips, the glyph
+// for the other edge is drawn there instead. No arrow is drawn for a layer
+// at a corner of its node, one that covers its node, or one not anchored to
+// a node.
+//
+// A box-drawing tee joins the arrow to a border. For example,
 //
 //	bloom.Layer(bloom.Box(card, body)).AnchorTo(id, bloom.Bottom).Offset(0, 1).
 //		Arrow(bloom.Arrow{Up: "┴", Down: "┬", Left: "┤", Right: "├", Vertical: "│", Horizontal: "─"})
 //
 // draws the card's top edge as ╭──┴──╮ below the node, and a │ in the row
-// between them, joining the two. The stem is drawn over what is beneath the
-// gap, in the color of the arrow's glyph, and only where the arrow is
-// beside the node rather than kept off a corner of the layer. With
-// [Arrow.Outside], the glyph is drawn in the gap instead, next to the node,
-// in the color of the layer's edge, which is left whole:
+// between them that joins the two. The stem is drawn over what is beneath
+// the gap, in the color of the arrow's glyph. It is left out when the arrow
+// is not beside the node because it was kept off a corner of the layer.
+//
+// With [Arrow.Outside], the glyph is drawn in the gap instead, next to the
+// node and in the color of the layer's edge, which stays whole:
 //
 //	bloom.Arrow{Up: "▲", Down: "▼", Left: "◀", Right: "▶", Outside: true}
 func (n LayerNode) Arrow(a Arrow) LayerNode {
@@ -255,130 +283,145 @@ func (n LayerNode) Arrow(a Arrow) LayerNode {
 	return n
 }
 
-// Float places and draws the layer against the whole screen rather than the
-// overlay it is in, so a component can keep its popover next to it, in its
+// Float places and draws the layer against the whole screen instead of the
+// overlay it is in. A component can then keep its popover next to it, in its
 // own overlay, without the popover being cut off at the edges of that
-// overlay or of a dialog it is in:
+// overlay or of a dialog around it:
 //
 //	bloom.Overlay(field, bloom.Layer(menu).AnchorTo(fieldID, bloom.Bottom).Float())
 //
-// It is drawn once everything else in the layer its overlay is in, such as a
-// dialog, has been drawn, or in the overlay base it is in, or in the whole
-// tree, so it covers the rest of that, and layers declared after it, such as
-// a toast, cover it. Inside a node drawn with effects, such as a dialog
-// fading in, it waits for that node, and is drawn without them. It is shown
-// only while its own overlay is on screen.
+// The layer is drawn after everything else in its container, so it covers
+// the rest of the container. The container is the nearest layer or
+// overlay base that its overlay is in, such as a dialog, or else the
+// whole tree. Layers declared after the container, such as a toast, cover
+// the floating layer.
 //
-// Mouse handlers, [on.ClickOutside], modal layers, and focus treat it as
-// part of what it is declared in: a click on it is not outside the dialog
+// Inside a node drawn with effects, such as a dialog fading in, the layer is
+// drawn after that node, and without its effects. The layer is shown only
+// while its own overlay is on screen.
+//
+// Mouse handlers, [on.ClickOutside], modal layers, and focus treat the layer
+// as part of what it is declared in. A click on it is not outside the dialog
 // it is in, and its focusable nodes are in that dialog's focus scope. A
 // modal layer that floats takes mouse events from the whole screen.
 func (n LayerNode) Float() LayerNode { n.float = true; return n }
 
-// Modal makes the layer take every mouse event from what is beneath it.
-// Clicks outside it run its [on.ClickOutside] handlers, such as to close a
-// dialog when its backdrop is clicked. It is also a focus scope, for
-// [Focus.Push].
+// Modal keeps every mouse event from what is beneath the layer. Clicks
+// outside the layer run its [on.ClickOutside] handlers, for example to close
+// a dialog when its backdrop is clicked. The layer is also a focus scope,
+// for [Focus.Push].
 func (n LayerNode) Modal() LayerNode { n.modal, n.scope = true, true; return n }
 
 // Transparent lets what is beneath the layer show through the blank cells
-// its child draws, rather than the layer covering its whole rectangle: cells
-// holding a space with no background, underline, or reverse video. Use it
-// for text drawn over other content, such as a banner from package fig, or
-// ASCII art. A transparent layer is drawn into cells of its own each frame,
-// as a layer with effects is.
+// its child draws. Without it, the layer covers its whole rectangle. A blank
+// cell holds a space with no background, underline, or reverse video. Use
+// Transparent for text drawn over other content, such as ASCII art or a
+// banner from package fig. Like a layer with effects, a transparent layer is
+// first drawn into separate cells each frame.
 func (n LayerNode) Transparent() LayerNode { n.clear = true; return n }
 
-// Backdrop applies effects to everything drawn beneath the layer, with the
-// layer's transition progress as their strength.
+// Backdrop applies effects to everything drawn beneath the layer. Their
+// strength is the layer's transition progress.
 func (n LayerNode) Backdrop(effects ...fx.Effect) LayerNode { n.backdrop = effects; return n }
 
-// Shadow applies effects to the frame beneath the layer, offset by x, y, the
-// way a drop shadow darkens what is under it. Unless the layer is
-// [LayerNode.Transparent], the shadow is only where the layer doesn't cover
-// it, as cells of the layer without a background keep the one beneath.
+// Shadow applies effects to what is beneath the layer, in the layer's
+// rectangle offset by x, y, the way a drop shadow darkens what is under it.
+// The shadow is drawn only where the layer doesn't cover it, because cells
+// of the layer without a background would show it through. A
+// [LayerNode.Transparent] layer gets the whole shadow.
 func (n LayerNode) Shadow(x, y int, effects ...fx.Effect) LayerNode {
 	n.shadowX, n.shadowY, n.shadow = x, y, effects
 	return n
 }
 
-// Transition draws the layer with effects applied to its cells for progress
-// t, as with [Transition], and sets the strength of its backdrop and shadow.
+// Transition applies effects to the layer's cells at progress t, as
+// [Transition] does. t also sets the strength of the layer's backdrop
+// and shadow.
 func (n LayerNode) Transition(t float64, effects ...fx.Effect) LayerNode {
 	n.t, n.effects = min(max(t, 0), 1), effects
 	return n
 }
 
-// Presence sets the transition from p, omitting the entire layer, including
-// its backdrop, shadow, and input entries, while p is not visible. While p
-// animates out, the layer is still drawn but takes no input: its mouse
-// handlers do not run, and its nodes cannot be focused, selected, or show
-// tooltips. A modal layer still keeps events from what is beneath it until
-// it is gone, unless another modal layer is beneath it, such as the next
-// dialog of a stack, which then gets them.
+// Presence sets the transition from the progress of p, with effects. While p
+// is not visible, the whole layer is left out, including its backdrop,
+// shadow, and input.
+//
+// While p animates out, the layer is still drawn but takes no input. Its
+// mouse handlers do not run, and its nodes cannot be focused or selected, or
+// show tooltips. A modal layer still keeps events from what is beneath it
+// until it is gone, unless another modal layer is beneath it, such as the
+// next dialog of a stack. That layer then gets the events.
 func (n LayerNode) Presence(p anim.Presence, effects ...fx.Effect) LayerNode {
 	n.absent = !p.Visible()
 	n.leaving = p.Visible() && !p.Shown()
 	return n.Transition(p.Progress(), effects...)
 }
 
-// Animate smoothly moves and resizes the layer when layout changes. It needs
-// an ID and a retained [Root]; without either it does nothing. Options default
-// to [anim.NewValue] and are captured when it starts animating. A layer drawn
-// without Animate on the last frame, such as one following the pointer while
-// dragged, glides from where it was then. Root controls the clock and FPS. A
-// hidden anchor or removed layer disappears immediately.
+// Animate makes the layer glide to its new place and size when the layout
+// changes. It needs an ID and a retained [Root], and does nothing without
+// both. The options default to those of [anim.NewValue], and are fixed when
+// the layer starts animating. Root controls the clock and FPS.
+//
+// A layer that was drawn on the last frame without Animate, for example
+// because it followed the pointer while being dragged, glides from where it
+// was then. A layer that is removed, or whose anchor is hidden, disappears
+// at once.
 func (n LayerNode) Animate(opts ...anim.Option) LayerNode {
 	n.animation = &layoutAnimation{opts: opts}
 	return n
 }
 
-// Enter draws the layer with effects as it appears, with its transition
-// running from 0 to 1, such as a dialog flying out of the middle of the
-// screen with [fx.Fly] and [fx.Middle]. opts configure that progress, which
-// defaults to [anim.NewValue]'s. The layer takes input as it enters.
+// Enter plays an entrance when the layer appears: its transition runs from 0
+// to 1 with effects. A dialog can fly out of the middle of the screen, for
+// example, with [fx.Fly] and [fx.Middle]. opts configure the progress, which
+// defaults to that of [anim.NewValue]. The layer takes input while it
+// enters, and its own [LayerNode.Transition] is not used until it is done.
 //
-// [Root] plays it, noticing by the layer's ID that it was not drawn on the
-// last frame, so the layer needs an ID, and does nothing outside a Root.
-// While it enters, the layer's own [LayerNode.Transition] is set aside. A
-// layer that appears on a frame Root cannot follow with another, as when
-// its overlay was not on screen the frame before, or on the first frame or
-// one of a new size, is shown at once. Turning motion off with
-// [anim.SetMotion] shows it at once too.
+// [Root] plays the entrance when it sees, by the layer's ID, that the layer
+// was not drawn on the last frame. The layer therefore needs an ID, and
+// Enter does nothing outside a Root.
+//
+// The layer is shown at once, without an entrance, when Root cannot follow
+// the frame with another, for example because the layer's overlay was not on
+// screen the frame before. The same goes for the first frame, a frame of a
+// new size, and when motion is turned off with [anim.SetMotion].
 func (n LayerNode) Enter(opts []anim.Option, effects ...fx.Effect) LayerNode {
 	n.enter = &layerMotion{opts: opts, effects: effects}
 	return n
 }
 
-// Exit keeps the layer on screen once it is no longer drawn, showing what
-// it last showed, where it was, with its transition running back from 1 to 0
-// with effects, such as a dialog flying back into where it came from,
-// playing [LayerNode.Enter]'s effects backward. opts configure that
-// progress, as for Enter. Its child is not drawn again, so a component in
-// it may go away with it. Its backdrop and shadow follow the progress. It
-// stays where it was among its overlay's layers, and takes no input: it is
-// not in the [Frame], and what is beneath it gets mouse events at once.
+// Exit plays an exit after the layer is no longer drawn: its transition runs
+// back from 1 to 0 with effects. A dialog can fly back to where it came
+// from, for example, by playing the effects of [LayerNode.Enter] backward.
+// opts configure the progress, as for Enter.
 //
-// Like Enter, it needs an ID and a [Root], which notices that the layer is
-// gone. The layer exits only while its overlay is still on screen, where it
-// was in the tree or with the same ID. Drawing a layer with the same ID
-// again has it enter from where its exit had got to. A layer gone while
-// its [LayerNode.Presence] was hiding does not exit again.
+// The exiting layer shows what it last showed, where it last was, and in the
+// same place among its overlay's layers. Its child is not drawn again, so a
+// component in it may be gone too. Its backdrop and shadow follow the
+// progress. It takes no input: it is not in the [Frame], and what is beneath
+// it gets mouse events at once.
+//
+// Like Enter, Exit needs an ID and a [Root], which notices that the layer is
+// gone. The layer exits only while its overlay is still on screen, at the
+// same place in the tree or with the same ID. If a layer with the same ID is
+// drawn again, it enters from the point its exit had reached. A layer that
+// goes away while its [LayerNode.Presence] is hiding it does not exit a
+// second time.
 func (n LayerNode) Exit(opts []anim.Option, effects ...fx.Effect) LayerNode {
 	n.exit = &layerMotion{opts: opts, effects: effects}
 	return n
 }
 
-// MoveWith has [LayerNode.Animate] move the layer with effects rather than
-// by gliding, as [SlotNode.MoveWith] does a slot: it snaps to its new place,
-// and effects draw it on its way there from where it was, over the layers
-// before it. It does nothing without Animate.
+// MoveWith makes [LayerNode.Animate] move the layer with effects instead of
+// gliding, as [SlotNode.MoveWith] does for a slot. The layer snaps to its
+// new place, and effects draw it on its way there from its old one, over the
+// layers before it. It does nothing without Animate.
 func (n LayerNode) MoveWith(effects ...fx.Effect) LayerNode {
 	n.moves = effects
 	return n
 }
 
-// arrangeLayer places a layer of an overlay laid out in r.
+// arrangeLayer places box i, a layer of an overlay that is laid out in r.
 func (e *engine) arrangeLayer(i int, r image.Rectangle) {
 	n, _ := e.boxes[i].child.(LayerNode)
 	if n.float {
@@ -387,8 +430,8 @@ func (e *engine) arrangeLayer(i int, r image.Rectangle) {
 	area := r.Inset(n.margin)
 	kid := e.firstKid(i)
 
-	// The components in the layer see the side it goes on, which is the one
-	// asked for until it is known whether the layer fits there.
+	// The components in the layer see the side the layer goes on. Until it
+	// is known whether the layer fits there, that is the side asked for.
 	defer func(side Direction) { e.side = side }(e.side)
 	e.side = 0
 	var target image.Rectangle
@@ -414,19 +457,21 @@ func (e *engine) arrangeLayer(i int, r image.Rectangle) {
 		e.side = side
 		rebuild := side != asked && len(e.boxes) > built
 		if rebuild {
-			// Measuring built components, which may have built themselves
-			// for the side asked for, so the layer's child is built again
-			// for the side it goes on, and placed there at its new size.
-			// What was built before stays in the arena, unreachable and
-			// never arranged, as boxes a component built for other space do.
+			// Measuring may have built components, and they may have built
+			// themselves for the side asked for. Build the layer's child
+			// again for the side it goes on, and place it there at its new
+			// size. The boxes built before stay in the arena, unreachable
+			// and never arranged, like those of a component built for a
+			// space it didn't get.
 			kid = e.build(n.child, i, 0)
 			b := &e.boxes[i]
 			b.kidsOff, b.kidsLen = len(e.kids), 1
 			e.kids = append(e.kids, kid)
 		}
 		if rebuild || w > room.X || h > room.Y {
-			// Measured again in the room it has, so what it holds, such as
-			// a list, can show less of itself and scroll, rather than be cut.
+			// Measure again in the room the layer has, so that its content,
+			// such as a list, can show less of itself and scroll instead of
+			// being cut.
 			w, h = e.layerSize(n, kid, Size{W: room.X, H: room.Y}, target)
 			at = anchor.On(target, area, image.Pt(w, h), asked, side, off, align)
 		}
@@ -450,8 +495,8 @@ func (e *engine) arrangeLayer(i int, r image.Rectangle) {
 	e.arrange(kid, lr)
 }
 
-// anchor returns where a layer anchored with a lines up along the side of
-// its node.
+// anchor returns a as the alignment of a layer along the side of its node.
+// Stretch lines up like Start.
 func (a Align) anchor() anchor.Align {
 	switch a {
 	case Center:
@@ -464,11 +509,11 @@ func (a Align) anchor() anchor.Align {
 }
 
 // layerSize returns the size of layer n, whose child is box kid, within
-// avail. A side the layer fits to its child is measured with the other side
-// at the layer's size, as the child is drawn, so content that wraps in a
-// layer of fixed width gets the height it wraps to there. A layer anchored
-// with [Stretch] to the side of target is at least as long as that side,
-// and none is bigger than its [LayerNode.Max].
+// avail. An axis that is fitted to the child is measured with the other axis
+// at the layer's size, as the child will be drawn. Content that wraps in a
+// layer of fixed width therefore gets the height it wraps to. A layer
+// anchored with [Stretch] to the side of target is at least as long as that
+// side. No layer is bigger than its [LayerNode.Max].
 func (e *engine) layerSize(n LayerNode, kid int, avail Size, target image.Rectangle) (w, h int) {
 	if n.maxW > 0 {
 		avail.W = min(avail.W, n.maxW)
@@ -478,9 +523,10 @@ func (e *engine) layerSize(n LayerNode, kid int, avail Size, target image.Rectan
 	}
 	w, h = min(max(n.w, 0), avail.W), min(max(n.h, 0), avail.H)
 	if n.side != 0 && n.along == Stretch {
-		// At least as long as the side, measured at its natural length. Where
-		// that length is the one it gets, the measure gives the other side
-		// too, rather than measuring again at the same size.
+		// Make the layer at least as long as the side, starting from its
+		// natural length. When it gets exactly that length, this measure
+		// also gives the other axis, which saves measuring again at the
+		// same size.
 		switch dx, dy := n.side.Vector(); {
 		case dx == 0 && w == 0:
 			s := e.measure(kid, Size{W: avail.W, H: cmp.Or(h, avail.H)})
@@ -503,10 +549,10 @@ func (e *engine) layerSize(n LayerNode, kid int, avail Size, target image.Rectan
 	return w, h
 }
 
-// placeArrow notes arrow a of layer box i, at lr against e.side of target,
-// for paintArrow to draw: its glyph on the edge facing target, and the gap
-// between them for its stem, or for the glyph itself when a is drawn
-// outside the layer.
+// placeArrow records arrow a of layer box i, for paintArrow to draw. The
+// layer is at lr, against e.side of target. The glyph goes on the edge
+// facing target, and the stem in the gap between them. When a is drawn
+// outside the layer, the glyph goes in the gap too.
 func (e *engine) placeArrow(i int, a Arrow, lr, target image.Rectangle) {
 	g := a.glyph(e.side)
 	at, ok := anchor.Arrow(lr, target, e.side)
@@ -521,11 +567,11 @@ func (e *engine) placeArrow(i int, a Arrow, lr, target image.Rectangle) {
 	e.arrows = append(e.arrows, la)
 }
 
-// layerArrow is the glyph of a layer's [Arrow], box, at the cell at on its
-// edge facing its node, and its stem, the cells of stem between the edge
-// and the node, which are drawn stemGlyph. An arrow drawn outside the layer
-// has no glyph on its edge, and tipGlyph at tip, the cell of the stem next
-// to the node.
+// layerArrow is the [Arrow] of the layer in box, as placed. glyph is drawn
+// in the cell at, on the layer's edge facing its node. stemGlyph is drawn in
+// the cells of stem, between the edge and the node. For an arrow drawn
+// outside the layer, glyph is empty, and tipGlyph is drawn at tip, the cell
+// of the stem next to the node.
 type layerArrow struct {
 	box       int
 	at        image.Point
@@ -536,9 +582,9 @@ type layerArrow struct {
 	tipGlyph  string
 }
 
-// anchorOf returns the rectangle layer n is anchored to, if it is on
-// screen: its node, or the part of it the layer is anchored in, which must
-// be in sight.
+// anchorOf returns the rectangle that layer n is anchored to, and whether it
+// is on screen. The rectangle is the layer's node, or the part of the node
+// given to [LayerNode.AnchorIn], in which case that part must be in sight.
 func (e *engine) anchorOf(n LayerNode) (image.Rectangle, bool) {
 	i, vis := e.shown(n.anchor)
 	if i < 0 {
@@ -555,8 +601,9 @@ func (e *engine) anchorOf(n LayerNode) (image.Rectangle, bool) {
 	return r, r.Overlaps(vis)
 }
 
-// shown returns the index of the box with ID id, if some of it is on screen,
-// and the part of it that is, or -1, as for the empty ID, which is no box's.
+// shown returns the index of the box with ID id and the part of the box that
+// is on screen. The index is -1 when no part is on screen, or when id is
+// empty, because no box has the empty ID.
 func (e *engine) shown(id ID) (int, image.Rectangle) {
 	if id.IsZero() {
 		return -1, image.Rectangle{}
@@ -579,25 +626,28 @@ func (e *engine) shown(id ID) (int, image.Rectangle) {
 	return -1, image.Rectangle{}
 }
 
-// deferredFloat is a layer that floats, box, waiting for what it is in to
-// be painted, with its nearest ancestor with an entry.
+// deferredFloat is a layer that floats and waits for its container to
+// be painted. box is the layer, and parent is its nearest ancestor with
+// an entry.
 type deferredFloat struct {
 	box, parent int
 }
 
-// paintFloats paints the layers that float found since index mark, once
-// what they are in is painted: the layer, or the base of the overlay, that
-// their overlay is in, or the whole tree. Each is painted against the whole
-// screen, over the rest of what it is in, and under what is painted after
-// it, such as later layers. While an effect pass is open, they wait for
-// what the pass is in, as they would be cut off at the edges of its cells
-// and moved by its effects.
+// paintFloats paints the floating layers found since index mark, once their
+// container is painted. The container is the layer, or the base of the
+// overlay, that their overlay is in, or the whole tree. Each is painted
+// against the whole screen, over the rest of the container, and under what
+// is painted after the container, such as later layers.
+//
+// While an effect pass is open, the floats wait until the container of the
+// pass is painted. Otherwise they would be cut off at the edges of the
+// pass's cells and moved by its effects.
 func (r *renderer) paintFloats(mark int) {
 	if r.open > 0 {
 		return
 	}
-	// A layer is painted as what its own floats are in, which leaves them
-	// painted, and r.floats as it found it.
+	// Painting a layer also paints the floats inside it and removes them
+	// from r.floats, which is then as it was before.
 	for k := mark; k < len(r.floats); k++ {
 		f := r.floats[k]
 		r.paintLayer(f.box, r.area, f.parent)
@@ -616,8 +666,9 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 		r.ops = append(r.ops, op{kind: opEffects, rect: clip, viewport: clip, t: n.t, effects: r.snapshot(n.backdrop)})
 	}
 	if len(n.shadow) > 0 {
-		// An opaque layer hides its own shadow: drawn under it, the shadow
-		// would show through its cells without a background of their own.
+		// An opaque layer hides its own shadow. If the shadow were drawn
+		// under the layer, it would show through the layer's cells that have
+		// no background.
 		shadow, effects := b.rect.Add(image.Pt(n.shadowX, n.shadowY)).Intersect(clip), r.snapshot(n.shadow)
 		parts := [4]image.Rectangle{shadow}
 		if !n.clear {
@@ -631,7 +682,8 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 	}
 	from := len(r.entries)
 	if r.hasEntry(b) {
-		// A layer with effects may move; placeEntries clips it once moved.
+		// A layer with effects may move, so placeEntries clips it after
+		// the move.
 		vis := b.rect.Intersect(clip)
 		if len(n.effects) > 0 {
 			vis = b.rect
@@ -639,24 +691,26 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 		parent = r.addEntry(i, vis, clip, parent)
 	}
 
-	// A layer is opaque: whatever its child does not draw, such as a Space,
-	// is blank rather than showing the base through. Cells drawn for effects
+	// A layer is opaque. Whatever its child does not draw, such as a Space,
+	// is blank instead of showing the base through. Cells drawn for effects
 	// start out blank; otherwise the layer's rect is blanked first. Either
-	// way, cells without a background of their own keep the one beneath,
-	// as everywhere else, so a layer looks the same moving and still.
-	// A layer moving with effects is drawn into cells of its own, among the
-	// layers, unlike a slot, which waits for the rest of its container.
-	// Its cells are drawn whole, as its effects draw it on its way from
-	// where it was, which may be in sight though where it goes is not.
+	// way, cells without a background keep the one beneath, as everywhere
+	// else, so a layer looks the same moving and still.
+	//
+	// A layer moving with effects is drawn into separate cells, in its place
+	// among the layers. A slot, by contrast, waits for the rest of its
+	// container. The layer's cells are drawn whole, even where its
+	// destination is out of sight, because its effects draw it on its way
+	// from its old place, which may be in sight.
 	push, area := -1, clip
 	if b.moving {
 		push, area = r.beginTravel(b, clip), clip.Union(b.rect)
 	}
 	effects := n.effects
 	if n.clear {
-		// Blank cells are hidden before the layer's own effects, which then
-		// leave them be rather than filling them in, as a fade does, and again
-		// after, for cells an effect drew blank.
+		// Hide the blank cells before the layer's own effects, so that an
+		// effect such as a fade leaves them alone instead of filling them
+		// in. Hide them again after, for cells that an effect drew blank.
 		if len(effects) > 0 {
 			effects = slices.Concat([]fx.Effect{cutout{}}, effects, []fx.Effect{cutout{}})
 		} else {
@@ -683,10 +737,10 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 }
 
 // paintArrow draws the arrow of layer box i, if it has one, inside clip,
-// once the layer is drawn: its glyph on the layer's edge, and its stem and
-// tip across the gap to its node. It is drawn only once the layer is still,
-// not while it enters, leaves, or moves with effects, so it never shows
-// apart from the layer.
+// after the layer itself is drawn. The glyph goes on the layer's edge, and
+// the stem and tip across the gap to the node. The arrow is drawn only while
+// the layer is still, not while it enters, leaves, or moves with effects, so
+// it never shows apart from the layer.
 func (r *renderer) paintArrow(i int, clip image.Rectangle) {
 	for k := len(r.arrows) - 1; k >= 0; k-- {
 		a := &r.arrows[k]
@@ -703,11 +757,12 @@ func (r *renderer) paintArrow(i int, clip image.Rectangle) {
 	}
 }
 
-// arrowCells is an effect that draws a layer's arrow, each glyph one cell
-// wide, in the cells it is given: glyph, if set, in the edge cell at,
-// keeping its style, and stem in every other cell, or tipGlyph, if set, at
-// tip, over what is there, in the color of the edge cell, keeping each
-// cell's background. It leaves cells of wide glyphs be.
+// arrowCells is an effect that draws a layer's arrow in the cells it is
+// given. Each glyph is one cell wide, and an empty one draws nothing. glyph
+// replaces the content of the edge cell at, keeping its style. tipGlyph is
+// drawn at tip, and stem in every other cell, over what is there. Both take
+// the color of the edge cell and keep each cell's background. Cells of wide
+// glyphs are left alone.
 type arrowCells struct {
 	glyph    string
 	at       image.Point
@@ -740,8 +795,8 @@ func (a arrowCells) Apply(s *canvas.Surface, _ float64) {
 	}
 }
 
-// outside returns the parts of s outside r: above, below, left of, and right
-// of it, some of them empty.
+// outside returns the parts of s that are outside r: above it, below it,
+// left of it, and right of it. Some of them may be empty.
 func outside(s, r image.Rectangle) [4]image.Rectangle {
 	in := s.Intersect(r)
 	if in.Empty() {
@@ -755,8 +810,9 @@ func outside(s, r image.Rectangle) [4]image.Rectangle {
 	}
 }
 
-// cutout hides the blank cells of a transparent layer, before and after its
-// own effects, so that what is beneath shows through them.
+// cutout hides the blank cells of a transparent layer, so that what
+// is beneath shows through them. It runs before and after the layer's
+// own effects.
 type cutout struct{}
 
 // Apply implements [fx.Effect].
@@ -771,25 +827,26 @@ func (cutout) Apply(s *canvas.Surface, _ float64) {
 	}
 }
 
-// layerPresence is how far in a layer with [LayerNode.Enter] or
-// [LayerNode.Exit] is, kept by its ID from frame to frame.
+// layerPresence tracks how far a layer with [LayerNode.Enter] or
+// [LayerNode.Exit] has entered or exited. It is kept by the layer's ID from
+// frame to frame.
 type layerPresence struct {
 	p anim.Value
-	// last is the layer as it was last declared, and kept and at what it
-	// last showed and where, in its overlay, or on the screen for one that
-	// floats, to draw as it exits: what it is made of may not draw once it
-	// is gone.
+	// last is the layer as it was last declared. kept is what it last
+	// showed, and at is where, in its overlay, or on the screen for one that
+	// floats. They are used to draw the layer as it exits, because its
+	// content may not be able to draw once the layer is gone.
 	last LayerNode
 	kept *canvas.Canvas
 	at   image.Rectangle
-	// overlay is the path of the overlay the layer is in, and index where
-	// it is among the overlay's layers.
+	// overlay is the path of the overlay the layer is in, and index is the
+	// layer's position among the overlay's layers.
 	overlay uint64
 	index   int
 	exiting bool
-	// live is whether the layer was drawn this frame, as declared, wasLive
-	// whether it was on the last, and seen whether it was drawn at all,
-	// live or exiting.
+	// live is whether the layer was drawn this frame as declared, and
+	// wasLive whether it was on the last frame. seen is whether the layer
+	// was drawn this frame at all, live or exiting.
 	live, wasLive, seen bool
 }
 
@@ -802,11 +859,11 @@ type layerPresences struct {
 	at     time.Time
 	size   image.Point
 	snap   bool
-	// follow is whether a frame follows this one, so a layer can start
-	// entering or exiting: one is already on its way.
+	// follow is whether another frame is already on its way after this one,
+	// so that a layer can start entering or exiting.
 	follow bool
-	// running is whether a layer is still entering or exiting, and
-	// overlays whether an overlay was drawn, so a layer could appear in it
+	// running is whether a layer is still entering or exiting. overlays is
+	// whether an overlay was drawn, in which case a layer could appear in it
 	// on the next frame.
 	running, overlays bool
 }
@@ -815,12 +872,13 @@ func newLayerPresences(now func() time.Time, method ansi.Method) *layerPresences
 	return &layerPresences{now: now, method: method, m: make(map[ID]*layerPresence)}
 }
 
-// armed reports whether a layer could enter or exit on the next frame, for
-// [Root] to have one follow it.
+// armed reports whether a layer could enter or exit on the next frame. If
+// so, [Root] makes a frame follow it.
 func (ps *layerPresences) armed() bool { return ps.overlays || len(ps.m) > 0 }
 
-// begin starts a frame laid out in w×h. When the size differs from the last
-// frame's, layers are shown or gone at once rather than entering or exiting.
+// begin starts a frame laid out in w×h. When the size differs from the
+// last frame's, layers appear and disappear at once instead of entering
+// or exiting.
 func (ps *layerPresences) begin(w, h int) {
 	size := image.Pt(w, h)
 	ps.snap, ps.size = size != ps.size, size
@@ -839,8 +897,8 @@ func (ps *layerPresences) end() {
 	}
 }
 
-// clock reads the time of the frame once, when the first layer that enters
-// or exits is drawn.
+// clock returns the time of the frame. It reads the clock once per frame,
+// when the first layer that enters or exits is drawn.
 func (ps *layerPresences) clock() time.Time {
 	if ps.at.IsZero() {
 		ps.at = ps.now()
@@ -848,12 +906,12 @@ func (ps *layerPresences) clock() time.Time {
 	return ps.at
 }
 
-// still reports whether layers appear and go at once this frame.
+// still reports whether layers appear and disappear at once this frame.
 func (ps *layerPresences) still() bool { return ps.snap || !ps.follow || !anim.Animates() }
 
-// present returns the layers of the overlay at path to draw this frame:
-// those declared, each drawn as far in as it has entered, with those that
-// are exiting among them, where they were.
+// present returns the layers to draw this frame for the overlay at path.
+// These are the declared layers, each drawn as far in as it has entered, and
+// the exiting layers, inserted where they were.
 func (ps *layerPresences) present(path uint64, layers []LayerNode) []LayerNode {
 	ps.overlays = true
 	var out []LayerNode
@@ -870,8 +928,8 @@ func (ps *layerPresences) present(path uint64, layers []LayerNode) []LayerNode {
 	if out == nil {
 		out = layers
 	}
-	// The layers drawn last frame and gone now exit, and those exiting are
-	// drawn where they were, in the order they were.
+	// Layers that were drawn last frame and are gone now start exiting.
+	// Exiting layers are drawn where they were, in the order they were in.
 	var exits []*layerPresence
 	for id, s := range ps.m {
 		if s.overlay != path || s.live {
@@ -898,8 +956,8 @@ func (ps *layerPresences) present(path uint64, layers []LayerNode) []LayerNode {
 	return out
 }
 
-// ghost returns the layer of s as it exits: what it last showed, where it
-// was, with its backdrop and shadow. It takes no input.
+// ghost returns the exiting layer of s to draw: what the layer last showed,
+// where it was, with its backdrop and shadow. It takes no input.
 func (s *layerPresence) ghost() LayerNode {
 	l := s.last
 	n := Layer(Drawable(keptCells{s.kept})).Place(s.at)
@@ -909,16 +967,18 @@ func (s *layerPresence) ghost() LayerNode {
 	return n
 }
 
-// placed notes where the layer with ID id was laid out this frame, in its
-// overlay, or on the screen for one that floats, for it to exit from.
+// placed records where the layer with ID id was laid out this frame, so that
+// it can exit from there. r is in the layer's overlay, or on the screen for
+// one that floats.
 func (ps *layerPresences) placed(id ID, r image.Rectangle) {
 	if s := ps.m[id]; s != nil && s.live {
 		s.at = r
 	}
 }
 
-// live notes layer n, at index i of the overlay at path, drawn this frame,
-// and returns it as far in as it has entered.
+// live records that layer n, at index i of the overlay at path, is drawn
+// this frame. It returns the layer with its transition set to how far it
+// has entered.
 func (ps *layerPresences) live(n LayerNode, path uint64, i int) LayerNode {
 	s := ps.m[n.id]
 	switch {
@@ -930,7 +990,8 @@ func (ps *layerPresences) live(n LayerNode, path uint64, i int) LayerNode {
 			s.p.SetTarget(1, ps.clock())
 		}
 	case s.exiting:
-		// Drawn again, it comes back from as far as it went.
+		// Drawn again while exiting, the layer comes back from as far as its
+		// exit went.
 		s.exiting = false
 		s.p = anim.NewValue(s.p.Float(), enterOpts(n)...)
 		if n.enter == nil || ps.still() {
@@ -939,8 +1000,8 @@ func (ps *layerPresences) live(n LayerNode, path uint64, i int) LayerNode {
 			s.p.SetTarget(1, ps.clock())
 		}
 	}
-	// Where it is drawn is noted as it is laid out, and what it shows as it
-	// is drawn, before its own effects.
+	// s.at is set when the layer is laid out, and s.kept when the layer is
+	// drawn, before the layer's own effects.
 	s.live, s.seen, s.last, s.overlay, s.index, s.at = true, true, n, path, i, image.Rectangle{}
 	var keep []fx.Effect
 	if n.exit != nil {
@@ -964,9 +1025,9 @@ func (ps *layerPresences) live(n LayerNode, path uint64, i int) LayerNode {
 	return n.Transition(t, slices.Concat(keep, effects)...)
 }
 
-// startExit has the layer of s, drawn last frame and gone now, exit,
-// reporting whether it does: it needs Exit, and to have been drawn as
-// declared rather than hiding by its own presence.
+// startExit makes the layer of s, drawn last frame and gone now, start
+// exiting, and reports whether it does. The layer needs Exit, and must have
+// been drawn as declared, not while its own presence was hiding it.
 func (ps *layerPresences) startExit(s *layerPresence) bool {
 	if !s.wasLive || s.last.exit == nil || s.last.leaving || s.at.Empty() || ps.still() {
 		return false
@@ -977,8 +1038,9 @@ func (ps *layerPresences) startExit(s *layerPresence) bool {
 	return true
 }
 
-// advance moves the progress of s on to this frame, reporting whether it is
-// still running. On a frame of a new size, it is done.
+// advance moves the progress of s on to this frame, and reports whether it
+// is still running. On a frame of a new size, the progress goes straight to
+// its end.
 func (ps *layerPresences) advance(s *layerPresence) bool {
 	if !s.p.Animating() {
 		return false
@@ -994,8 +1056,8 @@ func (ps *layerPresences) advance(s *layerPresence) bool {
 	return false
 }
 
-// enterOpts returns the options of n's entrance, or its exit's for a layer
-// that only exits.
+// enterOpts returns the options of n's entrance, or those of its exit for a
+// layer that has only an exit.
 func enterOpts(n LayerNode) []anim.Option {
 	if n.enter != nil {
 		return n.enter.opts
@@ -1006,8 +1068,9 @@ func enterOpts(n LayerNode) []anim.Option {
 	return nil
 }
 
-// keepCells copies the cells of a layer that exits into kept, as it is
-// drawn, before its own effects, for it to be drawn as it was once gone.
+// keepCells is an effect that copies the cells of a layer with an exit into
+// kept. It runs as the layer is drawn, before the layer's own effects, so
+// that the layer can still be drawn once it is gone.
 type keepCells struct{ kept *canvas.Canvas }
 
 // Apply implements [fx.Effect].
@@ -1023,7 +1086,7 @@ func (k keepCells) Apply(s *canvas.Surface, _ float64) {
 	}
 }
 
-// keptCells draws what a layer that exits last showed.
+// keptCells draws what an exiting layer last showed.
 type keptCells struct{ kept *canvas.Canvas }
 
 // Draw implements [uv.Drawable].

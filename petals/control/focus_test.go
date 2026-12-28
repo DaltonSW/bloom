@@ -11,7 +11,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// inPane draws c in a pane that takes the focus, focused or not.
+// inPane draws c in a pane that can take the focus. focused says whether the
+// pane has it.
 func inPane(c bloom.Child, focused bool) string {
 	var f bloom.Focus
 	if focused {
@@ -25,7 +26,8 @@ func TestOwnFocusInPane(t *testing.T) {
 	t.Parallel()
 
 	// A control that keeps its own focus looks focused only while the pane
-	// it's in, which its keys reach it through, has the model's.
+	// around it has the model's focus, because its keys reach it through
+	// the pane.
 	for _, c := range []struct {
 		name        string
 		make        func() bloom.Child
@@ -65,8 +67,8 @@ func TestSharedFocusInPane(t *testing.T) {
 	t.Parallel()
 
 	// A button that takes the model's focus is drawn focused while it has
-	// it, though the pane it's in hasn't, as it looks with its own focus in
-	// a pane that has.
+	// that focus, even though the pane around it then doesn't. It looks the
+	// same as a button with its own focus in a pane that has the model's.
 	var f bloom.Focus
 	shared := NewButton("Save").FocusFrom(&f)
 	f.Set(shared.ID())

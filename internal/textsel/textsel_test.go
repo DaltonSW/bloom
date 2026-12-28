@@ -48,8 +48,8 @@ func TestWordsAt(t *testing.T) {
 	}
 }
 
-// wholeWords returns the words of s, segmenting all of it, as a reference
-// for those found around a byte.
+// wholeWords returns the words of s by segmenting all of it. Tests compare
+// its result with the words found around one byte.
 func wholeWords(s, chars string) [][2]int {
 	var out [][2]int
 	eachWord(s, 0, chars, func(from, to int) bool {
@@ -74,12 +74,12 @@ func TestWord(t *testing.T) {
 		{"open ~/src/main.go now", chars, 4, 0, 0, false},
 		{"open ~/src/main.go now", "", 8, 7, 10, true},
 		{"open ~/src/main.go now", "", 6, 0, 0, false},
-		{"say 日本語 ok", chars, 7, 4, 13, true}, // ideographs, each a segment, are one word
+		{"say 日本語 ok", chars, 7, 4, 13, true}, // each ideograph is a segment, and together they are one word
 		{"a, b", chars, 1, 0, 0, false},
 		{"emoji 🎉 here", chars, 6, 6, 10, true},
 		{"don't 3.14", "", 2, 0, 5, true},
 		{"don't 3.14", "", 7, 6, 10, true},
-		{"x -- y", chars, 3, 2, 4, true}, // only word characters, a word of them
+		{"x -- y", chars, 3, 2, 4, true}, // characters of chars alone form a word
 		{"x -- y", "", 3, 0, 0, false},
 		{"tab\tsep", chars, 3, 0, 0, false},
 		{"short", chars, 9, 0, 0, false},
@@ -95,9 +95,10 @@ func TestWord(t *testing.T) {
 func TestWordAgreesWithWholeText(t *testing.T) {
 	t.Parallel()
 
-	// Words found around a byte, from the whitespace either side, are those
-	// found segmenting all of the text, whatever is around them, including
-	// a mark on a space, which joins it to the word before.
+	// Finding a word around a byte segments only the text between the
+	// whitespace on either side. The result must match segmenting all of the
+	// text, whatever is around the word. One case is a mark on a space,
+	// which joins the space to the word before.
 	texts := []string{
 		"hello, world!  foo.bar don't\t3.14 snake_case ~/a/b.go e-mail@x.org",
 		"  -- Привет мир; γειά σου مرحبا 日本語 カタカナ... 🎉🎉 a\u200db",
@@ -110,7 +111,7 @@ func TestWordAgreesWithWholeText(t *testing.T) {
 		for _, chars := range []string{"", "_", "@-./_~?&=%+#"} {
 			all := wholeWords(s, chars)
 			for i := range len(s) + 1 {
-				// Word: the one whose bytes hold i.
+				// Word returns the word whose bytes include i.
 				var want [2]int
 				found := false
 				for _, w := range all {
@@ -122,7 +123,7 @@ func TestWordAgreesWithWholeText(t *testing.T) {
 				if ok != found || ok && (from != want[0] || to != want[1]) {
 					t.Errorf("Word(%q, %d, %q) = %d-%d %v, want %v %v", s, i, chars, from, to, ok, want, found)
 				}
-				// WordEnd: the end of the first that ends after i.
+				// WordEnd returns the end of the first word ending after i.
 				wantEnd, foundEnd := 0, false
 				for _, w := range all {
 					if w[1] > i {
@@ -133,7 +134,8 @@ func TestWordAgreesWithWholeText(t *testing.T) {
 				if end, endOK := WordEnd(s, i, chars); endOK != foundEnd || endOK && end != wantEnd {
 					t.Errorf("WordEnd(%q, %d, %q) = %d %v, want %d %v", s, i, chars, end, endOK, wantEnd, foundEnd)
 				}
-				// WordStart: the start of the last that starts before i.
+				// WordStart returns the start of the last word that starts
+				// before i.
 				wantStart, foundStart := 0, false
 				for _, w := range all {
 					if w[0] < i {
@@ -151,9 +153,9 @@ func TestWordAgreesWithWholeText(t *testing.T) {
 func TestWordLongLine(t *testing.T) {
 	t.Parallel()
 
-	// A line of megabytes, of words, and of spaces: finding a word in the
-	// middle segments the text around it, rather than the line, and so
-	// costs far less than segmenting all of it does.
+	// The lines are megabytes long, one of words and one of mostly spaces.
+	// Finding a word in the middle segments only the text around it, so it
+	// must cost far less than segmenting the whole line.
 	const chars = "_"
 	for _, s := range []string{
 		strings.Repeat("some words_and more ", 1<<18),
@@ -178,8 +180,8 @@ func TestWordLongLine(t *testing.T) {
 			t.Errorf("finding a word in a line of %d bytes and %d words took %s, and segmenting all of it %s", len(s), len(all), around, whole)
 		}
 
-		// And finds the word that segmenting all of it does: the one mid
-		// is in, which is also the first to end after mid and the last to
+		// The result must also match segmenting the whole line. The word
+		// that mid is in is also the first to end after mid, and the last to
 		// start before mid+1.
 		k := slices.IndexFunc(all, func(w [2]int) bool { return w[0] <= mid && mid < w[1] })
 		if k < 0 {
@@ -202,7 +204,7 @@ func TestRowText(t *testing.T) {
 	t.Parallel()
 
 	c := canvas.Parse("a日本b", ansi.GraphemeWidth)
-	// Starting on the second half of a wide character takes it whole.
+	// Starting on the second half of a wide character includes all of it.
 	if got := RowText(c.CellAt, 2, 4, 0); got != "日本" {
 		t.Fatalf("got %q", got)
 	}
@@ -268,7 +270,7 @@ func TestEdgeStep(t *testing.T) {
 			t.Errorf("at %d: %d, want %d", p, got, want)
 		}
 	}
-	// All of it shown: nothing to scroll to.
+	// When all of the content is shown, there is nothing to scroll to.
 	if got := EdgeStep(5, 10, 20, 10, 20); got != 0 {
 		t.Errorf("all shown: %d", got)
 	}

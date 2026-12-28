@@ -15,11 +15,12 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the example's styles. newStyles makes them all from one
+// bloom/style theme, so none of them is a package global.
+//
+// The model keeps the styles, and gives a copy to each component it keeps. A
+// component that is built again for each frame takes a pointer to its
+// builder's styles, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -58,25 +59,27 @@ type styles struct {
 	lineNo       lipgloss.Style
 	lineNoMarked lipgloss.Style
 
-	// The lists of the code view, and the results of search, which are rows
-	// without padding, and how each row looks under the pointer.
+	// Styles for the code view's lists, for the results of search, and for
+	// rows under the pointer. callsPanel has no padding because the rows in
+	// it have their own.
 	callsPanel      lipgloss.Style
 	rowHover        lipgloss.Style
 	rowSelHover     lipgloss.Style
 	rowSelBlurHover lipgloss.Style
 	results         collection.Styles
 
-	// codeStyle is the chroma style made from the tint by chromatint,
-	// without backgrounds, so the code takes its pane's.
+	// codeStyle is the chroma style that chromatint makes from the tint. It
+	// sets no backgrounds, so code takes the background of its pane.
 	codeStyle *chroma.Style
 
-	// painted caches highlighted lines of code: they are drawn every frame
-	// while anything animates.
+	// painted caches highlighted lines of code, because they are drawn again
+	// every frame while anything animates.
 	painted map[paintKey]string
 }
 
-// paintKey is a line of a function's code, with the callee whose call sites
-// are marked on it.
+// paintKey is the cache key of a highlighted line: the function, the line in
+// its code or -1 for its signature, and the callee whose call sites are
+// marked on the line. marked is nil if none are.
 type paintKey struct {
 	f      *fn
 	marked *fn
@@ -84,27 +87,28 @@ type paintKey struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, such as muted text or the selected row,
-// so the example reads on any theme, dark or light. The code alone is
-// colored by the palette of tint c, the tint t was made from, through
-// chromatint, as a theme has no roles for syntax.
+// theme for a role, for example muted text or the selected row, and never for
+// a color. The example therefore reads well on any theme, dark or light.
+//
+// Code is the exception, because a theme has no roles for syntax. chromatint
+// colors it from the palette of c, the tint that t was made from.
 func newStyles(t *style.Theme, c *tint.Tint) styles {
 	// The tree, the sidebar and the code view's lists sit on panels, and
-	// search's results on its dialog, so each row's highlight steps off the
-	// layer it's on.
+	// search's results sit on its dialog. Each takes its styles from the
+	// layer it is on, so that a row's highlight contrasts with that layer.
 	panel, dialog := t.On(style.Surface), t.On(style.Raised)
 	onSel := t.On(style.SelectedRow).Text() // text on the selected row
-	// A list without focus marks its selection quietly, which is also how
-	// the tree marks the path to the selected function. Each takes a shade
-	// of its own under the pointer.
+	// A list without focus marks its selection with a quieter style. The tree
+	// marks the path to the selected function the same way. Both kinds of
+	// selection have another shade for when the pointer is over them.
 	const (
 		sel     = style.Selected | style.Focus
 		selBlur = style.Selected
 	)
 
-	// A function in the tree past the selected one is drawn on a fill half
-	// way from the screen's background to a panel's. The theme has no layer
-	// between the two, so it's a blend of theirs.
+	// The callees of the selected function are drawn on a fill halfway
+	// between the screen's background and a panel's. The theme has no layer
+	// between those two, so this blends them.
 	pal := t.Palette()
 	preview := lipgloss.Blend1D(3, pal.Background.Fill.Color, pal.Surface.Fill.Color)[1]
 
@@ -135,9 +139,8 @@ func newStyles(t *style.Theme, c *tint.Tint) styles {
 		nameSel:      onSel.Bold(true),
 		nameExternal: panel.Muted().Italic(true),
 		meta:         panel.Muted(),
-		// The kinds of function are told apart by hue, with no meaning
-		// beyond that: the theme's status tones stand in for the yellow, blue
-		// and cyan of the tint.
+		// Hue tells the kinds of function apart, and means nothing else. The
+		// theme's status tones stand in for the tint's yellow, blue and cyan.
 		iconFunc:     panel.ToneText(style.Warning),
 		iconMethod:   panel.ToneText(style.Info),
 		iconIface:    panel.ToneText(style.Secondary),
@@ -182,8 +185,8 @@ func (st *styles) icon(f *fn) (string, lipgloss.Style) {
 	return "ƒ", st.iconFunc
 }
 
-// line returns line i of f's code, highlighted, with the call sites of
-// marked on it marked.
+// line returns line i of f's code, highlighted, with each call site of the
+// callee marked drawn in the mark style.
 func (st *styles) line(f *fn, i int, marked *fn) string {
 	sites := f.sites[marked]
 	var on []site

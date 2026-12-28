@@ -9,11 +9,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, so that no style is a package global.
+//
+// The model keeps a styles value, and gives a copy to each component it
+// keeps. A component built anew each frame instead takes a pointer to the
+// styles of whatever builds it, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -32,18 +33,19 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
 	// The list is the only thing that takes the selection, so its selected
-	// row is drawn as focused.
+	// row is always drawn as focused.
 	sel := style.Selected | style.Focus
 	selText := t.On(style.SelectedRow).Text().Bold(true)
 
 	// A menu has no border, so the overlay's shade sets it apart from the
 	// list.
 	menu := t.On(style.Overlay)
-	// item is text style st as an item of a menu, on the menu's fill.
+	// item returns the text style st as the style of a menu item, on the
+	// menu's fill.
 	item := func(st lipgloss.Style) lipgloss.Style { return menu.Filled(st).Padding(0, 1).Width(menuWidth) }
 	return styles{
 		theme:    t,

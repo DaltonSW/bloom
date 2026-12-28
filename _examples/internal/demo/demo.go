@@ -2,15 +2,17 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package demo holds what the examples' tests share: the steep options for
-// a tour that is recorded when exporting is turned on, as with
-// "task docs:demos" from the repository root, which the docs build runs. Set
-// STEEP_EXPORT_DIR to record somewhere else:
+// Package demo holds the helpers that the examples' tests share. The main
+// one, [Options], returns the steep options for a tour, which is recorded
+// when exporting is turned on. "task docs:demos", from the repository root,
+// does that, and the docs build runs it. Set STEEP_EXPORT_DIR to record
+// somewhere else:
 //
 //	STEEP_EXPORT_DIR=/tmp/previews STEEP_EXPORT_MODE=on go test -count 1 ./...
 //
-// Set DEMO_FORMATS to a comma-separated list of extensions, such as
-// "gif,mp4", to record those as well as the .webp the docs pages load.
+// The docs pages load the recordings as .webp files. To record other formats
+// too, set DEMO_FORMATS to a comma-separated list of extensions, for example
+// "gif,mp4".
 package demo
 
 import (
@@ -30,8 +32,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// look is the backdrop a tour's window is framed on: a linear gradient, angle
-// degrees clockwise from up, with a drop shadow under the window.
+// look is the backdrop that a tour's window is framed on. It is a linear
+// gradient, whose angle is in degrees clockwise from up, with a drop shadow
+// under the window.
 type look struct {
 	angle  float64
 	colors []color.Color
@@ -39,16 +42,18 @@ type look struct {
 }
 
 var (
-	// plum is how most tours are framed: bloom's plum fading to its plum
-	// black, so the window stands out without pulling the eye from it.
+	// plum is the backdrop of most tours. It fades from bloom's plum to its
+	// plum black, so the window stands out without the backdrop drawing the
+	// eye.
 	plum = look{
 		angle:  160,
 		colors: []color.Color{lipgloss.Color("#3a1835"), lipgloss.Color("#120c17")},
 		shadow: color.NRGBA{R: 0x06, G: 0x03, B: 0x08, A: 0xd9},
 	}
 
-	// looks frames the tours that are shown off the most, the homepage's and
-	// the motion pages', on brighter gradients of bloom's petals.
+	// looks holds the backdrops of the tours that are shown most prominently,
+	// on the homepage and the motion pages. They are brighter gradients of
+	// bloom's petals.
 	looks = map[string]look{
 		"showcase": {
 			angle:  135,
@@ -68,10 +73,10 @@ var (
 	}
 )
 
-// Options returns the steep options for a w×h true color tour, recorded to
-// name.webp in docs/public/demos, where the docs pages load it from, when
-// exporting is turned on. The extra effects are drawn after the others, as
-// [effects.Mouse] must be.
+// Options returns the steep options for a w×h true color tour. When exporting
+// is turned on, the tour is recorded to name.webp in docs/public/demos, where
+// the docs pages load it from. The extra effects are drawn after the others,
+// which [effects.Mouse] requires.
 func Options(name string, w, h int, extra ...reel.Effect) []steep.Option {
 	frame, ok := looks[name]
 	if !ok {
@@ -89,8 +94,9 @@ func Options(name string, w, h int, extra ...reel.Effect) []steep.Option {
 			Render: []render.Option{
 				render.WithWindowChrome(true),
 				render.WithPadding(10),
-				// The margin is as wide as the shadow's offset and blur together, so
-				// the image's edge doesn't cut the shadow off.
+				// The margin is as wide as the shadow's offset and blur
+				// together, so that the image's edge doesn't cut the shadow
+				// off.
 				render.WithMargin(40),
 				render.WithBackdrop(render.LinearGradient(frame.angle, frame.colors...)),
 				render.WithShadow(0, 12, 28, frame.shadow),
@@ -101,9 +107,9 @@ func Options(name string, w, h int, extra ...reel.Effect) []steep.Option {
 	}
 }
 
-// Recording reports whether the tours are being recorded, as "task docs:demos"
-// does: STEEP_EXPORT_MODE is on, always, or true. Exporting only on failure
-// does not count.
+// Recording reports whether the tours are being recorded, as "task
+// docs:demos" does. They are if STEEP_EXPORT_MODE is on, always, or true.
+// Exporting only on failure doesn't count.
 var Recording = sync.OnceValue(func() bool {
 	switch v := strings.ToLower(strings.TrimSpace(os.Getenv("STEEP_EXPORT_MODE"))); v {
 	case "on", "always":
@@ -114,12 +120,14 @@ var Recording = sync.OnceValue(func() bool {
 	}
 })
 
-// Hold returns how long a tour holds on a screen so that its recording can
-// be followed: d when [Recording], and none otherwise, so the tests run
-// quickly. Use it only where the hold is for whoever watches the recording,
-// such as before the next key press, with a wait guarding the step after.
-// Where an animation must finish before an assertion, or before the pointer
-// goes to a spot that is still moving, sleep for the full time instead.
+// Hold returns how long a tour pauses on a screen, so that people can follow
+// the recording. It returns d while [Recording], and 0 otherwise, so that the
+// tests run quickly.
+//
+// Use it only for a pause that is for the viewer, for example before the next
+// key press, with a wait guarding the step after. If an animation must finish
+// before an assertion, or before the pointer goes to a spot that is still
+// moving, sleep for the full time instead.
 func Hold(d time.Duration) time.Duration {
 	if Recording() {
 		return d
@@ -127,8 +135,9 @@ func Hold(d time.Duration) time.Duration {
 	return 0
 }
 
-// ResizeInBand lets h.Resize reach the program: the harness has no
-// pseudo-terminal to signal a resize with, so it is reported in band.
+// ResizeInBand makes h.Resize reach the program. The harness has no
+// pseudo-terminal that could signal a resize, so this turns on in-band resize
+// reports.
 func ResizeInBand(t *testing.T, h *steep.Harness) {
 	t.Helper()
 	if _, err := h.Session().Write([]byte(ansi.SetModeInBandResize)); err != nil {
@@ -136,8 +145,8 @@ func ResizeInBand(t *testing.T, h *steep.Harness) {
 	}
 }
 
-// outputs returns the files a tour named name is recorded to: name.webp, and
-// one for each extension in DEMO_FORMATS.
+// outputs returns the files that a tour called name is recorded to:
+// name.webp, and one for each extension in DEMO_FORMATS.
 func outputs(name string) []string {
 	out := []string{name + ".webp"}
 	for ext := range strings.SplitSeq(os.Getenv("DEMO_FORMATS"), ",") {

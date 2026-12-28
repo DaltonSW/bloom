@@ -21,10 +21,10 @@ func TestJoiner(t *testing.T) {
 
 	var j Joiner
 	j.Add("key", 0, 0)
-	j.Add("value", 0, 0) // beside it on the same row
+	j.Add("value", 0, 0) // beside "key" on the same row
 	j.Add("two\nrows", 1, 2)
 	j.Apart = true
-	j.Add("item", 2, 2) // on the row the last ended on, but apart
+	j.Add("item", 2, 2) // on the row the last leaf ended on, but apart
 	j.Add("", 3, 3)
 	if got := j.String(); got != "key value\ntwo\nrows\nitem" {
 		t.Fatalf("got %q", got)
@@ -97,7 +97,7 @@ func TestPainter(t *testing.T) {
 	white := color.RGBA{0xff, 0xff, 0xff, 0xff}
 
 	// The default selection is a background between the terminal's two
-	// colors, keeping a foreground that reads on it.
+	// default colors. It keeps a foreground that is readable on it.
 	var p Painter
 	c := uv.Cell{Content: "a", Style: uv.Style{Fg: white, Attrs: uv.AttrReverse}}
 	p.Highlight(&c, env, &mixer)
@@ -105,8 +105,8 @@ func TestPainter(t *testing.T) {
 		t.Fatalf("highlighted %+v", c.Style)
 	}
 
-	// A foreground hard to read on the selection's background takes the
-	// terminal color that reads better.
+	// A foreground that is hard to read on the selection's background is
+	// replaced by whichever terminal default color reads better.
 	p = Painter{Style: NewStyle(uv.Style{Bg: white, Attrs: uv.AttrBold}, true)}
 	c = uv.Cell{Content: "a", Style: uv.Style{Fg: white}}
 	p.Highlight(&c, env, &mixer)
@@ -114,7 +114,7 @@ func TestPainter(t *testing.T) {
 		t.Fatalf("highlighted on white %+v", c.Style)
 	}
 
-	// A style of reverse alone reverses the cell.
+	// A style that only reverses makes the cell reversed.
 	p = Painter{Style: NewStyle(uv.Style{Attrs: uv.AttrReverse}, true)}
 	c = uv.Cell{Content: "a"}
 	p.Highlight(&c, env, &mixer)
@@ -122,8 +122,8 @@ func TestPainter(t *testing.T) {
 		t.Fatalf("reversed %+v", c.Style)
 	}
 
-	// The band of the flash is drawn as selected at its middle, and not
-	// far from it.
+	// The flash's band draws a cell at its middle as selected, and leaves a
+	// cell far from it unchanged.
 	p = Painter{}
 	area := image.Rect(0, 0, 40, 1)
 	mid, far := uv.Cell{Content: "a"}, uv.Cell{Content: "a"}
@@ -145,7 +145,7 @@ func TestMemo(t *testing.T) {
 	var m Memo[int]
 	revs := m.Read()
 	revs = NoteStore(revs, &a)
-	revs = NoteStore(revs, &a) // the store noted last, once
+	revs = NoteStore(revs, &a) // already noted last, so not added again
 	revs = NoteStore(revs, &b)
 	if len(revs) != 2 {
 		t.Fatalf("noted %d stores", len(revs))
@@ -162,7 +162,7 @@ func TestMemo(t *testing.T) {
 		t.Fatal("kept after a store it was read from changed")
 	}
 
-	// A read not kept, or a reset, keeps nothing.
+	// Neither a read with keep unset nor a reset keeps anything.
 	m.Done(1, "text", m.Read(), false)
 	if _, ok := m.Get(1); ok {
 		t.Fatal("kept a read not to keep")

@@ -22,16 +22,16 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// whichApp is a small editor-like app with a leader key: "space" opens
-// groups of git and window keys, and the focused buffer has its own "g"
-// keys.
+// whichApp is a small app like an editor, with "space" as its leader key.
+// "space" opens groups of git and window keys, and the focused buffer has
+// its own "g" keys.
 type whichApp struct {
 	ui    *bloom.Root
 	w, h  int
 	focus bloom.Focus
 	which *WhichKey
 	ran   []string
-	dirty bool // whether the buffer has changes, for git commit
+	dirty bool // whether the buffer has changes, which git commit needs
 	keys  []key.Binding
 	buf   []key.Binding
 }
@@ -108,15 +108,15 @@ func (a *whichApp) View() tea.View {
 	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.layout()), bloom.Fixed(1, bloom.Text(ran))))
 }
 
-// render draws the app at w by h, and again, as bindings are read as the
-// frame before has them.
+// render draws the app at w by h, twice, so that the bindings it reads are
+// those of a frame already drawn.
 func (a *whichApp) render(w, h int) string {
 	a.ui.Render(w, h, a.layout())
 	return a.ui.Render(w, h, a.layout())
 }
 
-// press gives the app each key, drawing it before each, as its Update
-// would.
+// press gives the app each key, as its Update would. It draws the app before
+// each one.
 func (a *whichApp) press(w, h int, keys ...string) {
 	for _, k := range keys {
 		a.render(w, h)
@@ -151,8 +151,8 @@ func TestWhichKeyEntries(t *testing.T) {
 		t.Errorf("entries\n got %q\nwant %q", got, want)
 	}
 
-	// A group of one binding is named for its label; an inactive binding is
-	// unavailable.
+	// A group with one binding is named for that binding's label. An
+	// inactive binding is unavailable.
 	a.dirty = false
 	a.render(60, 12)
 	entries, _ = a.which.Entries(a.ui.Bindings(), "space g")
@@ -169,8 +169,8 @@ func TestWhichKeyEntries(t *testing.T) {
 		}
 	}
 
-	// A binding on the keys pressed so far is self, and its sequences go
-	// on.
+	// A binding on exactly the keys pressed so far is self, and the longer
+	// sequences are still listed.
 	entries, self = a.which.Entries(a.ui.Bindings(), "g")
 	if self == nil || self.ID != "buffer.goto" {
 		t.Errorf("self = %v, want buffer.goto", self)
@@ -228,7 +228,8 @@ func TestWhichKeyKeys(t *testing.T) {
 	}
 }
 
-// The popup waits its delay, or opens at once on ?.
+// TestWhichKeyDelay checks that the which-key waits for its delay, and that
+// ? opens it at once.
 func TestWhichKeyDelay(t *testing.T) {
 	t.Parallel()
 	a := newWhichApp(style.Default().Scope, Sheet)
@@ -243,8 +244,8 @@ func TestWhichKeyDelay(t *testing.T) {
 	}
 }
 
-// drive runs a with steep, in a 72×14 terminal, with the program quit when
-// the test ends.
+// driveWhich runs a with steep in a 72×14 terminal. It quits the program
+// when the test ends.
 func driveWhich(t *testing.T, a *whichApp) *steep.Harness {
 	t.Helper()
 	h := steep.NewHarness(t, a, steep.WithWindowSize(72, 14), steep.WithTimeout(5*time.Second))
@@ -252,8 +253,9 @@ func driveWhich(t *testing.T, a *whichApp) *steep.Harness {
 	return h
 }
 
-// The popup opens after its delay, a click on a group opens it, one on a
-// crumb goes back, and one on an entry runs it.
+// TestWhichKeyMouse checks that the which-key opens after its delay. A click
+// on a group opens it, a click on a crumb goes back to it, and a click on an
+// entry runs it.
 func TestWhichKeyMouse(t *testing.T) {
 	t.Parallel()
 	a := newWhichApp(style.Default().Scope, Sheet)
@@ -268,7 +270,7 @@ func TestWhichKeyMouse(t *testing.T) {
 	h.Locate(reel.Contains("find file")).LeftClick()
 	h.WaitNot("+window").Wait("ran: files.find")
 
-	// A click outside closes it.
+	// A click outside closes the which-key.
 	h.Key("space").Wait("+git")
 	h.LeftClick(0, 0)
 	h.WaitNot("+git")

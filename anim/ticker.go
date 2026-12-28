@@ -10,20 +10,21 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// maxTickerStep is the most a [Ticker] moves on for one frame, or its frame
-// intervals if longer, so that time the program spent suspended, or a frame
-// that arrived very late, does not make whatever follows it jump.
+// maxTickerStep is the most a [Ticker] moves on for one frame, unless one of
+// its frame intervals is longer. It keeps whatever follows the ticker from
+// jumping after the program was suspended, or when a frame arrives very late.
 const maxTickerStep = 250 * time.Millisecond
 
-// Ticker is a clock that runs for as long as it is started, for things that
-// animate without an end, such as a backdrop of fx.Ripple or fx.Drift, whose
-// Time field takes [Ticker.Elapsed]. Unlike a looping [Sequence], it never
-// wraps, so what follows it need not repeat.
+// Ticker is a clock that runs until it is stopped, for things that animate
+// without an end. For example, the Time field of a backdrop of fx.Ripple or
+// fx.Drift takes [Ticker.Elapsed]. Unlike a looping [Sequence], a ticker
+// never wraps, so what follows it need not repeat.
 //
 // Use it like a [Value]: return the command from [Ticker.Start], and pass
 // every message to Update. It asks for frames at [FPS], and at [UnfocusedFPS]
-// while the terminal is not focused. While motion is off, see [SetMotion],
-// it stands still. The zero Ticker does not tick; make one with [NewTicker].
+// while the terminal is not focused. It stands still while motion is [Off]
+// (see [SetMotion]). Make one with [NewTicker], because the zero Ticker does
+// not tick.
 type Ticker struct {
 	frames
 
@@ -47,8 +48,8 @@ func (k *Ticker) Seconds() float64 { return k.elapsed.Seconds() }
 // Animating reports whether the ticker is running.
 func (k *Ticker) Animating() bool { return k.running }
 
-// Start runs the ticker from where it stopped, returning the command for its
-// first frame, or nil when it is already running or motion is off.
+// Start runs the ticker from where it stopped. It returns the command for the
+// first frame, or nil if the ticker is already running or motion is off.
 func (k *Ticker) Start() tea.Cmd {
 	if k.now == nil || k.running || !Animates() {
 		return nil
@@ -58,8 +59,8 @@ func (k *Ticker) Start() tea.Cmd {
 	return k.frame()
 }
 
-// Stop stops the ticker where it is. Its frames are ignored until Start asks
-// for new ones.
+// Stop stops the ticker where it is. Frames already asked for are ignored
+// until Start asks for new ones.
 func (k *Ticker) Stop() { k.running = false }
 
 // Toggle stops a running ticker, and starts a stopped one.
@@ -79,9 +80,9 @@ func (k *Ticker) Reset() {
 	}
 }
 
-// Update advances the ticker for its own [FrameMsg], returning the command
-// for the next one while it is running. It notes [tea.FocusMsg] and
-// [tea.BlurMsg] for [UnfocusedFPS].
+// Update advances the ticker for its own [FrameMsg]. It returns the command
+// for the next one while the ticker is running. It also tracks focus for
+// [UnfocusedFPS], from [tea.FocusMsg] and [tea.BlurMsg].
 func (k *Ticker) Update(msg tea.Msg) tea.Cmd {
 	k.noteFocus(msg)
 	if !k.own(msg) || !k.running {
@@ -93,7 +94,7 @@ func (k *Ticker) Update(msg tea.Msg) tea.Cmd {
 	}
 	now := k.now()
 	if d := now.Sub(k.last); d > 0 {
-		// A frame asked for while blurred may arrive once focused: allow
+		// A frame asked for while blurred may arrive once focused, so allow
 		// the longer of the two intervals.
 		k.elapsed += min(d, max(maxTickerStep, k.interval, k.unfocused))
 	}

@@ -27,8 +27,8 @@ var (
 )
 
 // buttonHarness draws buttons in a row with a root that has the model's
-// focus, as a program does, keys routed with Root.Key, and the rest given
-// to each button's Update.
+// focus. As a program does, it gives every message to the root, which routes
+// the keys, and to each button's Update.
 type buttonHarness struct {
 	t       *testing.T
 	r       *bloom.Root
@@ -66,9 +66,9 @@ func (h *buttonHarness) layout() bloom.Child {
 
 func (h *buttonHarness) draw() { h.out = screen(h.r.Render(60, 3, h.layout())) }
 
-// send gives each message to the root, and all but a key to every button's Update, as a program does, drawing after each.
-// The commands that come back are run, but for timers, which the test
-// sends itself.
+// send gives each message to the root and to every button's Update, as a
+// program does, and draws after each one. It doesn't run the commands that
+// come back, so tests send the timers' messages themselves.
 func (h *buttonHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		h.r.Update(msg)
@@ -106,7 +106,8 @@ func TestButtonPress(t *testing.T) {
 		t.Fatalf("drew %q", h.out)
 	}
 
-	// A click presses it as the button comes up over it, and focuses it.
+	// A click presses the button when the mouse button comes up over it, and
+	// focuses it.
 	h.send(down(2, 0))
 	h.pressed()
 	if !save.pressing() || !save.Focused() {
@@ -115,7 +116,7 @@ func TestButtonPress(t *testing.T) {
 	h.send(up(3, 0))
 	h.pressed("save")
 
-	// Let go elsewhere, and nothing's pressed.
+	// Letting go away from the button presses nothing.
 	h.advance(time.Second) // past the flash
 	h.send(down(2, 0), tea.MouseMotionMsg{X: 30, Y: 0, Button: tea.MouseLeft}, up(30, 0))
 	h.pressed("save")
@@ -123,7 +124,7 @@ func TestButtonPress(t *testing.T) {
 		t.Fatal("still pressed once the mouse let go")
 	}
 
-	// Enter and space press the focused one.
+	// Enter and space press the focused button.
 	h.send(enter, space)
 	h.pressed("save", "save", "save")
 	h.focus.Set(other.ID())
@@ -139,20 +140,20 @@ func TestButtonFocusVisible(t *testing.T) {
 	h := newButtonHarness(t, b, other)
 	st := ButtonStylesFor(style.Default().Scope, style.Primary, style.Solid)
 	b.Styles(st)
-	// In 16 colors, a reversed fill shows the focus as italic.
+	// In 16 colors, a reversed fill shows the focus as italic text.
 	italic := func() bool {
 		out := h.r.Render(30, 1, h.layout())
 		return strings.Contains(out, "\x1b[94;1;3;7m Save")
 	}
 
-	// A click focuses it, without showing it.
+	// A click focuses the button without showing the focus.
 	h.send(down(2, 0), up(2, 0))
 	h.advance(time.Second) // past the flash
 	if !b.Focused() || italic() {
 		t.Fatalf("a click: focused %v, shows it %v", b.Focused(), italic())
 	}
 
-	// A key shows it.
+	// A key press shows the focus.
 	h.send(tea.KeyPressMsg{Code: 'x', Text: "x"})
 	if !italic() {
 		t.Fatal("a key didn't show the focus")
@@ -175,7 +176,7 @@ func TestButtonFlash(t *testing.T) {
 		t.Fatal("the flash didn't end")
 	}
 
-	// With motion off, there's none.
+	// With motion off, there's no flash.
 	off := style.New(style.Derive(style.Colors{}, style.Depth16), style.WithMotion(anim.Off))
 	if st := ButtonStylesFor(off.Scope, style.Primary, style.Solid); st.Flash != 0 {
 		t.Fatalf("flash %v with motion off", st.Flash)
@@ -210,7 +211,7 @@ func TestButtonKey(t *testing.T) {
 		t.Fatalf("drew %q", h.out)
 	}
 
-	// Its key presses it wherever the focus is.
+	// The button's key presses it wherever the focus is.
 	h.send(ctrlS)
 	h.focus.Set(other.ID())
 	h.send(h.r.Frame(), ctrlS)
@@ -231,7 +232,7 @@ func TestButtonKey(t *testing.T) {
 		t.Fatal("help doesn't list the button's key")
 	}
 
-	// Only shown, it's bound elsewhere.
+	// ShowKey only shows the key, which is bound elsewhere.
 	save.ShowKey(key.New("app.save", "save", "ctrl+s"))
 	h.draw()
 	h.send(ctrlS)
@@ -240,7 +241,7 @@ func TestButtonKey(t *testing.T) {
 		t.Fatalf("a key only shown doesn't show: %q", h.out)
 	}
 
-	// As a letter of its label.
+	// The key shows as a letter of the label.
 	save.Mnemonic(true).Key(key.New("app.save", "save", "alt+s"))
 	h.draw()
 	if h.out != " Save   Other" {
@@ -249,7 +250,7 @@ func TestButtonKey(t *testing.T) {
 	if got := save.mnemonicAt(save.shortcut.Get()); !got.ok || got.at != 0 {
 		t.Fatalf("mnemonic at %+v", got)
 	}
-	// A key that isn't in the label is a keycap still.
+	// A key that isn't in the label still shows after it.
 	save.Key(key.New("app.save", "save", "ctrl+w"))
 	h.draw()
 	if h.out != " Save ctrl+w   Other" {
@@ -274,7 +275,7 @@ func TestButtonRebind(t *testing.T) {
 	h.pressed(b.ID())
 }
 
-// The test's own key, registered for a key.Map to rebind.
+// This is the tests' own key, registered so that a key.Map can rebind it.
 var _ = key.Register(struct{ Save key.Binding }{key.New("app.save", "save", "ctrl+s")})
 
 func TestButtonHandleKey(t *testing.T) {
@@ -348,7 +349,8 @@ func TestButtonStatus(t *testing.T) {
 		t.Fatalf("drew %q", h.out)
 	}
 
-	// It takes focus, and a press says why, and runs nothing.
+	// The button takes focus. A press shows why it can't run, and
+	// runs nothing.
 	h.send(down(3, 0), up(3, 0))
 	h.pressed()
 	if !b.Focused() || !b.pinned() {
@@ -359,7 +361,7 @@ func TestButtonStatus(t *testing.T) {
 		t.Fatal("why still shows")
 	}
 
-	// A status that runs runs.
+	// A status that runs lets the button run.
 	b.Status(feedback.Pending, "")
 	h.send(enter)
 	h.pressed(b.ID())
@@ -416,7 +418,7 @@ func TestButtonHoldMouse(t *testing.T) {
 	b := NewButton("Delete").Hold(time.Second)
 	h := newButtonHarness(t, b)
 
-	// Let go too soon, and nothing's pressed.
+	// Letting go too soon presses nothing.
 	h.send(down(2, 0))
 	h.advance(400 * time.Millisecond)
 	if got := b.Holding(); got < 0.39 || got > 0.41 {
@@ -428,13 +430,15 @@ func TestButtonHoldMouse(t *testing.T) {
 		t.Fatal("still held")
 	}
 
-	// Held long enough, it presses, without waiting to let go.
+	// Holding long enough presses the button, without waiting for the mouse
+	// button to come up.
 	h.send(down(2, 0))
 	h.advance(time.Second)
 	h.send(holdDoneMsg{b: b, seq: b.holdSeq})
 	h.pressed(b.ID())
 
-	// Still down after, it doesn't hold it again.
+	// While the mouse button is still down after the press, another hold
+	// doesn't start.
 	h.send(tea.MouseMotionMsg{X: 3, Y: 0, Button: tea.MouseLeft})
 	if b.held() {
 		t.Fatal("still down after the hold, it held it again")
@@ -442,14 +446,14 @@ func TestButtonHoldMouse(t *testing.T) {
 	h.send(up(3, 0))
 	h.pressed(b.ID())
 
-	// Dragged off it, it lets go.
+	// Dragging off the button ends the hold.
 	h.send(down(2, 0), tea.MouseMotionMsg{X: 30, Y: 0, Button: tea.MouseLeft})
 	if b.Holding() != 0 {
 		t.Fatal("still held off the button")
 	}
 	h.send(up(30, 0))
 
-	// When turning false while it's held, the hold presses nothing.
+	// If When turns false during the hold, the hold presses nothing.
 	ok := true
 	b.When(func() bool { return ok })
 	h.send(down(2, 0))
@@ -466,8 +470,8 @@ func TestButtonHoldKey(t *testing.T) {
 	h := newButtonHarness(t, b)
 	b.Focus()
 
-	// A tap: no repeats come, so it lets go once the wait for the first
-	// is up.
+	// After a tap, no repeats of the key come, so the hold ends once the
+	// wait for the first repeat is over.
 	h.send(enter)
 	if !b.held() {
 		t.Fatal("a key didn't hold it")
@@ -477,7 +481,7 @@ func TestButtonHoldKey(t *testing.T) {
 		t.Fatal("a tap still holds it")
 	}
 
-	// Held: the terminal repeats the key.
+	// While the key is held, the terminal repeats it.
 	h.send(enter)
 	h.advance(500 * time.Millisecond)
 	h.send(enter, enter)
@@ -485,15 +489,16 @@ func TestButtonHoldKey(t *testing.T) {
 	h.send(holdDoneMsg{b: b, seq: b.holdSeq})
 	h.pressed(b.ID())
 
-	// Held on past it, the repeats don't hold it again, until the key
-	// comes up.
+	// After the hold presses the button, repeats of the key don't start
+	// another hold until the key comes up.
 	h.send(enter, enter)
 	if b.held() {
 		t.Fatal("a key still down after the hold held it again")
 	}
 	h.send(holdCheckMsg{b: b, seq: b.checkSeq})
 
-	// Held long enough before the first repeat, it waits for one.
+	// If the hold lasts long enough before the first repeat, it waits for
+	// that repeat.
 	h.send(enter)
 	h.advance(time.Second)
 	h.send(holdDoneMsg{b: b, seq: b.holdSeq})
@@ -502,8 +507,8 @@ func TestButtonHoldKey(t *testing.T) {
 	h.pressed(b.ID(), b.ID())
 	h.send(holdCheckMsg{b: b, seq: b.checkSeq})
 
-	// In a terminal that reports keys coming up, a key holds it until it
-	// does.
+	// In a terminal that reports keys coming up, a key holds the button
+	// until it comes up.
 	h.send(tea.KeyboardEnhancementsMsg{Flags: 0b10}) // event types
 	h.send(enter)
 	h.send(tea.KeyReleaseMsg{Code: tea.KeyEnter})

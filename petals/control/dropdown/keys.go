@@ -12,15 +12,15 @@ import (
 	"bloomfx.dev/petals/collection"
 )
 
-// SelectKeyMap is the keys a [Select] handles: those of its field, and Close,
-// its menu's. The keys that move through the options and pick one are the
-// collection's, as the list in the menu takes them (see
+// SelectKeyMap holds the keys of a [Select]'s field, and Close, which is for
+// its menu. The keys that move through the options and pick one belong to
+// the list in the menu, which takes the collection's keys (see
 // [DefaultRowKeyMap]).
 type SelectKeyMap struct {
 	// Open opens the menu, with the cursor on the value picked.
 	Open key.Binding
-	// Close closes the menu without picking, putting back the value it
-	// previewed.
+	// Close closes the menu without picking, and puts back the value if
+	// another was previewed.
 	Close key.Binding
 	// Clear clears the value of a [Select.Clearable] select, while the menu
 	// is closed.
@@ -37,13 +37,14 @@ func DefaultSelectKeyMap() SelectKeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the select's IDs.
+// Registered so that a [key.Map] knows the select's IDs.
 var _ = key.Register(DefaultSelectKeyMap())
 
-// DefaultRowKeyMap returns the keys of the options in an open menu: the
-// collection's keys that move, without the letters, which find an option
-// by its label, and enter and space to pick. Space goes on what's typed
-// while it's being typed, so "New York" can be found.
+// DefaultRowKeyMap returns the keys of the options in an open menu. They are
+// the collection's keys that move the cursor, without the letters, and enter
+// and space to pick. Letters are left out because typing them finds an
+// option by its label. While letters are being typed, space adds to them, so
+// that "New York" can be found.
 func DefaultRowKeyMap() collection.KeyMap {
 	km := collection.DefaultKeyMap()
 	for _, b := range []*key.Binding{&km.Up, &km.Down, &km.PageUp, &km.PageDown, &km.Home, &km.End} {
@@ -60,8 +61,8 @@ func DefaultRowKeyMap() collection.KeyMap {
 	return km
 }
 
-// untyped is b without the keys that type, and its help without them too,
-// such as "↑/k" without k.
+// untyped returns b without the keys that type text. It removes them from
+// the help too, so "↑/k" loses its k.
 func untyped(b key.Binding) key.Binding {
 	var gone []string
 	keys := slices.DeleteFunc(slices.Clone(b.Keys), func(k string) bool {
@@ -78,31 +79,32 @@ func untyped(b key.Binding) key.Binding {
 	return b.WithKeys(keys...)
 }
 
-// ComboKeyMap is the keys a [Combo] handles, before those of its text
-// input (see [input.TextKeyMap]), which edit what's typed.
+// ComboKeyMap holds the keys a [Combo] handles before those of its text
+// input, which edit what's typed (see [input.TextKeyMap]).
 type ComboKeyMap struct {
 	// Down moves the cursor to the next option, opening the menu if it's
-	// closed, and Up to the one before. In a [Combo.GhostOnly] combo, they
-	// go through the options that complete what's typed.
+	// closed. Up moves it to the option before. In a [Combo.GhostOnly]
+	// combo, they go through the options that complete what's typed.
 	Down, Up key.Binding
 	// PageDown and PageUp move the cursor a page of the menu at a time.
 	PageDown, PageUp key.Binding
-	// Pick picks the option under the cursor, closing the menu. In free
-	// text, until the cursor has moved, it takes the text as it is.
-	// Without an option to pick, it takes what's typed, and goes on to the
-	// input, which submits it.
+	// Pick picks the option under the cursor and closes the menu. In a free
+	// text combo, it takes the text as it is until the cursor has moved. If
+	// there's no option to pick, it takes what's typed, and the key goes on
+	// to the input, which submits it.
 	Pick key.Binding
-	// Accept takes the ghost text of the option under the cursor, picking
-	// it, while there is ghost text: with the caret at the end of what's
+	// Accept picks the option whose ghost text shows. It works only while
+	// there is ghost text, which needs the caret to be at the end of what's
 	// typed.
 	Accept key.Binding
-	// Close closes the menu, without picking, until what's typed changes.
+	// Close closes the menu without picking. The menu stays closed until
+	// what's typed changes or the user opens it again.
 	Close key.Binding
 }
 
-// DefaultComboKeyMap returns down and ctrl+n, up and ctrl+p, and the
-// paging keys to move, enter to pick, tab, right and end to take the ghost
-// text, and esc to close the menu.
+// DefaultComboKeyMap returns down, ctrl+n, up, ctrl+p and the paging keys to
+// move, enter to pick, tab, right and end to accept the ghost text, and esc
+// to close the menu.
 func DefaultComboKeyMap() ComboKeyMap {
 	return ComboKeyMap{
 		Down:     key.New("combo.down", "next", "down", "ctrl+n"),
@@ -115,5 +117,5 @@ func DefaultComboKeyMap() ComboKeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the combo's IDs.
+// Registered so that a [key.Map] knows the combo's IDs.
 var _ = key.Register(DefaultComboKeyMap())

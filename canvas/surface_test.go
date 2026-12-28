@@ -63,7 +63,8 @@ func TestSub(t *testing.T) {
 		t.Fatal("the sub surface reaches past its bounds")
 	}
 
-	// Hiding and offsets: shared cells and mask, but not the offset.
+	// A sub surface shares its parent's cells and which are shown, but not
+	// its offset.
 	sub.Hide(1, 1) // k
 	sub.Offset = image.Pt(5, 5)
 	if s.Visible(2, 2) || s.Offset != image.Pt(1, 1) {
@@ -74,7 +75,7 @@ func TestSub(t *testing.T) {
 		t.Fatal("the cells are not shared")
 	}
 
-	// Nested, and clipped to the parent.
+	// A sub surface can be nested, and is clipped to its parent.
 	inner := sub.Sub(image.Rect(1, 0, 9, 9))
 	if inner.Width() != 1 || inner.Height() != 2 || inner.Visible(0, 1) || !inner.Visible(0, 0) {
 		t.Fatalf("inner = %dx%d, visible %v/%v", inner.Width(), inner.Height(), inner.Visible(0, 0), inner.Visible(0, 1))
@@ -163,8 +164,9 @@ func TestMoveInSubKeepsGlyphsWhole(t *testing.T) {
 func TestTravelLayer(t *testing.T) {
 	t.Parallel()
 
-	// A node's cells, abc, drawn at 5,0 of cells covering 0,0 to 10,1, as
-	// for a node moving across them, composited at the same place.
+	// The node's cells, abc, are drawn at 5,0 of a canvas covering 0,0 to
+	// 10,1, as for a node moving across it. They are composited at the
+	// same place.
 	c := Parse("     abc  ", method)
 	frame := Parse("..........", method)
 	s := c.TravelLayer(image.Rect(5, 0, 8, 1), image.Rect(5, 0, 8, 1), frame.Bounds(), frame, DefaultEnv, &Mixer{})
@@ -182,7 +184,7 @@ func TestTravelLayer(t *testing.T) {
 		t.Fatal("cells around the node are not reachable and hidden")
 	}
 
-	// Set draws anywhere in the reach, and shows the cell; Hide hides it.
+	// Set draws anywhere in the reach and shows the cell. Hide hides it.
 	x := uv.Cell{Content: "x", Width: 1}
 	s.Set(-5, 0, &x)
 	s.Set(4, 0, &x)
@@ -196,7 +198,7 @@ func TestTravelLayer(t *testing.T) {
 		t.Fatalf("composited %q, want %q", got, want)
 	}
 
-	// Layer is a travel layer reaching only its own cells.
+	// A surface from Layer reaches only its own cells.
 	l := layerOf("ab")
 	if want := image.Rect(0, 0, 2, 1); l.Reach() != want {
 		t.Fatalf("layer reach = %v, want %v", l.Reach(), want)
@@ -207,7 +209,7 @@ func TestSetClipsToReach(t *testing.T) {
 	t.Parallel()
 
 	// A wide glyph set at the edge of a region, or of part of a layer, is
-	// drawn as blanks inside it rather than over the cell beside it.
+	// drawn as blanks inside it, rather than over the cell beside it.
 	c := Parse("abcd", method)
 	wide := uv.Cell{Content: "世", Width: 2}
 	c.Region(image.Rect(1, 0, 2, 1), DefaultEnv, &Mixer{}).Set(0, 0, &wide)
@@ -228,8 +230,8 @@ func TestSetClipsToReach(t *testing.T) {
 func TestSubFrom(t *testing.T) {
 	t.Parallel()
 
-	// A part of a moving node was the matching part of where it was, scaled
-	// if its size changed.
+	// The From of a part of a moving node is the matching part of where the
+	// node was, scaled if the node changed size.
 	s := layerOf("abcd\nefgh") // at 2,1, 4×2
 	s.From = image.Rect(10, 5, 14, 7)
 	if got, want := s.Sub(image.Rect(0, 1, 4, 2)).From, image.Rect(10, 6, 14, 7); got != want {
@@ -253,13 +255,13 @@ func TestCells(t *testing.T) {
 	var got []string
 	for at, c := range s.Cells() {
 		got = append(got, fmt.Sprintf("%d,%d=%s", at.X, at.Y, c.Content))
-		// A cell hidden before it comes is skipped.
+		// A cell hidden before the loop reaches it is skipped.
 		s.Hide(0, 1)
 	}
 	if want := "0,0=a 1,1=d"; strings.Join(got, " ") != want {
 		t.Fatalf("Cells gave %q, want %q", strings.Join(got, " "), want)
 	}
-	// Breaking out early stops it.
+	// Breaking out of the loop early stops it.
 	for range s.Cells() {
 		break
 	}

@@ -2,8 +2,8 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package escape tells apart the escape sequences in text that are safe to
-// decode and to draw from those that are not.
+// Package escape tells which escape sequences in text are safe to decode and
+// to draw.
 package escape
 
 import (
@@ -14,9 +14,9 @@ import (
 	"github.com/charmbracelet/x/ansi/parser"
 )
 
-// PassThrough reports whether seq, a whole escape sequence, is one that
-// the canvas keeps in its cells when it parses a string, to write to the
-// terminal as it is: an APC, DCS, SOS, or PM command ended by ST.
+// PassThrough reports whether seq, a whole escape sequence, is an APC, DCS,
+// SOS, or PM command ended by ST. The canvas keeps such a sequence in its
+// cells when it parses a string, and writes it to the terminal unchanged.
 func PassThrough(seq string) bool {
 	if !ansi.HasApcPrefix(seq) && !ansi.HasDcsPrefix(seq) &&
 		!ansi.HasSosPrefix(seq) && !ansi.HasPmPrefix(seq) {
@@ -27,23 +27,25 @@ func PassThrough(seq string) bool {
 }
 
 // IsC1 reports whether glyph, as decoded from a string, is a C1 control
-// character encoded as UTF-8, which takes no cells, and which a terminal
-// may read as the start of a sequence, such as U+009F for APC.
+// character encoded as UTF-8. Such a character takes no cells, but a
+// terminal may read it as the start of a sequence. For example, U+009F
+// starts an APC.
 func IsC1(glyph string) bool {
 	return len(glyph) >= 2 && glyph[0] == 0xc2 && glyph[1] >= 0x80 && glyph[1] < 0xa0
 }
 
 // Overflows reports whether s starts with a control sequence (CSI) or a
 // device control string (DCS) with more parameters than an [ansi.Parser]
-// holds, which decoding with one panics on. Such a sequence must be decoded
-// without a parser, or not at all.
+// holds. Such a sequence must be decoded without a parser, or not at all.
+// Decoding it with one panics in x/ansi before v0.12.0, and loses the extra
+// parameters in later versions.
 func Overflows(s string) bool {
 	i := introducer(s)
 	if i == 0 {
 		return false
 	}
-	// Its body as the decoder takes it: markers, then parameters, which a
-	// marker or intermediate byte after them ends.
+	// Read the body as the decoder does: markers first, then parameters. A
+	// marker or an intermediate byte after the parameters ends them.
 	for i < len(s) && s[i] >= '<' && s[i] <= '?' {
 		i++
 	}
@@ -59,9 +61,10 @@ func Overflows(s string) bool {
 	return false
 }
 
-// introducer returns the length of the CSI or DCS introducer s starts with,
-// in its one-byte form or as an escape, which the decoder takes with
-// intermediate bytes between the two, as in "\x1b [", or 0.
+// introducer returns the length of the CSI or DCS introducer that s starts
+// with, or 0 if there is none. The introducer is either one byte or an
+// escape followed by "[" or "P". The decoder also accepts intermediate bytes
+// between those two, as in "\x1b [".
 func introducer(s string) int {
 	if s != "" && (s[0] == ansi.CSI || s[0] == ansi.DCS) {
 		return 1
@@ -79,17 +82,18 @@ func introducer(s string) int {
 	return 0
 }
 
-// DropOverflows returns s without the sequences that [Overflows] reports,
-// as the decoder takes them, so that it can be parsed, or s itself when it
-// has none.
+// DropOverflows returns s without the sequences that [Overflows] reports, so
+// that s can be parsed. Sequences are split where the decoder splits them.
+// It returns s itself when there is nothing to drop.
 func DropOverflows(s string) string {
 	if !mayOverflow(s) {
 		return s
 	}
 	out := make([]byte, 0, len(s))
-	// Where the sequences that are cut short at the end of out start, which
-	// the decoder drops, but which would join what comes after the one taken
-	// out next, as "\x9b" does in "\x9b\x9b;...;A;...;0m".
+	// cut holds where each unfinished sequence at the end of out starts. The
+	// decoder drops an unfinished sequence. But if the sequence after it is
+	// removed, it would join the text that follows. For example, the first
+	// "\x9b" of "\x9b\x9b;...;A;...;0m" would join ";...;0m".
 	var buf [8]int
 	cut := buf[:0]
 	var state byte
@@ -117,9 +121,9 @@ func DropOverflows(s string) string {
 	return string(out)
 }
 
-// mayOverflow reports whether s has a byte that [Overflows] reports for
-// the rest of s from it, even one inside a character, which the decoder
-// may find on its own after a string it ends there.
+// mayOverflow reports whether [Overflows] is true of s from any of its bytes
+// on. It checks even bytes inside a character, because the decoder may end a
+// string inside a character and then read its next byte on its own.
 func mayOverflow(s string) bool {
 	for i := range len(s) {
 		if c := s[i]; (c == ansi.ESC || c == ansi.CSI || c == ansi.DCS) && Overflows(s[i:]) {
@@ -129,8 +133,8 @@ func mayOverflow(s string) bool {
 	return false
 }
 
-// unfinished reports whether seq, as the decoder takes it, is one it cut
-// short.
+// unfinished reports whether seq, as split by the decoder, is a sequence
+// that was cut short.
 func unfinished(seq string) bool {
 	if seq == "" || (seq[0] != ansi.ESC && seq[0] < 0x80) {
 		return false
@@ -140,8 +144,8 @@ func unfinished(seq string) bool {
 }
 
 // OSCEnd returns the index past the end of the operating system command
-// (OSC) whose contents start at s[i], if it ends with BEL or ST and holds
-// only printable ASCII before that, and -1 otherwise.
+// (OSC) whose contents start at s[i]. It returns -1 unless the command ends
+// with BEL or ST and holds only printable ASCII before that.
 func OSCEnd(s string, i int) int {
 	for j := i; j < len(s); j++ {
 		switch c := s[j]; {
@@ -159,14 +163,14 @@ func OSCEnd(s string, i int) int {
 	return -1
 }
 
-// linkData is how much of a hyperlink a parser from [ansi.GetParser] holds,
-// which cuts one longer short, perhaps inside a character.
+// linkData is how many bytes of a hyperlink a parser from [ansi.GetParser]
+// holds. The parser cuts off a longer hyperlink, perhaps inside a character.
 const linkData = 4 << 10
 
 // CleanLink reports whether seq, a hyperlink (OSC 8), holds only printable
-// characters between its introducer and its terminator, if it has one, so
-// that writing it to the terminal again cannot end it early or start
-// another sequence inside it.
+// characters between its introducer and its terminator, if it has one.
+// Writing such a hyperlink to the terminal again cannot end it early or
+// start another sequence inside it.
 func CleanLink(seq string) bool {
 	switch {
 	case strings.HasPrefix(seq, "\x1b]"):
@@ -174,8 +178,8 @@ func CleanLink(seq string) bool {
 	case seq != "" && seq[0] == ansi.OSC:
 		seq = seq[1:]
 	}
-	// The decoder ends it at a one-byte ST too, even one inside a
-	// character, which leaves the rest of the character for the hyperlink.
+	// The decoder also ends a hyperlink at a one-byte ST, even one inside a
+	// character. The start of that character is then left in the hyperlink.
 	switch {
 	case strings.HasSuffix(seq, "\x1b\\"):
 		seq = seq[:len(seq)-2]

@@ -15,12 +15,13 @@ import (
 	"getsteep.dev/steep/reel"
 )
 
-// term is a program around a select, for steep to drive through a
-// terminal: a field "other" in the top-left corner, and the select below
-// it, at y. A Root routes its keys and the mouse, and the line at the
-// bottom says what the select has picked, what the page shows, and what
-// has the focus. Tests read the select only from the screen, as the
-// program runs apart from them.
+// term is a program with a select, which steep drives through a terminal. It
+// has a field "other" in the top-left corner and the select below it, at y.
+// A Root routes the keys and the mouse.
+//
+// The line at the bottom says what the select has picked, what the page
+// shows, and what has the focus. The program runs separately from the tests,
+// so they read the select only from the screen.
 type term struct {
 	ui    *bloom.Root
 	focus *bloom.Focus
@@ -57,8 +58,8 @@ func (a *term) View() tea.View {
 	))
 }
 
-// drive runs s in a 48×16 terminal, its field on row y+1, with the program
-// quit when the test ends.
+// drive runs s in a 48×16 terminal, with its field on row y+1. The program
+// quits when the test ends.
 func drive(t *testing.T, s *Select[string], y int) *steep.Harness {
 	t.Helper()
 	fc := &bloom.Focus{}
@@ -72,8 +73,8 @@ func drive(t *testing.T, s *Select[string], y int) *steep.Harness {
 func TestMousePicks(t *testing.T) {
 	t.Parallel()
 
-	// A click on the field opens the menu, and one on an option picks it;
-	// opened again, at once, the menu shows again.
+	// A click on the field opens the menu, and a click on an option picks
+	// it. If the menu is opened again at once, it shows again.
 	s := New(regions()...)
 	s.SetValue("eu-central-1")
 	h := drive(t, s, 1)
@@ -93,8 +94,8 @@ func TestMousePicks(t *testing.T) {
 func TestMouseClickOutside(t *testing.T) {
 	t.Parallel()
 
-	// A click outside the menu closes it without a pick, putting the value
-	// previewed back, and focuses what it was on.
+	// A click outside the menu closes it without picking, and puts back the
+	// value it previewed. It also focuses what was clicked.
 	s := New(regions()...).Preview(true)
 	s.SetValue("eu-west-1")
 	h := drive(t, s, 1)
@@ -109,7 +110,7 @@ func TestMouseClickOutside(t *testing.T) {
 func TestMouseClear(t *testing.T) {
 	t.Parallel()
 
-	// The clear button clears the value, without opening the menu.
+	// The clear button clears the value without opening the menu.
 	s := New(regions()...).Clearable(true)
 	s.SetValue("eu-west-1")
 	h := drive(t, s, 1)
@@ -121,8 +122,8 @@ func TestMouseClear(t *testing.T) {
 func TestOpensAbove(t *testing.T) {
 	t.Parallel()
 
-	// Near the bottom, with no room below it, the menu opens above the
-	// field, and the keys still pick from it.
+	// Near the bottom of the screen there's no room below the field, so the
+	// menu opens above it. The keys still pick from it.
 	s := New(regions()...)
 	s.SetValue("eu-west-1")
 	h := drive(t, s, 11)
@@ -140,8 +141,8 @@ func TestOpensAbove(t *testing.T) {
 func TestTabCloses(t *testing.T) {
 	t.Parallel()
 
-	// Tab moves the focus out of an open select, closing its menu and
-	// putting the value back.
+	// Tab moves the focus out of an open select, which closes its menu and
+	// puts the value back.
 	s := New(regions()...).Preview(true)
 	s.SetValue("eu-west-1")
 	h := drive(t, s, 1)

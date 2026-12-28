@@ -2,22 +2,25 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command textinput is a tour of the text input petal, one field in each of
-// its looks: a command with a prefix and ghost text that completes it, a
-// port that takes only digits and checks its range, a branch name with a
-// label and a counter on its border and a button to clear it, and a name
-// inline in a line of text, with a placeholder.
+// Command textinput is a tour of the text input petal, with one field in
+// each of its looks:
 //
-// Each input takes the model's focus, so tab and a click move between them,
-// and Root.Update routes keys to the focused one. What the terminal pastes goes
-// to the focused input's Update. The line under the fields says what the
-// inputs last sent.
+//   - a command, with a prefix, and ghost text that completes it
+//   - a port, which takes only digits and checks its range
+//   - a branch name, with a label and a counter on its border, and a button
+//     to clear it
+//   - a name, inline in a line of text, with a placeholder
 //
-// Keys: tab and shift+tab move the focus, or tab accepts ghost text, as
-// right does at the end; enter submits, esc clears the branch, ctrl+z and
-// ctrl+y undo and redo, shift with a move selects, and ctrl+c quits. A click
-// places the caret, a drag selects, and a click on the ghost text or the ×
-// takes it or clears.
+// Every input shares the model's focus, so tab and a click move between
+// them, and Root.Update routes keys to the focused one. Text pasted in the
+// terminal goes to the focused input through its Update. The line under the
+// fields shows the last change or submission.
+//
+// Keys: tab and shift+tab move the focus. When there is ghost text, tab
+// accepts it instead, as right does at the end of the text. Enter submits,
+// esc clears the branch, ctrl+z and ctrl+y undo and redo, shift with a move
+// selects, and ctrl+c quits. A click places the caret, and a drag selects. A
+// click on the ghost text accepts it, and a click on the × clears the field.
 package main
 
 import (
@@ -39,21 +42,21 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// keys are the app's bindings, on the outermost node.
+// keys are the app's own bindings, which go on the outermost node.
 type keys struct {
 	Quit key.Binding
 }
 
 func defaultKeys() keys {
 	return keys{
-		// A priority binding, so it quits from inside an input too.
+		// This is a priority binding, so it quits from inside an input too.
 		Quit: key.New("app.quit", "quit", "ctrl+c").WithPriority(),
 	}
 }
 
 var _ = key.Register(defaultKeys())
 
-// The inputs' IDs, which the model's focus moves between.
+// The IDs of the inputs, which the model's focus moves between.
 const (
 	fieldCommand bloom.ID = "command"
 	fieldPort    bloom.ID = "port"
@@ -85,9 +88,10 @@ func newModel() *model {
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
 	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithFocus(&m.focus))
 
-	// What the inputs send is kept as they change, not from their messages:
-	// commands run apart, so the messages of fast typing can come back out
-	// of order.
+	// OnChange and OnSubmit record each event while the input handles it.
+	// Without them, the input would send messages through commands. Commands
+	// run concurrently, so during fast typing those messages could arrive
+	// out of order.
 	in := func(id bloom.ID, look input.Look) *input.Text {
 		return input.NewText().SetID(id).FocusFrom(&m.focus).Look(look).
 			OnChange(func(msg input.ChangeMsg) tea.Cmd {
@@ -122,8 +126,8 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	// Anything else, such as text the terminal pastes, goes to the focused
-	// input.
+	// Pass every message to the inputs too, so that the focused one gets
+	// pasted text.
 	for _, in := range m.inputs {
 		if icmd, used := in.Update(msg, m.ui.Frame()); used {
 			cmd = tea.Batch(cmd, icmd)

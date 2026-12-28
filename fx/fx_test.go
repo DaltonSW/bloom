@@ -107,7 +107,8 @@ func TestSlide(t *testing.T) {
 		}
 	}
 
-	// A few cells away, it comes that far on each axis it moves along.
+	// With Cells, the node comes from that many cells away on each axis it
+	// moves along.
 	for _, tt := range []struct {
 		from Direction
 		want image.Point
@@ -212,7 +213,7 @@ func TestBackdrops(t *testing.T) {
 
 	t.Run("strength follows t", func(t *testing.T) {
 		t.Parallel()
-		// At t=0 each leaves every cell of a fresh region as it was.
+		// At t=0, each effect leaves every cell of a fresh region as it was.
 		for _, e := range []Effect{
 			Dim{Amount: 1},
 			Desaturate{Amount: 1},

@@ -17,9 +17,9 @@ func defaultKeys() keys {
 	}
 }
 
-// readerKeys are the reader's bindings, which go on the reader: Prev and
-// Next pick an article, and the rest scroll it. While the window is too
-// small for the reader, it isn't drawn, so they wait.
+// readerKeys are the reader's bindings, which go on the reader. Prev and
+// Next pick an article, and the others scroll it. The reader isn't drawn
+// while the window is too small for it, so its keys do nothing then.
 type readerKeys struct {
 	Prev, Next       key.Binding
 	Up, Down         key.Binding
@@ -37,8 +37,9 @@ func defaultReaderKeys() readerKeys {
 	}
 }
 
-// Registered, each keymap on its own, so a key.Map could rebind them by ID,
-// as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file. Each keymap is registered on its own, because each is
+// a scope of its own.
 var (
 	_ = key.Register(defaultKeys())
 	_ = key.Register(defaultReaderKeys())

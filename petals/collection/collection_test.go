@@ -20,7 +20,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// msgs runs cmd and the commands it batches, returning their messages.
+// msgs runs cmd and any commands it batches, and returns their messages.
 func msgs(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
@@ -89,8 +89,8 @@ func press(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-// keys presses each key in turn, returning the messages of what they ran,
-// and failing on a key the collection didn't use.
+// keys presses each key in turn and returns the messages that result. It
+// fails the test if the collection doesn't use a key.
 func keys(t *testing.T, m *Model, ks ...string) []tea.Msg {
 	t.Helper()
 	var out []tea.Msg
@@ -224,7 +224,7 @@ func TestReloadKeepsState(t *testing.T) {
 		t.Fatalf("selected %v", got)
 	}
 
-	// New data, in another order, without b.
+	// The new items are in another order, and b is gone.
 	m.SetSource(Strings("x", "d", "c", "a"))
 	if got := cursorKey(m); got != "d" {
 		t.Fatalf("the cursor's item is gone: it stays where it was, on %q", got)
@@ -284,7 +284,8 @@ func TestSingleSelection(t *testing.T) {
 func TestActivateAfterSelectReloads(t *testing.T) {
 	t.Parallel()
 
-	// Selecting reloads the items, so the event is of the item activated.
+	// Selecting replaces the items here, but the event must still be for the
+	// item that was activated.
 	m := New(Strings("a", "b")).Selection(SelectSingle)
 	m.OnSelect(func(SelectMsg) tea.Cmd { m.SetSource(nil); return nil })
 	a, ok := find[ActivateMsg](keys(t, m, "down", "enter"))
@@ -348,7 +349,8 @@ func TestRangeAfterReload(t *testing.T) {
 func TestAnchorGoneWithItsItem(t *testing.T) {
 	t.Parallel()
 
-	// a marked and unmarked is where a range would start, until it's gone.
+	// Marking and unmarking a makes it the start of the next range, until a
+	// is gone.
 	m := New(Strings("a", "b", "c")).Selection(SelectMultiple)
 	keys(t, m, "space", "space")
 	m.SetSource(nil)
@@ -415,7 +417,7 @@ func TestTreeExpands(t *testing.T) {
 	if e, ok := find[ExpandMsg](ms); !ok || e.Key != "src" || !e.Expanded {
 		t.Fatalf("expand %+v %v", e, ok)
 	}
-	keys(t, m, "right", "down", "right", "right") // into src, to util, expand, into it
+	keys(t, m, "right", "down", "right", "right") // into src, down to util, expand util, into util
 	want := []string{"src", ".src/main.go", ".src/util", "..src/util/strings.go", "docs", "go.mod"}
 	if got := shown(m); !slices.Equal(got, want) {
 		t.Fatalf("shown %v", got)
@@ -440,14 +442,15 @@ func TestTreeExpands(t *testing.T) {
 		t.Fatalf("left on a collapsed branch: %+v %v", e, ok)
 	}
 
-	// What's expanded survives new data.
+	// What's expanded stays expanded with new items.
 	m.SetExpanded("src", true)
 	m.SetSource(tree())
 	if !m.Expanded("src") || !m.Expanded("src/util") {
 		t.Fatal("expansion didn't survive new data")
 	}
 
-	// A lazy branch expands, for the program to load its children.
+	// A branch whose children aren't known can expand, so that the program
+	// loads them.
 	m.SetCursor("docs")
 	if e, ok := find[ExpandMsg](keys(t, m, "enter")); !ok || e.Key != "docs" {
 		t.Fatalf("enter on a lazy branch: %+v %v", e, ok)
@@ -457,7 +460,8 @@ func TestTreeExpands(t *testing.T) {
 func TestExpandStaysInBranch(t *testing.T) {
 	t.Parallel()
 
-	// Right on an open branch with only a heading in it stays on it.
+	// Right on an expanded branch with only a heading inside leaves the
+	// cursor on the branch.
 	m := New(Items{
 		{Key: "a", Text: "a", Children: Items{{Text: "Heading", Inert: true}}},
 		{Key: "b", Text: "b"},
@@ -471,8 +475,8 @@ func TestExpandStaysInBranch(t *testing.T) {
 func TestExpandPastSkippedChild(t *testing.T) {
 	t.Parallel()
 
-	// The first child is open, but the cursor passes over it and its own
-	// children, onto the next child.
+	// The first child is expanded, but the cursor can't rest on it. The
+	// cursor passes over it and its children, onto the next child.
 	m := New(Items{{Key: "a", Text: "a", Children: Items{
 		{Key: "a/b", Text: "b", Disabled: true, Children: Items{{Key: "a/b/c", Text: "c"}}},
 		{Key: "a/d", Text: "d"},
@@ -482,8 +486,8 @@ func TestExpandPastSkippedChild(t *testing.T) {
 		t.Fatalf("right went to %q", got)
 	}
 
-	// Collapsed with the cursor in it, a branch it passes over doesn't take
-	// it: it goes where it can rest.
+	// Collapsing a branch moves the cursor out of it. This branch is one the
+	// cursor can't rest on, so the cursor goes elsewhere.
 	m.SetCursor("a/b/c")
 	m.SetExpanded("a/b", false)
 	if got := cursorKey(m); got == "a/b" {
@@ -505,7 +509,7 @@ func TestFilter(t *testing.T) {
 	if got := m.Row(0).Matches; !slices.Equal(got, []int{7, 8, 9}) {
 		t.Fatalf("matches %v", got)
 	}
-	// Keeping the order, or not, reorders what the filter shows.
+	// Changing KeepOrder reorders the rows of the current filter.
 	m.KeepOrder(true)
 	if got := shown(m); !slices.Equal(got, []string{"config/fig.go", "config/cfg.go"}) {
 		t.Fatalf("shown %v, want the source's order", got)
@@ -519,8 +523,8 @@ func TestFilter(t *testing.T) {
 		t.Fatalf("shown %v, with Contains", got)
 	}
 
-	// A heading stays above its group's matches, and a separator, or a
-	// heading without one, doesn't.
+	// A heading stays above the matches of its group. A separator doesn't
+	// stay, nor does a heading with no matches.
 	m = New(fruits()).Filter("an")
 	if got := shown(m); !slices.Equal(got, []string{"Fruit", "banana", "d"}) {
 		t.Fatalf("shown %v", got)
@@ -552,7 +556,8 @@ func TestFilterGroups(t *testing.T) {
 		{Text: "Archived", Inert: true},
 		{Text: "legacy"},
 	}
-	// The best matches first within each group, and the groups as they are.
+	// The best matches go first within each group, and the groups keep their
+	// order.
 	m := New(src).Filter("api")
 	want := []string{"Deployed", "api-gateway", "web-api", "Staging", "api-mock"}
 	if got := shown(m); !slices.Equal(got, want) {
@@ -596,7 +601,7 @@ func TestFilterTree(t *testing.T) {
 func TestTypeahead(t *testing.T) {
 	t.Parallel()
 
-	// The fake clock of a bubble, so a pause takes no time.
+	// synctest gives the test a fake clock, so its pauses take no time.
 	synctest.Test(t, func(t *testing.T) {
 		m := New(Strings("apple", "apricot", "banana", "blueberry", "cherry")).Typeahead(true)
 		if _, used := m.HandleKey(press("j"), nil); !used {
@@ -681,8 +686,8 @@ func TestFocus(t *testing.T) {
 	}
 }
 
-// root draws m in a w×h Root, returning a func that draws it again, its
-// text without styles.
+// root draws m in a w×h Root. It returns a function that draws m again and
+// returns the text without styles.
 func root(m bloom.Child, w, h int) (draw func() string) {
 	r := bloom.New()
 	draw = func() string { return ansi.Strip(r.Render(w, h, m)) }
@@ -690,7 +695,7 @@ func root(m bloom.Child, w, h int) (draw func() string) {
 	return draw
 }
 
-// counting is a source that counts the items asked for.
+// counting is a source that counts how many times an item is asked for.
 type counting struct {
 	n     int
 	calls *int
@@ -776,8 +781,8 @@ func TestFilterExpandsMatchedBranch(t *testing.T) {
 func TestFilterMatchesUnderExpandedMatch(t *testing.T) {
 	t.Parallel()
 
-	// src matches, and is expanded: all its children show, and a match
-	// under one of them that's collapsed shows too.
+	// src matches and is expanded, so all its children show. util is one of
+	// them and is collapsed, but it still shows the match under it.
 	m := New(tree()).SetExpanded("src", true).Filter("s")
 	want := []string{"src", ".src/main.go", ".src/util", "..src/util/strings.go", "docs"}
 	if got := shown(m); !slices.Equal(got, want) {
@@ -789,7 +794,7 @@ func TestFilterMatchesUnderExpandedMatch(t *testing.T) {
 	if m.Row(1).Ancestor || m.Row(2).Ancestor {
 		t.Fatal("children of an expanded match are drawn as ancestors")
 	}
-	// Shown only for the match under it, util is an ancestor.
+	// util is now shown only for the match under it, so it's an ancestor.
 	m.SetExpanded("src", false).Filter("strings")
 	if !m.Row(1).Ancestor {
 		t.Fatalf("util, shown for strings.go, isn't drawn as an ancestor: %v", shown(m))
@@ -806,8 +811,8 @@ func TestFilterCollapsesUnderExpandedMatch(t *testing.T) {
 		t.Fatalf("left on util, expanded under a match, left %v", got)
 	}
 
-	// A heading stays above what's shown under an expanded match too, and a
-	// separator doesn't.
+	// A heading inside an expanded match also stays above the items after
+	// it. A separator doesn't stay.
 	m = New(Items{{Key: "a", Text: "a", Children: Items{{Text: "Heading", Inert: true}, {Key: "a/b", Text: "b"}, {Inert: true}}}})
 	m.SetExpanded("a", true).Filter("a")
 	if got := shown(m); !slices.Equal(got, []string{"a", ".Heading", ".a/b"}) {
@@ -822,8 +827,8 @@ func TestFilterCollapsesUnderExpandedMatch(t *testing.T) {
 func TestFilterKeepsMatchesOpen(t *testing.T) {
 	t.Parallel()
 
-	// util is open to show strings.go: enter can't close it, and says
-	// nothing of closing it.
+	// The filter opened util to show strings.go. Enter can't collapse it,
+	// and sends no message that it did.
 	m := New(tree()).Filter("strings")
 	m.SetCursor("src/util")
 	if _, ok := find[ExpandMsg](keys(t, m, "enter")); ok || !m.Row(1).Expanded {
@@ -834,8 +839,8 @@ func TestFilterKeepsMatchesOpen(t *testing.T) {
 func TestBlurredTakesNoKeys(t *testing.T) {
 	t.Parallel()
 
-	// With its own focus, a collection takes the keys the Root routes to it
-	// only while it's focused.
+	// A collection that keeps its own focus takes the keys the Root routes
+	// to it only while it's focused.
 	m := New(Strings("alpha", "bravo"))
 	r := bloom.New()
 	r.Render(20, 2, m)
@@ -854,8 +859,8 @@ func TestBlurredTakesNoKeys(t *testing.T) {
 	}
 }
 
-// What's under a row is in line with its content, with a tree's guides
-// carried on beside it.
+// TestRenderUnder checks that what's drawn under a row lines up with the
+// row's content, with a tree's guides carried on beside it.
 func TestRenderUnder(t *testing.T) {
 	t.Parallel()
 

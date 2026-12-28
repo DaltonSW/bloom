@@ -11,7 +11,7 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// metrics are the cards along the top, each with a live sparkline.
+// metrics shows the cards along the top, each with a live sparkline.
 type metrics struct {
 	st    *styles
 	frame int
@@ -32,7 +32,7 @@ func (m metrics) Layout(bloom.Context) bloom.Child {
 
 var bars = []rune("▁▂▃▄▅▆▇█")
 
-// sparkline is n bars of a made-up series at a frame.
+// sparkline returns n bars of a made-up series, as it is at the given frame.
 func sparkline(frame, series, n int) string {
 	var b strings.Builder
 	for i := range n {

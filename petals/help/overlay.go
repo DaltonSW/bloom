@@ -22,19 +22,19 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Overlay is every key in effect, over the screen, in columns by scope,
-// with a filter that finds a key by its label or by the key itself, and
-// runs it. Make one with [NewOverlay], and put it over the app's layout
+// Overlay lists every key in effect, over the screen, with a column for
+// each scope. A filter finds a binding by its label or its key, and can
+// run it. Make one with [NewOverlay], and put it over the app's layout
 // with [Overlay.Attach]:
 //
 //	m.keys = help.NewOverlay(m.ui)
 //	...
 //	return m.keys.Attach(page) // ? opens it, wherever the focus is
 //
-// It reads the bindings from the [bloom.Root] as it opens, and lists them
-// as they were then: it's modal, so the bindings under it don't reach keys
-// while it's open. A row it runs, from a click or [KeyMap] Run, runs once
-// it has closed, in the frame drawn without it, with [bloom.Root.RunNext].
+// It reads the bindings from the [bloom.Root] once, when it opens, because
+// it's modal: the bindings under it don't get keys while it's open. A click
+// on a row, or [KeyMap] Run, runs a binding after the overlay has closed, in
+// the next frame drawn without it, with [bloom.Root.RunNext].
 type Overlay struct {
 	id       bloom.ID
 	root     *bloom.Root
@@ -44,14 +44,14 @@ type Overlay struct {
 	name     func(bloom.KeyScope) string
 
 	open   bool
-	snap   []bloom.KeyScope // the bindings as the overlay opened
+	snap   []bloom.KeyScope // the bindings in effect when the overlay opened
 	filter *input.Text
 	offset int // how far the overlay is scrolled
-	wheel  int // rows a step of the wheel scrolls; 0 for the Root's
+	wheel  int // rows scrolled per step of the wheel, or 0 to use the Root's
 }
 
-// NewOverlay returns an overlay of the bindings of root, the program's,
-// closed, with the default styles and keys.
+// NewOverlay returns a closed overlay of the bindings of root, the program's
+// Root, with the default styles and keys.
 func NewOverlay(root *bloom.Root) *Overlay {
 	m := &Overlay{
 		id:   bloom.NewID("help"),
@@ -69,22 +69,22 @@ func NewOverlay(root *bloom.Root) *Overlay {
 // ID returns the ID of the overlay's layer.
 func (m *Overlay) ID() bloom.ID { return m.id }
 
-// SetID sets the ID of the overlay's layer, from which the IDs of its parts
-// are made, in place of the one [NewOverlay] made.
+// SetID replaces the ID that [NewOverlay] made for the overlay's layer. The
+// IDs of the overlay's parts are made from it.
 func (m *Overlay) SetID(id bloom.ID) *Overlay {
 	m.id = id
 	m.filter.SetID(id.Sub("filter"))
 	return m
 }
 
-// Styles sets how the overlay looks, whatever the theme, in place of
+// Styles sets how the overlay looks, whatever the theme. It replaces
 // [DefaultOverlayStyles].
 func (m *Overlay) Styles(s OverlayStyles) *Overlay { m.styles.Set(s); return m }
 
-// StylesFunc sets fn to give the styles each time the overlay is drawn, for
-// the theme it's drawn with, in place of [DefaultOverlayStyles]. It runs each
-// time, so styles that are slow to make are best kept until what they're made
-// from changes.
+// StylesFunc sets fn to return the styles for the theme the overlay is
+// drawn with. It replaces [DefaultOverlayStyles]. fn runs each time the
+// overlay is drawn, so cache styles that are slow to make until what
+// they're made from changes.
 func (m *Overlay) StylesFunc(fn func(sc style.Scope) OverlayStyles) *Overlay {
 	m.styles.Func(fn)
 	return m
@@ -99,8 +99,8 @@ func (m *Overlay) KeyMap(km KeyMap) *Overlay {
 	return m
 }
 
-// Rebind has the overlay take its keys from lk, such as the user's keymap,
-// by their IDs.
+// Rebind makes the overlay and its filter take their keys from lk, such as
+// the user's keymap, by the IDs of their bindings.
 func (m *Overlay) Rebind(lk key.Lookup) *Overlay {
 	m.keys.Use(lk)
 	m.filter.Rebind(lk)
@@ -108,7 +108,8 @@ func (m *Overlay) Rebind(lk key.Lookup) *Overlay {
 	return m
 }
 
-// km returns the overlay's keys in effect.
+// km returns the overlay's keys in effect. It updates the filter's keys
+// first if they changed.
 func (m *Overlay) km() *KeyMap {
 	if m.keys.Sync() {
 		m.syncFilter()
@@ -116,10 +117,10 @@ func (m *Overlay) km() *KeyMap {
 	return m.keys.Get()
 }
 
-// syncFilter gives the filter the keys it takes from the overlay: enter
-// runs the first match, in place of submitting it, and the toggle closes
-// the overlay while it's empty. Its editing keys go without saying, so a
-// [Bar] leaves them out.
+// syncFilter gives the filter the overlay's keys that it must handle. Run
+// runs the first match instead of submitting the filter, and Toggle closes
+// the overlay while the filter is empty. The filter's editing keys are
+// hidden from a [Bar], because users expect them anyway.
 func (m *Overlay) syncFilter() {
 	km := m.keys.Get()
 	fk := input.DefaultTextKeyMap()
@@ -136,24 +137,24 @@ func (m *Overlay) syncFilter() {
 		Keys(key.Do(km.Run, m.runFirst).When(func() bool { return !empty() }))
 }
 
-// Annotate sets fn to fill in each hint as it's listed, as the bindings
-// don't say themselves, such as whether its action can run (see
-// [Bar.Annotate]). Give a [Bar] the same, so the two agree. The overlay
-// shows every hint, [key.Binding.Secondary] or not.
+// Annotate sets fn to fill in what a binding doesn't say itself, such as
+// whether its action can run (see [Bar.Annotate]). fn is called for each
+// hint as it's listed. Give a [Bar] the same function, so that the two
+// agree. The overlay shows [key.Binding.Secondary] hints too.
 func (m *Overlay) Annotate(fn func(h *Hint)) *Overlay { m.annotate = fn; return m }
 
-// WheelStep sets how many rows a step of the mouse wheel scrolls the
-// overlay, while its keys don't fit. Zero or less, the default, uses the
-// Root's [bloom.WithWheelStep], 3 unless set.
+// WheelStep sets how many rows a step of the mouse wheel scrolls the overlay
+// when its keys don't fit. Zero or less, the default, uses the Root's
+// [bloom.WithWheelStep], which is 3 unless set.
 func (m *Overlay) WheelStep(rows int) *Overlay { m.wheel = max(rows, 0); return m }
 
-// ScopeName sets fn to name each scope of the overlay, above its keys,
-// given its bindings but for the overlay's own. By default, and where fn
-// returns "", a scope is named for its first binding's ID, up to its first
-// dot, such as "Files" for "files.up".
+// ScopeName sets fn to name each scope, which is shown above the scope's
+// keys. fn is given the scope without the overlay's own bindings. If fn
+// isn't set or returns "", the name is the ID of the scope's first binding
+// up to the first dot, such as "Files" for "files.up".
 func (m *Overlay) ScopeName(fn func(s bloom.KeyScope) string) *Overlay { m.name = fn; return m }
 
-// scopeName returns what the overlay calls s.
+// scopeName returns the name the overlay shows for s.
 func (m *Overlay) scopeName(s bloom.KeyScope) string {
 	if m.name != nil {
 		if name := m.name(s); name != "" {
@@ -169,16 +170,17 @@ type group struct {
 	hints []Hint
 }
 
-// groups returns the overlay's hints of scopes, by scope. The overlay's own
-// keys, such as its toggle on the node Attach wraps, join the scope before
-// theirs, the innermost, as the app's own help.
+// groups returns the hints of scopes, grouped by scope. The overlay's own
+// keys, such as its toggle on the node that Attach wraps, don't get a scope
+// of their own. They join the scope listed before theirs, or the next one if
+// there is none before, so they read as the app's own help.
 func (m *Overlay) groups(scopes []bloom.KeyScope) []group {
 	own := map[string]bool{}
 	for _, b := range key.All(m.km()) {
 		own[b.ID] = true
 	}
 	var out []group
-	var carry []Hint // own keys with no scope before theirs yet
+	var carry []Hint // own keys that have no scope before them yet
 	for _, s := range scopes {
 		var hs, mine []Hint
 		rest := make([]bloom.KeyBinding, 0, len(s.Bindings))
@@ -216,9 +218,9 @@ func (m *Overlay) groups(scopes []bloom.KeyScope) []group {
 // IsOpen reports whether the overlay is open.
 func (m *Overlay) IsOpen() bool { return m.open }
 
-// Open opens the overlay, listing the bindings in effect in the frame on
-// screen, as they are as it opens, with the filter empty. It does nothing
-// to an overlay already open.
+// Open opens the overlay with the filter empty. It lists the bindings in
+// effect in the frame on screen when it opens. Open does nothing if the
+// overlay is already open.
 func (m *Overlay) Open() tea.Cmd {
 	if m.open {
 		return nil
@@ -243,16 +245,17 @@ func (m *Overlay) Toggle() tea.Cmd {
 	return m.Open()
 }
 
-// Handlers returns the overlay's [KeyMap] Toggle, which opens it, for a
-// node of the app's, where [Overlay.Attach] doesn't fit: the app's
-// outermost, so it works wherever the focus is.
+// Handlers returns the handler for [KeyMap] Toggle, which opens the overlay.
+// Use it when [Overlay.Attach] doesn't fit, on a node of the app's own. Put
+// it on the app's outermost node, so that it works wherever the focus is.
 func (m *Overlay) Handlers() []key.Handler {
 	return []key.Handler{key.Do(m.km().Toggle, m.Toggle)}
 }
 
-// Attach returns page with the overlay over it while it's open, and its
-// [KeyMap] Toggle, which opens it from anywhere in page. Wrap the app's
-// whole layout, its own layers too, so the overlay goes over them:
+// Attach returns page with the overlay over it while the overlay is open,
+// and with [KeyMap] Toggle bound to open it from anywhere in page. Wrap
+// the app's whole layout, including its own layers, so the overlay goes
+// over them:
 //
 //	return m.keys.Attach(bloom.Overlay(page, dialogs...))
 func (m *Overlay) Attach(page bloom.Child) bloom.Child {
@@ -265,9 +268,9 @@ func (m *Overlay) Attach(page bloom.Child) bloom.Child {
 	})
 }
 
-// Update gives the overlay's filter text the terminal pastes, given f, the
-// frame on screen, while it's open, and reports whether it used msg. Pass
-// it every message for pasting to work; nothing else needs it.
+// Update adds text that the terminal pastes to the overlay's filter, while
+// the overlay is open. f is the frame on screen. It reports whether it used
+// msg. Pass it every message if pasting should work. Nothing else needs it.
 func (m *Overlay) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if m.open {
 		return m.filter.Update(msg, f)
@@ -275,14 +278,14 @@ func (m *Overlay) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	return nil, false
 }
 
-// runLater closes the overlay and runs the binding with id from the frame
-// drawn without it.
+// runLater closes the overlay, and runs the binding with the given id from
+// the next frame, which is drawn without the overlay.
 func (m *Overlay) runLater(id string) tea.Cmd {
 	m.Close()
 	return m.root.RunNext(id)
 }
 
-// runFirst runs the hint the filter's text picks out (see [Overlay.first]).
+// runFirst runs the hint that matches the filter's text (see first).
 func (m *Overlay) runFirst() tea.Cmd {
 	if !m.open {
 		return on.Pass
@@ -293,9 +296,10 @@ func (m *Overlay) runFirst() tea.Cmd {
 	return nil
 }
 
-// first returns the ID of the hint of groups that [KeyMap] Run runs for
-// the query q: the first whose key is q, or else the first whose label
-// matches it, of those that work now. It's "" for none, or for no query.
+// first returns the ID of the hint that [KeyMap] Run runs for the query q.
+// That is the first hint whose key is q, or else the first whose label
+// matches q. Only hints that work now count. It returns "" if there is none,
+// or if q is empty.
 func (m *Overlay) first(groups []group, q string) string {
 	if q == "" {
 		return ""
@@ -317,8 +321,8 @@ func (m *Overlay) first(groups []group, q string) string {
 	return byLabel
 }
 
-// keyIs reports whether one of h's keys is q, as written or as help shows
-// it.
+// keyIs reports whether q is one of h's keys, either as written in the
+// keymap or as help shows it.
 func keyIs(h Hint, q string) bool {
 	for _, k := range h.Keys {
 		if k == q || key.Format(k) == q {
@@ -328,8 +332,9 @@ func keyIs(h Hint, q string) bool {
 	return h.Help != "" && h.Help == q
 }
 
-// matches reports whether h matches the query q, by its label, appending
-// where in its label to pos, or by one of its keys.
+// matches reports whether h matches the query q by its label or by one of
+// its keys. For a match in the label, it appends the byte offsets of the
+// matched letters to pos.
 func matches(h Hint, q string, pos []int) ([]int, bool) {
 	if q == "" {
 		return pos, true
@@ -340,12 +345,14 @@ func matches(h Hint, q string, pos []int) ([]int, bool) {
 	return pos, keyIs(h, q)
 }
 
-// Layer returns the overlay's layer, for an app that places it itself,
-// where [Overlay.Attach] doesn't fit, while it's open, with its toggle from
-// [Overlay.Handlers]. Each row is a click away from running, as is the
-// first match from [KeyMap] Run. It's modal, so keys and clicks stop at it,
-// but for [key.Binding.Priority] bindings, and a click outside it closes
-// it.
+// Layer returns the overlay's layer, for an app that places the layer itself
+// because [Overlay.Attach] doesn't fit. Use it only while the overlay is
+// open, and bind the toggle with [Overlay.Handlers].
+//
+// A click on a row runs it, and [KeyMap] Run runs the first match. The
+// layer is modal: it stops keys and clicks from reaching what's under it,
+// except for [key.Binding.Priority] bindings. A click outside it closes
+// the overlay.
 //
 //	var layers []bloom.LayerNode
 //	if m.keys.IsOpen() {
@@ -355,8 +362,8 @@ func matches(h Hint, q string, pos []int) ([]int, bool) {
 func (m *Overlay) Layer() bloom.LayerNode {
 	st := m.st()
 	km := m.km()
-	// The toggle closes it too, for a key the filter doesn't type, such as
-	// f1; it types ?.
+	// The toggle closes the layer too, if it's a key that the filter doesn't
+	// type, such as f1. The filter types "?".
 	l := bloom.Layer(bloom.LayoutFunc(m.overlay)).ID(m.id).Modal().Margin(2).
 		On(on.ClickOutside(m.Close)).
 		Keys(key.Do(km.Close, m.Close), key.Do(km.Toggle, m.Close))
@@ -372,14 +379,13 @@ func (m *Overlay) Layer() bloom.LayerNode {
 	return l
 }
 
-// overlayCol is a scope's column of the overlay.
+// overlayCol is one scope's column in the overlay.
 type overlayCol struct {
 	node bloom.Child
 	w, h int
 }
 
-// colGap is the cells between the overlay's columns, and the rows between
-// its bands of them.
+// colGap is the number of cells between the overlay's columns.
 const colGap = 3
 
 // overlay lays out the overlay's box in the space ctx gives it.
@@ -409,8 +415,8 @@ func (m *Overlay) overlay(ctx bloom.Context) bloom.Child {
 		bands = append(bands, bloom.Fixed(1, bloom.Text("No keys match").Style(st.Empty)))
 		w, total = ansi.StringWidth("No keys match"), 1
 	}
-	// The box keeps the size of every key listed, so it holds still as the
-	// filter narrows them.
+	// Keep the box as large as when every key is listed, so that it doesn't
+	// change size as the filter narrows the keys.
 	if q != "" {
 		_, aw, atotal := pack(columns(""), inner)
 		w, total = max(w, aw), max(total, atotal)
@@ -447,7 +453,8 @@ func (m *Overlay) overlay(ctx bloom.Context) bloom.Child {
 		})).
 		On(on.Scroll(func(_, dy int) tea.Cmd { return scroll(dy * step)() })).
 		Keys(
-			// Scrolling goes without saying, so a bar leaves it out.
+			// Hide the scrolling keys from a bar, because users expect
+			// them anyway.
 			key.Do(km.Up.WithHidden(), scroll(-1)),
 			key.Do(km.Down.WithHidden(), scroll(1)),
 			key.Do(km.PageUp.WithHidden(), scroll(-page)),
@@ -455,8 +462,9 @@ func (m *Overlay) overlay(ctx bloom.Context) bloom.Child {
 		)
 }
 
-// pack places cols side by side while they fit in width, in bands, a band
-// under another, returning the bands, and how wide and tall they are.
+// pack places cols side by side in bands. A new band starts below when the
+// next column doesn't fit in width. It returns the bands, and their total
+// width and height.
 func pack(cols []overlayCol, width int) (bands []bloom.Child, w, total int) {
 	for i := 0; i < len(cols); {
 		j, bw, h := i, 0, 0
@@ -484,9 +492,9 @@ func pack(cols []overlayCol, width int) (bands []bloom.Child, w, total int) {
 	return bands, w, total
 }
 
-// column returns g's column of the overlay, its hints those that match q,
-// with that of ID target marked as what [KeyMap] Run runs, at most width
-// cells wide, and whether any did.
+// column returns the overlay's column for g, at most width cells wide, with
+// only the hints that match q. The hint with ID target is marked as the one
+// [KeyMap] Run runs. It reports whether any hint matched.
 func (m *Overlay) column(st *OverlayStyles, g group, q, target string, width int) (overlayCol, bool) {
 	fs := &st.Hints
 	type row struct {

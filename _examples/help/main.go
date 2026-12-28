@@ -2,20 +2,25 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command help is a tour of the help petal: a footer of the keys that work
-// now, made from the same bindings the keys run, that gives way as it
-// narrows, an overlay of every key, grouped by scope, to filter and run
-// from, and a dialog with its own keys on its border, only as wide as they
-// are. Each file's actions are marked with whether they can run: README.md
-// can't be deleted, sharing hasn't been checked yet, and read-only mode
-// blocks every write. Space is a leader key: a moment after it, the
-// which-key lists what can follow, in groups.
+// Command help is a tour of the help petal, which shows the keys that work
+// now, made from the same bindings the keys run.
+//
+// It has a footer that shows fewer keys as it narrows, and an overlay of
+// every key, grouped by scope, to filter and run keys from. A dialog has its
+// own keys on its border, in a bar only as wide as they are.
+//
+// Each file's actions are marked with whether they can run. README.md can't
+// be deleted, sharing hasn't been checked yet, and read-only mode blocks
+// every write.
+//
+// Space is a leader key. A moment after it is pressed, the which-key lists
+// the keys that can follow it, in groups.
 //
 // Keys: the files' own (enter, e, r, d, s, y), ? for every key, o turns
 // read-only mode on and off, v changes how the footer looks, [ and ] narrow
 // and widen it, and q quits. After space: f and a file's action, t and a
-// toggle (w changes where the which-key goes), or q to quit. Every hint is
-// a click away, too.
+// toggle (w changes where the which-key goes), or q to quit. Every hint can
+// also be clicked.
 package main
 
 import (
@@ -41,15 +46,16 @@ const (
 	dlgDelete bloom.ID = "confirm"
 )
 
-// appKeys are the app's own bindings, on the root, so they work wherever
-// the focus is.
+// appKeys are the app's own bindings. They go on the outermost node, so they
+// work wherever the focus is.
 type appKeys struct {
 	Quit, Exit, ReadOnly, Look, Shape, Narrow, Widen key.Binding
 }
 
-// The keys after the leader, space, are second keys of the bindings that
-// have one of their own, which the footer shows, and the which-key lists
-// in groups: "space f" the files', "space t" the toggles.
+// Most of the bindings have a second key: a sequence that starts with the
+// leader key, space. The footer shows a binding's first key. The which-key
+// lists the sequences in groups: "space f" for the files, and "space t" for
+// the toggles.
 func defaultAppKeys() appKeys {
 	return appKeys{
 		Quit:     key.New("app.quit", "quit", "q", "space q").WithWeight(2),
@@ -62,7 +68,7 @@ func defaultAppKeys() appKeys {
 	}
 }
 
-// confirmKeys are the delete dialog's.
+// confirmKeys are the delete dialog's bindings.
 type confirmKeys struct {
 	Yes, No key.Binding
 }
@@ -74,7 +80,7 @@ func defaultConfirmKeys() confirmKeys {
 	}
 }
 
-// fileKeys are what can be done to the file under the cursor.
+// fileKeys are the bindings of the actions on the file under the cursor.
 type fileKeys struct {
 	Edit, Rename, Delete, Share, Copy key.Binding
 }
@@ -95,14 +101,14 @@ var (
 	_ = key.Register(defaultConfirmKeys())
 )
 
-// looks are how the footer can look, which v cycles through.
+// looks are the ways the footer can look. v cycles through them.
 var looks = []help.Look{help.Dots, help.Plain, help.Chips, help.Powerline}
 
-// shapes are where the which-key can go, which space t w cycles through.
+// shapes are the places the which-key can go. space t w cycles through them.
 var shapes = []help.Shape{help.Sheet, help.Popup, help.Columns}
 
-// widths are how wide the footer can be, of the window, in percent, which
-// [ and ] step through.
+// widths are the widths the footer can have, in percent of the window. [ and
+// ] step through them.
 var widths = []int{100, 75, 55, 35}
 
 var files = []string{"README.md", "go.mod", "main.go", "help.go", "notes.txt"}
@@ -122,8 +128,8 @@ type model struct {
 	ask   *help.Bar      // the delete dialog's keys, on its border
 
 	readOnly bool
-	shared   map[string]bool // files shared, whose sharing is known to work
-	deleting string          // the file the dialog asks to delete, if it's open
+	shared   map[string]bool // files that were shared, so sharing them is known to work
+	deleting string          // the file the open dialog asks about, or "" while it's closed
 	look     int
 	shape    int
 	width    int
@@ -153,8 +159,8 @@ func newModel() *model {
 		Keys(m.fileHandlers()...)
 	m.focus.Set(paneFiles)
 
-	// The footer and the overlay read the bindings the root routes, and ask
-	// the model only what the bindings don't say.
+	// The footer and the overlay read the bindings that the root routes keys
+	// to. They ask the model only for what the bindings don't say.
 	m.bar = help.NewBar(m.ui).StylesFunc(m.barStyles).Annotate(m.annotate)
 	m.keys = help.NewOverlay(m.ui).
 		Annotate(m.annotate).
@@ -165,17 +171,19 @@ func newModel() *model {
 			case "app":
 				return "App"
 			}
-			return "" // named for its keys, such as "Focus"
+			return "" // use the default name, taken from the keys, such as "Focus"
 		})
-	// The which-key names the toggles' group, which would be named "app"
-	// for its bindings' IDs, and goes by the files as a popup.
+	// Name the group of toggles in the which-key. By default it would be
+	// named "app", from the IDs of its bindings. In its popup shape, the
+	// which-key goes beside the files.
 	m.which = help.NewWhichKey(m.ui).
 		Shape(shapes[m.shape]).
 		Annotate(m.annotate).
 		Group("space t", "toggle").
 		Near(func() bloom.ID { return paneFiles })
-	// The dialog's bar is its own keys alone: the focus keys, and the
-	// overlay's toggle, go without saying there.
+	// The dialog's bar shows only the dialog's own keys. It leaves out
+	// the focus keys and the key that opens the overlay, because they
+	// work everywhere.
 	m.ask = help.NewBar(m.ui).
 		StylesFunc(func(sc style.Scope) help.BarStyles {
 			st := help.DefaultBarStyles(sc)
@@ -186,7 +194,8 @@ func newModel() *model {
 	return m
 }
 
-// barStyles are the footer's styles, in the look chosen, on a raised bar.
+// barStyles returns the footer's styles, in the chosen look, on a
+// raised bar.
 func (m *model) barStyles(style.Scope) help.BarStyles {
 	bar := m.theme.On(style.Raised)
 	st := help.BarStylesFor(bar, looks[m.look])
@@ -194,7 +203,8 @@ func (m *model) barStyles(style.Scope) help.BarStyles {
 	return st
 }
 
-// current is the file under the cursor.
+// current returns the name of the file under the cursor, or "" if there
+// is none.
 func (m *model) current() string {
 	if r, ok := m.files.Cursor(); ok {
 		return r.Key
@@ -202,8 +212,8 @@ func (m *model) current() string {
 	return ""
 }
 
-// check is whether the file action with binding ID id can run on the file
-// under the cursor, and why not.
+// check returns whether the file action with binding ID id can run on the
+// file under the cursor, and why not.
 func (m *model) check(id string) (st feedback.Status, why string) {
 	f := m.current()
 	write := id == m.file.Edit.ID || id == m.file.Rename.ID || id == m.file.Delete.ID
@@ -226,7 +236,9 @@ func (m *model) annotate(h *help.Hint) {
 	}
 }
 
-// use runs the file action with binding ID id, or says why it can't.
+// use returns a function that runs the file action with binding ID id, or
+// says why it can't run. When it runs, the status line shows done and the
+// file's name.
 func (m *model) use(id, done string) func() tea.Cmd {
 	return func() tea.Cmd {
 		st, why := m.check(id)
@@ -235,7 +247,7 @@ func (m *model) use(id, done string) func() tea.Cmd {
 			return nil
 		}
 		if id == m.file.Share.ID {
-			// Tried, and it worked, so it's known now.
+			// The attempt worked, so sharing this file is known to work now.
 			m.shared[m.current()] = true
 		}
 		m.status = done + " " + m.current()
@@ -243,8 +255,8 @@ func (m *model) use(id, done string) func() tea.Cmd {
 	}
 }
 
-// askDelete opens the dialog that asks whether to delete the file under
-// the cursor, or says why it can't be.
+// askDelete opens the dialog that asks whether to delete the file under the
+// cursor. If the file can't be deleted, it says why instead.
 func (m *model) askDelete() tea.Cmd {
 	if st, why := m.check(m.file.Delete.ID); !st.Runs() {
 		m.status = "can't: " + feedback.Tip(st, why)
@@ -254,8 +266,9 @@ func (m *model) askDelete() tea.Cmd {
 	return nil
 }
 
-// fileHandlers are the files' actions, on the list's node, so they're
-// listed with its keys, and work while it has focus.
+// fileHandlers returns the handlers of the files' actions. They go on the
+// list's node, so help lists them with the list's keys, and they work while
+// the list has focus.
 func (m *model) fileHandlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.file.Edit, m.use(m.file.Edit.ID, "editing")),
@@ -291,7 +304,7 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	pcmd, _ := m.keys.Update(msg, m.ui.Frame()) // text pasted into the overlay's filter
+	pcmd, _ := m.keys.Update(msg, m.ui.Frame()) // for text pasted into the overlay's filter
 	return m, tea.Batch(cmd, pcmd)
 }
 
@@ -308,7 +321,7 @@ func main() {
 	}
 }
 
-// about is what the panel beside the files says.
+// about is the text of the panel beside the files.
 const about = "The footer is made from the bindings the keys run, so it shows " +
 	"what works now: move to README.md and delete is marked, as it can't be " +
 	"deleted. Narrow the footer with [ and the least important hints give " +
@@ -352,13 +365,13 @@ func (m *model) layout() bloom.Child {
 	if m.deleting != "" {
 		layers = append(layers, m.dialog())
 	}
-	// The overlay goes over it all, the dialog too, and ? opens it from
-	// anywhere. The which-key goes over that.
+	// The overlay goes over everything, including the dialog, and ? opens it
+	// from anywhere. The which-key goes over the overlay.
 	return m.which.Attach(m.keys.Attach(bloom.Overlay(page, layers...).ID("app").Keys(m.handlers()...)))
 }
 
-// dialog asks whether to delete a file, with its keys on its border, as
-// wide as they are.
+// dialog returns the dialog that asks whether to delete a file. Its keys are
+// on its border, in a bar only as wide as they are.
 func (m *model) dialog() bloom.LayerNode {
 	sc := m.theme.On(style.Overlay)
 	done := func(status string) func() tea.Cmd {

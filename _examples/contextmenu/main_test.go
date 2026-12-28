@@ -20,7 +20,7 @@ func TestContextMenu(t *testing.T) {
 	h := steep.NewHarness(t, newModel(), demo.Options("contextmenu", 64, 16, effects.Mouse())...)
 	h.Wait("right click a file").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// The list's border is row 0, so view.go is row 3. Its menu opens at
+	// The list's border is row 0, so view.go is on row 3. Its menu opens at
 	// the pointer, with Open on row 3 and Duplicate on row 4.
 	h.RightClick(8, 3).Wait("Duplicate").Sleep(500 * time.Millisecond)
 	for y := 3; y <= 4; y++ {
@@ -29,8 +29,8 @@ func TestContextMenu(t *testing.T) {
 	h.LeftClick(12, 4).Wait("duplicated view.go").Wait("view copy.go").WaitNot("Copy path")
 	h.Sleep(demo.Hold(500 * time.Millisecond))
 
-	// Near the right edge, the empty space's menu opens to the left of the
-	// pointer, with New file on row 13 and Sort on row 14.
+	// Near the right edge, the menu of the empty space opens to the left of
+	// the pointer, with New file on row 13 and Sort by name on row 14.
 	h.RightClick(58, 13).Wait("New file").Sleep(500 * time.Millisecond)
 	h.Mouse(vt.MouseMotion, vt.MouseUnknown, 47, 13).Sleep(demo.Hold(250 * time.Millisecond))
 	h.LeftClick(47, 13).Wait("created untitled-1.txt").Sleep(demo.Hold(500 * time.Millisecond))
@@ -52,8 +52,8 @@ func TestContextMenu(t *testing.T) {
 	h.RightClick(8, 2).Wait("Copy path").Sleep(400 * time.Millisecond)
 	h.Key("esc").WaitNot("Copy path").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// A click outside a menu closes it and still selects the file it is on,
-	// although the menu is gone before the button comes up.
+	// A click outside a menu closes it and still selects the file under the
+	// pointer, although the menu is gone before the button is released.
 	h.RightClick(8, 2).Wait("Copy path").Sleep(400 * time.Millisecond)
 	h.Mouse(vt.MousePress, vt.MouseLeft, 30, 6).WaitNot("Copy path").Sleep(demo.Hold(300 * time.Millisecond))
 	h.Mouse(vt.MouseRelease, vt.MouseLeft, 30, 6).Wait("selected view copy.go").Sleep(demo.Hold(600 * time.Millisecond))

@@ -31,9 +31,10 @@ func ansiOf(hexes ...string) (out [16]color.Color) {
 	return out
 }
 
-// samples are color sets to derive from: dark, light, one whose bright
-// colors are its grays, and one the terminal reported only its background
-// and text for.
+// samples are the color sets that tests derive palettes from. They include
+// dark and light sets, one whose bright slots are mostly its grays
+// (solarized), and sets where the terminal reported only its background
+// and text.
 var samples = map[string]Colors{
 	"dark": {
 		Bg: hex("#1a1b26"), Fg: hex("#c0caf5"),
@@ -60,8 +61,8 @@ var samples = map[string]Colors{
 
 func contrast(a, b color.Color) float64 { return rgbOf(a).contrast(rgbOf(b)) }
 
-// isRGB reports whether c is a color of the palette's own, rather than the
-// terminal's default or one of its 16.
+// isRGB reports whether c is a color that the palette chose, rather than the
+// terminal's default or one of its 16 colors.
 func isRGB(c color.Color) bool {
 	switch c.(type) {
 	case nil, ansi.BasicColor:
@@ -70,11 +71,11 @@ func isRGB(c color.Color) bool {
 	return true
 }
 
-// TestDeriveContrast checks that, on every layer, text, marks and lines keep
-// their contrast against what they're drawn on.
+// TestDeriveContrast checks that text, marks and lines on every layer keep
+// their minimum contrast with what they are drawn on.
 func TestDeriveContrast(t *testing.T) {
 	t.Parallel()
-	const slack = 0.08 // rounding to 8 bits a channel
+	const slack = 0.08 // for rounding to 8 bits per channel
 	for name, c := range samples {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -112,8 +113,9 @@ func TestDeriveContrast(t *testing.T) {
 	}
 }
 
-// TestDeriveShades checks that the layers and their states show apart from
-// what they step off, in true color and with 256 colors.
+// TestDeriveShades checks that the layers differ from the background and
+// from each other, and that the states of a layer differ from the layer. It
+// checks true color and 256 colors.
 func TestDeriveShades(t *testing.T) {
 	t.Parallel()
 	for _, d := range []Depth{DepthTrue, Depth256} {
@@ -169,9 +171,9 @@ func TestDeriveShades(t *testing.T) {
 	}
 }
 
-// TestLayerSteps checks that each layer is shaded at least so far off the
-// one under it, on light pages as on dark ones, give or take rounding to 8
-// bits a channel.
+// TestLayerSteps checks that each layer is at least the minimum distance
+// from the one under it, on both light and dark pages. It allows for
+// rounding to 8 bits per channel.
 func TestLayerSteps(t *testing.T) {
 	t.Parallel()
 	pages := map[string][2]string{
@@ -206,8 +208,8 @@ func TestLayerSteps(t *testing.T) {
 	}
 }
 
-// TestIndex256Gray checks that a dark gray-blue snaps to a gray, as it looks,
-// rather than to navy, as it can matched by RGB.
+// TestIndex256Gray checks that a dark gray-blue snaps to a gray, which it
+// looks like, rather than to navy, which a match by RGB can give.
 func TestIndex256Gray(t *testing.T) {
 	t.Parallel()
 	raised := Derive(samples["dark"], DepthTrue).Raised.Fill.Color
@@ -217,7 +219,8 @@ func TestIndex256Gray(t *testing.T) {
 	}
 }
 
-// TestDeriveFlat checks that flat surfaces bring lines back.
+// TestDeriveFlat checks that layers with flat surfaces don't count as
+// shaded, so that widgets draw lines instead.
 func TestDeriveFlat(t *testing.T) {
 	t.Parallel()
 	c := samples["dark"]
@@ -230,8 +233,9 @@ func TestDeriveFlat(t *testing.T) {
 	}
 }
 
-// TestDeriveBasic checks the palettes for 16 colors and none: nothing but
-// the terminal's own colors, nothing shaded, and attributes standing in.
+// TestDeriveBasic checks the palettes for 16 colors and for none. They must
+// use only the terminal's own colors, shade nothing, and use attributes and
+// lines instead.
 func TestDeriveBasic(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -276,7 +280,7 @@ func TestDeriveBasic(t *testing.T) {
 }
 
 // TestDeriveSolarizedBright checks that a tone whose bright slot is gray
-// takes its normal slot.
+// uses its normal slot.
 func TestDeriveSolarizedBright(t *testing.T) {
 	t.Parallel()
 	c := samples["solarized"]
@@ -297,9 +301,10 @@ func TestDeriveSlots(t *testing.T) {
 	}
 }
 
-// TestDeriveUnknownSlots checks a terminal that reported its background and
-// text, but none of its 16 colors: tones are its own slots, filled by
-// reversing them, while surfaces are still shaded.
+// TestDeriveUnknownSlots checks the palette for a terminal that reported its
+// background and text, but none of its 16 colors. Tones must use the
+// terminal's own slots, with solid fills in reverse video. Surfaces must
+// still be shaded.
 func TestDeriveUnknownSlots(t *testing.T) {
 	t.Parallel()
 	p := Derive(samples["reported"], DepthTrue)
@@ -320,8 +325,8 @@ func TestDeriveUnknownSlots(t *testing.T) {
 
 var roleTag = regexp.MustCompile(`^(-|@[a-z0-9$-]+(:[a-z]+)*|[a-z0-9$-]+(:[a-z]+)*(@[a-z0-9$-]+(:[a-z]+)*)?)$`)
 
-// TestPaletteTags checks that every field of a palette has a role tag, so a
-// source that maps by them fills all of it.
+// TestPaletteTags checks that every field of a palette has a role tag, so
+// that a source that maps by the tags fills in every field.
 func TestPaletteTags(t *testing.T) {
 	t.Parallel()
 	var walk func(reflect.Type, string)
@@ -367,8 +372,9 @@ func TestSwatchesCount(t *testing.T) {
 
 func render(st lipgloss.Style) string { return st.Render("x") }
 
-// TestToneStates checks that each state shows apart from rest, at every
-// depth, and that disabled wins over the rest.
+// TestToneStates checks that each state looks different from idle at every
+// depth. It also checks that disabled wins over hover and focus, and that
+// invalid uses the danger tone.
 func TestToneStates(t *testing.T) {
 	t.Parallel()
 	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
@@ -380,7 +386,7 @@ func TestToneStates(t *testing.T) {
 					idle := render(s.Tone(tn, v, Idle))
 					for _, st := range []State{Hover, Focus, Active} {
 						if v == Link && st == Active {
-							continue // as hover
+							continue // the same as hover
 						}
 						if got := render(s.Tone(tn, v, st)); got == idle {
 							t.Errorf("%s/%s: %s %s: %s looks the same as idle", d, l, tn, v, st)
@@ -430,8 +436,8 @@ func TestRowAndField(t *testing.T) {
 	}
 }
 
-// TestFrame checks that a frame's line shows at every depth and on every
-// layer, in its tone, where a box's may hide.
+// TestFrame checks that a frame's border shows in its tone, at every depth
+// and on every layer, even where a box's border is hidden.
 func TestFrame(t *testing.T) {
 	t.Parallel()
 	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
@@ -452,7 +458,7 @@ func TestFrame(t *testing.T) {
 	}
 }
 
-// TestOnto checks that text drawn onto a fill keeps its own color and takes
+// TestOnto checks that text drawn on a fill keeps its own color and takes
 // the fill's background.
 func TestOnto(t *testing.T) {
 	t.Parallel()
@@ -546,10 +552,10 @@ func BenchmarkTone(b *testing.B) {
 	}
 }
 
-// TestSelectedOnSelected checks that something selected on the selected row,
-// such as a chosen tab in it, still shows apart from the row, at every depth,
-// and in a palette that draws it as the row itself, as one scanned from
-// bubbletint's roles does.
+// TestSelectedOnSelected checks something selected on the selected row, such
+// as a chosen tab in it. It must still differ from the row at every depth.
+// That must also hold for a palette that draws it the same as the row, as
+// one scanned from bubbletint's roles does.
 func TestSelectedOnSelected(t *testing.T) {
 	t.Parallel()
 	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
@@ -577,13 +583,14 @@ func TestSelectedOnSelected(t *testing.T) {
 }
 
 // TestNoReverseUnderline checks that no style is both reversed and
-// underlined: Lip Gloss draws the spaces of underlined text without reverse
-// video, which leaves holes in a reversed fill. And that a reversed solid
-// fill still shows its hover and press, where its color is the terminal's.
+// underlined. Lip Gloss draws the spaces of underlined text without reverse
+// video, which leaves holes in a reversed fill. It also checks that a solid
+// fill in reverse video still shows hover and press where its color is the
+// terminal's own.
 //
 // TODO: drop the reverse-and-underline check once a Lip Gloss release
-// includes https://github.com/charmbracelet/lipgloss/pull/795; keep the
-// checks that states show apart.
+// includes https://github.com/charmbracelet/lipgloss/pull/795. Keep the
+// checks that states differ.
 func TestNoReverseUnderline(t *testing.T) {
 	t.Parallel()
 	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
@@ -614,9 +621,10 @@ func TestNoReverseUnderline(t *testing.T) {
 					if hover == idle || active == idle || active == hover {
 						t.Errorf("%s/%s: %s: solid %s doesn't show its hover and press apart", d, name, l, tn)
 					}
-					// With no color there are too few attributes for every pair
-					// of states: a focused part shows its focus, and a
-					// selection, but not its hover apart from its press, which
+					// With no color, there are too few attributes to tell
+					// every pair of states apart. A focused part shows its
+					// focus and whether it is selected. It doesn't show the
+					// difference between hover and press, because a press
 					// only lasts as long as a click.
 					mono := d == DepthNone
 					if !mono && render(s.Tone(tn, Solid, Hover|Focus)) == render(s.Tone(tn, Solid, Active|Focus)) {
@@ -642,17 +650,17 @@ func TestNoReverseUnderline(t *testing.T) {
 	}
 }
 
-// TestFieldFallbacks checks that an invalid field keeps the danger color with
-// 16 colors, and that a field on a flat, unpainted layer, whose inset can't
-// show, is underlined.
+// TestFieldFallbacks checks that an invalid field keeps the danger color
+// with 16 colors. It also checks that a field is underlined on a flat,
+// unpainted layer, where its inset can't show.
 func TestFieldFallbacks(t *testing.T) {
 	t.Parallel()
 	th := New(Derive(samples["dark"], Depth16))
 	if got := th.Palette().Background.OnInsetDanger.Color; got == nil {
 		t.Error("an invalid field has no color with 16 colors")
 	}
-	// A raised layer's inset that rounds to the page's color keeps it, rather
-	// than taking the layer's own fill.
+	// If the inset of a raised layer rounds to the page's color, the inset
+	// must keep that color. Left unset, it would show the layer's own fill.
 	near := Derive(Colors{Bg: hex("#101010"), Fg: hex("#ffffff")}, DepthTrue)
 	for _, l := range Layers() {
 		if g := near.On(l); g.Fill.Color != nil && g.Inset.Color == nil {
@@ -670,10 +678,11 @@ func TestFieldFallbacks(t *testing.T) {
 	}
 }
 
-// TestInsetFocusContrast checks that a field's focus shade, as it's drawn,
-// keeps the field's text and an invalid value's danger text as readable as
-// the well does, and still shows, on palettes where the selected shade
-// alone would not.
+// TestInsetFocusContrast checks the focus shade of a field, as the terminal
+// draws it. The field's text and the danger text of an invalid value must be
+// as readable as on the plain inset, or reach their minimum contrast. Focus
+// must still show. The palettes are ones where the selected shade alone
+// would fail.
 func TestInsetFocusContrast(t *testing.T) {
 	t.Parallel()
 	red := color.RGBA{0xca, 0, 0, 0xff}
@@ -702,9 +711,9 @@ func TestInsetFocusContrast(t *testing.T) {
 	}
 }
 
-// TestUnsetStateSwatches checks that a palette written by hand without the
-// selected row's hover or the focused well still draws them, as the plain
-// selection and well.
+// TestUnsetStateSwatches checks a palette written by hand that doesn't set
+// SelectedHover or InsetFocus. A hovered selected row must look like a plain
+// selected row, and a focused field like a plain field.
 func TestUnsetStateSwatches(t *testing.T) {
 	t.Parallel()
 	p := Derive(samples["dark"], DepthTrue)
@@ -720,8 +729,8 @@ func TestUnsetStateSwatches(t *testing.T) {
 	}
 }
 
-// TestSoftShaded checks that a soft fill is reported as showing only where
-// it's drawn apart from the layer, for the state it's drawn in.
+// TestSoftShaded checks that SoftShaded is true only where the soft fill, in
+// the given state, differs from the layer.
 func TestSoftShaded(t *testing.T) {
 	t.Parallel()
 	for _, d := range []Depth{DepthTrue, Depth256, Depth16, DepthNone} {
@@ -733,8 +742,8 @@ func TestSoftShaded(t *testing.T) {
 		}
 	}
 
-	// A palette that leaves the hover shade unset draws no fill under the
-	// pointer, even though it draws one at rest.
+	// With the hover shade unset, a hovered part has no fill, even though it
+	// has one at rest.
 	p := Derive(samples["dark"], DepthTrue)
 	p.On(Raised).Tone(Neutral).SoftHover = Swatch{}
 	sc := New(p).On(Raised)
@@ -743,9 +752,8 @@ func TestSoftShaded(t *testing.T) {
 	}
 }
 
-// Focused marks every style, whatever it already has: an italic, reversed
-// one swaps its reverse video for an underline, so a widget's own parts
-// show focus as a tone does.
+// TestFocused checks that Focused marks every style, whatever attributes it
+// already has, so that a widget's own parts show focus as a tone does.
 func TestFocused(t *testing.T) {
 	t.Parallel()
 
@@ -759,10 +767,11 @@ func TestFocused(t *testing.T) {
 		{"plain", plain, attrs{underline: true}},
 		{"reversed", plain.Reverse(true), attrs{italic: true, reverse: true}},
 		{"underlined", plain.Underline(true), attrs{underline: true, italic: true}},
-		// Italic already: reverse video and the underline swap.
+		// Already italic, so reverse video and underline swap.
 		{"italic reversed", plain.Italic(true).Reverse(true), attrs{underline: true, italic: true}},
 		{"italic underlined", plain.Italic(true).Underline(true), attrs{italic: true, reverse: true}},
-		// Made legible first: italic, not underlined, in reverse video.
+		// First made legible, which replaces the underline with italic. Then
+		// the reverse video becomes an underline.
 		{"reversed underlined", plain.Reverse(true).Underline(true), attrs{underline: true, italic: true}},
 	}
 	for _, tt := range tests {
@@ -773,7 +782,7 @@ func TestFocused(t *testing.T) {
 	}
 }
 
-// HasColor takes neither nil nor NoColor for a color.
+// TestHasColor checks that HasColor is false for nil and for NoColor.
 func TestHasColor(t *testing.T) {
 	t.Parallel()
 

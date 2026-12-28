@@ -10,7 +10,8 @@ import "bloomfx.dev/bloom/key"
 type keys struct {
 	Quit key.Binding
 
-	// Tools pick each of tools, in its order.
+	// Tools holds the binding that picks each entry of tools, in the same
+	// order.
 	Tools [5]key.Binding
 
 	Smaller, Bigger, Rain, Clear, Pause key.Binding
@@ -36,5 +37,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

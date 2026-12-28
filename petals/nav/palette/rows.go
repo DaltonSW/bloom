@@ -19,26 +19,28 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The keys of the rows that aren't commands. A command's row is keyed "c"
-// and its index in the page's commands.
+// The keys of the rows that aren't commands. A command's row has the key "c"
+// followed by the command's index in the page's commands.
 const (
 	keyFailed = "failed"
 	keyRecent = "h:\x00recent"
 )
 
-// section is a group of commands as the palette lists them: its name, and
-// the indexes of its commands in the page's, in the order they're listed.
+// section is a group of commands as the palette lists them. rows holds their
+// indexes in the page's commands, in the order they're listed.
 type section struct {
 	name string
 	best int // the score of its best match
 	rows []int
 }
 
-// rebuild fills the list with the rows of the page on top for the query:
-// those run lately, and every command, in its group, with nothing typed,
-// and otherwise those matching it, best first, in groups ordered by their
-// best match, then those loaded, as given, and the row that says why they
-// didn't arrive, if they didn't. It compiles the query for them.
+// rebuild compiles the query, and fills the list with the rows of the top
+// page that match it.
+//
+// With nothing typed, the rows are the recent commands, then every other
+// command in its group. Otherwise they are the page's own commands that
+// match, best first, in groups ordered by their best match. Loaded commands
+// follow, in the order given. If the load failed, a last row says why.
 func (m *Model) rebuild() {
 	lv := m.top()
 	if lv == nil {
@@ -65,23 +67,23 @@ func (m *Model) rebuild() {
 	m.list.Selection(list.SelectNone).SetSource(items)
 }
 
-// cmdKey is the key of the row of command i.
+// cmdKey returns the key of command i's row.
 func cmdKey(i int) string { return "c" + strconv.Itoa(i) }
 
-// item is the row of command c, keyed k.
+// item returns the row of command c, with key k.
 func item(k string, c *Command) list.Item {
 	return list.Item{Key: k, Title: c.Title, Detail: c.Detail, Disabled: !c.runs(), Reason: c.Why}
 }
 
-// heading is the row heading the group name.
+// heading returns the heading row of the group name.
 func heading(name string) list.Item {
 	h := list.Heading(name)
 	h.Key = "h:" + name
 	return h
 }
 
-// listed returns items, then the rows of sections, each under its heading,
-// or after a line, for commands of no group.
+// listed returns items followed by the rows of sections. Each section is
+// under its heading, or for commands with no group, after a line.
 func listed(lv *level, sections []*section, items list.Items) list.Items {
 	for _, s := range sections {
 		switch {
@@ -99,13 +101,14 @@ func listed(lv *level, sections []*section, items list.Items) list.Items {
 	return items
 }
 
-// sections are groups of commands, in order, and by name.
+// sections holds groups of commands, in order and by name.
 type sections struct {
 	list []*section
 	by   map[string]*section
 }
 
-// add adds command i of lv, of score, to the section of its group.
+// add adds command i of lv, with its match score, to the section of
+// its group.
 func (s *sections) add(lv *level, i, score int) {
 	name := lv.cmds[i].Group
 	sec := s.by[name]
@@ -121,8 +124,8 @@ func (s *sections) add(lv *level, i, score int) {
 	sec.rows = append(sec.rows, i)
 }
 
-// everything is the rows of lv with nothing typed: those run lately,
-// under their heading, then every other command, in its group.
+// everything returns the rows of lv for an empty query: the recent commands
+// under their heading, then every other command in its group.
 func (m *Model) everything(lv *level) list.Items {
 	recent := make(map[int]bool, len(lv.recent))
 	for _, i := range lv.recent {
@@ -146,9 +149,9 @@ func (m *Model) everything(lv *level) list.Items {
 	return listed(lv, groups.list, items)
 }
 
-// matches is the rows of lv's commands that match what's typed, best
-// first, in groups ordered by their best, and then those it loaded, as
-// given.
+// matches returns the rows of lv that match the query. The page's own
+// commands are best first, in groups ordered by their best match. The
+// commands it loaded follow, in the order given.
 func (m *Model) matches(lv *level) list.Items {
 	type hit struct{ i, score int }
 	own := len(lv.page.Commands)
@@ -164,7 +167,8 @@ func (m *Model) matches(lv *level) list.Items {
 	for _, h := range hits {
 		groups.add(lv, h.i, h.score)
 	}
-	// Groups go by their best match; the commands are in order already.
+	// Order the groups by their best match. The commands in them are already
+	// in order.
 	slices.SortStableFunc(groups.list, func(a, b *section) int { return b.best - a.best })
 	for i := own; i < len(lv.cmds); i++ {
 		groups.add(lv, i, 0)
@@ -172,8 +176,9 @@ func (m *Model) matches(lv *level) list.Items {
 	return listed(lv, groups.list, make(list.Items, 0, len(hits)+len(lv.cmds)-own+len(groups.list)+1))
 }
 
-// score reports how well what's typed matches c: by its title, or else,
-// for less, by its keywords or its detail. buf is room to match in.
+// score reports whether the query matches c, and how well. It matches the
+// title, and only if that fails, the detail and the keywords, for half the
+// score. buf is scratch space for the match.
 func (m *Model) score(c *Command, buf []int) (int, bool) {
 	if score, _, ok := m.f(c.Title, buf); ok {
 		return score, true
@@ -190,7 +195,8 @@ func (m *Model) score(c *Command, buf []int) (int, bool) {
 	return best / 2, found
 }
 
-// lit returns where title matches what's typed, for the rows in sight.
+// lit returns where title matches the query, as byte offsets to highlight.
+// It's called only for the rows in sight.
 func (m *Model) lit(title string) []int {
 	if m.f == nil {
 		return nil
@@ -199,10 +205,13 @@ func (m *Model) lit(title string) []int {
 	return pos
 }
 
-// home puts the cursor on the command in effect, while nothing is typed,
-// or else on the first, until the user moves it. It's not a move of the
-// user's, so it doesn't run the list's OnMove, and with nothing typed or
-// tried yet, as a page opens, the command there isn't previewed.
+// home puts the cursor on the command in effect if nothing is typed and
+// there is one, and otherwise on the first command. It also clears moved, so
+// commands that load later can move the cursor again.
+//
+// This isn't a move by the user, so it doesn't run the list's OnMove. When a
+// page has just opened, with nothing typed or previewed yet, the command
+// under the cursor isn't previewed.
 func (m *Model) home() {
 	lv, empty := m.top(), m.in.Value() == ""
 	m.moved = false
@@ -231,8 +240,8 @@ func (m *Model) cursor() string {
 	return ""
 }
 
-// index returns the index of the command of the row with key k in those of
-// the page on top, or -1.
+// index returns the index, in the top page's commands, of the command whose
+// row has key k, or -1 if there is none.
 func (m *Model) index(k string) int {
 	n, ok := strings.CutPrefix(k, "c")
 	i, err := strconv.Atoi(n)
@@ -242,8 +251,8 @@ func (m *Model) index(k string) int {
 	return i
 }
 
-// command returns the command of the row with key k on the page on top,
-// or nil.
+// command returns the command on the top page whose row has key k, or nil if
+// there is none.
 func (m *Model) command(k string) *Command {
 	i := m.index(k)
 	if i < 0 {
@@ -252,8 +261,9 @@ func (m *Model) command(k string) *Command {
 	return &m.top().cmds[i]
 }
 
-// row is a row of the list: a command, its title lit up where it matched
-// what's typed, or the one that says why those to load didn't arrive.
+// row draws a row of the list. It is a command, with the letters of its
+// title that matched the query highlighted, or the row that says why
+// loading failed.
 func (m *Model) row(r list.Row) bloom.Child {
 	st := &m.drawn
 	switch r.Item.Key {
@@ -265,7 +275,7 @@ func (m *Model) row(r list.Row) bloom.Child {
 		return nil
 	}
 	base := r.TextStyle()
-	// The row's fill, which what's drawn on it carries.
+	// Everything drawn on the row must carry the row's fill.
 	fill := lipgloss.NewStyle().Background(base.GetBackground()).Reverse(base.GetReverse())
 
 	mk := st.Marks.Mark(c.Status)
@@ -280,8 +290,8 @@ func (m *Model) row(r list.Row) bloom.Child {
 	if !c.runs() {
 		ds = r.Ink.Disabled
 		if why := feedback.Tip(c.Status, c.Why); why != "" {
-			// In place of the detail, after the lock, unless the status's
-			// own mark is on the title.
+			// Show why in place of the detail. Put a lock before it, unless
+			// the status has a mark of its own on the title.
 			detail = why
 			if mk.Prefix == "" {
 				detail = st.List.Rows.Locked + why
@@ -310,7 +320,7 @@ func (m *Model) row(r list.Row) bloom.Child {
 	return row
 }
 
-// onto returns k drawn onto fill, as the row it's on.
+// onto returns k drawn on the row's fill.
 func onto(k key.Kbd, fill lipgloss.Style) key.Kbd {
 	k.Key = style.Onto(k.Key, fill)
 	k.Bracket = style.Onto(k.Bracket, fill)

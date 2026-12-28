@@ -10,16 +10,16 @@ import "strconv"
 type Motion uint8
 
 const (
-	Left      Motion = iota // a grapheme back, onto the line before at its start
-	Right                   // a grapheme on, onto the next line at its end
-	WordLeft                // to the start of the word before
-	WordRight               // to the end of the word after
-	LineStart               // to the line's first non-space, then its start
+	Left      Motion = iota // one grapheme back, or from a line's start to the end of the line before
+	Right                   // one grapheme on, or from a line's end to the start of the next line
+	WordLeft                // to the start of the word before the caret
+	WordRight               // to the end of the word after the caret
+	LineStart               // to the line's first non-space, or if already there, to its start
 	LineEnd                 // to the line's end
-	Up                      // a row up, keeping to the column
-	Down                    // a row down, keeping to the column
-	PageUp                  // a page up; see [Model.PageSize]
-	PageDown                // a page down
+	Up                      // one row up, keeping to the column
+	Down                    // one row down, keeping to the column
+	PageUp                  // one page up (see [Model.PageSize])
+	PageDown                // one page down (see [Model.PageSize])
 	DocStart                // to the start of the text
 	DocEnd                  // to the end of the text
 )
@@ -41,18 +41,19 @@ func (mo Motion) vertical() bool {
 	return mo == Up || mo == Down || mo == PageUp || mo == PageDown
 }
 
-// pageSize is how many rows PageUp and PageDown move without a size set.
+// pageSize is how many rows PageUp and PageDown move unless [Model.PageSize]
+// sets another number.
 const pageSize = 10
 
-// PageSize sets how many rows PageUp and PageDown move, such as the height
-// of the editor showing the text.
+// PageSize sets how many rows PageUp and PageDown move. The height of the
+// editor showing the text is a good choice.
 func (m *Model) PageSize(n int) *Model {
 	m.page = max(n, 1)
 	return m
 }
 
-// target returns the selection with its Head where motion moves the caret,
-// and its Anchor kept.
+// target returns the selection with its Head moved by motion and its Anchor
+// unchanged.
 func (m *Model) target(motion Motion) Range {
 	sel := m.sel
 	p := sel.Head
@@ -84,8 +85,8 @@ func (m *Model) target(motion Motion) Range {
 	return sel
 }
 
-// vertical moves the caret by rows, keeping to the column it was in when
-// it started moving up and down.
+// vertical returns the selection with its Head moved up or down by rows. The
+// caret keeps to the column it was in when it started moving up or down.
 func (m *Model) vertical(motion Motion) Range {
 	n := 1
 	if motion == PageUp || motion == PageDown {
@@ -116,8 +117,8 @@ func (m *Model) vertical(motion Motion) Range {
 	}
 }
 
-// posBefore is the position on line at cell col, or before a wide grapheme
-// that covers it, as keeping to a column does.
+// posBefore returns the position on line at cell col. If a wide grapheme
+// covers that cell, it returns the position before the grapheme.
 func (m *Model) posBefore(line, col int) Pos {
 	s := m.Line(line)
 	x, i := 0, 0

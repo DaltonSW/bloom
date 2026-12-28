@@ -15,20 +15,23 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// What the controls share: how they draw a label in parts, with the
-// letter of its key marked, and how they show the focus.
+// This file holds what the controls share: drawing a label in parts, with
+// the letter of its key marked, and padding text to a width.
 
-// part is a run of a label's text, drawn in the label's style, or with
-// over drawn onto it, such as the letter of its key. pad is padding, which
-// isn't underlined, so a focus or a hover that underlines the label marks
-// its text, not a line under the whole control.
+// part is a run of a label's text. It is drawn in the label's style, with
+// over drawn onto that style if it's set, for example for the letter of the
+// label's key.
+//
+// pad marks the run as padding, which is never underlined. A focus or hover
+// that underlines the label then underlines only its text, not the whole
+// width of the control.
 type part struct {
 	s    string
 	over *lipgloss.Style
 	pad  bool
 }
 
-// render writes p to sb, in base, or over drawn onto base.
+// render writes p to sb in base, with p's over style drawn onto it if set.
 func render(sb *strings.Builder, p part, base lipgloss.Style) {
 	if p.over != nil {
 		base = style.Onto(*p.over, base)
@@ -39,7 +42,7 @@ func render(sb *strings.Builder, p part, base lipgloss.Style) {
 	sb.WriteString(base.Render(p.s))
 }
 
-// padTo is s with spaces after it, to w cells.
+// padTo returns s with spaces after it, to a width of w cells.
 func padTo(s string, w int) string {
 	if n := w - ansi.StringWidth(s); n > 0 {
 		return s + strings.Repeat(" ", n)
@@ -47,7 +50,7 @@ func padTo(s string, w int) string {
 	return s
 }
 
-// center is s in the middle of w cells of spaces.
+// center returns s centered in w cells, padded with spaces on both sides.
 func center(s string, w int) string {
 	n := w - ansi.StringWidth(s)
 	if n <= 0 {
@@ -56,15 +59,17 @@ func center(s string, w int) string {
 	return strings.Repeat(" ", n/2) + s + strings.Repeat(" ", n-n/2)
 }
 
-// mnemonic is where in a label the letter of a key is, as a button's key
-// or an option's.
+// mnemonic is the position in a label of its key's letter, for a button's
+// key or an option's. The letter is label[at:end]. It is only valid when ok
+// is set.
 type mnemonic struct {
 	at, end int
 	ok      bool
 }
 
-// mnemonicIn finds the letter of key k in label, where k is one letter,
-// with or without modifiers, and in the label: its first, ignoring case.
+// mnemonicIn finds key k in label. It matches only if k is a single letter
+// or digit, with or without modifiers. It returns the first occurrence in
+// label, ignoring case.
 func mnemonicIn(label, k string) mnemonic {
 	strokes, err := key.Parse(k)
 	if err != nil || len(strokes) != 1 {

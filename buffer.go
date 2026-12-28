@@ -18,15 +18,17 @@ import (
 	"github.com/clipperhouse/uax29/v2/graphemes"
 )
 
-// Pos is a place in a buffer's text: a line, and a byte of that line's text
-// as [Buffer.Text] gives it, without styles, a tab one byte, the unit a
-// [Mark] and a [Match] count in. A position is between two characters, or
-// at the start or end of a line, so that Col is the length of the line's
-// text at its end.
+// Pos is a position in a buffer's text: a line, and a byte offset in that
+// line's text. The offset counts bytes of the text as [Buffer.Text] returns
+// it, without styles and with a tab as one byte. [Mark] and [Match] count in
+// the same unit.
+//
+// A position is between two characters, or at the start or end of a line. At
+// the end of a line, Col is the length of the line's text.
 type Pos struct{ Line, Col int }
 
-// String returns the position as its Line and Col, both counted from 0, such
-// as "3:14".
+// String returns the position as its Line and Col, both counted from 0, for
+// example "3:14".
 func (p Pos) String() string { return strconv.Itoa(p.Line) + ":" + strconv.Itoa(p.Col) }
 
 // Before reports whether p comes before q.
@@ -44,25 +46,26 @@ func (p Pos) Compare(q Pos) int {
 	return 0
 }
 
-// Range is a run of text from Anchor to Head, which may come before it. A
-// selection is one, with the caret at Head, where it was moved to, and the
-// Anchor where it started.
+// Range is a run of text between Anchor and Head. Head may come before
+// Anchor. A selection is a Range: Anchor is where the selection started, and
+// Head is where it was extended to, which is where the caret is.
 type Range struct {
 	Anchor, Head Pos
-	// EndOfRow says which side of a wrap the caret is drawn on. The place
-	// where a line wraps is one position in its text but two places on the
-	// screen, the end of a row and the start of the next, and a caret there
-	// is drawn at the start of the next row unless EndOfRow is set, as the
-	// end key and a click past the end of the row set it. It means nothing
-	// anywhere else: it is ignored where Head is not a place its line wraps,
-	// in a viewport whose lines do not wrap, and by everything that reads
-	// the text, such as the selection drawn and copied.
+	// EndOfRow says which side of a line wrap the caret is drawn on. The
+	// place where a line wraps is one position in the text, but two places
+	// on screen: the end of one row and the start of the next. A caret there
+	// is drawn at the start of the next row unless EndOfRow is set. The end
+	// key, and a click past the end of the row, set it.
+	//
+	// EndOfRow is ignored where Head is not at a wrap, and in a viewport
+	// whose lines do not wrap. Everything that reads the text ignores it
+	// too, including drawing and copying the selection.
 	EndOfRow bool
 }
 
-// String returns the range as the positions of its Anchor and Head, such as
-// "3:14-5:0", or the one position of an empty range, followed by
-// " end-of-row" when EndOfRow is set.
+// String returns the range as the positions of its Anchor and Head, for
+// example "3:14-5:0". An empty range is written as one position, and
+// " end-of-row" is added when EndOfRow is set.
 func (r Range) String() string {
 	s := r.Anchor.String()
 	if !r.Empty() {
@@ -74,13 +77,15 @@ func (r Range) String() string {
 	return s
 }
 
-// Empty reports whether the range holds no text, as a caret does.
+// Empty reports whether the range holds no text. An empty range is a caret.
 func (r Range) Empty() bool { return r.Anchor == r.Head }
 
-// WithHead returns r with its Head moved to p, its Anchor kept, and
-// EndOfRow cleared, as a caret moved through the text, rather than by rows,
-// is drawn at the start of a row. Moving the Head and then collapsing the
-// range unless shift is held moves a caret or extends a selection:
+// WithHead returns r with its Head moved to p and its Anchor kept. EndOfRow
+// is cleared, because a caret moved through the text, rather than by rows,
+// is drawn at the start of a row.
+//
+// To move a caret or extend a selection, move the Head, then collapse the
+// range unless shift is held:
 //
 //	m.sel = m.sel.WithHead(m.buf.NextWord(m.sel.Head))
 //	if !shift {
@@ -88,11 +93,11 @@ func (r Range) Empty() bool { return r.Anchor == r.Head }
 //	}
 func (r Range) WithHead(p Pos) Range { return Range{Anchor: r.Anchor, Head: p} }
 
-// Collapse returns the empty range at r's Head, keeping EndOfRow, so that a
+// Collapse returns the empty range at r's Head. It keeps EndOfRow, so that a
 // caret at the end of a row stays there.
 func (r Range) Collapse() Range { return Range{Anchor: r.Head, Head: r.Head, EndOfRow: r.EndOfRow} }
 
-// From returns the end of the range that comes first.
+// From returns whichever of Anchor and Head comes first in the text.
 func (r Range) From() Pos {
 	if r.Head.Before(r.Anchor) {
 		return r.Head
@@ -100,7 +105,7 @@ func (r Range) From() Pos {
 	return r.Anchor
 }
 
-// To returns the end of the range that comes last.
+// To returns whichever of Anchor and Head comes last in the text.
 func (r Range) To() Pos {
 	if r.Head.Before(r.Anchor) {
 		return r.Anchor
@@ -108,46 +113,48 @@ func (r Range) To() Pos {
 	return r.Head
 }
 
-// Edit is a change to a buffer's text, as [Buffer.Edit] makes it: the text
-// from From up to To replaced with Text.
+// Edit is a change to a buffer's text, made with [Buffer.Edit]. It replaces
+// the text from From up to To with Text.
 type Edit struct {
 	From, To Pos
 	Text     string
 }
 
-// Buffer holds the lines of text a [Viewport] shows, such as a log or a
-// file, kept in the model and changed as the text changes. A viewport only
-// lays out and draws the lines in sight, and the buffer keeps what it works
-// out about its lines, such as how wide each is, so that appending a line
-// to a buffer of a million costs about as much as appending one to a buffer
-// of ten.
+// Buffer holds the lines of text a [Viewport] shows, for example a log or a
+// file. Keep it in the model, and change it as the text changes.
 //
-// Lines may hold ANSI styles and hyperlinks. A style left open at the end
-// of a line carries on into the next, as it would in a terminal, so the
-// output of a syntax highlighter that styles a comment over many lines is
-// drawn as it would be printed. Tabs are drawn as spaces to the next stop,
-// every four columns.
+// A viewport lays out and draws only the lines in sight. The buffer keeps
+// what it works out about its lines, such as how wide each one is. Appending
+// a line to a buffer of a million lines therefore costs about as much as
+// appending one to a buffer of ten.
 //
-// A Buffer is an [io.Writer], which appends what's written as a terminal
-// shows a program's output: see [Buffer.Write].
+// Lines may hold ANSI styles and hyperlinks. A style left open at the end of
+// a line carries on into the next, as it would in a terminal. The output of
+// a syntax highlighter that styles a comment over many lines is therefore
+// drawn as it would be printed. Tabs are drawn as spaces to the next tab
+// stop, with a stop every four columns.
+//
+// A Buffer is an [io.Writer]. Writing to it appends text the way a terminal
+// shows a program's output. See [Buffer.Write].
 //
 // The zero value is an empty buffer, ready to use. A Buffer is not safe for
-// use by more than one goroutine at a time: change it in Update, as the rest
-// of the model is.
+// use by more than one goroutine at a time. Change it in Update, like the
+// rest of the model.
 type Buffer struct {
 	s   linebuf.Store
 	log linebuf.ChangeLog
 
-	open bool // a Write left the last line open, for the next to carry on
-	cr   bool // a Write ended in a carriage return, which the next may end
+	open bool // the last Write left the last line open, so the next Write continues it
+	cr   bool // the last Write ended in "\r", which may be the first half of a "\r\n"
 
-	wordChars    string // the characters besides letters and digits that join words
-	wordCharsSet bool   // wordChars was set, rather than left to the default
-	rootChars    string // those of the Root that last showed the buffer
-	rootCharsSet bool   // a Root has shown the buffer
+	wordChars    string // the characters besides letters and digits that are part of words
+	wordCharsSet bool   // SetWordChars was called, so wordChars is used rather than the default
+	rootChars    string // the word characters of the Root that last showed the buffer
+	rootCharsSet bool   // a Root has shown the buffer, so rootChars is set
 }
 
-// NewBuffer returns a buffer holding s, as [Buffer.SetContent] sets it.
+// NewBuffer returns a buffer holding s, split into lines like
+// [Buffer.SetContent] does.
 func NewBuffer(s string) *Buffer {
 	b := &Buffer{}
 	b.SetContent(s)
@@ -155,8 +162,8 @@ func NewBuffer(s string) *Buffer {
 }
 
 // SetContent replaces the buffer's lines with those of s, split at its
-// newlines. A newline at the end of s ends its last line, rather than
-// starting an empty one after it, and "" leaves the buffer empty.
+// newlines. A newline at the end of s ends its last line and does not start
+// an empty line after it. Setting "" leaves the buffer empty.
 func (b *Buffer) SetContent(s string) {
 	b.open, b.cr = false, false
 	b.s.Clear()
@@ -176,35 +183,38 @@ func (b *Buffer) SetLines(lines ...string) {
 }
 
 // Append adds lines to the end of the buffer. A line holding newlines is
-// split at them, and a newline at the end of one ends it, so lines read
-// from a program's output can be given as they come. "" adds an empty
-// line. A line a [Buffer.Write] left open is ended first.
+// split at them. A newline at the end of a line only ends it, so lines read
+// from a program's output can be passed on unchanged. "" adds an empty line.
+// If a [Buffer.Write] left a line open, that line is ended first.
 func (b *Buffer) Append(lines ...string) {
 	b.open, b.cr = false, false
 	b.s.AppendLines(lines...)
 }
 
-// Write appends p to the end of the buffer, as a terminal shows what a
-// program writes, so the buffer can be given to what writes as it goes,
-// such as the Stdout of an [os/exec.Cmd], or [fmt.Fprintf]. A newline ends
-// a line, and what comes after the last one is left open, for the next
-// Write to carry on, as a program writes a line in parts. A carriage
-// return not before a newline starts its line over, as a progress meter's
-// does, keeping only what's written after it, and "\r\n" ends a line as
-// "\n" does, whether or not they're written apart. Escape sequences are
-// kept, as with [Buffer.Append], which, as do the methods that replace or
-// clear the lines, ends a line left open. It always writes all of p, and
-// never returns an error.
+// Write appends p to the end of the buffer, the way a terminal shows what a
+// program writes. Use the buffer as the destination of anything that writes
+// its output in parts, for example [fmt.Fprintf] or the Stdout of an
+// [os/exec.Cmd]. Write always writes all of p and never returns an error.
 //
-// As for its other methods, a program running a command in the background
-// can't write to the buffer from there: it sends what's written to Update,
-// such as a line at a time, and writes it there.
+// A newline ends a line. Text after the last newline is left open, and the
+// next Write continues it. [Buffer.Append], and the methods that replace or
+// clear the lines, end a line left open.
+//
+// A carriage return that is not before a newline starts its line over, and
+// only the text written after it is kept. A progress meter redraws itself
+// this way. "\r\n" ends a line like "\n" does, even when the two bytes are
+// written apart. Escape sequences are kept, as with [Buffer.Append].
+//
+// Like the buffer's other methods, Write must not be called from another
+// goroutine. A program running a command in the background sends the output
+// to Update, for example a line at a time, and writes it to the buffer
+// there.
 func (b *Buffer) Write(p []byte) (int, error) {
 	b.write(string(p))
 	return len(p), nil
 }
 
-// WriteString is [Buffer.Write], for a string.
+// WriteString is like [Buffer.Write], for a string.
 func (b *Buffer) WriteString(s string) (int, error) {
 	b.write(s)
 	return len(s), nil
@@ -235,7 +245,7 @@ func (b *Buffer) write(s string) {
 		}
 		s = rest
 	}
-	// The lines after one left open, appended at once.
+	// The remaining lines are new, and are appended at once.
 	b.open = false
 	lines := make([]string, 0, strings.Count(s, "\n")+1)
 	for s != "" {
@@ -249,9 +259,11 @@ func (b *Buffer) write(s string) {
 	}
 }
 
-// startOver returns what of a line written is kept: what comes after its
-// last carriage return, and whether it has one, but for those that end it,
-// as "\r\r\n" does from a terminal that turns "\n" into "\r\n".
+// startOver returns the part of a written line that is kept, which is the
+// text after its last carriage return, and whether there was such a carriage
+// return. Carriage returns at the end of the line are dropped first and
+// don't count. A terminal that turns "\n" into "\r\n" can make a line end in
+// "\r\r\n".
 func startOver(line string) (string, bool) {
 	line = strings.TrimRight(line, "\r")
 	if k := strings.LastIndexByte(line, '\r'); k >= 0 {
@@ -268,43 +280,47 @@ func (b *Buffer) Clear() {
 }
 
 // Replace replaces the text from from up to to with text, and returns the
-// change, to follow positions through it with. Text is split into lines at
-// its newlines, a newline at its end starting an empty line, unlike with
-// [Buffer.Append], and a carriage return before a newline is dropped.
-// Removing a newline joins the lines either side of it.
+// change. Use the change to update positions kept in the text, for example a
+// caret's.
 //
-// Both positions are clamped to the text, as [Buffer.Clamp] clamps them,
-// and swapped when from comes after to. A buffer with no lines takes the
-// change as though it held one empty line, and one that has been changed
-// keeps at least one: removing all of its text leaves an empty line.
+// Text is split into lines at its newlines, and a carriage return before a
+// newline is dropped. Unlike with [Buffer.Append], a newline at the end of
+// text starts an empty line. Removing a newline joins the lines on either
+// side of it.
 //
-// Text is put in as it is given, and may hold escape sequences, as an
-// appended line may. The text after the change is drawn in the style it
-// was drawn in: the escape sequences of the text removed are left in its
-// place as the one that sets the style they leave, when it is not the style
-// the text before is in, so that removing a word that starts a color does
-// not lose the color of the words after it.
+// Both positions are clamped to the text as by [Buffer.Clamp], and swapped
+// when from comes after to. A buffer with no lines is treated as holding one
+// empty line. After a change, a buffer keeps at least one line, so removing
+// all of its text leaves an empty line.
 //
-// It costs a step a level of the buffer's tree, and works out again only
-// the lines it changes, however many lines it removes.
+// Text is inserted unchanged and may hold escape sequences, as an appended
+// line may. The text after the change keeps the style it was drawn in.
+// Escape sequences in the removed text are replaced by one that sets the
+// style they led to, unless the text before the change is already in that
+// style. Removing a word that starts a color therefore does not lose the
+// color of the words after it.
+//
+// The cost grows with the depth of the buffer's tree of lines, not with how
+// many lines are removed. Only the changed lines are measured again.
 func (b *Buffer) Replace(from, to Pos, text string) Change {
 	return b.edit(linebuf.TextEdit{From: linebuf.Pos(from), To: linebuf.Pos(to), Text: text})
 }
 
-// Insert puts text at at, as [Buffer.Replace] puts it in, and returns the
-// change.
+// Insert inserts text at at and returns the change. It treats text as
+// [Buffer.Replace] does.
 func (b *Buffer) Insert(at Pos, text string) Change { return b.Replace(at, at, text) }
 
-// Delete removes the text from from up to to, as [Buffer.Replace] removes
-// it, and returns the change.
+// Delete removes the text from from up to to and returns the change. It
+// treats the positions and styles as [Buffer.Replace] does.
 func (b *Buffer) Delete(from, to Pos) Change { return b.Replace(from, to, "") }
 
-// Edit makes edits at once, as one change, each as [Buffer.Replace] makes
-// it, such as the text typed at each of several carets. The positions of
-// each are those of the buffer before any of them, and the edits may be
-// given in any order. They must not overlap, though they may touch: of two
-// that overlap, the one given later is dropped. Text put in at the same
-// place by more than one goes in in the order they are given.
+// Edit makes several edits as one change, for example to insert typed text
+// at each of several carets. Each edit works like [Buffer.Replace].
+//
+// The positions of every edit are those of the buffer before any of the
+// edits, and the edits may be given in any order. Edits may touch but must
+// not overlap. If two overlap, the one given later is dropped. Texts
+// inserted at the same position are inserted in the order given.
 func (b *Buffer) Edit(edits ...Edit) Change {
 	tes := make([]linebuf.TextEdit, len(edits))
 	for i, e := range edits {
@@ -313,8 +329,9 @@ func (b *Buffer) Edit(edits ...Edit) Change {
 	return b.edit(tes...)
 }
 
-// edit makes edits with [linebuf.Store.Edit], noting the change for what
-// follows positions in the buffer.
+// edit makes edits with [linebuf.Store.Edit] and logs the change, so that
+// positions kept in the buffer can be updated later (see
+// [Buffer.changesSince]).
 func (b *Buffer) edit(edits ...linebuf.TextEdit) Change {
 	c, changed := b.s.Edit(edits...)
 	if changed {
@@ -323,41 +340,47 @@ func (b *Buffer) edit(edits ...linebuf.TextEdit) Change {
 	return Change{c: c}
 }
 
-// Change is what [Buffer.Replace] and the other edits did to a buffer, to
-// follow positions through it with, such as the carets of an editor, or a
-// selection, as the text changes under them. Its methods take positions in
-// the buffer as it was before the change, and give them in the buffer as
-// it is after. The zero value is a change that moves no position.
+// Change describes what [Buffer.Replace] or another edit did to a buffer.
+// Use it to update positions kept in the text, for example a selection or
+// the carets of an editor. Its methods take positions in the buffer as it
+// was before the change, and return the matching positions in the buffer
+// after it. The zero value is a change that moves no position.
 type Change struct{ c linebuf.Change }
 
-// Map returns where position p of the buffer before the change is after
-// it: unchanged before the text changed, moved with the text after it, and
-// at the end of the text put in when it was within the text replaced. A
-// position where text was put in stays before that text; see
-// [Change.MapAfter].
+// Map returns where position p of the buffer before the change is after it:
+//
+//   - A position before the changed text, or at its start, stays where it
+//     is.
+//   - A position after the changed text moves with the text around it.
+//   - A position within the replaced text goes to the end of the new text.
+//   - A position where text was inserted stays before that text. To put it
+//     after the text, use [Change.MapAfter].
 func (c Change) Map(p Pos) Pos { return Pos(c.c.Map(linebuf.Pos(p), false)) }
 
-// MapAfter is [Change.Map], but a position where text was put in goes
-// after that text, as a caret where text is typed does.
+// MapAfter is like [Change.Map], except that a position where text was
+// inserted goes after that text, like a caret where text is typed.
 func (c Change) MapAfter(p Pos) Pos { return Pos(c.c.Map(linebuf.Pos(p), true)) }
 
-// MapRange returns where range r is after the change, its ends mapped so
-// that text put in at either end is left out of it, and a caret, an empty
-// range, mapped as [Change.Map] maps a position. EndOfRow is kept.
+// MapRange returns where range r is after the change. Text inserted at
+// either end of the range is left out of it. An empty range, which is a
+// caret, is mapped like [Change.Map] maps a position. EndOfRow is kept.
 func (c Change) MapRange(r Range) Range {
 	a, h := c.c.MapSpan(linebuf.Pos(r.Anchor), linebuf.Pos(r.Head))
 	return Range{Anchor: Pos(a), Head: Pos(h), EndOfRow: r.EndOfRow}
 }
 
-// End returns where the text put in by the change's last edit ends, in the
-// buffer after it, which is where a caret goes after typing.
+// End returns the end of the text inserted by the change's last edit, as a
+// position in the buffer after the change. This is where a caret goes after
+// typing.
 func (c Change) End() Pos { return Pos(c.c.End()) }
 
 // changesSince returns the changes made to the buffer's text after revision
-// rev, in order, and true, or false when positions from then cannot be
-// followed to now: the text was set, cleared or restored since, or more
-// changes were made than the buffer keeps. Lines appended move no
-// position, and need no change.
+// rev, in order, and true. Lines appended move no position, so they are not
+// listed.
+//
+// It returns false when positions from revision rev can't be updated to the
+// current text. That happens when the text was set, cleared, or restored
+// since then, or when more changes were made than the buffer keeps.
 func (b *Buffer) changesSince(rev uint64) ([]linebuf.Change, bool) {
 	return b.log.Since(rev, b.s.Rev())
 }
@@ -374,9 +397,9 @@ func (b *Buffer) Line(i int) string {
 	return b.s.Line(i)
 }
 
-// Text returns the text of line i without its styles, with its tabs, as the
-// function given to [ViewportNode.Marks] is given it, or "" when there is no
-// such line.
+// Text returns the text of line i without its styles and with its tabs, or
+// "" when there is no such line. The function given to [ViewportNode.Marks]
+// gets the same text.
 func (b *Buffer) Text(i int) string {
 	if i < 0 || i >= b.s.Len() {
 		return ""
@@ -387,32 +410,38 @@ func (b *Buffer) Text(i int) string {
 // String returns the buffer's lines, joined with newlines.
 func (b *Buffer) String() string { return b.s.String() }
 
-// WriteTo writes the buffer's lines to w, joined with newlines as
-// [Buffer.String] joins them, without making one string of them all. It
-// implements [io.WriterTo]. To write from another goroutine, such as to save
-// the text in a command, use [Snapshot.WriteTo].
+// WriteTo writes the buffer's lines to w, joined with newlines as by
+// [Buffer.String], without building one string of them all. It implements
+// [io.WriterTo]. To write from another goroutine, for example to save the
+// text in a command, use [Snapshot.WriteTo].
 func (b *Buffer) WriteTo(w io.Writer) (int64, error) { return b.s.Snapshot().WriteTo(w) }
 
-// Rev counts the changes made to the buffer, each edit, line appended, and
-// time it is set, so that what is worked out from its text, such as the
-// matches of a search, can be kept until it changes.
+// Rev returns a number that grows each time the buffer changes: when it is
+// edited, appended to, set, or restored. Compare it with an earlier value to
+// tell whether something worked out from the text, for example the matches
+// of a search, is still up to date.
 func (b *Buffer) Rev() uint64 { return b.s.Rev() }
 
-// Clamp returns p moved to the nearest place in the buffer's text, as each
-// method given a position moves it: the start for a line before the first,
-// the end of the buffer for a line past the last, the end of the line for a
-// Col past it, and the start of the character for a Col within one that
-// takes more than a byte, or within a grapheme cluster, such as a letter
-// and the accent on it.
+// Clamp returns the position in the buffer's text nearest to p. Every method
+// that takes a position clamps it this way:
+//
+//   - For a line before the first, the start of the buffer.
+//   - For a line past the last, the end of the buffer.
+//   - For a Col past the end of its line, the end of the line.
+//   - For a Col within a character, the start of the character. A character
+//     may be several bytes, or a grapheme cluster such as a letter and the
+//     accent on it.
 func (b *Buffer) Clamp(p Pos) Pos { return Pos(b.s.Clamp(linebuf.Pos(p))) }
 
-// End returns the end of the buffer's text: the end of its last line.
+// End returns the end of the buffer's text, which is the end of its last
+// line.
 func (b *Buffer) End() Pos { return Pos(b.s.End()) }
 
-// Next returns the position one character after p, clamped, as the right
-// arrow moves a caret: past a grapheme cluster, such as a letter and the
-// accent on it, or a tab, and from the end of a line to the start of the
-// next. It is the end of the buffer at its end.
+// Next returns the position one character after p, which is clamped first.
+// It moves like a caret does for the right arrow. A grapheme cluster, such
+// as a letter and the accent on it, counts as one character, and so does a
+// tab. From the end of a line, it goes to the start of the next line. At the
+// end of the buffer, it stays there.
 func (b *Buffer) Next(p Pos) Pos {
 	p = b.Clamp(p)
 	text := b.Text(p.Line)
@@ -427,9 +456,10 @@ func (b *Buffer) Next(p Pos) Pos {
 	return b.Clamp(Pos{Line: p.Line, Col: p.Col + g.End()})
 }
 
-// Prev returns the position one character before p, clamped, as the left
-// arrow moves a caret, and from the start of a line to the end of the one
-// before. It is the start of the buffer at its start.
+// Prev returns the position one character before p, which is clamped first.
+// It moves like a caret does for the left arrow. From the start of a line,
+// it goes to the end of the line before. At the start of the buffer, it
+// stays there.
 func (b *Buffer) Prev(p Pos) Pos {
 	p = b.Clamp(p)
 	switch {
@@ -441,27 +471,31 @@ func (b *Buffer) Prev(p Pos) Pos {
 	return p
 }
 
-// SetWordChars sets the characters other than letters and digits that are
-// part of the words of the buffer's text, as [Buffer.WordAt],
-// [Buffer.NextWord], and [Buffer.PrevWord] find them, and as a double click
-// in a [Viewport] of the buffer selects them. Words are found as Unicode
-// text segmentation (UAX #29) finds them, and are joined across these
-// characters: "_" keeps snake_case one word, as an editor of code wants,
-// and with "", words are as Unicode finds them.
+// SetWordChars sets which characters, besides letters and digits, are part
+// of words in the buffer's text. It affects [Buffer.WordAt],
+// [Buffer.NextWord], and [Buffer.PrevWord], and what a double click selects
+// in a [Viewport] of the buffer.
 //
-// A buffer never given any takes those of the [Root] that shows it in a
-// viewport, set with [WithWordChars], from the first frame it is drawn in,
-// so that a double click and these methods find the same words. Until
-// then, and in a buffer never shown, they are bloom's default set,
-// "@-./_~?&=%+#", which keeps a path, a URL, or an email address one word.
+// Words are found by Unicode text segmentation (UAX #29), and are then
+// joined across these characters. For example, "_" keeps snake_case one
+// word, which suits an editor of code. With "", words are exactly those
+// Unicode finds.
+//
+// If SetWordChars is never called, the buffer uses the characters of the
+// [Root] that shows it in a viewport, set with [WithWordChars]. A double
+// click and these methods then find the same words. This starts with the
+// first frame the buffer is drawn in. Until then, and in a buffer that is
+// never shown, bloom's default set is used: "@-./_~?&=%+#". The default
+// keeps a path, a URL, or an email address one word.
 func (b *Buffer) SetWordChars(chars string) { b.wordChars, b.wordCharsSet = chars, true }
 
-// shownWith notes the word characters of the Root drawing the buffer, which
-// it finds words with while it has none of its own.
+// shownWith records the word characters of the Root drawing the buffer,
+// which the buffer uses while SetWordChars was not called.
 func (b *Buffer) shownWith(chars string) { b.rootChars, b.rootCharsSet = chars, true }
 
-// ownChars returns the characters that join the buffer's words when no
-// Root is asking: its own, or else those of the Root that last showed it,
+// ownChars returns the characters that join the buffer's words when a method
+// of the buffer needs them, rather than a Root. They are the characters set
+// with SetWordChars, or else those of the Root that last showed the buffer,
 // or else bloom's default.
 func (b *Buffer) ownChars() string {
 	if b.rootCharsSet {
@@ -470,8 +504,8 @@ func (b *Buffer) ownChars() string {
 	return b.chars(defaultWordChars)
 }
 
-// chars returns the characters that join the buffer's words: those set
-// with SetWordChars, or else def.
+// chars returns the characters that join the buffer's words: those set with
+// SetWordChars, or def when it was not called.
 func (b *Buffer) chars(def string) string {
 	if b.wordCharsSet {
 		return b.wordChars
@@ -479,19 +513,22 @@ func (b *Buffer) chars(def string) string {
 	return def
 }
 
-// WordAt returns the start and the end of the word that the character after
-// p, clamped, is in, or failing that, of the word that ends at p, and
-// whether there is one, such as to select the word under a caret. Words
-// are found as [Buffer.SetWordChars] tells. Only the text around p, up to
-// the nearest whitespace either side, is looked through, however long its
-// line is.
+// WordAt returns the start and end of the word at p, which is clamped first,
+// and whether there is one. Use it, for example, to select the word under a
+// caret. It looks for the word holding the character after p, and if there
+// is none, for a word that ends at p. Words are described in
+// [Buffer.SetWordChars].
+//
+// Only the text around p, up to the nearest whitespace on either side, is
+// read, however long the line is.
 func (b *Buffer) WordAt(p Pos) (from, to Pos, ok bool) {
 	p = b.Clamp(p)
 	return b.wordAt(p, b.ownChars(), true)
 }
 
-// wordAt returns the word the character after p, clamped, is in, with chars
-// joining words, and with before, failing that the word that ends at p.
+// wordAt returns the word holding the character after p, where p is clamped
+// and chars joins words. If there is none and before is set, it returns the
+// word that ends at p.
 func (b *Buffer) wordAt(p Pos, chars string, before bool) (from, to Pos, ok bool) {
 	text := b.Text(p.Line)
 	f, t, ok := textsel.Word(text, p.Col, chars)
@@ -506,11 +543,14 @@ func (b *Buffer) wordAt(p Pos, chars string, before bool) (from, to Pos, ok bool
 	return Pos{Line: p.Line, Col: f}, Pos{Line: p.Line, Col: t}, true
 }
 
-// NextWord returns the end of the word p is in, or of the next word after
-// it, clamped, as ctrl+right moves a caret in most editors: the spaces and
-// punctuation between words are skipped, and line ends crossed. Words are
-// found as [Buffer.SetWordChars] tells, so "don't" and "3.14" are a word
-// each. It is the end of the buffer when no word follows p.
+// NextWord returns the end of the word p is in, or of the next word if p is
+// not in one. p is clamped first. It moves like ctrl+right moves a caret in
+// most editors: it skips the spaces and punctuation between words, and
+// crosses line ends. When no word follows p, it returns the end of the
+// buffer.
+//
+// Words are described in [Buffer.SetWordChars]. "don't" and "3.14" are one
+// word each.
 func (b *Buffer) NextWord(p Pos) Pos {
 	p = b.Clamp(p)
 	chars := b.ownChars()
@@ -526,9 +566,10 @@ func (b *Buffer) NextWord(p Pos) Pos {
 	return b.End()
 }
 
-// PrevWord returns the start of the word p is in, or of the word before
-// it, clamped, as ctrl+left moves a caret, skipping what [Buffer.NextWord]
-// skips. It is the start of the buffer when no word comes before p.
+// PrevWord returns the start of the word p is in, or of the word before if p
+// is not in one. p is clamped first. It moves like ctrl+left moves a caret,
+// and skips the same text as [Buffer.NextWord]. When no word comes before p,
+// it returns the start of the buffer.
 func (b *Buffer) PrevWord(p Pos) Pos {
 	p = b.Clamp(p)
 	chars := b.ownChars()
@@ -545,9 +586,10 @@ func (b *Buffer) PrevWord(p Pos) Pos {
 	return Pos{}
 }
 
-// TextIn returns the text from from up to to, clamped, and swapped when
-// from comes after to, without styles, as [Buffer.Text] gives each line,
-// with the lines joined with newlines, such as to copy a selection.
+// TextIn returns the text from from up to to, without styles, for example to
+// copy a selection. Lines are joined with newlines, each as [Buffer.Text]
+// returns it. The positions are clamped, and swapped when from comes after
+// to.
 func (b *Buffer) TextIn(from, to Pos) string {
 	from, to = b.Clamp(from), b.Clamp(to)
 	if to.Before(from) {
@@ -570,40 +612,44 @@ func (b *Buffer) TextIn(from, to Pos) string {
 	return s.String()
 }
 
-// Offset returns the byte of [Buffer.String] that p, clamped, is at,
-// counting the bytes of the lines before it, with their styles and
-// newlines, from what the buffer keeps of them, and then those of its
-// line before it.
+// Offset returns the byte offset in [Buffer.String] of position p, which is
+// clamped first. The offset counts styles and newlines. The size of the
+// lines before p's line comes from what the buffer keeps about them, so they
+// are not read again.
 func (b *Buffer) Offset(p Pos) int { return b.s.Offset(b.s.Clamp(linebuf.Pos(p))) }
 
-// PosOf returns the position that byte offset of [Buffer.String] is at,
-// the inverse of [Buffer.Offset]: that of the character the byte is in, or
-// of the next one when it is in an escape sequence, the end of a line for
-// its newline, and the start or end of the buffer for an offset before or
-// past it.
+// PosOf returns the position at a byte offset in [Buffer.String]. It is the
+// inverse of [Buffer.Offset]:
+//
+//   - For a byte in a character, the start of the character.
+//   - For a byte in an escape sequence, the start of the next character.
+//   - For a newline, the end of its line.
+//   - For an offset before or past the text, the start or end of the buffer.
 func (b *Buffer) PosOf(offset int) Pos { return Pos(b.s.PosOf(offset)) }
 
-// Snapshot is the text of a [Buffer] as it was when [Buffer.Snapshot] took
-// it, which it stays as the buffer goes on changing, to undo a change with
-// [Buffer.Restore], or to read the text in another goroutine, such as to
-// save it or search it, while the buffer goes on being changed. Unlike the
-// buffer, its methods are safe to call from any goroutine. The zero value
-// holds no lines.
+// Snapshot is the text of a [Buffer] at the time [Buffer.Snapshot] was
+// called. It stays the same while the buffer goes on changing. Use it to
+// undo a change with [Buffer.Restore], or to save or search the text in
+// another goroutine. Unlike the buffer's methods, a Snapshot's methods are
+// safe to call from any goroutine. The zero value holds no lines.
 type Snapshot struct{ s linebuf.Snapshot }
 
-// Snapshot returns the buffer's text as it is, in a step, however many
-// lines it holds: the snapshot shares the buffer's lines, and an edit after
-// it copies the few parts of the buffer it changes, rather than changing
-// them in place.
+// Snapshot returns the buffer's current text as a [Snapshot], in constant
+// time however many lines it holds. The snapshot shares the buffer's lines.
+// An edit made after it copies the few parts of the buffer it changes
+// instead of changing them in place.
 func (b *Buffer) Snapshot() Snapshot { return Snapshot{s: b.s.Snapshot()} }
 
-// Restore puts the buffer's text back to snapshot s, in a step, keeping
-// what the buffer worked out about the lines when it held them, such as how
-// wide each is, so that undoing a change to a million lines measures
-// nothing again. A snapshot of another buffer may be restored too: the two
-// buffers then share their lines, and what they work out about them, and
-// must be changed on the same goroutine, as the rest of a model is.
-// Positions cannot be followed through a restore with a [Change].
+// Restore sets the buffer's text back to snapshot s, in constant time. The
+// buffer keeps what it worked out about the snapshot's lines, such as how
+// wide each one is, so undoing a change to a million lines measures nothing
+// again.
+//
+// A snapshot of another buffer may be restored too. The two buffers then
+// share their lines and what they work out about them, so both must be
+// changed on the same goroutine, like the rest of a model.
+//
+// A restore returns no [Change], so positions can't be followed through it.
 func (b *Buffer) Restore(s Snapshot) {
 	b.s.Restore(s.s)
 	b.log.Reset(b.s.Rev())
@@ -621,8 +667,8 @@ func (s Snapshot) Line(i int) string {
 	return s.s.Line(i)
 }
 
-// Text returns the text of line i without its styles, as [Buffer.Text]
-// does, or "" when there is no such line.
+// Text returns the text of line i without its styles, like [Buffer.Text], or
+// "" when there is no such line.
 func (s Snapshot) Text(i int) string {
 	return linebuf.PlainText(s.Line(i), ansi.GraphemeWidth)
 }
@@ -630,32 +676,32 @@ func (s Snapshot) Text(i int) string {
 // String returns the lines, joined with newlines.
 func (s Snapshot) String() string { return s.s.String() }
 
-// WriteTo writes the lines to w, joined with newlines as [Snapshot.String]
-// joins them, without making one string of them all. It implements
+// WriteTo writes the lines to w, joined with newlines as by
+// [Snapshot.String], without building one string of them all. It implements
 // [io.WriterTo].
 func (s Snapshot) WriteTo(w io.Writer) (int64, error) { return s.s.WriteTo(w) }
 
-// Lines returns an iterator over the lines, as they were given, with their
-// styles, and their numbers.
+// Lines returns an iterator over the line numbers and the lines, each as it
+// was given, with its styles.
 func (s Snapshot) Lines() iter.Seq2[int, string] { return s.s.Lines(0) }
 
-// byteAt returns the byte of the text of line i of the buffer, as
-// [Buffer.Text] gives it, of the glyph drawn at cell x of the line, measured
-// with method: its first byte for each cell of a wide glyph or a tab, and
-// the end of the text for a cell past the line's last glyph.
+// byteAt returns the byte offset, in the text of line i as [Buffer.Text]
+// returns it, of the glyph drawn at cell x. Cells are measured with method.
+// Every cell of a wide glyph or a tab gives the glyph's first byte. A cell
+// past the line's last glyph gives the end of the text.
 func (b *Buffer) byteAt(i int, method ansi.Method, x int) int { return b.s.ByteAt(i, method, x) }
 
-// Match is where a regular expression matched the text of a line, as
-// [Buffer.Find] finds it: the bytes from Start to End, End exclusive, of
-// [Buffer.Text] of the line.
+// Match is where a regular expression matched in the text of a line, as
+// returned by [Buffer.Find]. Start and End are byte offsets in the line's
+// [Buffer.Text], and End is exclusive.
 type Match struct {
 	Line, Start, End int
 }
 
-// Find returns the first match of re that starts at or after byte at of the
-// text of line, looking through the lines after it in turn, and whether
-// there is one. It does not wrap around to the first line. To find the
-// match after m, give m.Line and m.End, or m.Start+1 for an empty match.
+// Find returns the first match of re that starts at or after byte at in the
+// text of line, and whether there is one. It searches the lines after line
+// in turn, and does not wrap around to the first line. To find the match
+// after m, pass m.Line and m.End, or m.Start+1 for an empty match.
 func (b *Buffer) Find(re *regexp.Regexp, line, at int) (Match, bool) {
 	if re == nil {
 		return Match{}, false
@@ -673,9 +719,9 @@ func (b *Buffer) Find(re *regexp.Regexp, line, at int) (Match, bool) {
 	return Match{}, false
 }
 
-// FindBefore returns the last match of re that starts before byte at of the
-// text of line, looking through the lines before it in turn, and whether
-// there is one. To find the match before m, give m.Line and m.Start.
+// FindBefore returns the last match of re that starts before byte at in the
+// text of line, and whether there is one. It searches the lines before line
+// in turn. To find the match before m, pass m.Line and m.Start.
 func (b *Buffer) FindBefore(re *regexp.Regexp, line, at int) (Match, bool) {
 	if re == nil {
 		return Match{}, false

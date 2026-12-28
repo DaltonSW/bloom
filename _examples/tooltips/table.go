@@ -12,7 +12,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// The widths of the table's columns but the image's, which takes the rest.
+// The widths of the table's columns, except the image's, which takes the
+// remaining space.
 const (
 	serviceWidth = 10
 	statusWidth  = 11
@@ -27,8 +28,8 @@ const (
 	statusFailed   = "failed"
 )
 
-// deployment is a row of the table. A status that needs explaining has a
-// note, its tooltip.
+// deployment is a row of the table. If its status needs explaining, note is
+// the text of the status's tooltip.
 type deployment struct {
 	service string
 	image   string
@@ -60,8 +61,7 @@ func defaultTableKeys() tableKeys {
 
 var _ = key.Register(defaultTableKeys())
 
-// table is the table of deployments, a row of which can be selected, with a
-// click or the keyboard.
+// table is the table of deployments. A click or the keyboard selects a row.
 type table struct {
 	st       styles
 	keys     tableKeys
@@ -78,8 +78,8 @@ func (t *table) Layout(bloom.Context) bloom.Child {
 	return bloom.Column(rows...).Keys(t.handlers()...)
 }
 
-// handlers move the selection up and down. The table takes no focus, so
-// they work wherever the focus is.
+// handlers returns the handlers that move the selection up and down. The
+// table takes no focus, so they work wherever the focus is.
 func (t *table) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(t.keys.Up, func() tea.Cmd {
@@ -93,8 +93,8 @@ func (t *table) handlers() []key.Handler {
 	}
 }
 
-// tableRow is a row of the table, with its cells in their columns, after
-// the mark of the selected row.
+// tableRow returns a row of the table: the mark of the selected row, then
+// the cells, each in its column.
 func tableRow(mark, service, image, status, secret bloom.TextNode) bloom.FlexNode {
 	return bloom.Row(
 		bloom.Fixed(1, mark),
@@ -105,9 +105,9 @@ func tableRow(mark, service, image, status, secret bloom.TextNode) bloom.FlexNod
 	).Gap(1)
 }
 
-// deploymentRow is row i of the table. Its image and secret are cut to fit:
-// the image unfolds under the pointer, and is pinned open while the row is
-// selected, and the secret never shows in full.
+// deploymentRow returns row i of the table. Its image and secret are cut to
+// fit. The image unfolds under the pointer, and is pinned open while the row
+// is selected. The secret never shows in full.
 func (t *table) deploymentRow(i int) bloom.Child {
 	d := deployments[i]
 	mark := bloom.Text("")
@@ -123,7 +123,7 @@ func (t *table) deploymentRow(i int) bloom.Child {
 	}))
 }
 
-// status is the status cell of d, with its note as a tooltip.
+// status returns the status cell of d, with its note as a tooltip.
 func (t *table) status(d deployment) bloom.TextNode {
 	var st lipgloss.Style
 	var icon string

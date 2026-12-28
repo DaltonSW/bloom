@@ -31,9 +31,10 @@ const (
 // colX is where column k of the tree starts.
 func colX(k int) int { return graphPad + k*(itemW+wireW) }
 
-// The IDs of nodes, for layout animation and for finding them on screen,
-// by the key of a function in the tree, where it is: itemIDs.Sub(key) is the
-// function, and wireIDs.Sub(key) the wire to it, from the one above it.
+// Node IDs, used to animate layout and to find nodes on screen. Each function
+// in the tree has a key that says where it is in the tree. For a function's
+// key, itemIDs.Sub(key) is the function's node, and wireIDs.Sub(key) is the
+// wire down to it from the function above.
 var (
 	itemIDs = bloom.NewID("item")
 	wireIDs = bloom.NewID("wire")
@@ -44,21 +45,21 @@ const (
 	codeListID = "code"
 	codeID     = "code-view"
 
-	// cameraSize is the size of the camera's content, made the same however
-	// big the tree is so that the camera only glides, rather than resizing
-	// and reflowing the tree on its way.
+	// cameraSize is the width and height of the camera's content. It stays
+	// the same however big the tree is. The camera then only glides, and
+	// never resizes, which would reflow the tree along the way.
 	cameraSize = 1 << 13
 )
 
-// glide is how the functions and wires of the tree move as branches open and
-// close.
+// glide holds the animation options for the tree's functions and wires as
+// branches open and close.
 var glide = []anim.Option{anim.Duration(240 * time.Millisecond), anim.Ease(anim.OutCubic)}
 
 // depth is the column of the selected function.
 func (m *model) depth() int { return len(m.path) - 1 }
 
-// level returns the functions in column k: the roots, or what the function
-// selected in column k-1 calls.
+// level returns the functions in column k. Column 0 holds the roots, and each
+// later column holds the callees of the function selected in column k-1.
 func (m *model) level(k int) []*fn {
 	if k == 0 {
 		return m.prog.roots
@@ -72,8 +73,8 @@ func (m *model) nodeAt(k int) *fn { return m.level(k)[m.path[k]] }
 // cur returns the selected function.
 func (m *model) cur() *fn { return m.nodeAt(m.depth()) }
 
-// onPath reports whether f is selected in a column before k, as a call
-// back up the path is recursion.
+// onPath reports whether f is already selected in a column before k. If it
+// is, a call to f from column k-1 is recursion.
 func (m *model) onPath(f *fn, k int) bool {
 	fs := m.prog.roots
 	for _, i := range m.path[:min(k, len(m.path))] {
@@ -85,8 +86,8 @@ func (m *model) onPath(f *fn, k int) bool {
 	return false
 }
 
-// selectPath selects the function at path, playing the preview's entrance
-// when it changed.
+// selectPath selects the function at path. If the selection changed, it plays
+// the entrance of the preview column.
 func (m *model) selectPath(path []int) tea.Cmd {
 	if slices.Equal(path, m.path) || len(path) == 0 {
 		return nil
@@ -104,7 +105,7 @@ func (m *model) moveSibling(delta int) tea.Cmd {
 	return m.selectPath(append(slices.Clone(m.path[:d]), i))
 }
 
-// treeHandlers are the tree's bindings.
+// treeHandlers returns the tree's bindings.
 func (m *model) treeHandlers() []key.Handler {
 	k := m.keys.tree
 	move := func(delta int) func() tea.Cmd {
@@ -140,8 +141,8 @@ func (m *model) back() tea.Cmd {
 	return m.selectPath(slices.Clone(m.path[:len(m.path)-1]))
 }
 
-// jump selects f: up the path if it is on it, or else by the shortest path
-// to it from a root.
+// jump selects f. If f is on the current path, it goes back up to it.
+// Otherwise it takes the shortest path to f from a root.
 func (m *model) jump(f *fn) tea.Cmd {
 	for k := range m.path {
 		if m.nodeAt(k) == f {
@@ -154,8 +155,9 @@ func (m *model) jump(f *fn) tea.Cmd {
 	return nil
 }
 
-// follow scrolls the graph as little as it can to show the selected function
-// with its callees, and the column before it when there is room.
+// follow scrolls the graph as little as possible to show the selected
+// function and its callees. It also shows the column before them if there is
+// room.
 func (m *model) follow() {
 	if m.prog == nil || len(m.path) == 0 {
 		return
@@ -174,8 +176,8 @@ func (m *model) follow() {
 	if prev := colX(max(d-1, 0)) - graphPad; m.camX > prev {
 		m.camX = max(prev, lo)
 	}
-	// Scrolled to the start of a column, rather than showing a sliver of
-	// one at the left.
+	// Scroll to the start of a column, so that no sliver of the column before
+	// it shows at the left.
 	m.camX = max(min(m.camX, hi), 0)
 	if m.camX > 0 {
 		const step = itemW + wireW
@@ -187,7 +189,8 @@ func (m *model) follow() {
 		y += i
 	}
 	margin := min(4, viewH/4)
-	// The callees open below the selected function: show as many as fit.
+	// The callees open beside the selected function and run down from its
+	// row. Show as many as fit in half the view.
 	bottom := y + min(len(m.cur().calls), viewH/2)
 	if bottom+margin >= m.camY+viewH {
 		m.camY = bottom + margin - viewH + 1
@@ -207,7 +210,8 @@ func (m *model) graphSize() (w, h int) {
 	return w, m.ui.Size().H - 2
 }
 
-// loading is a skeleton of the tree, shimmering while the project loads.
+// loading returns a skeleton of the tree, which shimmers while the project
+// loads.
 func (m *model) loading() bloom.CenterNode {
 	t := m.shimmer.Float()
 	wires := m.st.wire.Render(" ─┬─\n  ├─\n  ├─\n  └─")
@@ -223,13 +227,13 @@ func (m *model) loading() bloom.CenterNode {
 	))
 }
 
-// graph is the tree, scrolled to follow the selection: a camera that glides
-// from place to place, with the tree gliding inside it as branches open.
+// graph returns the tree, scrolled to follow the selection. A camera glides
+// from place to place, and the tree glides inside it as branches open.
 //
-// Each function and each run of wire is a layer of its own, placed where the
-// tree puts it, rather than nested in rows and columns: a node is clipped to
-// the one it is in, so a function gliding down to make room for a branch
-// would be cut off by a column that had already moved.
+// Each function and each run of wire is a layer of its own, placed at its
+// position in the tree. They aren't nested in rows and columns, because a
+// node is clipped to the node it is in. A function gliding down to make room
+// for a branch would be cut off by a column that had already moved.
 func (m *model) graph() bloom.Child {
 	var layers []bloom.LayerNode
 	m.place(&layers, 0, "r", graphPad)
@@ -246,13 +250,13 @@ func (m *model) expanded(k, i int) bool {
 	return k < len(m.path) && m.path[k] == i && len(m.level(k)[i].calls) > 0
 }
 
-// place adds the layers of column k, from row y, each function followed by
-// its callees when it is on the selected path, and returns the rows the
-// column takes. at is where the column is in the tree.
+// place adds the layers of column k to layers, starting at row y, and returns
+// how many rows the column takes. Each function on the selected path is
+// followed by its callees. at is the key of the column's place in the tree.
 func (m *model) place(layers *[]bloom.LayerNode, k int, at string, y int) int {
 	fs := m.level(k)
-	// The selected function's callees are a preview, revealed as it is
-	// selected.
+	// The callees of the selected function are a preview. They are revealed
+	// when the function is selected.
 	preview := k > m.depth()
 	add := func(l bloom.LayerNode) {
 		l = l.Anchor(bloom.Start, bloom.Start).Animate(glide...)
@@ -285,8 +289,9 @@ func (m *model) place(layers *[]bloom.LayerNode, k int, at string, y int) int {
 	return y - top
 }
 
-// wire is the wire to callee j of n, from the callee above it, with sel the
-// callee on the selected path, if any, whose wire is lit up to it.
+// wire returns the wire to callee j of n, from the callee above it. sel is
+// the callee on the selected path, or -1 if there is none. The wire is lit
+// from the first callee down to sel.
 func (m *model) wire(j, n, sel int) bloom.Child {
 	paint := func(s string, hot bool) string {
 		if hot {
@@ -312,8 +317,8 @@ func (m *model) wire(j, n, sel int) bloom.Child {
 	}
 }
 
-// wireRun is a wire down to a callee, drawn for the height it is given, so
-// that it ends at its callee as both glide.
+// wireRun is a wire down to a callee. It is drawn for whatever height it is
+// given, so that it still ends at the callee while both glide.
 type wireRun struct {
 	run string
 	end string
@@ -329,7 +334,7 @@ func (w wireRun) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Text(strings.Join(lines, "\n"))
 }
 
-// item is function i of column k.
+// item returns the node that draws f, which is function i of column k.
 func (m *model) item(k, i int, f *fn) bloom.Child {
 	d := m.depth()
 	selected := k == d && i == m.path[d]
@@ -374,8 +379,9 @@ func (m *model) item(k, i int, f *fn) bloom.Child {
 	)
 }
 
-// selectedAt is the middle of the selected function in the tree, in the
-// last frame, for the code view to open from.
+// selectedAt returns the middle of the selected function in the last frame,
+// which is where the code view opens from. It returns the zero point if the
+// function wasn't on screen.
 func (m *model) selectedAt() image.Point {
 	r, ok := m.ui.Frame().Rect(itemIDs.Sub(m.treeKey(m.depth())))
 	if !ok {
@@ -384,8 +390,8 @@ func (m *model) selectedAt() image.Point {
 	return image.Pt((r.Min.X+r.Max.X)/2, r.Min.Y)
 }
 
-// treeKey returns the key of the function selected in column k: where it is in
-// the tree.
+// treeKey returns the key of the function selected in column k, made from the
+// path to it. See itemIDs for what the key is used for.
 func (m *model) treeKey(k int) string {
 	var b strings.Builder
 	b.WriteString("r")

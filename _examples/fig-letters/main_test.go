@@ -20,7 +20,7 @@ func TestLetters(t *testing.T) {
 	m := newModel()
 	h := steep.NewHarness(t, m, demo.Options("fig-letters", 112, 20, effects.Mouse())...)
 
-	// The title is revealed from the middle out, as the clock ticks.
+	// The title is revealed from the middle out while the clock ticks.
 	h.Wait(" 1/5 ").Sleep(2500 * time.Millisecond)
 
 	// The letters fly to their places in the next word.
@@ -28,18 +28,18 @@ func TestLetters(t *testing.T) {
 		h.Key("space").Wait(" " + n + " ").Sleep(1400 * time.Millisecond)
 	}
 
-	// Letters light up under the pointer, and count clicks.
+	// Letters light up under the pointer, and clicks on them are counted.
 	for x := 70; x <= 96; x += 2 {
 		h.Mouse(vt.MouseMotion, vt.MouseUnknown, x, 11).Sleep(70 * time.Millisecond)
 	}
 	h.LeftClick(86, 11).Wait(" 1 clicks ").Sleep(300 * time.Millisecond)
 	h.Mouse(vt.MouseMotion, vt.MouseUnknown, 60, 18).Sleep(200 * time.Millisecond)
 
-	// The clock has rolled over to the hour; pausing it stops it.
+	// The clock has rolled over to the next hour. Pausing stops it.
 	h.Key("p").Wait("❚❚ paused")
 	h.Key("space").Wait(" 4/5 ").Sleep(1400 * time.Millisecond)
 
-	// The title again.
+	// Replay the title.
 	h.Key("i").Sleep(2200 * time.Millisecond)
 
 	h.Key("q")

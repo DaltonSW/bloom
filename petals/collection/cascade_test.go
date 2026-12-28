@@ -10,8 +10,8 @@ import (
 	"testing"
 )
 
-// toggle marks the item with key k, or takes its mark off, as space on it
-// does.
+// toggle marks the item with key k, or takes its mark off, as pressing space
+// on it does.
 func toggle(t *testing.T, m *Model, k string) {
 	t.Helper()
 	if !m.SetCursor(k) {
@@ -48,8 +48,8 @@ func TestCascade(t *testing.T) {
 		t.Fatalf("src: selected %v, partial %v, inside %d", r.Selected, r.Partial, r.Inside)
 	}
 
-	// Taking the mark off one inside takes it off the branches it's in,
-	// which show that only some of what's inside them is marked.
+	// Taking the mark off an item takes it off the branches it's in. They
+	// then show that only some of what's inside them is marked.
 	m.SetExpanded("src/util", true)
 	toggle(t, m, "src/util/strings.go")
 	wantSelected(t, m, "src/main.go")
@@ -60,18 +60,18 @@ func TestCascade(t *testing.T) {
 		t.Fatalf("src/util: selected %v, partial %v", r.Selected, r.Partial)
 	}
 
-	// Marking the rest marks the branches again.
+	// Once everything inside is marked again, so are the branches.
 	toggle(t, m, "src/util/strings.go")
 	wantSelected(t, m, "src", "src/main.go", "src/util", "src/util/strings.go")
 
-	// Taking a branch's mark off takes off everything's inside it.
+	// Taking a branch's mark off takes the marks off everything inside it.
 	toggle(t, m, "src")
 	wantSelected(t, m)
 	if r := rowOf(t, m, "src"); r.Partial || r.Inside != 0 {
 		t.Fatalf("src: partial %v, inside %d", r.Partial, r.Inside)
 	}
 
-	// A partly marked branch, marked, is marked whole.
+	// Marking a partly marked branch marks everything inside it.
 	toggle(t, m, "src/main.go")
 	toggle(t, m, "src")
 	wantSelected(t, m, "src", "src/main.go", "src/util", "src/util/strings.go")
@@ -93,8 +93,8 @@ func TestCascadeDrawn(t *testing.T) {
 func TestCascadeLater(t *testing.T) {
 	t.Parallel()
 
-	// A branch marked before its children are known marks them once they
-	// are.
+	// If a branch is marked before its children are known, they are marked
+	// once they are.
 	m := New(tree()).Selection(SelectMultiple)
 	toggle(t, m, "docs")
 	src := tree()
@@ -106,7 +106,8 @@ func TestCascadeLater(t *testing.T) {
 func TestCascadeSkipsDisabled(t *testing.T) {
 	t.Parallel()
 
-	// What can't be marked isn't, and doesn't keep its branch from being.
+	// An item that can't be marked stays unmarked, and doesn't stop its
+	// branch from being marked.
 	src := Items{{Key: "a", Text: "a", Children: Items{
 		{Key: "a/b", Text: "b"},
 		{Key: "a/c", Text: "c", Disabled: true},
@@ -123,8 +124,8 @@ func TestCascadeSkipsDisabled(t *testing.T) {
 func TestCascadeOff(t *testing.T) {
 	t.Parallel()
 
-	// Off, each item is marked on its own, and a branch still counts what's
-	// marked inside it.
+	// With Cascade off, each item is marked on its own. A branch still
+	// counts what's marked inside it.
 	m := New(tree()).Selection(SelectMultiple).Cascade(false).SetExpanded("src", true)
 	toggle(t, m, "src")
 	toggle(t, m, "src/main.go")
@@ -137,14 +138,15 @@ func TestCascadeOff(t *testing.T) {
 func TestCascadeRanges(t *testing.T) {
 	t.Parallel()
 
-	// Marking all, filtered, marks the matches, not the branches shown only
-	// for them, which would mark everything inside them.
+	// With a filter, marking all marks the matches. It leaves out branches
+	// shown only for a match, because marking them would mark everything
+	// inside them.
 	m := New(tree()).Selection(SelectMultiple)
 	m.Filter("strings")
 	m.SelectAll()
 	wantSelected(t, m, "src/util", "src/util/strings.go")
 
-	// A range of marks marks what's inside a branch in it.
+	// A range that includes a branch marks what's inside the branch too.
 	m.Filter("").ClearSelection()
 	m.SetCursor("src")
 	keys(t, m, "shift+down")
@@ -154,7 +156,8 @@ func TestCascadeRanges(t *testing.T) {
 func TestMoveMarkedBranch(t *testing.T) {
 	t.Parallel()
 
-	// A marked branch moves with what's inside it, not as well as it.
+	// A marked branch takes what's inside it along, so only the branch's key
+	// is moved.
 	m := New(tree()).Selection(SelectMultiple).Movable(true)
 	toggle(t, m, "src")
 	toggle(t, m, "go.mod")

@@ -12,27 +12,28 @@ import (
 	"sync"
 )
 
-// Figure is text laid out in a font: a grid of cells, each holding a
-// sub-character and the glyph that drew it, and a record of every cell where
-// two glyphs met. It is immutable and safe for concurrent use.
+// Figure is text laid out in a font. It is a grid of cells, each holding a
+// sub-character and the glyph that drew it. It also records every cell where
+// two glyphs met. A Figure is immutable and safe for concurrent use.
 type Figure struct {
 	fc     *face
 	w, h   int
 	cells  []fcell
 	glyphs []Glyph
-	marks  []mark // where each glyph's own sub-characters are, by glyph
+	marks  []mark // where each glyph's own sub-characters are, indexed by glyph
 	seams  []Seam
 	ends   []int // where each row's content ends; cells past it were cut off
 	stack  Stacking
 
-	visible []int       // each glyph's place among the glyphs that show something
+	visible []int       // each glyph's index among the glyphs that show something
 	shown   int         // how many glyphs show something
 	seamIdx map[int]int // the last seam at each cell, by cell index
 
 	mu      sync.Mutex
 	renders map[renderKey]string
 	// fixed is the last paint found to be [cacheable], or nil. Comparing a
-	// paint with it cannot panic, so a paint equal to it is not checked again.
+	// paint with fixed cannot panic, so a paint equal to it is not
+	// checked again.
 	fixed Paint
 }
 
@@ -42,8 +43,8 @@ type fcell struct {
 	kind CellKind
 }
 
-// mark is where a glyph's own sub-characters are drawn: its rows, from row
-// y, each starting in its column of cols.
+// mark records where a glyph's own sub-characters are drawn. The glyph's
+// rows start at row y of the figure, and row i starts at column cols[i].
 type mark struct {
 	gl   *glyph
 	y    int
@@ -59,15 +60,17 @@ func (m mark) at(o mark) bool {
 type Glyph struct {
 	// Rune is the character, as written.
 	Rune rune
-	// Index is the glyph's place among the figure's glyphs, in the order the
-	// text was written.
+	// Index is the glyph's index in [Figure.Glyphs], which is in the order
+	// the text was written.
 	Index int
 	// Src is the byte offset of the character in the text.
 	Src int
-	// Line is the line of the figure the glyph is on, after wrapping.
+	// Line is the index of the figure's line that the glyph is on,
+	// after wrapping.
 	Line int
-	// Rect is the cells the glyph's sub-characters cover, which overlap its
-	// neighbors' where they were smushed. It is empty for a space.
+	// Rect holds the cells the glyph's sub-characters cover. It overlaps the
+	// Rects of neighboring glyphs where they were smushed together. It is
+	// empty for a space.
 	Rect image.Rectangle
 }
 
@@ -79,13 +82,13 @@ const (
 	KindBlank CellKind = iota
 	// KindStroke is a sub-character of one glyph.
 	KindStroke
-	// KindHardblank is a glyph's hardblank, a blank that took part in
-	// smushing as a character.
+	// KindHardblank is a glyph's hardblank, which is a blank that took part
+	// in smushing as a character does.
 	KindHardblank
 	// KindSeam is a cell where two or more glyphs' sub-characters met.
 	KindSeam
 	// KindInside is a blank enclosed by strokes, such as the middle of an
-	// "O", which cannot be reached from the figure's edge through blanks.
+	// "O". It cannot be reached from the figure's edge through other blanks.
 	KindInside
 )
 
@@ -105,38 +108,42 @@ type Cell struct {
 	// Content is what the cell shows: its sub-character, or a space.
 	Content string
 	Kind    CellKind
-	// Glyph is the index of the glyph drawn on top, or -1. For a blank
-	// inside letters, it is the top glyph whose bounds hold it.
+	// Glyph is the index of the glyph drawn on top, or -1 if no glyph drew
+	// the cell. For a [KindInside] cell, it is the top glyph whose Rect
+	// contains the cell.
 	Glyph int
 }
 
-// Seam is a cell where two glyphs' sub-characters met, as glyphs were put
-// side by side, or as lines were stacked. A cell where three met has two.
+// Seam is a cell where the sub-characters of two glyphs met, either side by
+// side or when lines were stacked. A cell where three glyphs met has
+// two seams.
 type Seam struct {
 	X, Y int
-	// Earlier and Later are the glyphs, in the order of the text.
+	// Earlier and Later are the indexes of the glyphs, in the order of
+	// the text.
 	Earlier, Later int
-	// EarlierContent and LaterContent are what each glyph had there.
+	// EarlierContent and LaterContent are what each glyph had in the cell.
 	EarlierContent, LaterContent string
 	// Content is what the cell shows.
 	Content string
-	// Merge is how the two were merged.
+	// Merge is how the two characters were merged.
 	Merge Merge
-	// Winner is whose character the cell shows.
+	// Winner says whose character the cell shows.
 	Winner Side
 }
 
 // Size returns the figure's width and height, in cells.
 func (f *Figure) Size() (w, h int) { return f.w, f.h }
 
-// Glyphs returns the figure's glyphs, in the order of the text. It must not
-// be changed.
+// Glyphs returns the figure's glyphs, in the order of the text. The slice
+// must not be changed.
 func (f *Figure) Glyphs() []Glyph { return f.glyphs }
 
-// Seams returns the cells where glyphs met. It must not be changed.
+// Seams returns the cells where glyphs met. The slice must not be changed.
 func (f *Figure) Seams() []Seam { return f.seams }
 
-// At returns the cell at x, y, which is blank outside the figure.
+// At returns the cell at x, y. A position outside the figure is a
+// blank cell.
 func (f *Figure) At(x, y int) Cell {
 	if x < 0 || y < 0 || x >= f.w || y >= f.h {
 		return Cell{X: x, Y: y, Content: " ", Glyph: -1}
@@ -152,8 +159,8 @@ func (f *Figure) content(s sub) string {
 	return f.fc.subs[s]
 }
 
-// String returns the figure as plain text, with hardblanks as spaces, and
-// each row's trailing spaces removed.
+// String returns the figure as plain text. Hardblanks are shown as spaces,
+// and each row's trailing spaces are removed.
 func (f *Figure) String() string {
 	var b strings.Builder
 	b.Grow(f.w*f.h + f.h)
@@ -172,9 +179,9 @@ func (f *Figure) String() string {
 	return b.String()
 }
 
-// figure lays the finished lines out into a Figure: each row cut to width
-// and justified within it, as figlet's putstring does, and the lines stacked
-// as vm says.
+// figure lays the finished lines out into a Figure. Each row is cut to width
+// and justified within it, as figlet's putstring does. The lines are stacked
+// using the vertical layout bits vm.
 func (b *builder) figure(width int, j Justify, vm int) *Figure {
 	f := &Figure{fc: b.fc, stack: b.stack}
 	var grid [][]cellp
@@ -227,8 +234,8 @@ func (b *builder) figure(width int, j Justify, vm int) *Figure {
 	return f
 }
 
-// pad returns how many spaces figlet's putstring puts before a row of n
-// characters, justified j within width.
+// pad returns how many spaces go before a row of n characters to justify it
+// by j within width, as figlet's putstring counts them.
 func pad(n, width int, j Justify) int {
 	var jv int
 	switch j { //nolint:exhaustive // Auto is resolved before this, and Left pads nothing.
@@ -266,7 +273,7 @@ func (f *Figure) addSeam(x, y int, under, over int32, us, os, res sub, how Merge
 }
 
 // voverlap returns how many rows the next line's rows can move up into the
-// grid, as the vertical layout vm says.
+// grid, using the vertical layout bits vm.
 func (b *builder) voverlap(grid, rows [][]cellp, vm int) int {
 	best := min(len(grid), len(rows))
 	w := 0
@@ -287,8 +294,9 @@ func (b *builder) voverlap(grid, rows [][]cellp, vm int) int {
 }
 
 // vfits reports whether column x of the next line can overlap the grid by k
-// rows: no characters meet when fitting, and when smushing, one pair meets
-// and can be merged, or any number of "|" over "|" with [RuleVSuper].
+// rows. When fitting, no characters may meet. When smushing, one pair may
+// meet if it can be merged. With [RuleVSuper], any number of pairs may meet
+// if all of them are "|" over "|".
 func (b *builder) vfits(grid, rows [][]cellp, x, k, vm int) bool {
 	meets, super := 0, true
 	for i := range k {
@@ -312,7 +320,8 @@ func (b *builder) vfits(grid, rows [][]cellp, x, k, vm int) bool {
 	return true
 }
 
-// vmerge merges row, of the line below, into up, the grid's row y.
+// vmerge merges row, which is from the line below, into up, which is row y
+// of the grid.
 func (f *Figure) vmerge(up, row []cellp, y, vm int) []cellp {
 	out := make([]cellp, max(len(up), len(row)))
 	for x := range out {
@@ -338,7 +347,7 @@ func (f *Figure) vmerge(up, row []cellp, y, vm int) []cellp {
 	return out
 }
 
-// fill sizes the figure to the grid, and works out what each cell is.
+// fill sizes the figure to the grid and works out the kind of each cell.
 func (f *Figure) fill(grid [][]cellp) {
 	f.h = len(grid)
 	f.ends = make([]int, f.h)
@@ -395,8 +404,9 @@ func (f *Figure) seamAt(x, y int) *Seam {
 	return nil
 }
 
-// inside marks the blanks that cannot be reached from the figure's edge
-// through blanks and hardblanks.
+// inside marks the blanks that are enclosed by strokes. Those are the blanks
+// that cannot be reached from the figure's edge through blanks
+// and hardblanks.
 func (f *Figure) inside() {
 	open := func(i int) bool { k := f.cells[i].kind; return k == KindBlank || k == KindHardblank }
 	seen := make([]bool, len(f.cells))
@@ -434,7 +444,8 @@ func (f *Figure) inside() {
 	}
 }
 
-// stroked is a glyph's own sub-characters, where they are in the figure.
+// stroked holds a glyph's own sub-characters, at their positions in
+// the figure.
 type stroked struct {
 	cells  []strokeCell
 	bounds image.Rectangle
@@ -445,8 +456,8 @@ type strokeCell struct {
 	s    sub
 }
 
-// strokes returns a glyph's own sub-characters, cut off where the figure's
-// rows were.
+// strokes returns the own sub-characters of the glyph that m describes. It
+// leaves out those that were cut off with the end of the figure's rows.
 func (f *Figure) strokes(m mark) stroked {
 	var st stroked
 	for r, row := range m.gl.rows {

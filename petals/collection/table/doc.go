@@ -2,15 +2,26 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package table is a data grid: rows of the program's own values, in
-// columns that each say how a value is read, drawn and compared, under a
-// header that stays in sight, with sorting, a filter, a selection of one
-// row or many, a cursor on a row or on a cell, columns that fit the width
-// or scroll sideways, a footer of counts and totals, and cells edited in
-// place, with groups that fold, details that rows open to show, and menus
-// the program opens on what's right clicked. It is built on
-// [bloomfx.dev/petals/collection], which moves its cursor, selects, filters,
-// and lays out only the rows in sight, so a million rows cost what ten do.
+// Package table is a data grid that shows rows of the program's own values
+// in columns. Each [Column] says how to read, draw and compare its value,
+// and the header stays in sight as the rows scroll.
+//
+// A table can:
+//
+//   - sort and filter its rows
+//   - select one row or many
+//   - put its cursor on a row or on a cell
+//   - fit its columns to the width, or scroll them sideways
+//   - show a footer of counts and totals
+//   - edit cells in place
+//   - fold groups of rows
+//   - open a row to show its details
+//   - report a right click, so the program can open a menu
+//
+// The table is built on [bloomfx.dev/petals/collection], which moves the
+// cursor, selects, filters, and lays out only the rows in sight. Drawing a
+// table of a million rows therefore costs about as much as drawing one of
+// ten.
 //
 //	services := table.New(
 //		table.NewColumn("NAME", func(s *Service) string { return s.Name }).Sortable().Pin(),
@@ -22,115 +33,133 @@
 //
 // # Columns
 //
-// A [Column] has a title, and reads a row's value as text, which is what's
-// drawn, filtered and, unless [Column.Sort] compares rows its own way,
-// sorted. [Column.Tone] colors a cell by its row, [Column.Render] draws it
-// the program's way from a [Cell], and [Column.Footer] puts a total, or
-// any summary of the rows shown, under the column.
+// A [Column] has a title, and a function that reads a row's value as text.
+// The table draws that text and filters by it. [Column.Sortable] lets the
+// table sort by it too, or [Column.Sort] by another comparison.
+// [Column.Tone] colors a cell by its row, and [Column.Render] draws the cell
+// the program's way from a [Cell]. [Column.Footer] puts a total, or another
+// summary of the rows shown, under the column.
 //
-// A column is as wide as its widest value, of the first 2000 rows, or as
-// many as [Model.Measure] says, every one of them included, unless
-// [Column.Width] fixes it, within [Column.Min] and [Column.Max], and
-// [Column.Grow] shares out the room left over. Where the columns don't fit,
-// those that can [Column.Collapse] go first, the lowest priority first,
-// before any other is cut. Where they still don't fit, the columns scroll
-// sideways, those [Column.Pin] pins staying at the left edge, with marks
-// that say there are more either side. Dragging the edge in a title's
-// padding resizes its column, and a double click on the edge gives it back
-// the width of its values.
+// A column is as wide as its title or its widest value, whichever is wider.
+// Only the first 2000 rows are measured, unless [Model.Measure] sets another
+// number. [Column.Width] fixes the width instead. [Column.Max] caps it,
+// [Column.Min] lets it shrink as the table narrows, and [Column.Grow] shares
+// out any room left over.
 //
-// [Model.Footer] puts a line under the rows of how many there are, and
-// each column's footer. It shows by itself when a column has one, unless
-// it's turned off.
+// Where the columns don't fit, those with a [Column.Collapse] priority are
+// left out before any other column is cut, the lowest priority first. If the
+// rest still don't fit, they scroll sideways, and marks show which side has
+// more. Columns set with [Column.Pin] stay at the left edge.
 //
-// Text that doesn't fit is cut with "…", and shows whole as its tooltip,
-// with the Root's tooltips on.
+// Dragging the right edge of a title resizes its column. A double click on
+// the edge returns the column to the width of its values.
+//
+// [Model.Footer] shows a line under the rows with the number of rows and
+// each column's footer. Unless it's called, the line shows only when a
+// column has a footer.
+//
+// Text that doesn't fit is cut with "…". Its tooltip shows the whole text,
+// if the Root has tooltips on.
 //
 // # Rows
 //
-// [Model.SetRows] sets the rows, any type, and [Model.Key] how each is
-// known: the cursor and the selection follow keys as the rows change.
-// [Model.Loading] draws the rows of a skeleton while there are none yet,
-// and says so in the footer; with [Model.Shimmer], a shine
-// sweeps across it, for the program that passes the table its messages.
+// [Model.SetRows] sets the rows, which can be of any type. [Model.Key] gives
+// each row a key, and the cursor and the selection follow the keys as the
+// rows change. While [Model.Loading] is on and there are no rows yet, the
+// table draws a skeleton in their place, and the footer says it's loading.
+// With [Model.Shimmer], a shine sweeps across the skeleton, as long as the
+// program passes the table its messages.
 //
 // # Groups
 //
 // [Model.GroupBy] puts rows in groups under headings, in the order the
-// groups first appear, each with an arrow and how many rows it has. The
-// cursor stops on a heading: enter, z, or a click on it folds the group,
-// hiding its rows, and again shows them; left folds it and right shows its
-// rows, and Z folds every group, or shows them all. [Model.Fold] and
-// [Model.FoldAll] do the same from the program. The filter shows the rows
-// it matches in a folded group, and the footer counts every row. With a
-// selection of many, space on a heading marks its rows, and a heading with
-// some of its rows marked shows it.
+// groups first appear. Each heading has an arrow and the number of rows in
+// its group.
+//
+// The cursor stops on headings. There, enter, z, or a click folds the group
+// to hide its rows, or shows them again. Left folds the group and right
+// shows its rows. Z folds every group, or shows them all. [Model.Fold] and
+// [Model.FoldAll] do the same from the program.
+//
+// A filter shows the rows it matches even in a folded group, and the footer
+// counts folded rows too. With [SelectMultiple], space on a heading marks
+// all its rows. A heading with only some of its rows marked has a mark of
+// its own.
 //
 // # Details
 //
-// [Model.Detail] lets rows open, each to show under it what the program
-// draws: more of the row than the columns have room for. An arrow before
-// the row, or o, opens it and closes it, and [Model.Open] does from the
-// program. [Model.Openable] says which rows open, when some have nothing
-// more to show. A program that reads the details once they're asked for
-// does so in [Model.OnOpen], drawing that it's reading them until then. To
-// open a row as it's activated, too:
+// [Model.Detail] lets a row open, to show under it more than its columns
+// have room for. The program draws those details. A click on the arrow
+// before the row, or o, opens and closes it, and [Model.Open] does so from
+// the program. [Model.Openable] says which rows can open, when some have
+// nothing more to show.
+//
+// A program that reads the details only once they're asked for does so in
+// [Model.OnOpen], and draws a loading message until they arrive. To open a
+// row when it's activated as well:
 //
 //	services.OnActivate(func(e table.Event[*Service]) tea.Cmd { return services.ToggleOpen(e.Key) })
 //
 // # Scrolling
 //
-// The scrollbar is beside the rows: on the right border of a table in a
-// box (see [Boxed]), or in a column of its own. [Model.HideScrollbar]
-// leaves it out, for the program to place [Model.Scrollbar] where it
-// likes, or draw one of its own from where [Model.Scrolled] says the rows
-// are, scrolling them with [Model.ScrollTo].
+// The scrollbar is beside the rows: on the right border of a table with a
+// box (see [Model.Boxed]), or otherwise in a column of its own.
+// [Model.HideScrollbar] leaves it out. The program can then place
+// [Model.Scrollbar] where it likes, or draw its own scrollbar, reading the
+// position from [Model.Scrolled] and setting it with [Model.ScrollTo].
 //
 // # Sorting
 //
-// A click on the title of a column that can be sorted by sorts by it, again
-// reverses the order, and once more puts back the order the rows were
-// given in; s and S do the same from the keys. [Model.SortBy] sorts as the
-// program asks, and [Model.OnSort] hears of a sort made by the user.
+// A click on the title of a sortable column sorts the rows by it. A second
+// click reverses the order, and a third restores the order the rows were
+// given in. From the keyboard, s sorts and S reverses the order.
+// [Model.SortBy] sorts from the program, and [Model.OnSort] runs when the
+// user sorts.
 //
 // # Cursor
 //
-// [CursorRow] moves through rows, and left and right scroll the columns.
-// [CursorCell] moves through cells: left and right move along the row, a
-// click takes the cursor to a cell, and a double click activates the row,
-// or edits a cell that can be edited. [Model.CursorColumn] says which
-// column the cursor is on, and [Event] carries it.
+// With [CursorRow], the default, the cursor moves through rows, and left and
+// right scroll the columns. With [CursorCell], it moves through cells, and
+// left and right move it along the row. A click moves it to a cell. A double
+// click edits the cell if it can be edited, and otherwise activates the row.
+// [Model.CursorColumn] returns the column the cursor is on, and [Event]
+// carries it.
 //
 // # Editing
 //
-// [Column.Editable] lets a column's cells be edited, with a check of what's
-// typed. With a cell cursor, e edits the cell in place, enter commits it,
-// and esc or a click elsewhere puts it back, or commits it if it's valid.
-// The table doesn't change the row: [Model.OnEdit], or an [EditMsg], hands
-// the value to the program, which stores it and calls [Model.Refresh].
+// [Column.Editable] lets a column's cells be edited, with an optional check
+// of what's typed. With a cell cursor, e edits the cell in place. Enter
+// commits the new value, and esc restores the old one. A click elsewhere
+// commits the value if it's valid, and otherwise restores the old one.
+//
+// The table doesn't change the row itself. It hands the value to
+// [Model.OnEdit], or sends an [EditMsg], and the program stores the value
+// and calls [Model.Refresh].
 //
 // # Filtering
 //
-// / opens the filter, a line above the header that shows the rows any of
-// whose values contain what's typed, the letters matched highlighted, and
-// how many match, of how many there are. Enter applies it and esc clears
-// it; [Model.Matcher] matches some other way.
+// The / key opens the filter, a line above the header. The filter shows only
+// the rows with a value containing what's typed, and highlights the letters
+// that matched. The line also says how many rows match, out of how many
+// there are. Enter applies the filter and esc clears it. [Model.Matcher]
+// changes how values are matched.
 //
 // # Selection
 //
-// [SelectNone] only activates rows, [SelectSingle] selects the one
-// activated, and [SelectMultiple] marks any number with a check before each
-// row: space marks one, shift and a move or a click a range, and a drag
-// every row dragged over.
+// [SelectNone], the default, only activates rows. [SelectSingle] selects the
+// row activated. [SelectMultiple] marks any number of rows, with a check
+// before each. Space marks one row, shift with a move or a click marks a
+// range, and a drag marks every row it crosses.
 //
 // # Menus
 //
-// [Model.OnContext] hears of a right click on a row, a cell, a column's
-// title, a group's heading, the footer, or the room under the rows, and
-// of shift+f10 or the menu key, for what's under the cursor, as a
-// [ContextMsg]: what it was on, and where on screen to open a menu, such as
-// an [overlay.Float]. A right click on a row moves the cursor to it first.
-// Without it, right clicks go on to what the table is in.
+// [Model.OnContext] runs on a right click on a row, a cell, a column's
+// title, a group's heading, the footer, or the empty room under the rows. It
+// also runs for shift+f10 or the menu key, for the row or cell under the
+// cursor. It gets a [ContextMsg], which says what was clicked and where on
+// screen to open a menu, for example an [overlay.Float]. A right click on a
+// row moves the cursor to it first. If OnContext isn't set, right clicks
+// pass to whatever contains the table.
 //
 // # Keys
 //
@@ -154,40 +183,57 @@
 //	table.apply-filter  enter            apply the filter, back to the rows (while typing)
 //	table.clear-filter  esc              clear the filter
 //
-// The rows take the collection's keys, by its IDs (see
-// [collection.DefaultKeyMap] and [Model.RowKeyMap]): the arrows, j and k,
-// ctrl+n and ctrl+p to move, the paging keys, enter to activate, space to
-// select, shift with a move to mark a range, ctrl+a to mark all, and esc to
-// clear the marks.
+// The rows take the collection's keys, by the collection's IDs (see
+// [collection.DefaultKeyMap] and [Model.RowKeyMap]):
 //
-// The bindings are on the table's node, for [bloom.Root.Update] to route to it
-// while it has focus: give it the model's focus with [Model.FocusFrom].
-// [Model.Update] takes text pasted into a cell or the filter. A program that
-// routes keys itself gives them to [Model.HandleKey], which handles them as
-// [key.Run] does. [Model.Keys] adds the program's own bindings.
+//   - the arrows, j and k, ctrl+n and ctrl+p, and the paging keys move
+//   - enter activates
+//   - space selects
+//   - shift with a move marks a range
+//   - ctrl+a marks all, and esc clears the marks
+//
+// The bindings are on the table's node, so [bloom.Root.Update] routes keys
+// to the table while it has focus. Give it the model's focus with
+// [Model.FocusFrom]. [Model.Update] takes text pasted into a cell or the
+// filter. A program that routes keys itself passes them to
+// [Model.HandleKey], which handles them the way [key.Run] does. [Model.Keys]
+// adds the program's own bindings.
 //
 // # Styles
 //
-// The table has a rule under its header. [Model.Look] marks the row under
-// the cursor, and [Model.Density] sets how far apart rows are. [Model.Zebra]
-// shades every other row, where shades show, [Model.Ruled] draws lines
-// between the columns, [Model.Borderless] draws no lines at all, and
-// [Model.Boxed] puts the table in a box, with its title and count on the top
-// border. [Model.Joined] joins the lines inside the box to it, where they
-// meet its border. For anything else, give [Model.Styles] or
-// [Model.StylesFunc] a [Styles], from [StylesFor] a look at a density over a
-// [style.Scope].
+// By default the table has a rule under its header and no lines between its
+// columns. These options change how it looks:
+//
+//   - [Model.Look] sets how the row under the cursor is marked.
+//   - [Model.Density] sets how far apart the rows are.
+//   - [Model.Zebra] shades every other row, on terminals that can show
+//     shades.
+//   - [Model.Ruled] draws lines between the columns.
+//   - [Model.Borderless] removes every line.
+//   - [Model.Boxed] puts the table in a box, with its title and the number
+//     of rows selected on the top border.
+//   - [Model.Joined] joins the lines inside the box to its border.
+//
+// For anything else, pass a [Styles] to [Model.Styles], or a function that
+// returns one to [Model.StylesFunc]. [StylesFor] builds a Styles from a
+// look, a density and a [style.Scope].
 //
 // # Your own look
 //
-// The table's logic comes without its look, too. [Model.Parts] gives a layout
-// of the program's own what [Model.Layout] draws from: the columns as they
-// fit, each a [Header] with where it goes and how it's sorted; the rows in
-// sight, each a [Row] with what's happening to it and a [Cell] for any
-// column; and the handlers that sort, resize, select and edit when put on
-// what's drawn. [Parts.Line] puts something in each column's place, for a
-// grid. A row can as well be a card of several lines, with [Sizes] Stacked,
-// or a line with its [Row.Detail] under it.
+// A program can also draw the table entirely its own way and keep the
+// table's behavior. [Model.Parts] gives the program's own layout what
+// [Model.Layout] draws from:
+//
+//   - the columns that fit, each a [Header] with its position and how it's
+//     sorted
+//   - the rows in sight, each a [Row] with its state and a [Cell] for any
+//     column
+//   - the handlers that sort, resize, select and edit, to put on what's
+//     drawn
+//
+// [Parts.Line] puts something in each column's place, for a grid. A row
+// doesn't have to be one line. It can be a card of several lines, with
+// Stacked set in [Sizes], or a line with its [Row.Detail] under it.
 //
 //	func (v view) Layout(ctx bloom.Context) bloom.Child {
 //		p := v.table.Parts(ctx, table.Sizes{Gutter: 2, Gap: 1, Sort: 2})
@@ -197,11 +243,11 @@
 //		return p.Box(v.frame, bloom.Column(bloom.Fixed(1, titles), bloom.Fill(p.Rows(v.card))))
 //	}
 //
-// The program draws what it likes around them from the table's state, such as
-// [Model.Matched], [Model.SelectedLen], [Model.IsLoading] and
-// [Model.Scrolled], and what there is instead of rows, when there are none.
-// Everything else, the keys, hooks and messages included, is as it is with
-// the table's own look.
+// The program draws whatever it likes around the parts from the table's
+// state, for example [Model.Matched], [Model.SelectedLen], [Model.IsLoading]
+// and [Model.Scrolled]. It also draws what shows when there are no rows.
+// Everything else, including the keys, hooks and messages, works as it does
+// with the table's own look.
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [overlay.Float]: https://pkg.go.dev/bloomfx.dev/petals/overlay#Float

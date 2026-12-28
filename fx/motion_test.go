@@ -82,8 +82,8 @@ func TestDecode(t *testing.T) {
 		t.Fatal("different seeds, same result")
 	}
 
-	// Each column shows its own content, then at most one leading glyph,
-	// as its last cell shown, then hidden cells.
+	// Each column shows its own content, then at most one leading glyph, and
+	// then only hidden cells.
 	early := textLayer(text)
 	Decode{Seed: 3}.Apply(early, 0.5)
 	var hiddenCells, heads int
@@ -108,7 +108,7 @@ func TestDecode(t *testing.T) {
 		t.Fatalf("t=0.5 hid %d cells and has %d leading glyphs", hiddenCells, heads)
 	}
 
-	// Once the whole of a cell is shown it stays as it is.
+	// A cell that shows its own content at t=0.5 still shows it at t=0.8.
 	late := textLayer(text)
 	Decode{Seed: 3}.Apply(late, 0.8)
 	for y := range early.Height() {
@@ -120,7 +120,7 @@ func TestDecode(t *testing.T) {
 		}
 	}
 
-	// Wide glyphs are not replaced, while narrow ones beside them lead.
+	// Wide glyphs are not replaced, but narrow ones beside them can lead.
 	led := false
 	for i := range 50 {
 		at := float64(i) / 50
@@ -164,7 +164,7 @@ func TestGlitch(t *testing.T) {
 	if apply(1, 0.1) == text {
 		t.Fatal("t=0.1 changed nothing")
 	}
-	// It changes in steps, not on every frame.
+	// The pattern changes in steps, not on every frame.
 	if apply(1, 0.30) != apply(1, 0.31) {
 		t.Fatal("pattern changed within a step")
 	}
@@ -176,8 +176,8 @@ func TestGlitch(t *testing.T) {
 		t.Parallel()
 		s := textLayer(text)
 		Glitch{Seed: 1}.Apply(s, 0)
-		// Even rows shifted lean red, odd ones cyan; rows left in place keep
-		// their colors.
+		// Shifted rows lean toward red if even, and toward cyan if odd. Rows
+		// left in place keep their colors.
 		var split [2]int
 		for y := range s.Height() {
 			for x := range s.Width() {
@@ -309,7 +309,8 @@ func TestShimmer(t *testing.T) {
 }
 
 // benchFrame returns a 200×60 frame of colored text, and a function that
-// returns it to how it started, since effects change cells in place.
+// restores it. Effects change cells in place, so the frame has to be restored
+// between runs.
 func benchFrame() (frame *canvas.Canvas, reset func()) {
 	var sb strings.Builder
 	for y := range 60 {
@@ -331,8 +332,8 @@ func benchFrame() (frame *canvas.Canvas, reset func()) {
 	}
 }
 
-// benchmarkLayer measures e on a 200×60 node, including putting the cells
-// back, which BenchmarkReset measures alone.
+// benchmarkLayer measures e on a 200×60 node. The time includes restoring the
+// cells, which BenchmarkReset measures alone.
 func benchmarkLayer(b *testing.B, e Effect) {
 	b.Helper()
 	cells, reset := benchFrame()

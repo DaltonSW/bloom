@@ -2,18 +2,21 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command toggles is a tour of the toggle petal's checkboxes and switches:
-// a group of checkboxes under a select-all, which goes mixed while only
-// some are checked, with a detail under one and one that can't be changed,
-// which says why; checkboxes of glyphs; and a switch of each look, whose
-// knobs slide, and one that's disabled.
+// Command toggles is a tour of the toggle petal's checkboxes and switches.
+// It shows:
 //
-// Each toggle takes the model's focus, so tab and a click move between
-// them, and Root.Update routes keys to the focused one. The line at the bottom
-// says what changed last, beside the keys that work now, from the help
-// petal.
+//   - a group of checkboxes under a select-all, which is mixed while only
+//     some of them are checked. One has a detail under it. Another can't be
+//     changed, and says why.
+//   - checkboxes drawn as glyphs
+//   - a switch in each look, with knobs that slide, and one that is disabled
 //
-// Keys: tab and shift+tab move the focus, space flips the toggle with it,
+// Every toggle shares the model's focus, so tab and a click move between
+// them, and Root.Update routes keys to the focused one. The line at the
+// bottom shows what changed last and the keys that work now, listed by the
+// help petal.
+//
+// Keys: tab and shift+tab move the focus, space flips the focused toggle,
 // and ctrl+c quits. A click on a toggle, or on its label, flips it.
 package main
 
@@ -96,8 +99,8 @@ func newModel() *model {
 	return m
 }
 
-// toggle returns a toggle labeled label, which takes the model's focus and
-// says what changed, as name.
+// toggle returns a toggle labeled label that shares the model's focus. When
+// it changes, the status line shows name and its new state.
 func (m *model) toggle(name, label string) *control.Toggle {
 	return control.NewCheckbox(label).FocusFrom(&m.focus).
 		OnChange(func(msg control.ToggleMsg) tea.Cmd {
@@ -110,8 +113,8 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	// Every message goes to the toggles too, for the frames of a switch's knob as it
-	// slides.
+	// Pass every message to the toggles too, which need the frames of a
+	// switch's sliding knob.
 	if gcmd, used := m.notify.Update(msg); used {
 		cmd = tea.Batch(cmd, gcmd)
 	}

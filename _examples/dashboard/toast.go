@@ -15,7 +15,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// toastEffects are what the toast shows for keys 1-6.
+// toastEffects holds the effects the toast can show, in the order of keys
+// 1-6.
 var toastEffects = []struct {
 	name string
 	fx   []fx.Effect
@@ -28,8 +29,8 @@ var toastEffects = []struct {
 	{"scramble", []fx.Effect{fx.Scramble{Seed: 3}, fx.Fade{}}},
 }
 
-// toastKeys are the toast's bindings: one for each of toastEffects, on 1-6,
-// as a binding runs one action.
+// toastKeys are the toast's bindings. A binding runs one action, so there is
+// one for each of toastEffects, on 1-6.
 type toastKeys struct {
 	Effects []key.Binding
 }
@@ -44,12 +45,12 @@ func defaultToastKeys() toastKeys {
 
 var _ = key.Register(defaultToastKeys())
 
-// toast is a note in the corner, shown with one of toastEffects.
+// toast is a note in the corner, which appears with one of toastEffects.
 type toast struct {
 	st     styles
 	keys   toastKeys
 	shown  anim.Presence
-	effect int // the toast's effect
+	effect int // index into toastEffects
 }
 
 // show shows the toast with effect i of toastEffects for a moment.
@@ -58,9 +59,9 @@ func (t *toast) show(i int) tea.Cmd {
 	return t.shown.ShowFor(1500 * time.Millisecond)
 }
 
-// handlers show the toast with each effect. The toast's layer isn't drawn
-// while it's hidden, and takes no keys then, so the model puts them on its
-// outermost node.
+// handlers returns bindings that show the toast with each effect. The model
+// puts them on its outermost node. They can't go on the toast's layer, which
+// isn't drawn while the toast is hidden, and takes no keys then.
 func (t *toast) handlers() []key.Handler {
 	out := make([]key.Handler, len(t.keys.Effects))
 	for i, b := range t.keys.Effects {
@@ -69,7 +70,7 @@ func (t *toast) handlers() []key.Handler {
 	return out
 }
 
-// Layer is the toast, in the bottom right corner.
+// Layer returns the toast's layer, in the bottom right corner.
 func (t *toast) Layer() bloom.LayerNode {
 	e := toastEffects[t.effect]
 	text := bloom.Text("✓ " + e.name + "\nan effect on a layer's cells")

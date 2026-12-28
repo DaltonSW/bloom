@@ -12,8 +12,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// renderLimit is how many renderings a figure keeps, besides room for every
-// glyph's layers in one paint.
+// renderLimit is how many renderings a figure keeps, in addition to enough
+// for every glyph's layers in one paint.
 const renderLimit = 64
 
 type renderKey struct {
@@ -22,8 +22,9 @@ type renderKey struct {
 	rest  bool
 }
 
-// Render returns the figure with ANSI styles from p, for Lip Gloss or any
-// other program that prints strings. A nil p is the same as [Figure.String].
+// Render returns the figure as a string with ANSI styles from p. Use it with
+// Lip Gloss, or in any other program that prints strings. A nil p gives the
+// same result as [Figure.String].
 func (f *Figure) Render(p Paint) string {
 	if p == nil {
 		return f.cached(renderKey{glyph: -1}, f.String)
@@ -41,7 +42,7 @@ func (f *Figure) Render(p Paint) string {
 	})
 }
 
-// draw sets cell x, y of c to fc, styled by p.
+// draw sets the cell of c at x, y to fc, styled by p.
 func (f *Figure) draw(c *canvas.Canvas, x, y int, fc Cell, p Paint) {
 	uc := uv.Cell{Content: fc.Content, Width: max(ansi.StringWidth(fc.Content), 1)}
 	if p != nil {
@@ -74,13 +75,16 @@ func (f *Figure) cached(k renderKey, fn func() string) string {
 	return s
 }
 
-// layer returns what glyph i draws on its own, and where: its own
-// sub-characters, the blanks inside it, and, when rest is true, the cells
-// where it is drawn on top of glyphs it met, as the figure shows them. Drawn
-// over one another in [Figure.order], the layers of a figure at rest make
-// the figure itself. That holds for fonts whose glyphs' rows are all as
-// wide, as every bundled font's are: rows of different widths, which figlet
-// joins as C strings, can be split or cut in ways the layers do not follow.
+// layer returns what glyph i draws on its own, and the position of its top
+// left corner in the figure. It holds the glyph's own sub-characters and the
+// blanks inside the glyph. When rest is true, it also holds the merged cells
+// where the glyph is drawn on top, as the figure shows them.
+//
+// Drawing every layer of a figure at rest, in the order of [Figure.order],
+// gives exactly the figure. That holds only for fonts where all rows of a
+// glyph have the same width, which is the case for every bundled font.
+// figlet joins rows as C strings, so rows of different widths can be split
+// or cut in ways that the layers do not follow.
 func (f *Figure) layer(i int, p Paint, rest bool) (string, image.Point) {
 	r := f.glyphs[i].Rect
 	if r.Empty() {
@@ -117,8 +121,8 @@ func (f *Figure) layer(i int, p Paint, rest bool) (string, image.Point) {
 	return s, r.Min
 }
 
-// order returns the glyphs in the order their layers are drawn, the one on
-// top last.
+// order returns the glyphs in the order their layers are drawn, with the
+// topmost glyph last.
 func (f *Figure) order() []int {
 	out := make([]int, len(f.glyphs))
 	for i := range out {
@@ -130,7 +134,7 @@ func (f *Figure) order() []int {
 	return out
 }
 
-// over returns the glyph drawn on top whose bounds hold x, y, or -1.
+// over returns the topmost glyph whose bounds contain x, y, or -1.
 func (f *Figure) over(x, y int) int {
 	top := -1
 	for _, i := range f.order() {

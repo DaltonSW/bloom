@@ -17,7 +17,7 @@ import (
 )
 
 // harness draws tabs with a root that has the model's focus, as a program
-// does, keys routed with Root.Key, and the rest given to the root.
+// does. It gives keys to Root.Key, and other messages to Root.Update.
 type harness struct {
 	t      *testing.T
 	r      *bloom.Root
@@ -48,8 +48,8 @@ func newHarness(t *testing.T, tabs *Tabs[string], look TabsLook) *harness {
 
 func (h *harness) draw() { h.out = screen(h.r.Render(h.w, h.h, h.tabs)) }
 
-// send gives msgs to the root, routing keys with Root.Key, and reports
-// whether the last was used.
+// send gives msgs to the root, with key presses going to Root.Key. It
+// reports whether the last key press was used.
 func (h *harness) send(msgs ...tea.Msg) bool {
 	used := false
 	for _, msg := range msgs {
@@ -90,13 +90,13 @@ func TestTabsKeysAnywhere(t *testing.T) {
 		t.Fatalf("starts on %q, want the first", v)
 	}
 
-	// ] and [ go round, passing over what's disabled.
+	// ] and [ wrap around, and skip disabled tabs.
 	h.send(letter(']'), letter(']'), letter(']'), letter(']'))
 	h.want("deploys", "logs", "settings", "services")
 	h.send(letter('['))
 	h.want("deploys", "logs", "settings", "services", "settings")
 
-	// A digit goes to its tab, and to none past the last.
+	// A digit switches to its tab. One past the last tab does nothing.
 	h.send(letter('2'))
 	h.want("deploys", "logs", "settings", "services", "settings", "deploys")
 	if h.send(letter('9')) {
@@ -106,7 +106,7 @@ func TestTabsKeysAnywhere(t *testing.T) {
 		t.Fatal("5 was used, for a tab that's disabled")
 	}
 
-	// ctrl+w asks to close the active tab, while it's closable.
+	// ctrl+w asks to close the active tab, but only if it's closable.
 	if h.send(ctrlW) {
 		t.Fatal("ctrl+w was used on a tab that isn't closable")
 	}
@@ -129,7 +129,7 @@ func TestTabsKeysFocused(t *testing.T) {
 	h.tabs.Focus()
 	h.send(arrowRight, arrowRight, arrowRight)
 	h.want("deploys", "logs", "settings")
-	// At the last tab that can be switched to, the key goes on.
+	// At the last tab that can be switched to, the key is passed on.
 	if h.send(arrowRight) {
 		t.Fatal("right at the last tab was used")
 	}
@@ -152,7 +152,7 @@ func TestTabsKeysFocused(t *testing.T) {
 func TestTabsUpdate(t *testing.T) {
 	t.Parallel()
 
-	// A program that routes keys itself passes them to Update.
+	// A program that routes keys itself passes them to HandleKey.
 	tabs := NewTabs(sample()...)
 	var got []string
 	tabs.OnChange(func(m TabMsg[string]) tea.Cmd { got = append(got, m.Value); return nil })
@@ -177,7 +177,7 @@ func TestTabsUpdate(t *testing.T) {
 func TestTabsMsgs(t *testing.T) {
 	t.Parallel()
 
-	// Without OnChange and OnClose, the tabs send what happened.
+	// Without OnChange and OnClose, the tabs send a message instead.
 	tabs := NewTabs(sample()...)
 	msg := tabs.Next()()
 	if m, ok := msg.(TabMsg[string]); !ok || m.Value != "deploys" || m.Index != 1 || m.ID != tabs.ID() {
@@ -198,8 +198,8 @@ func TestTabsMouse(t *testing.T) {
 	h := newHarness(t, NewTabs(sample()...), Underline)
 	x, y := h.at("Logs")
 	h.send(click(x, y)...)
-	// The pointer is over Logs, whose close mark shows in place of its
-	// mark of changes: Settings' is the one after its label.
+	// The pointer is over Logs, so its close mark shows in place of its
+	// modified mark. The close mark of Settings is right after its label.
 	x, y = h.at("Settings")
 	h.send(click(x+len("Settings "), y)...)
 	x, y = h.at("Deploys")
@@ -210,11 +210,11 @@ func TestTabsMouse(t *testing.T) {
 	// A click on the rule under a tab switches to it too.
 	x, _ = h.at("Services")
 	h.send(click(x, 1)...)
-	// The wheel switches to the tab before or after, stopping at the ends.
+	// The wheel switches to the tab before or after, and stops at the ends.
 	h.send(wheel(x, 0, true), wheel(x, 0, true), wheel(x, 0, false))
 	h.want("logs", "close settings", "close logs", "services", "deploys", "logs", "deploys")
 
-	// A click on a tab that's disabled switches to none.
+	// A click on a disabled tab doesn't switch.
 	h.send(click(h.at("Admin"))...)
 	h.want("logs", "close settings", "close logs", "services", "deploys", "logs", "deploys")
 }
@@ -222,8 +222,8 @@ func TestTabsMouse(t *testing.T) {
 func TestTabsCloseHover(t *testing.T) {
 	t.Parallel()
 
-	// A tab with changes shows its mark, and the close mark over it under
-	// the pointer.
+	// A tab with changes shows its modified mark, and shows the close mark
+	// instead under the pointer.
 	h := newHarness(t, NewTabs(sample()...), Pill)
 	if !strings.Contains(h.out, "Logs ●") {
 		t.Fatalf("no mark of changes:\n%s", h.out)
@@ -245,17 +245,19 @@ func TestTabsOverflow(t *testing.T) {
 	if !strings.Contains(h.out, "›") || strings.Contains(h.out, "‹") || strings.Contains(h.out, "Settings") {
 		t.Fatalf("want the first tabs and a marker after them:\n%s", h.out)
 	}
-	// The active tab always shows, with a marker on each side with more.
+	// The active tab always shows, with a marker on each side that has more.
 	tabs.Select(3)
 	h.draw()
 	if !strings.Contains(h.out, "Settings") || !strings.Contains(h.out, "‹") {
 		t.Fatalf("want the active tab, and a marker before it:\n%s", h.out)
 	}
-	// A marker switches to the nearest tab it hides: Logs shows.
+	// A click on a marker switches to the nearest tab it hides, which is
+	// Deploys because Logs shows.
 	h.send(click(h.at("‹"))...)
 	h.want("deploys")
 
-	// Laid out down, as many as fit in the height, with how many more.
+	// Tabs laid out down show as many as fit in the height, and say how many
+	// more there are.
 	v := newHarness(t, NewTabs(sample()...).Select(2), Vertical)
 	v.h = 3
 	v.draw()
@@ -277,12 +279,12 @@ func TestTabsRemove(t *testing.T) {
 	if value(tabs) != "logs" || tabs.Index() != 1 {
 		t.Fatalf("removing a tab before the active one made %q active", value(tabs))
 	}
-	// The active one removed, the one after it is active...
+	// When the active tab is removed, the one after it becomes active.
 	tabs.Remove(1)
 	if value(tabs) != "settings" {
 		t.Fatalf("got %q, want the one after", value(tabs))
 	}
-	// ...or the one before, past what's disabled, at the end.
+	// At the end, the one before becomes active, skipping disabled tabs.
 	tabs.Remove(1)
 	if value(tabs) != "deploys" {
 		t.Fatalf("got %q, want the one before", value(tabs))
@@ -300,9 +302,10 @@ func TestTabsRemove(t *testing.T) {
 	}
 }
 
-// A compact pill pads only the active tab, a cell either side, still a
-// cell from the tabs beside it: the tabs after it move over to make room,
-// those before it stay, and the row is as wide whichever tab is active.
+// TestTabsCompactPill checks that a compact pill pads only the active tab,
+// by a cell on either side, and keeps it a cell away from its neighbors. The
+// tabs after the active one move over to make room, and those before it
+// stay. The row is equally wide whichever tab is active.
 func TestTabsCompactPill(t *testing.T) {
 	t.Parallel()
 
@@ -316,7 +319,7 @@ func TestTabsCompactPill(t *testing.T) {
 		}
 		return xs
 	}
-	rest := []int{0, 9, 19, 26, 37} // each a cell after the last, at rest
+	rest := []int{0, 9, 19, 26, 37} // without padding, each label is a cell after the last
 	width := bloom.Measure(60, 1, tabs).W
 	for i := range 4 {
 		tabs.Select(i)
@@ -343,7 +346,7 @@ func TestTabsCompactPill(t *testing.T) {
 func TestTabsPassAtEnds(t *testing.T) {
 	t.Parallel()
 
-	// The wheel past the last tab is left to the nodes around the tabs.
+	// Past the last tab, the wheel is left to the nodes around the tabs.
 	tabs := NewTabs(sample()...).Select(3)
 	if cmd := tabs.wheel(0, 1); !isPass(cmd) {
 		t.Fatal("the wheel past the last tab wasn't passed on")
@@ -355,7 +358,7 @@ func isPass(cmd tea.Cmd) bool { return cmd != nil && cmd() == on.Pass() }
 func TestTabsFocusedOnly(t *testing.T) {
 	t.Parallel()
 
-	// Only the keys for while the tabs have focus work.
+	// Only the keys that need the tabs to have focus work.
 	h := newHarness(t, NewTabs(sample()...), Underline)
 	h.tabs.KeyMap(DefaultTabsKeyMap().FocusedOnly())
 	h.draw()

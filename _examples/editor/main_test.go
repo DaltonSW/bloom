@@ -20,7 +20,7 @@ import (
 
 func TestEditor(t *testing.T) {
 	t.Parallel()
-	// The system clipboard of whoever runs the tour is left alone.
+	// Leave alone the system clipboard of whoever runs the test.
 	clip.Native = false
 
 	m, err := newModel("", 1_000_000)
@@ -36,20 +36,20 @@ func TestEditor(t *testing.T) {
 		}
 	}
 
-	// A click puts the caret before the character under it, and typing goes
-	// in there.
+	// A click puts the caret before the character under the pointer, and
+	// typing inserts text there.
 	h.Locate(reel.Contains("Try it:")).Offset(len("Try it"), 0).LeftClick().Wait("Ln 6, Col 7").Sleep(demo.Hold(400 * time.Millisecond))
 	h.Type(", it is quick", slow).Wait("Try it, it is quick:").Sleep(demo.Hold(500 * time.Millisecond))
 
-	// Shift and ctrl with the arrows select by words, and the selection is
-	// cut, the band sweeping across it.
+	// Shift and ctrl with the arrows select by words. Cutting the selection
+	// sweeps the band across it.
 	steps("ctrl+shift+left", 3)
 	h.Wait("(11 selected)").Sleep(demo.Hold(600 * time.Millisecond))
 	h.Key("ctrl+x").Wait(`cut "it is quick"`).Wait("Try it, :").Sleep(demo.Hold(500 * time.Millisecond))
 	steps("backspace", 2)
 	h.WaitNot("Try it, :").Sleep(demo.Hold(400 * time.Millisecond))
 
-	// Pasted at the end of the first line.
+	// Paste at the end of the first line.
 	h.Key("ctrl+home").Key("end").Wait("Ln 1, Col 59")
 	h.Type(" and ", slow).Key("ctrl+v").Wait("bloom.Buffer and it is quick").Sleep(demo.Hold(700 * time.Millisecond))
 
@@ -57,31 +57,32 @@ func TestEditor(t *testing.T) {
 	h.Locate(reel.Contains("snapshots.")).Offset(3, 0).LeftClick(reel.Repeat(2)).Wait(`selected "snapshots"`).Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("ctrl+c").Wait(`copied "snapshots"`).Sleep(demo.Hold(700 * time.Millisecond))
 
-	// A drag across the rows a line wraps to, and shift+click to carry the
-	// selection on.
+	// Drag across the rows that a line wraps to, then extend the selection
+	// with shift+click.
 	at := h.Locate(reel.Contains("this paragraph is one line"))
 	at.LeftDrag(at.Offset(30, 1), slow).Wait(`selected "this paragraph is one line`).Sleep(demo.Hold(600 * time.Millisecond))
 	shiftClick(h, at.X+12, at.Y+2)
 	h.Wait("(152 selected)").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Key("esc").WaitNot("selected)").Sleep(demo.Hold(300 * time.Millisecond))
 
-	// Undo goes back a step at a time, the selection with the text, and redo
-	// comes forward again.
+	// Undo goes back a step at a time, and restores the selection with the
+	// text. Redo goes forward again.
 	steps("ctrl+z", 4)
 	h.Wait("Try it, it is quick:").Wait("(11 selected)").Sleep(demo.Hold(700 * time.Millisecond))
 	steps("ctrl+y", 4)
 	h.Wait("bloom.Buffer and it is quick").WaitNot("Try it, :").Sleep(demo.Hold(700 * time.Millisecond))
 
-	// Without wrapping, the end of a long line scrolls the text sideways to
-	// keep the caret in sight; with it, the caret moves down the rows.
+	// Without wrapping, going to the end of a long line scrolls the text
+	// sideways to keep the caret in sight. With wrapping, the caret moves
+	// down the rows.
 	h.Key("alt+z").Wait("not wrapping").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Locate(reel.Contains("Lines wrap at words")).LeftClick().Key("end").Wait("shows the rows.").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Key("alt+z").Wait("wrapping at words").Sleep(demo.Hold(400 * time.Millisecond))
 	steps("up", 2)
 	h.Sleep(demo.Hold(400 * time.Millisecond))
-	// End goes to the very end of a row the line wraps after, past the
-	// space it wraps at, and the caret stays on that row, in the column kept
-	// for it; home goes back to the start of the same row.
+	// End goes to the very end of a row that the line wraps after, past the
+	// space it wraps at. The caret stays on that row, in the column kept free
+	// for it. Home goes back to the start of the same row.
 	h.Key("end").Wait("Ln 14, Col 175").Sleep(demo.Hold(700 * time.Millisecond))
 	row := h.Locate(reel.Contains("Lines wrap at words")).Y + 1
 	if c := h.CursorPosition(); c.Y != row || c.X != 98 {
@@ -92,7 +93,8 @@ func TestEditor(t *testing.T) {
 		t.Errorf("home put the cursor at %v, want at the start of row %d", c, row)
 	}
 
-	// To the end of a million lines, and typing there, at once.
+	// Going to the end of a million lines, and typing there, are both
+	// immediate.
 	start := time.Now()
 	h.Key("ctrl+end").Wait("Ln 1,000,000")
 	t.Logf("ctrl+end to line a million drawn in %s", time.Since(start))
@@ -105,12 +107,12 @@ func TestEditor(t *testing.T) {
 	steps("ctrl+left", 3)
 	h.Sleep(demo.Hold(300 * time.Millisecond))
 
-	// The wheel scrolls it, and ctrl+home goes back to the top.
+	// The wheel scrolls the text, and ctrl+home goes back to the top.
 	h.Locate(reel.Contains("typed at line")).Wheel(vt.MouseWheelUp, reel.Repeat(3), reel.Delay(demo.Hold(150*time.Millisecond)))
 	h.Key("ctrl+home").Wait("Ln 1, Col 1").Sleep(demo.Hold(800 * time.Millisecond))
 
-	// A page down and back up keeps the caret on its row of the screen, as
-	// the text scrolls under it.
+	// A page down and back up keeps the caret on the same row of the screen,
+	// while the text scrolls under it.
 	steps("down", 3)
 	h.Wait("Ln 4, Col 1")
 	row = h.CursorPosition().Y
@@ -142,9 +144,9 @@ func TestEditor(t *testing.T) {
 	}
 }
 
-// shiftClick clicks the left button at x, y with shift held, which the
-// harness's mouse cannot send through the terminal, so it goes to the
-// program as the terminal would report it.
+// shiftClick clicks the left button at x, y with shift held. The harness
+// can't send shift with a mouse event through the terminal, so shiftClick
+// sends the program the messages that a terminal's reports would become.
 func shiftClick(h *steep.Harness, x, y int) {
 	h.SendProgram(tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModShift}).Sleep(80 * time.Millisecond)
 	h.SendProgram(tea.MouseReleaseMsg{X: x, Y: y, Button: tea.MouseLeft, Mod: tea.ModShift}).Sleep(150 * time.Millisecond)

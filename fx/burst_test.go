@@ -14,7 +14,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// particles counts the cells of s that show a burst glyph, in a surface that
+// particles counts the cells of s that show a burst glyph. s must have
 // started out blank.
 func particles(s *canvas.Surface) int {
 	n := 0
@@ -96,8 +96,8 @@ func TestBurst(t *testing.T) {
 
 	t.Run("fades", func(t *testing.T) {
 		t.Parallel()
-		// One particle, drawn nearer the black background near its end
-		// than early on.
+		// A single particle is nearer the black background near the end of
+		// the burst than early on.
 		origin := at
 		lum := func(at float64) uint32 {
 			t.Helper()

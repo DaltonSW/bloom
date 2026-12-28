@@ -12,8 +12,9 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// TestChecklistLooks draws the catalog's two checklists, one running and
-// one stopped by a failure, in each look, at each depth, at two widths.
+// TestChecklistLooks draws the catalog's two checklists, one running and one
+// stopped by a failure. It draws them in each look, at each color depth, at
+// two widths.
 func TestChecklistLooks(t *testing.T) {
 	t.Parallel()
 
@@ -32,8 +33,8 @@ func TestChecklistLooks(t *testing.T) {
 	}
 }
 
-// TestChecklistCursor draws a focused checklist, its cursor on the failed
-// step.
+// TestChecklistCursor draws a focused checklist with its cursor on the
+// failed step.
 func TestChecklistCursor(t *testing.T) {
 	t.Parallel()
 
@@ -48,9 +49,9 @@ func TestChecklistCursor(t *testing.T) {
 	}
 }
 
-// TestChecklistScrolled draws an expanded step's output, more of it than
-// shows, with its scrollbar, scrolled up from its end, beside the tree's
-// lines.
+// TestChecklistScrolled draws an expanded step whose output is taller than
+// its viewport, scrolled up from the end. It shows the scrollbar, and the
+// lines of the tree beside the output.
 func TestChecklistScrolled(t *testing.T) {
 	t.Parallel()
 

@@ -12,15 +12,16 @@ import (
 	"github.com/alecthomas/chroma/v2/lexers"
 )
 
-// tok is a token on a line of source: the bytes it covers, and its type.
+// tok is a token on a line of source: the range of bytes it covers, and its
+// type.
 type tok struct {
 	start int
 	end   int
 	typ   chroma.TokenType
 }
 
-// highlight splits Go source into chroma's tokens for each of its lines. The
-// source need not be a whole file: the lexer only needs tokens.
+// highlight splits Go source into chroma's tokens, grouped by line. The
+// source can be part of a file, because the lexer doesn't parse it.
 func highlight(lines []string) [][]tok {
 	out := make([][]tok, len(lines))
 	it, err := lexers.Go.Tokenise(nil, strings.Join(lines, "\n"))
@@ -43,7 +44,8 @@ func highlight(lines []string) [][]tok {
 	return out
 }
 
-// token returns the style of a type of token, from st.codeStyle.
+// token returns the style of a type of token, made from st.codeStyle and
+// cached in st.code.
 func (st *styles) token(typ chroma.TokenType) lipgloss.Style {
 	if s, ok := st.code[typ]; ok {
 		return s
@@ -58,8 +60,9 @@ func (st *styles) token(typ chroma.TokenType) lipgloss.Style {
 	return s
 }
 
-// paint renders line with its tokens in st's colors. Tokens that start at a
-// byte in mark are drawn marked, as a call site of the selected callee.
+// paint renders line with its tokens in st's colors. It calls mark with the
+// byte each token starts at, and draws the token as a call site of the
+// selected callee if mark returns true. A nil mark marks nothing.
 func (st *styles) paint(line string, toks []tok, mark func(col int) bool) string {
 	var b strings.Builder
 	plain := st.token(chroma.Text)

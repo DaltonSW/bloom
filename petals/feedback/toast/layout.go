@@ -22,10 +22,10 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// Attach returns page with the toasts over it, and the stack's keys, which
-// work wherever the focus is in page: [KeyMap] Focus, and the keys of the
-// toasts' actions. Wrap the app's whole layout, its own layers too, so the
-// toasts go over them:
+// Attach returns page with the toasts over it. It also adds the stack's keys
+// that work wherever the focus is in page: [KeyMap] Focus and the keys of
+// the toasts' actions. Wrap the app's whole layout, including its own
+// layers, so that the toasts are drawn over them:
 //
 //	return m.toasts.Attach(bloom.Overlay(page, dialogs...))
 func (s *Stack) Attach(page bloom.Child) bloom.Child {
@@ -38,10 +38,13 @@ func (s *Stack) Attach(page bloom.Child) bloom.Child {
 	})
 }
 
-// Handlers returns the stack's keys that work wherever the focus is, for a
-// node of the app's, where [Stack.Attach] doesn't fit: the app's outermost.
-// They're [KeyMap] Focus, while a toast shows, and the keys of the actions
-// of the toasts shown, the newest's first, where two take the same key.
+// Handlers returns the stack's keys that work wherever the focus is. Use
+// it where [Stack.Attach] doesn't fit, and add the keys to the app's
+// outermost node.
+//
+// They're [KeyMap] Focus, while a toast shows, and the keys of the shown
+// toasts' actions. The newest toast's come first, so its action runs if two
+// have the same key.
 func (s *Stack) Handlers() []key.Handler {
 	km := s.km()
 	hs := []key.Handler{
@@ -60,9 +63,9 @@ func (s *Stack) Handlers() []key.Handler {
 	return hs
 }
 
-// Layer returns the stack's layer, for an app that places it itself, where
-// [Stack.Attach] doesn't fit, while it has toasts, with its keys from
-// [Stack.Handlers]:
+// Layer returns the stack's layer, for an app that places it itself because
+// [Stack.Attach] doesn't fit. Add it while the stack has toasts, along with
+// the keys from [Stack.Handlers]:
 //
 //	var layers []bloom.LayerNode
 //	if m.toasts.Visible() {
@@ -76,7 +79,7 @@ func (s *Stack) Layer() bloom.LayerNode {
 		ID(s.id).
 		Anchor(s.x, s.y).
 		Margin(s.margin).
-		// The page shows between the toasts, and beside a short pill.
+		// Let the page show between the toasts, and beside a short pill.
 		Transparent().
 		On(on.ClickOutside(s.Leave))
 	if w := s.width(&st); w > 0 {
@@ -85,11 +88,13 @@ func (s *Stack) Layer() bloom.LayerNode {
 	return l
 }
 
-// Visible reports whether any toast is on screen, on its way in or out.
+// Visible reports whether any toast is on screen, including one on its way
+// in or out.
 func (s *Stack) Visible() bool { return len(s.items) > 0 }
 
-// width is the stack's width: as wide as its widest toast's text, within
-// the styles' bounds, or 0 for each toast at its own width, for pills.
+// width returns the width of the stack: that of its widest toast, within the
+// limits of the styles. For pills it returns 0, which gives each toast its
+// own width.
 func (s *Stack) width(st *Styles) int {
 	if st.Variant == Pill {
 		return 0
@@ -105,8 +110,10 @@ func (s *Stack) width(st *Styles) int {
 	return w
 }
 
-// natural is how wide it would be, on one line: its glyph, its title and
-// count, its close and its box, or its detail or its buttons, if wider.
+// natural returns the width that the toast it needs to show each of its
+// lines without wrapping, including its box. That's the widest of its first
+// line, its detail and its buttons. The first line is the glyph, the title,
+// the count and the ×.
 func (s *Stack) natural(it *item, st *Styles) int {
 	lk := st.look(it.t.tone)
 	frame := lk.Box.GetHorizontalFrameSize()
@@ -123,7 +130,8 @@ func (s *Stack) natural(it *item, st *Styles) int {
 	return w + frame
 }
 
-// closeWidth is the room the close glyph takes, with the space before it.
+// closeWidth returns the width of the close glyph and the space before it,
+// or 0 without a glyph.
 func closeWidth(st *Styles) int {
 	if st.Close == "" {
 		return 0
@@ -131,7 +139,8 @@ func closeWidth(st *Styles) int {
 	return ansi.StringWidth(st.Close) + 1
 }
 
-// count is how many times a toast was shown, such as " ×3", or "" for once.
+// count returns how many times a toast was shown, such as " ×3", or ""
+// for once.
 func count(n int) string {
 	if n <= 1 {
 		return ""
@@ -139,8 +148,8 @@ func count(n int) string {
 	return " ×" + strconv.Itoa(n)
 }
 
-// glyph is the glyph of it, or its spinner, as a string, for one that
-// isn't spinning.
+// glyph returns the glyph of the toast it: its own, or else that of its
+// look. A toast with a spinner shows the spinner instead.
 func glyph(it *item, lk *Look) string {
 	if it.t.glyph != "" {
 		return it.t.glyph
@@ -148,8 +157,9 @@ func glyph(it *item, lk *Look) string {
 	return lk.Glyph
 }
 
-// indent is how far the lines after the first go in, to line up with the
-// title: the glyph's width, and a space.
+// indent returns how far to indent the lines under the first, so they line
+// up with the title. That's the width of the glyph or spinner and a space,
+// or 0 without a glyph.
 func (s *Stack) indent(it *item, st *Styles, lk *Look) int {
 	if it.spin != nil {
 		return max(st.Spinner.Spin.Width(), ansi.StringWidth(st.Spinner.Still)) + 1
@@ -161,8 +171,9 @@ func (s *Stack) indent(it *item, st *Styles, lk *Look) int {
 	return ansi.StringWidth(g) + 1
 }
 
-// enterFrom is the side toasts come in from: the side the stack sits on,
-// or the top or bottom of a stack in the middle.
+// enterFrom returns the direction toasts come in from. That's the left or
+// right side the stack sits on. For a stack centered horizontally, it's the
+// top if the stack is at the top, or else the bottom.
 func (s *Stack) enterFrom() bloom.Direction {
 	switch {
 	case s.x == bloom.End:
@@ -175,9 +186,9 @@ func (s *Stack) enterFrom() bloom.Direction {
 	return bloom.Bottom
 }
 
-// layout lays out the toasts in a column, the newest nearest the edge the
-// stack sits on, each coming and going with its presence, the rest gliding
-// out of its way, or into its place.
+// layout lays out the toasts in a column, with the newest nearest the edge
+// the stack sits on. Each toast comes and goes with its presence. The others
+// glide out of its way or into its place.
 func (s *Stack) layout(st *Styles) bloom.Child {
 	items := s.items
 	if s.y == bloom.Start {
@@ -193,7 +204,8 @@ func (s *Stack) layout(st *Styles) bloom.Child {
 	for i, it := range items {
 		card := s.card(it, st, now)
 		if i > 0 && st.Gap > 0 {
-			// The gap above it comes and goes with it.
+			// Put the gap above the toast in its slot, so the gap comes and
+			// goes with it.
 			card = bloom.Column(bloom.Fixed(st.Gap, nil), card)
 		}
 		eff := effects
@@ -224,7 +236,7 @@ func (s *Stack) layout(st *Styles) bloom.Child {
 	return bloom.Column(stack)
 }
 
-// card lays out one toast, as st's variant draws it.
+// card lays out one toast in the variant of st.
 func (s *Stack) card(it *item, st *Styles, now time.Time) bloom.Child {
 	lk := st.look(it.t.tone)
 	focused := s.entered && s.focus != nil && s.focus.Is(s.cardID(it))
@@ -234,7 +246,7 @@ func (s *Stack) card(it *item, st *Styles, now time.Time) bloom.Child {
 	}
 	left := 1.0
 	if it.total > 0 {
-		// To a thousandth, rounded up, so a toast just shown is full.
+		// Round up to a thousandth, so a toast that was just shown is full.
 		left = math.Ceil(float64(it.remaining(now))/float64(it.total)*1000) / 1000
 		left = min(max(left, 0), 1)
 	}
@@ -250,8 +262,8 @@ func (s *Stack) card(it *item, st *Styles, now time.Time) bloom.Child {
 		return nil
 	}))
 	if s.entered {
-		// Only while the focus is in the stack, so the toasts never join
-		// the app's own order of focus.
+		// Make it focusable only while the focus is in the stack, so that
+		// toasts never join the app's own focus order.
 		node = node.Focusable()
 	}
 	var out bloom.Child = node
@@ -263,9 +275,10 @@ func (s *Stack) card(it *item, st *Styles, now time.Time) bloom.Child {
 	return out
 }
 
-// head is a toast's first line: its glyph, or spinner, its title, and its
-// count, which keeps its room as the title gives way. In a [Pill], the
-// title keeps some room of its own too, as the detail gives way first.
+// head returns the parts of a toast's first line: its glyph or spinner, its
+// title, and its count. When there isn't enough room, the title is cut and
+// the count keeps its width. In a [Pill], the title also keeps up to
+// pillTitle cells, because the detail is cut first.
 func (s *Stack) head(it *item, lk *Look, pill bool) []bloom.Child {
 	parts := make([]bloom.Child, 0, 4)
 	switch g := glyph(it, lk); {
@@ -288,11 +301,13 @@ func (s *Stack) head(it *item, lk *Look, pill bool) []bloom.Child {
 	return parts
 }
 
-// pillTitle is the most of a [Pill]'s title kept as its detail gives way.
+// pillTitle is the most cells of a [Pill]'s title that are kept while its
+// detail is cut.
 const pillTitle = 16
 
-// closer is the toast's ×, which dismisses it, shown while it's under the
-// pointer or has the focus, its room kept the while.
+// closer returns the × that dismisses the toast, or nil if the styles have
+// none. It shows while the toast is under the pointer or has the focus.
+// Otherwise its space is left blank.
 func (s *Stack) closer(it *item, st *Styles, lk *Look, focused bool) bloom.Child {
 	if st.Close == "" {
 		return nil
@@ -306,9 +321,8 @@ func (s *Stack) closer(it *item, st *Styles, lk *Look, focused bool) bloom.Child
 	return bloom.Fixed(w+1, bloom.Row(bloom.Fixed(1, nil), bloom.Fixed(w, x)))
 }
 
-// lines lays out a [Card] or [Bar] toast: its head, its detail, its
-// buttons and its countdown, the lines after the head in line with its
-// title.
+// lines lays out a [Card] or [Bar] toast: its first line, detail, buttons
+// and countdown. Everything under the first line is lined up with the title.
 func (s *Stack) lines(it *item, st *Styles, lk *Look, focused bool, left float64) bloom.Child {
 	head := s.head(it, lk, false)
 	if c := s.closer(it, st, lk, focused); c != nil {
@@ -337,12 +351,13 @@ func (s *Stack) lines(it *item, st *Styles, lk *Look, focused bool, left float64
 	return bloom.Column(rows...)
 }
 
-// pill lays out a [Pill] toast, on one line: its head, its detail, its
-// buttons and its close.
+// pill lays out a [Pill] toast on one line: its glyph, title and count, then
+// its detail, its buttons and its ×.
 func (s *Stack) pill(it *item, st *Styles, lk *Look, focused bool) bloom.Child {
 	parts := s.head(it, lk, true)
 	if it.t.detail != "" {
-		// It gives way first, and goes where too little of it would show.
+		// The detail is cut before anything else, and dropped once less than
+		// 8 cells of it would show.
 		d := " · " + it.t.detail
 		parts = append(parts, bloom.Auto(bloom.Text(lk.Detail.Render(d)).Truncate()).
 			Min(min(ansi.StringWidth(d), 8)).Collapsible(1))
@@ -357,16 +372,17 @@ func (s *Stack) pill(it *item, st *Styles, lk *Look, focused bool) bloom.Child {
 	return bloom.Row(parts...)
 }
 
-// drain draws a [Pill]'s time running out: the cells past its share of
-// what's left, from the pill's end, take the drained fill and text in place
-// of the pill's.
+// drain is an effect that shows a [Pill]'s time running out. It recolors the
+// cells at the end of the pill, past the share of time that's left, from the
+// pill's fill and text to the drained ones.
 type drain struct {
 	fillBg, fillFg   color.Color
 	drainBg, drainFg color.Color
 }
 
-// drainOf returns the drain from a pill drawn in box to drained, and
-// whether the two fills show apart, without which it doesn't drain.
+// drainOf returns the drain from a pill drawn in box to drained. It
+// returns false if the two fills can't be told apart, and the pill then
+// doesn't drain.
 func drainOf(box, drained lipgloss.Style) (drain, bool) {
 	d := drain{
 		fillBg: box.GetBackground(), fillFg: box.GetForeground(),
@@ -377,7 +393,8 @@ func drainOf(box, drained lipgloss.Style) (drain, bool) {
 	return d, ok
 }
 
-// Apply implements [fx.Effect], with t the share of the pill's time left.
+// Apply implements [fx.Effect]. t is the share of the pill's time
+// that's left.
 func (d drain) Apply(s *canvas.Surface, t float64) {
 	if t >= 1 {
 		return
@@ -399,7 +416,8 @@ func (d drain) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// sameColor reports whether a and b are both colors, and the same.
+// sameColor reports whether a and b are the same color. It's false if either
+// has no color.
 func sameColor(a, b color.Color) bool {
 	if !style.HasColor(a) || !style.HasColor(b) {
 		return false

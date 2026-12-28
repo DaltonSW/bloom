@@ -20,8 +20,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// lines returns a list item function of one-line items, counting the items
-// it is asked for.
+// lines returns a list item function that makes one-line items and counts in
+// calls how often it is called.
 func lines(calls *int) func(i int) Child {
 	return func(i int) Child {
 		*calls++
@@ -95,8 +95,8 @@ func TestListClampsAndKeeps(t *testing.T) {
 func TestListItemHeights(t *testing.T) {
 	t.Parallel()
 
-	// Items of 1, 2, 3, ... rows: the last one in sight is cut off, and not
-	// counted as visible.
+	// Items are 1, 2, 3, ... rows tall. The last one in sight is cut off,
+	// and is not counted as visible.
 	tall := func(i int) Child { return Text(strings.TrimSuffix(strings.Repeat(fmt.Sprintf("%d\n", i), i+1), "\n")) }
 	list := List(10, tall).ID("list")
 	got := ansi.Strip(Render(1, 5, list))
@@ -113,12 +113,12 @@ func TestListItemHeights(t *testing.T) {
 		t.Fatalf("view %+v", v)
 	}
 
-	// Kept at the bottom, as far down as the items fit.
+	// The kept item is at the bottom, below as many items as fit.
 	if v, _ := Solve(3, 7, list.Keep(3)).List("list"); v.First != 2 {
 		t.Fatalf("view %+v", v)
 	}
 
-	// Nil items take no room.
+	// Nil items take no rows.
 	holes := func(i int) Child {
 		if i%2 == 1 {
 			return nil
@@ -128,12 +128,13 @@ func TestListItemHeights(t *testing.T) {
 	if got = ansi.Strip(Render(1, 3, List(6, holes))); got != "0\n2\n4" {
 		t.Fatalf("got:\n%s", got)
 	}
-	// Nor any gap.
+	// They take no gap either.
 	if got = ansi.Strip(Render(1, 5, List(6, holes).Gap(1))); got != "0\n \n2\n \n4" {
 		t.Fatalf("got:\n%q", got)
 	}
 
-	// Each item is built once a frame, however many before it are nil.
+	// Each item is built once a frame, even when many nil items come before
+	// it.
 	var calls int
 	sparse := func(i int) Child {
 		calls++
@@ -151,7 +152,8 @@ func TestListDebug(t *testing.T) {
 	t.Parallel()
 
 	inner := func(int) Child { return List(2, func(i int) Child { return Text(strconv.Itoa(i)) }) }
-	// Each list, and each item of the inner ones, where it is drawn.
+	// Debug shows each list, and each item of the inner lists, where it is
+	// drawn.
 	want := `bloom.ListNode 0,0 4x4
 ├─ bloom.ListNode 0,0 4x2
 │  ├─ Text "0" 0,0 4x1
@@ -195,7 +197,7 @@ func TestListScrollbarAndMouse(t *testing.T) {
 		t.Fatalf("no scrollbar:\n%s", got)
 	}
 
-	// Items keep their handlers, and are told apart by index as they scroll.
+	// Items keep their handlers as they scroll, and are identified by index.
 	root.ClickAt(2, 2)
 	if clicked != 1 {
 		t.Fatalf("clicked %d, want 1", clicked)
@@ -219,11 +221,11 @@ func TestListScrollbarAndMouse(t *testing.T) {
 	}
 }
 
-// listRow is item i of the lists the tests select in.
+// listRow returns item i of the lists that the tests select in.
 func listRow(i int) Child { return Text(fmt.Sprintf("item %02d", i)) }
 
-// listRows returns the text of items from up to to, as a selection reads
-// them.
+// listRows returns the text that a selection reads from the items from from
+// up to to.
 func listRows(from, to int) string {
 	rows := make([]string, 0, to-from)
 	for i := from; i < to; i++ {
@@ -232,8 +234,8 @@ func listRows(from, to int) string {
 	return strings.Join(rows, "\n")
 }
 
-// wheel turns the wheel down, or up for a negative n, n steps at x, y,
-// drawing tree after each.
+// wheel turns the wheel n steps at x, y, down or, for a negative n, up. It
+// draws tree after each step.
 func wheel(r *Root, w, h int, tree func() Child, x, y, n int) {
 	b := tea.MouseWheelDown
 	if n < 0 {
@@ -245,8 +247,8 @@ func wheel(r *Root, w, h int, tree func() Child, x, y, n int) {
 	}
 }
 
-// scrolled returns an [on.Scroll] handler that moves *offset by the wheel,
-// within 0 and most.
+// scrolled returns an [on.Scroll] handler that moves *offset with the wheel,
+// between 0 and most.
 func scrolled(offset *int, most int) on.Handler {
 	return on.Scroll(func(_, dy int) tea.Cmd { *offset = min(max(*offset+dy, 0), most); return nil })
 }
@@ -262,18 +264,19 @@ func TestSelectListKeepsEnds(t *testing.T) {
 	wantSelection(t, r, want)
 	shown := highlighted(r.Render(8, 4, tree()), 8)
 
-	// Scrolled past both ends, nothing selected is in sight, but the
-	// selection is still there, with all of its text.
+	// The list is scrolled past both ends of the selection. Nothing selected
+	// is in sight, but the selection still has all of its text.
 	offset = 10
 	wantHighlighted(t, r.Render(8, 4, tree()), 8, "........", "........", "........", "........")
 	wantSelection(t, r, want)
 
-	// With the anchor above, what is in sight up to the head is drawn.
+	// With the anchor scrolled away above, the selection is drawn from the
+	// top to the head.
 	offset = 2
 	wantHighlighted(t, r.Render(8, 4, tree()), 8, "item 02 ", "item 0..", "........", "........")
 	wantSelection(t, r, want)
 
-	// Back where it was, it is drawn as it was, to the cell.
+	// Scrolled back, the selection is drawn on exactly the same cells.
 	offset = 0
 	wantHighlighted(t, r.Render(8, 4, tree()), 8, shown...)
 	wantSelection(t, r, want)
@@ -292,8 +295,8 @@ func TestSelectListWheelWhileHeld(t *testing.T) {
 	r.Update(dragTo(3, 2))
 	r.Render(8, 4, tree())
 
-	// The wheel turned with the button held scrolls the anchor away, and
-	// the head follows the pointer onto the items that come into sight.
+	// Turning the wheel with the button held scrolls the anchor away. The
+	// head follows the pointer onto the items that come into sight.
 	wheel(r, 8, 4, tree, 3, 2, 5)
 	if offset != 5 {
 		t.Fatalf("offset %d after the wheel, want 5", offset)
@@ -310,7 +313,7 @@ func TestSelectListWheelWhileHeld(t *testing.T) {
 		t.Fatalf("SelectionMsg text %q, want %q", msg.Text, want)
 	}
 
-	// Turned back, the anchor is in sight again where it was.
+	// Scrolled back, the anchor is in sight again at the same place.
 	r.Render(8, 4, tree())
 	wheel(r, 8, 4, tree, 3, 2, -5)
 	wantHighlighted(t, r.Render(8, 4, tree()), 8, "........", "..em 01 ", "item 02 ", "item 03 ")
@@ -330,16 +333,16 @@ func TestSelectListScrollsPastTheEdge(t *testing.T) {
 	r.Render(8, 5, tree())
 	r.Update(down(0, 0))
 	r.Render(8, 5, tree())
-	// Held below the list, on the status line, the drag scrolls it, though
-	// the items it built fill it exactly.
+	// The pointer is held below the list, on the status line. The drag must
+	// scroll the list even though the items it built fill it exactly.
 	if cmd := r.Update(dragTo(3, 4)); cmd == nil {
 		t.Fatal("dragging past the edge of a list did not start scrolling")
 	}
 	r.Render(8, 5, tree())
 	wantSelection(t, r, listRows(0, 4))
 
-	// Each tick scrolls an item, and the selection takes it, with those
-	// scrolled away above.
+	// Each tick scrolls by one item. The selection grows to include it, and
+	// keeps the items scrolled away above.
 	for i := 1; i <= 3; i++ {
 		if cmd := r.Update(selScrollMsg{root: r}); cmd == nil {
 			t.Fatalf("tick %d did not schedule the next", i)
@@ -352,7 +355,7 @@ func TestSelectListScrollsPastTheEdge(t *testing.T) {
 	}
 	wantHighlighted(t, r.Render(8, 5, tree()), 8, "item 03 ", "item 04 ", "item 05 ", "item 06 ", "........")
 
-	// To the last item, where the ticks stop.
+	// The list scrolls to the last item, where the ticks stop.
 	for range 20 {
 		r.Update(selScrollMsg{root: r})
 		r.Render(8, 5, tree())
@@ -384,7 +387,8 @@ func TestSelectListBuildsOnce(t *testing.T) {
 				}
 				return n
 			}
-			// From item 1, scrolled with the wheel while held, to item 52.
+			// Select from item 1 to item 52, by turning the wheel with the
+			// button held.
 			r := New()
 			r.after = immediate
 			r.Render(8, 4, tree())
@@ -396,8 +400,8 @@ func TestSelectListBuildsOnce(t *testing.T) {
 			r.Update(release(3, 2))
 			r.Render(8, 4, tree())
 
-			// A frame with the anchor scrolled away builds what one with no
-			// selection does.
+			// A frame with the anchor scrolled away builds as many items as
+			// a frame with no selection.
 			clear(built)
 			r.Render(8, 4, tree())
 			frame := len(built)
@@ -407,8 +411,9 @@ func TestSelectListBuildsOnce(t *testing.T) {
 				t.Fatalf("a frame with the anchor scrolled away built %d items, one without %d", frame, len(built))
 			}
 
-			// Reading the text builds each item selected that is not in sight
-			// once, or, given their text, only the one the anchor is in.
+			// Reading the text builds each selected item that is not in
+			// sight once. With ItemText, it builds only the item that the
+			// anchor is in.
 			clear(built)
 			texts = 0
 			wantSelection(t, r, "em 01\n"+listRows(2, 52)+"\nitem")
@@ -427,9 +432,9 @@ func TestSelectListBuildsOnce(t *testing.T) {
 	}
 }
 
-// mixedItems returns the items of a list of tables, viewports, text maps,
-// and lists of their own two rows tall, which show two of their three
-// items.
+// mixedItems returns the item function of a list whose items are tables,
+// viewports, text maps, and lists of their own. The inner lists are two rows
+// tall and show two of their three items.
 func mixedItems() func(i int) Child {
 	bufs := map[int]*Buffer{}
 	return func(i int) Child {
@@ -451,8 +456,9 @@ func mixedItems() func(i int) Child {
 func TestSelectListReadsAsIfBuilt(t *testing.T) {
 	t.Parallel()
 
-	// Every item built: in a list tall enough to hold them all, from the
-	// space before "a" in item 1's viewport to "ma" of item 10's text map.
+	// First, a list tall enough to hold every item, so that all are built.
+	// The selection runs from the space before "a" in item 1's viewport to
+	// "ma" in item 10's text map.
 	item := mixedItems()
 	tall := func() Child { return List(12, item).ID("list").Selectable() }
 	r := New()
@@ -464,8 +470,9 @@ func TestSelectListReadsAsIfBuilt(t *testing.T) {
 		}
 	}
 
-	// The same, in a list of four rows scrolled with the wheel while held,
-	// reads the items scrolled away as the tall one read them.
+	// The same selection in a list of four rows, made by turning the wheel
+	// with the button held, must read the items scrolled away as the tall
+	// list read them.
 	offset := 0
 	short := func() Child { return List(12, item).ID("list").Offset(offset).Selectable().On(scrolled(&offset, 11)) }
 	r = New()
@@ -482,7 +489,8 @@ func TestSelectListReadsAsIfBuilt(t *testing.T) {
 	r.Render(12, 4, short())
 	wantSelection(t, r, want)
 
-	// And so does all of it, selected at once.
+	// Selecting everything at once must also give the same text in both
+	// lists.
 	r.Render(12, 20, tall())
 	if !r.SelectAll("list") {
 		t.Fatal("select all found nothing in the tall list")
@@ -515,8 +523,7 @@ func TestSelectAllOfList(t *testing.T) {
 	r := New()
 	r.Render(8, 8, tree())
 
-	// A selectable list takes every item, without building any to select
-	// them.
+	// A selectable list selects every item, without building any.
 	calls = 0
 	if !r.SelectAll("own") {
 		t.Fatal("SelectAll found no list")
@@ -534,7 +541,7 @@ func TestSelectAllOfList(t *testing.T) {
 		"........", "........", "........", "........", "item 500", "item 501", "item 502", "........")
 
 	// A list inside a selectable node, with text before and after it, is
-	// taken whole too.
+	// also selected whole.
 	if !r.SelectAll("list") {
 		t.Fatal("SelectAll found no pane")
 	}
@@ -548,8 +555,8 @@ func TestSelectListAcrossOtherText(t *testing.T) {
 		return Column(Text("head"), Fixed(3, List(20, listRow).Offset(5)), Text("foot")).Selectable()
 	}
 	r := New()
-	// From the text above the list to the text below it, past the items
-	// it shows, takes those it does not.
+	// A selection from the text above the list to the text below it includes
+	// the items that the list does not show.
 	selectDrag(r, 8, 5, tree, 0, [2]int{1, 0}, [2]int{2, 4})
 	wantSelection(t, r, "ead\n"+listRows(0, 20)+"\nfoo")
 	wantHighlighted(t, r.Render(8, 5, tree()), 8, ".ead    ", "item 05 ", "item 06 ", "item 07 ", "foo.....")
@@ -571,8 +578,8 @@ func TestSelectListItemsChange(t *testing.T) {
 	selectDrag(r, 8, 5, tree, 0, [2]int{0, 2}, [2]int{3, 4})
 	wantSelection(t, r, "item 01\nitem 02\nitem")
 
-	// Items inserted before keep the selection on the same indexes, scrolled
-	// away or not.
+	// When items are inserted before the selected ones, the selection stays
+	// on the same indexes, whether they are in sight or not.
 	base = 10
 	r.Render(8, 5, tree())
 	wantSelection(t, r, "item 11\nitem 12\nitem")
@@ -580,7 +587,7 @@ func TestSelectListItemsChange(t *testing.T) {
 	r.Render(8, 5, tree())
 	wantSelection(t, r, "item 11\nitem 12\nitem")
 
-	// Fewer items than the head's index end it.
+	// The selection ends when the list no longer has the head's index.
 	count = 3
 	r.Render(8, 5, tree())
 	wantSelection(t, r, "")
@@ -588,7 +595,7 @@ func TestSelectListItemsChange(t *testing.T) {
 	r.Render(8, 5, tree())
 	wantSelection(t, r, "")
 
-	// So does the list leaving the frame.
+	// It also ends when the list leaves the frame.
 	offset = 0
 	selectDrag(r, 8, 5, tree, 0, [2]int{0, 1}, [2]int{3, 2})
 	offset = 6
@@ -604,9 +611,9 @@ func TestSelectListItemsChange(t *testing.T) {
 func TestSelectListItemPanics(t *testing.T) {
 	t.Parallel()
 
-	// The program drops items that a selection reaches, out of sight, and
-	// reads the selection before the next frame: the item function is asked
-	// for an item it no longer has, and its panic says what happened.
+	// The program drops items that are selected and out of sight, and then
+	// reads the selection before the next frame. The item function is asked
+	// for an item that no longer exists, and its panic must explain why.
 	for _, itemText := range []bool{false, true} {
 		rows := make([]string, 40)
 		for i := range rows {
@@ -643,7 +650,8 @@ func TestSelectListItemPanics(t *testing.T) {
 			}
 		}
 
-		// Drawn again, the list has the items the selection is read from.
+		// After the list is drawn again, the selection is read from the
+		// items it now has.
 		r.Render(8, 4, tree())
 		if !r.SelectAll("list") {
 			t.Fatal("nothing to select")
@@ -667,8 +675,8 @@ func TestSelectNestedList(t *testing.T) {
 	selectDrag(r, 6, 4, tree, 0, [2]int{0, 0}, [2]int{3, 1})
 	wantSelection(t, r, "o0 i0\no0 i")
 
-	// Both ends in items of the inner list scrolled away, and then in an
-	// item of the outer one scrolled away.
+	// First both ends are in items of the inner list that are scrolled away.
+	// Then they are in an item of the outer list that is scrolled away.
 	innerOff = 5
 	wantHighlighted(t, r.Render(6, 4, tree()), 6, "......", "......", "......", "......")
 	wantSelection(t, r, "o0 i0\no0 i")
@@ -678,8 +686,8 @@ func TestSelectNestedList(t *testing.T) {
 	outerOff, innerOff = 0, 0
 	wantHighlighted(t, r.Render(6, 4, tree()), 6, "o0 i0 ", "o0 i..", "......", "......")
 
-	// From one outer item into the next takes all of the inner list it
-	// leaves.
+	// A selection from one outer item into the next includes all of the
+	// inner list of the first.
 	selectDrag(r, 6, 4, tree, 0, [2]int{0, 0}, [2]int{3, 3})
 	var want []string
 	for k := range 10 {
@@ -699,8 +707,8 @@ func TestSelectListInScroll(t *testing.T) {
 	selectDrag(r, 8, 3, tree, 0, [2]int{0, 0}, [2]int{3, 2})
 	y = 10
 	r.Render(8, 3, tree())
-	// Every item is built in space of unbounded height, and none is built
-	// again for the text.
+	// In space of unbounded height every item is built, so none is built
+	// again to read the text.
 	calls = 0
 	wantSelection(t, r, "item 00\nitem 01\nitem")
 	if calls != 0 {
@@ -716,8 +724,8 @@ func TestSelectListBlock(t *testing.T) {
 	r := New()
 	selectDrag(r, 8, 3, tree, tea.ModAlt, [2]int{0, 0}, [2]int{3, 1})
 	wantSelection(t, r, "item\nitem")
-	// A rectangle is of the cells in sight, and is not while a corner is
-	// scrolled away.
+	// A rectangle covers only cells in sight, so nothing is selected while
+	// one of its corners is scrolled away.
 	offset = 1
 	r.Render(8, 3, tree())
 	wantSelection(t, r, "")
@@ -738,8 +746,9 @@ func TestSelectListWords(t *testing.T) {
 	r := New(WithClock(func() time.Time { return now }))
 	r.after = immediate
 	r.Render(14, 3, tree())
-	// A double click on "beta", dragged down a row, and scrolled while held,
-	// takes the words whole at both ends.
+	// A double click on "beta" is dragged down a row, and the list is
+	// scrolled while the button is held. The selection must take whole words
+	// at both ends.
 	r.Update(down(10, 1))
 	r.Update(release(10, 1))
 	r.Render(14, 3, tree())
@@ -779,7 +788,7 @@ func TestCopyListSelection(t *testing.T) {
 	if copied != listRows(0, 20) {
 		t.Fatalf("copied %q, want all of the list", copied)
 	}
-	// The band sweeps across what is in sight of it.
+	// The band sweeps across the part of the copied text that is in sight.
 	now = now.Add(flashFor / 2)
 	if out := r.Render(8, 3, tree()); !strings.Contains(out, "48;2;66;66;66m") {
 		t.Fatalf("no band half way through the flash: %q", out)

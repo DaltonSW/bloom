@@ -15,8 +15,8 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// column returns the column text starts at in the screen's first line
-// containing it, or -1.
+// column returns the column where text starts, in the first line of view that
+// contains it. It returns -1 if no line does.
 func column(view, text string) int {
 	for line := range strings.SplitSeq(view, "\n") {
 		if i := strings.Index(line, text); i >= 0 {
@@ -26,7 +26,8 @@ func column(view, text string) int {
 	return -1
 }
 
-// row returns the screen line text is first on, or -1.
+// row returns the index of the first line of view that contains text, or -1
+// if none does.
 func row(view, text string) int {
 	i := 0
 	for line := range strings.SplitSeq(view, "\n") {
@@ -38,7 +39,8 @@ func row(view, text string) int {
 	return -1
 }
 
-// seen polls the screen for d, reporting everything f returns for it.
+// seen calls f on the screen repeatedly for d, and returns the set of values
+// f returned.
 func seen[T comparable](h *steep.Harness, d time.Duration, f func(view string) T) map[T]bool {
 	out := map[T]bool{}
 	for end := time.Now().Add(d); time.Now().Before(end); time.Sleep(8 * time.Millisecond) {
@@ -51,12 +53,12 @@ func TestLaunch(t *testing.T) {
 	t.Parallel()
 
 	m := newModel()
-	// The numbers change when the test sends the update, so that the
-	// snapshots do not depend on timing.
+	// The numbers change only when the test sends an update, so that the
+	// snapshots don't depend on timing.
 	m.stats.every = time.Hour
 	h := steep.NewHarness(t, m, demo.Options("launch", 100, 28)...)
 
-	// Cards shimmer as placeholders until the data arrives, which takes
+	// Cards shimmer as placeholders until the data arrives. The data takes
 	// their place without moving anything.
 	h.Wait("deploy").Wait("████").WaitNot("Requests")
 	loading := row(h.View(), "╰")
@@ -66,8 +68,8 @@ func TestLaunch(t *testing.T) {
 	}
 	h.AssertSnapshot(snapshot.WithSuffix("loaded"))
 
-	// An update rolls the numbers to their new values. Pausing ignores the
-	// next one.
+	// An update rolls the numbers to their new values. While paused, the next
+	// update is ignored.
 	h.SendProgram(statsMsg(1)).Wait("updates: 1").Wait("1,069").Sleep(demo.Hold(900 * time.Millisecond))
 	h.Key("ctrl+p").Wait("(paused)").SendProgram(statsMsg(2)).Sleep(300 * time.Millisecond)
 	if v := h.View(); !strings.Contains(v, "updates: 1 (paused)") {
@@ -86,13 +88,13 @@ func TestLaunch(t *testing.T) {
 	h.Type("paymets", reel.Delay(30*time.Millisecond)).Wait("paymets")
 	h.Key("enter")
 	cols := seen(h, 600*time.Millisecond, func(v string) int { return column(v, "paymets") })
-	delete(cols, -1) // a frame drawn without the input is not a place it moved to
+	delete(cols, -1) // -1 is a frame without the input, not a column it moved to
 	if len(cols) < 2 {
 		t.Fatalf("the input did not move while shaking: columns %v", cols)
 	}
 	h.Wait(`type "payments" to confirm`).Sleep(demo.Hold(300 * time.Millisecond))
 
-	// The right one deploys, with confetti that settles and a LIVE badge.
+	// The right name deploys, with confetti that settles and a LIVE badge.
 	for range len("paymets") {
 		h.Key("backspace")
 	}

@@ -2,21 +2,25 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command tabs is a tour of the tabs petal. Underlined tabs at the top
-// switch between three pages: every look of tabs side by side, an editor's
-// files, closable, some with unsaved changes, more than fit, and a sidebar
-// of settings down the left.
+// Command tabs is a tour of the tabs petal, on three pages that underlined
+// tabs at the top switch between:
 //
-// The page's tabs take [ and ], and 1 to 3, wherever the focus is. Every
-// other set of tabs takes the model's focus, so tab and a click move
-// between them, and the arrows switch tabs while one has focus. The line at
-// the bottom says what changed last, beside the keys that work now, from
-// the help petal.
+//   - every look of tabs, one above another
+//   - an editor's files, which can be closed, some with unsaved changes, and
+//     more than fit
+//   - a sidebar of settings down the left
+//
+// The page tabs take [ and ], and 1 to 3, wherever the focus is. All the
+// other tabs share the model's focus. Tab and a click move between them,
+// and the arrows switch tabs in the one that has focus. The line at the
+// bottom shows what changed last and the keys that work now, listed by the
+// help petal.
 //
 // Keys: [ and ] switch pages, as do 1 to 3; tab and shift+tab move the
-// focus, the arrows, home and end switch tabs, ctrl+w closes the editor's
-// file, ctrl+n opens another, and ctrl+c quits. A click switches tabs, a
-// click on × or a middle click closes a file, and the wheel switches tabs.
+// focus; the arrows, home, and end switch tabs; ctrl+w closes the editor's
+// current file, ctrl+n opens another, and ctrl+c quits. A click switches
+// tabs, a click on × or a middle click closes a file, and the wheel
+// switches tabs.
 package main
 
 import (
@@ -50,7 +54,7 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// page is one of the pages the top tabs switch between.
+// page is one of the pages that the tabs at the top switch between.
 type page int
 
 const (
@@ -59,7 +63,7 @@ const (
 	pageSidebar
 )
 
-// captioned is tabs, under a caption saying how they look.
+// captioned is a set of tabs, with a caption that names its look.
 type captioned struct {
 	caption string
 	tabs    *nav.Tabs[string]
@@ -72,8 +76,8 @@ type model struct {
 	keys  keys
 
 	pages    *nav.Tabs[page]
-	looks    []captioned       // one in each look, on the first page
-	border   *nav.Tabs[string] // on the box's border
+	looks    []captioned       // the tabs on the first page, one set in each look
+	border   *nav.Tabs[string] // the tabs on the box's border
 	files    *nav.Tabs[string]
 	settings *nav.Tabs[string]
 	opened   int // files opened with ctrl+n
@@ -82,7 +86,7 @@ type model struct {
 	last string
 }
 
-// services are the tabs of the looks page.
+// services returns the tabs used on the looks page.
 func services() []nav.Tab[string] {
 	return []nav.Tab[string]{
 		{Value: "services", Label: "Services"},
@@ -92,7 +96,7 @@ func services() []nav.Tab[string] {
 	}
 }
 
-// files are the editor's files, at first.
+// files returns the files that are open in the editor at the start.
 func files() []nav.Tab[string] {
 	names := []string{
 		"main.go", "go.mod", "README.md", "tabs.go", "tabs_test.go", "layout.go",
@@ -149,7 +153,8 @@ func newModel() *model {
 			m.countModified()
 			return nil
 		})
-	// The editor's tabs close with ctrl+w wherever the focus is on its page.
+	// ctrl+w closes the editor's current file wherever the focus is, while
+	// the editor's page is shown.
 	fkm := nav.DefaultTabsKeyMap().FocusedOnly()
 	fkm.Close.Disabled = false
 	m.files.KeyMap(fkm)
@@ -167,9 +172,10 @@ func newModel() *model {
 	return m
 }
 
-// newTabs returns tabs of tabs, named name, which take the model's focus,
-// leave the page's keys to the page's tabs, and say what they
-// switched to.
+// newTabs returns a set of the given tabs that shares the model's focus.
+// When the active tab changes, the status line shows name and the new tab's
+// value. The set takes keys only while it has focus, which leaves the keys
+// that work from anywhere to the page tabs.
 func (m *model) newTabs(name string, tabs ...nav.Tab[string]) *nav.Tabs[string] {
 	return nav.NewTabs(tabs...).FocusFrom(&m.focus).
 		KeyMap(nav.DefaultTabsKeyMap().FocusedOnly()).
@@ -191,8 +197,8 @@ func (p page) label() string {
 	return "page " + strconv.Itoa(int(p))
 }
 
-// countModified shows how many files have unsaved changes on the editor's
-// page tab.
+// countModified updates the badge on the editor's page tab with the number
+// of files that have unsaved changes.
 func (m *model) countModified() {
 	n := 0
 	for _, f := range m.files.Tabs() {
@@ -206,7 +212,7 @@ func (m *model) countModified() {
 	}
 }
 
-// open opens another file, made active.
+// open opens a new file and makes it the active tab.
 func (m *model) open() tea.Cmd {
 	m.opened++
 	name := fmt.Sprintf("untitled-%d.go", m.opened)

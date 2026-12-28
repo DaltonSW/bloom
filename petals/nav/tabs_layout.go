@@ -19,13 +19,13 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// tabState is what's happening to a tab as it's drawn.
+// tabState is the state a tab is drawn in.
 type tabState struct {
 	active, hovered, closeHovered, disabled, focused bool
 }
 
-// stateOf returns tab i's state, with the keyboard's focus on the active
-// tab, if focused is set.
+// stateOf returns tab i's state. focused is whether the tabs show the
+// keyboard's focus, which only the active tab does.
 func (t *Tabs[T]) stateOf(i int, focused bool) tabState {
 	return tabState{
 		active:       i == t.active,
@@ -36,8 +36,9 @@ func (t *Tabs[T]) stateOf(i int, focused bool) tabState {
 	}
 }
 
-// markW is how wide tab i's mark is: the close mark or the modified one,
-// which share their cells, or 0 for none.
+// markW returns the width of tab i's mark, or 0 if it has none. The close
+// mark and the modified mark share the same cells, so a tab with both takes
+// the wider.
 func (t *Tabs[T]) markW(i int, st *TabsStyles) int {
 	tab := &t.tabs[i]
 	switch {
@@ -51,8 +52,9 @@ func (t *Tabs[T]) markW(i int, st *TabsStyles) int {
 	return 0
 }
 
-// width is how wide tab i is, drawn in lk: its padding, label, badge and
-// mark, the ends either side, and a folder's sides.
+// width returns the width of tab i when drawn in lk. It counts the padding,
+// label, badge and mark, and the room for Before and After on either side,
+// such as a folder's sides.
 func (t *Tabs[T]) width(i int, st *TabsStyles, lk TabLook) int {
 	tab := &t.tabs[i]
 	w := lk.Box.GetPaddingLeft() + lk.Box.GetPaddingRight() + ansi.StringWidth(tab.name())
@@ -65,8 +67,9 @@ func (t *Tabs[T]) width(i int, st *TabsStyles, lk TabLook) int {
 	return w + ansi.StringWidth(st.Before) + ansi.StringWidth(st.After)
 }
 
-// face is tab i, one row, in state s: the ends, such as a folder's sides,
-// its padding, label and badge, and its mark, which a click on closes it.
+// face draws tab i in state s as one row. The row has Before and After, such
+// as a folder's sides, the padding, the label, the badge, and the mark. A
+// click on the mark of a closable tab asks to close the tab.
 func (t *Tabs[T]) face(i int, st *TabsStyles, s tabState) bloom.Child {
 	tab := &t.tabs[i]
 	lk := st.look(s)
@@ -74,9 +77,9 @@ func (t *Tabs[T]) face(i int, st *TabsStyles, s tabState) bloom.Child {
 	ink := style.Onto(lk.Label, box)
 	spaces := func(n int) string { return box.Render(strings.Repeat(" ", n)) }
 
-	// head is up to the label, end the badge and the mark after it, and
-	// tail the rest: down a sidebar, the label takes the row, and the end
-	// is at its far side.
+	// head is everything up to and including the label, end is the badge and
+	// the mark, and tail is what follows them. Down a sidebar, the label
+	// fills the row, which puts end at the far side.
 	var head, end, tail strings.Builder
 	if n := ansi.StringWidth(st.Before); n > 0 {
 		if s.active {
@@ -137,10 +140,11 @@ func (t *Tabs[T]) face(i int, st *TabsStyles, s tabState) bloom.Child {
 	}
 	parts := make([]bloom.Child, 0, 4)
 	if st.Look == Vertical {
-		// Down a sidebar, the label takes the row, so the badge and the
-		// mark are at its end: padded in the tab's fill, which reverse
-		// video, with no color, can't paint under it, and cut short, whole
-		// in its tooltip, where the sidebar is narrower than it.
+		// Down a sidebar, the label fills the row, so the badge and the mark
+		// are at its end. Pad the label with spaces in the tab's box style,
+		// because a fill in reverse video has no color to paint behind it.
+		// If the sidebar is narrower than the label, cut the label short,
+		// and show all of it in its tooltip.
 		text := head.String()
 		parts = append(parts, bloom.Fill(bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 			if n := ctx.Width() - ansi.StringWidth(text); n > 0 {
@@ -163,8 +167,8 @@ func (t *Tabs[T]) face(i int, st *TabsStyles, s tabState) bloom.Child {
 	return bloom.Row(parts...)
 }
 
-// tip is tab i's tooltip: why it can't be switched to, for a disabled one,
-// and its Tip otherwise.
+// tip returns tab i's tooltip: Why if the tab is disabled, and
+// Tip otherwise.
 func (t *Tabs[T]) tip(i int) string {
 	if t.tabs[i].Disabled {
 		return t.tabs[i].Why
@@ -172,8 +176,9 @@ func (t *Tabs[T]) tip(i int) string {
 	return t.tabs[i].Tip
 }
 
-// events gives tab i's node its click, which switches to it, its middle
-// click, which asks to close it, and its pointer.
+// events returns the handlers of tab i's node. A click switches to the tab,
+// a middle click asks to close it, and the pointer over it is tracked for
+// its hover style.
 func (t *Tabs[T]) events(i int) []on.Handler {
 	return []on.Handler{
 		on.Click(func() tea.Cmd { return t.Switch(i) }),
@@ -190,10 +195,10 @@ func (t *Tabs[T]) events(i int) []on.Handler {
 	}
 }
 
-// Layout implements [bloom.Child]: the tabs, laid out as the styles'
-// [TabsLook] says, across or down, with as many as fit around the active
-// one, and a marker for those that don't on each side that has more. It
-// doesn't change the tabs; the handlers it makes do, when they run.
+// Layout implements [bloom.Child]. It lays the tabs out across or down, as
+// the [TabsLook] of their styles says. It shows as many tabs as fit around
+// the active one, with a marker on each side that has more. It doesn't
+// change the tabs, but the handlers it makes do when they run.
 func (t *Tabs[T]) Layout(ctx bloom.Context) bloom.Child {
 	st := t.styles.In(ctx)
 	focused := drawfocus.Visible(ctx, t.Focused(), t.focus)
@@ -209,26 +214,27 @@ func (t *Tabs[T]) Layout(ctx bloom.Context) bloom.Child {
 		node = node.Keys(t.focusedKeys(st.Look == Vertical)...)
 	}
 	if t.focus != nil {
-		// A click focuses them, with the model's focus: the Root moves that
-		// as the button goes down, and gives them keys while they have it.
+		// With the model's focus, a click focuses the tabs. The Root moves
+		// the focus when the button goes down, and gives the tabs keys while
+		// they have it.
 		node = node.Focusable()
 	}
-	// The keys that work wherever the focus is are on a node around the
-	// tabs, which can't take focus.
+	// Bind the keys that work wherever the focus is on a node around the
+	// tabs that can't take focus.
 	switch st.Look {
 	case Pill, CompactPill, OnBorder:
-		// At their own size, however much room they're given.
+		// Keep the tabs at their own size, however much room they're given.
 		return bloom.Column(bloom.Auto(bloom.Row(node))).Keys(t.anywhereKeys()...)
 	case Vertical:
 		return bloom.Row(bloom.Fill(node)).Keys(t.anywhereKeys()...)
 	case Underline, Folder, Powerline:
 	}
-	// Across the room they're given.
+	// Fill the width the tabs are given.
 	return bloom.Column(node).Keys(t.anywhereKeys()...)
 }
 
-// wheel switches to the tab before or after as the wheel turns over the
-// tabs, leaving the turn to the nodes around them past either end.
+// wheel switches to the tab before or after when the wheel turns over the
+// tabs. Past either end, it leaves the wheel to the nodes around the tabs.
 func (t *Tabs[T]) wheel(dx, dy int) tea.Cmd {
 	d := dy
 	if d == 0 {
@@ -243,22 +249,24 @@ func (t *Tabs[T]) wheel(dx, dy int) tea.Cmd {
 	return nil
 }
 
-// glides reports whether the indicator glides to the tab that becomes
-// active, on a layer of its own, rather than being drawn under it.
+// glides reports whether the indicator is on a layer of its own that glides
+// to the tab that becomes active, rather than drawn under that tab.
 func glides(st *TabsStyles) bool { return st.Glide.Enabled() && st.Glide.Move }
 
-// piece is one of what's laid out across: a tab, a gap between two, or a
-// marker of those that don't fit.
+// piece is one part of tabs laid out across: a tab, a gap, or a marker of
+// hidden tabs.
 type piece struct {
 	node bloom.Child // one row
 	w, x int
 	tab  int // the tab's index, or -1
 }
 
-// fit returns the first and last tabs that fit in width cells around tab
-// active, each ws[i] wide, gap cells apart, with lead and trail cells
-// before and after them all, and a marker of mw cells, and gap, on each
-// side with more. With no width to fit, as when measured, they all fit.
+// fit returns the first and last tabs to show, which are as many as fit in
+// width cells around tab active. Tab i is ws[i] cells wide, and tabs are gap
+// cells apart. lead and trail are the cells before and after all the tabs.
+// markL and markR are the cells a marker takes on each side that has more,
+// including the gap beside it. If width is 0 or less, as when measuring,
+// every tab fits.
 func fit(ws []int, active, width, gap, lead, trail, markL, markR int) (first, last int) {
 	n := len(ws)
 	cost := func(a, b int) int {
@@ -277,8 +285,8 @@ func fit(ws []int, active, width, gap, lead, trail, markL, markR int) (first, la
 	if width <= 0 || cost(0, n-1) <= width {
 		return 0, n - 1
 	}
-	// Out from the active tab, a tab on each side in turn, while they fit.
-	// The active one shows, whether it fits or not.
+	// Go out from the active tab, adding a tab on each side in turn while
+	// they fit. The active tab shows whether it fits or not.
 	first, last = max(active, 0), max(active, 0)
 	for grew := true; grew; {
 		grew = false
@@ -292,15 +300,16 @@ func fit(ws []int, active, width, gap, lead, trail, markL, markR int) (first, la
 	return first, last
 }
 
-// across lays the tabs out in a row, as every look but [Vertical] does.
+// across lays the tabs out in a row, for every look but [Vertical].
 func (t *Tabs[T]) across(ctx bloom.Context, st *TabsStyles, focused bool) bloom.Child {
 	n := len(t.tabs)
 	if n == 0 {
 		return t.decorate(st, nil)
 	}
-	// The active tab is as wide as at rest, but for its padding past that,
-	// as a compact pill's: the tabs after it move over to make room, and
-	// the row is as wide whichever tab is active.
+	// Measure every tab at rest. The active tab can have more padding than
+	// that, as in a compact pill, so extra reserves room for the difference.
+	// The tabs after the active one move over by it, and the row is equally
+	// wide whichever tab is active.
 	extra := max(st.Active.Box.GetHorizontalPadding()-st.Idle.Box.GetHorizontalPadding(), 0)
 	lead := 0
 	if st.Look == Folder {
@@ -321,8 +330,8 @@ func (t *Tabs[T]) across(ctx bloom.Context, st *TabsStyles, focused bool) bloom.
 		x += p.w
 		pieces = append(pieces, p)
 	}
-	// spacer is n cells between two pieces, with the separator in their
-	// middle, for sep, between two tabs.
+	// spacer adds a gap of n cells. sep draws the separator in the middle of
+	// it, for a gap between two tabs.
 	spacer := func(n int, sep bool) {
 		if n > 0 {
 			add(piece{node: bloom.Text(t.gap(st, n, sep)).NoWrap(), w: n, tab: -1})
@@ -347,8 +356,8 @@ func (t *Tabs[T]) across(ctx bloom.Context, st *TabsStyles, focused bool) bloom.
 	return t.decorate(st, pieces)
 }
 
-// gap is n cells between two tabs, with the separator in their middle,
-// for a gap between two tabs, sep.
+// gap returns n cells of space. If sep is set, it has the separator in the
+// middle, unless the separator is wider than n.
 func (t *Tabs[T]) gap(st *TabsStyles, n int, sep bool) string {
 	sw := ansi.StringWidth(st.Separator)
 	if !sep || sw == 0 || sw > n {
@@ -358,9 +367,9 @@ func (t *Tabs[T]) gap(st *TabsStyles, n int, sep bool) string {
 	return strings.Repeat(" ", l) + st.SeparatorStyle.Render(st.Separator) + strings.Repeat(" ", n-sw-l)
 }
 
-// marker is a marker of the tabs that don't fit, which a click on
-// switches to the nearest that isn't disabled, from from on, by dir, and
-// whose tooltip lists them.
+// marker returns the marker s for the tabs that don't fit on one side. They
+// run from tab from in direction dir. A click on the marker switches to the
+// nearest of them that isn't disabled, and its tooltip lists them.
 func (t *Tabs[T]) marker(st *TabsStyles, s string, from, dir int) bloom.Child {
 	var names []string
 	for i := from; i >= 0 && i < len(t.tabs); i += dir {
@@ -379,15 +388,15 @@ func (t *Tabs[T]) marker(st *TabsStyles, s string, from, dir int) bloom.Child {
 		}))
 }
 
-// decorate lays pieces out as st's look does: on a rule, as folders, or
-// on a bar, with each tab's events.
+// decorate lays out pieces for the look of st: on a rule, as folders, on a
+// bar, or as they are. It gives each tab its events and its tooltip.
 func (t *Tabs[T]) decorate(st *TabsStyles, pieces []piece) bloom.Child {
 	rule := func(n int) bloom.Child {
 		return bloom.Text(st.Rule.Render(strings.Repeat(st.RuleChar, n))).NoWrap()
 	}
 	ruleFill := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child { return rule(ctx.Width()) })
 	glide := glides(st) && st.Look == Underline
-	var at *piece // the active tab's, if it's laid out
+	var at *piece // the active tab's piece, if it's laid out
 
 	cols := make([]bloom.Child, 0, len(pieces)+1)
 	for k := range pieces {
@@ -438,23 +447,23 @@ func (t *Tabs[T]) decorate(st *TabsStyles, pieces []piece) bloom.Child {
 	if !glide || at == nil {
 		return row
 	}
-	// The indicator floats over the active tab's stretch of the rule, so it
-	// glides along the rule to the next.
+	// Float the indicator over the part of the rule under the active tab, so
+	// it can glide along the rule to the next one.
 	return bloom.Overlay(row, bloom.Layer(indicator(st, at.w)).
 		ID(t.id.Sub("indicator")).
 		Place(image.Rect(at.x, 1, at.x+at.w, 2)).
 		Animate(st.Glide.Options()...))
 }
 
-// indicator is the indicator, w cells of it.
+// indicator returns the indicator, w characters wide.
 func indicator(st *TabsStyles, w int) bloom.Child {
 	return bloom.Text(st.Indicator.Render(strings.Repeat(st.IndicatorChar, w))).NoWrap()
 }
 
-// down lays the tabs out in a column, as [Vertical] does: a row each, the
-// active one on its fill with the indicator before it, and as many as fit
-// in the height it's given around the active one, with a row on each side
-// with more saying how many.
+// down lays the tabs out in a column with a row each, for [Vertical]. The
+// active tab is on its fill, with the indicator before it. It shows as many
+// tabs as fit in the height around the active one. Each side that has more
+// gets a row that says how many.
 func (t *Tabs[T]) down(ctx bloom.Context, st *TabsStyles, focused bool) bloom.Child {
 	n := len(t.tabs)
 	if n == 0 {
@@ -509,7 +518,7 @@ func (t *Tabs[T]) down(ctx bloom.Context, st *TabsStyles, focused bool) bloom.Ch
 		Animate(st.Glide.Options()...))
 }
 
-// padTo is s with spaces after it, to w cells.
+// padTo returns s with spaces added after it, up to a width of w cells.
 func padTo(s string, w int) string {
 	if n := w - ansi.StringWidth(s); n > 0 {
 		return s + strings.Repeat(" ", n)

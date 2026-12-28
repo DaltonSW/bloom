@@ -18,9 +18,9 @@ import (
 	"getsteep.dev/steep/reel/vt"
 )
 
-// term is a program around a list, for steep to drive through a terminal:
-// a Root routes its keys and the mouse, and the line under it says where
-// the cursor is, what the list last sent, and the filter's query.
+// term is a program around a list, for steep to drive through a terminal. A
+// Root routes its keys and the mouse. The line under the list says where the
+// cursor is, what the list last sent, and the filter's query.
 type term struct {
 	ui    *bloom.Root
 	focus bloom.Focus
@@ -57,8 +57,9 @@ func (a *term) View() tea.View {
 	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
 }
 
-// drive runs m, with the model's focus on it, in a w×h terminal, h rows of
-// it and the status line, with the program quit when the test ends.
+// drive runs m, with the model's focus on it, in a terminal w wide, with h
+// rows for m and one more for the status line. The program quits when the
+// test ends.
 func drive(t *testing.T, m *Model, w, h int) *steep.Harness {
 	t.Helper()
 	a := &term{list: m}
@@ -87,7 +88,8 @@ func TestMouse(t *testing.T) {
 func TestMouseFilterLine(t *testing.T) {
 	t.Parallel()
 
-	// A press on the filter's line, applied, opens it for typing again.
+	// After enter applied the filter, a press on its line opens it for
+	// typing again.
 	h := drive(t, New(services()), 60, 8)
 	h.Key("/").Key("l").Key("e").Key("enter").Wait("q=le").WaitNot("q=le_")
 	h.Locate(reel.Contains("/ le")).LeftClick()
@@ -100,14 +102,14 @@ func TestMouseMarks(t *testing.T) {
 	t.Parallel()
 
 	h := drive(t, New(services()).Selection(SelectMultiple).Title("Services"), 60, 9)
-	// A drag over rows sends a selection for each, in any order, so the
-	// screen says what's marked.
+	// A drag over rows sends a selection message for each row, in any order,
+	// so check what's marked on the screen instead.
 	h.Locate(reel.Contains("api-gateway")).LeftDrag(h.Locate(reel.Contains("ledger-sync")))
 	h.Wait("3 selected").Wait("on ledger |").Wait("[x] ledger-sync")
 }
 
-// outside is a list in a box of the program's, its scrollbar on the box's
-// right border rather than beside the rows.
+// outside is a list in a box that the program draws, with the list's
+// scrollbar on the box's right border instead of beside the rows.
 type outside struct{ l *Model }
 
 func (o outside) Layout(ctx bloom.Context) bloom.Child {
@@ -129,8 +131,8 @@ func TestMouseScrollbarOutside(t *testing.T) {
 	h := steep.NewHarness(t, &framed{term: a}, steep.WithWindowSize(30, 9), steep.WithTimeout(5*time.Second))
 	t.Cleanup(func() { h.QuitProgram() })
 
-	// The thumb is on the border, and dragging it scrolls the rows, the
-	// cursor coming along onto one in sight.
+	// The thumb is on the border. Dragging it scrolls the rows, and the
+	// cursor moves to a row in sight.
 	h.Wait("item 0").Wait("on k0 |")
 	thumb := h.Locate(reel.Contains("┃"))
 	if thumb.X != 29 {
@@ -140,7 +142,7 @@ func TestMouseScrollbarOutside(t *testing.T) {
 	h.WaitNot("item 0 ").WaitNot("on k0 |")
 }
 
-// framed is term with its list in a box of the program's.
+// framed is term with its list in a box that the program draws.
 type framed struct{ *term }
 
 func (f *framed) Update(msg tea.Msg) (tea.Model, tea.Cmd) {

@@ -2,15 +2,17 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command feedback is a tour of the feedback petal's one vocabulary for
-// what can't run: a secret's actions, each allowed, not checked yet,
+// Command feedback is a tour of the feedback petal's statuses, which mark
+// whether an action can run and why not.
+//
+// It shows the actions of a secret. Each one is allowed, not checked yet,
 // denied, not possible here, blocked by read-only mode, or waiting on an
-// approval, marked the same way in a menu, on buttons and in the footer,
-// with a tooltip that says why. An action that can't run still answers its
-// key and its click, by saying why.
+// approval. Each status is marked the same way in a menu, on buttons, and in
+// the footer, with a tooltip that says why. An action that can't run still
+// answers its key and its click, by saying why.
 //
 // Keys: the actions' own (c, e, r, d, p, S), or the menu's arrows and
-// enter; o turns read-only mode on and off, v changes how keys are drawn,
+// enter. o turns read-only mode on and off, v changes how keys are drawn,
 // and q quits.
 package main
 
@@ -68,17 +70,18 @@ var (
 	_ = key.Register(defaultActionKeys())
 )
 
-// action is something to do with the secret, and whether it can run.
+// action is something the user can do to the secret, and whether it can run.
 type action struct {
 	b key.Binding
-	// status is whether it can run, and why why not, as the server would
-	// say; write is set for what read-only mode blocks.
+	// status says whether the action can run, and why gives the reason when
+	// it can't, as the server would. write is set for actions that read-only
+	// mode blocks.
 	status feedback.Status
 	why    string
 	write  bool
-	// done is what it reports once it has run.
+	// done is what the status line says once the action has run.
 	done string
-	// button is its button, for those that have one.
+	// button is the action's button, or nil if it has none.
 	button *control.Button
 }
 
@@ -105,7 +108,7 @@ func newActions(k actionKeys) []*action {
 	}
 }
 
-// kbdLooks are the ways keys are drawn, which v cycles through.
+// kbdLooks are the ways keys can be drawn. v cycles through them.
 var kbdLooks = []struct {
 	name string
 	kbd  func(style.Scope, style.State) key.Kbd
@@ -147,10 +150,10 @@ func newModel() *model {
 		FocusFrom(&m.focus).
 		HideScrollbar(true). // on the panel's border instead
 		Render(m.menuRow).
-		// Items aren't disabled, so what can't run is still activated, and
-		// says why.
+		// No item is disabled, so activating one that can't run still calls
+		// OnActivate, which says why.
 		OnActivate(func(e collection.Event) tea.Cmd { return m.use(m.find(e.Key)) })
-	// The actions that write have buttons in their tones.
+	// Three of the actions that write have buttons, each in its own tone.
 	for _, b := range []struct {
 		id   string
 		tone style.Tone
@@ -160,8 +163,8 @@ func newModel() *model {
 			OnPress(func() tea.Cmd { return m.use(a) })
 	}
 	m.focus.Set(paneMenu)
-	// The footer is the actions' keys, each marked as the menu marks it, in
-	// the key look chosen, and a click away.
+	// The footer lists the actions' keys. Each is marked as it is in the
+	// menu, is drawn in the chosen key look, and can be clicked.
 	m.help = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
 		st := help.BarStylesFor(sc, help.Plain)
 		st.Hints = m.styles(sc)
@@ -170,7 +173,7 @@ func newModel() *model {
 	return m
 }
 
-// find is the action of binding ID id.
+// find returns the action whose binding has the given ID, or nil.
 func (m *model) find(id string) *action {
 	for _, a := range m.actions {
 		if a.b.ID == id {
@@ -180,8 +183,8 @@ func (m *model) find(id string) *action {
 	return nil
 }
 
-// check is whether a can run now: read-only mode blocks every write,
-// whatever the server allows.
+// check returns whether a can run now, and why not. Read-only mode blocks
+// every write, whatever the server allows.
 func (m *model) check(a *action) (st feedback.Status, why string) {
 	if m.readOnly && a.write {
 		return feedback.ReadOnly, "Read-only mode is on: o turns it off"
@@ -200,19 +203,20 @@ func (m *model) use(a *action) tea.Cmd {
 		return nil
 	}
 	if st == feedback.Unknown {
-		// Tried, and the server allowed it, so it's known now.
+		// The attempt showed that the server allows it, so its status is
+		// known now.
 		a.status, a.why = feedback.Allowed, ""
 	}
 	m.status = a.done
 	return nil
 }
 
-// styles are how marks are drawn on sc, in the key look chosen.
+// styles returns how marks are drawn on sc, in the chosen key look.
 func (m *model) styles(sc style.Scope) feedback.Styles {
 	return feedback.StylesFor(sc, kbdLooks[m.look].kbd)
 }
 
-// menuRow is a row of the menu: the action marked, and its key.
+// menuRow returns a row of the menu: the action with its mark, then its key.
 func (m *model) menuRow(r collection.Row) bloom.Child {
 	a := m.actions[r.Index] // the menu's items are the actions, in order
 	st, why := m.check(a)
@@ -228,7 +232,7 @@ func (m *model) menuRow(r collection.Row) bloom.Child {
 	).Gap(2)
 }
 
-// legend is the vocabulary: each status, its marks, and what it means.
+// legend lists every status with its marks and what it means.
 func (m *model) legend(sc style.Scope) bloom.Child {
 	fs := m.styles(sc)
 	del := key.New("secret.delete", "delete", "d")
@@ -247,9 +251,10 @@ func (m *model) legend(sc style.Scope) bloom.Child {
 	return bloom.Column(rows...)
 }
 
-// buttons are the actions' buttons, marked by their status: dimmed where
-// they can't run, with their mark before their label, and why in their
-// tooltip, which a click on one that can't run pins open.
+// buttons returns the buttons of the actions that have one, marked with
+// their status. A button that can't run is dimmed, with its mark before its
+// label and the reason in its tooltip. A click on such a button pins the
+// tooltip open.
 func (m *model) buttons() bloom.Child {
 	var out []bloom.Child
 	for _, a := range m.actions {
@@ -260,8 +265,9 @@ func (m *model) buttons() bloom.Child {
 	return bloom.Row(out...).Gap(2)
 }
 
-// annotate marks each action's hint in the footer with whether it can run,
-// and leaves the rest of the keys to the menu and the header.
+// annotate marks each action's hint in the footer with whether the action
+// can run. It makes every other hint secondary, which leaves it out of the
+// footer. The menu and the header cover those keys.
 func (m *model) annotate(h *help.Hint) {
 	a := m.find(h.ID)
 	h.Secondary = a == nil
@@ -270,7 +276,7 @@ func (m *model) annotate(h *help.Hint) {
 	}
 }
 
-// appHints are the app's own keys, which always run.
+// appHints returns the hints of the app's own keys, which can always run.
 func (m *model) appHints(sc style.Scope) bloom.Child {
 	fs := m.styles(sc)
 	var hints []bloom.Child
@@ -311,7 +317,8 @@ func (m *model) handlers() []key.Handler {
 		key.Do(m.app.Look, func() tea.Cmd { m.look = (m.look + 1) % len(kbdLooks); return nil }),
 	}
 	for _, a := range m.actions {
-		// Bound whatever their status, so each key answers.
+		// Every action is bound, whatever its status, so that its key
+		// always answers.
 		hs = append(hs, key.Do(a.b, func() tea.Cmd { return m.use(a) }))
 	}
 	return hs

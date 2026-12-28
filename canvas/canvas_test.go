@@ -102,7 +102,7 @@ func TestComposite(t *testing.T) {
 	}
 	assertWhole(t, dst)
 
-	// An offset moves the cells; those moved off the canvas are dropped.
+	// An offset moves the cells. Cells moved off the canvas are dropped.
 	s.Offset = image.Pt(-1, 1)
 	moved := Parse("......\n......", method)
 	moved.Composite(s, moved.Bounds())
@@ -111,16 +111,16 @@ func TestComposite(t *testing.T) {
 	}
 }
 
-// Cells without a background drawn over colored wide glyphs, whether
-// blanked, blitted, composited, or set by a Drawable, keep the color of the
-// glyph they cover, tails included.
+// TestKeepsBackgroundOfWideGlyphs checks that cells without a background keep
+// the color of a wide glyph they are drawn over, including over its tail. It
+// covers cells that are blanked, blitted, composited, and set by a Drawable.
 func TestKeepsBackgroundOfWideGlyphs(t *testing.T) {
 	t.Parallel()
 
 	colored := func(t *testing.T, c *Canvas, name string) {
 		t.Helper()
 		for x := range 4 {
-			// A glyph's tail shows its lead's style, holding none itself.
+			// A glyph's tail holds no style itself, and shows its lead's.
 			if cell := c.CellAt(x, 0); cell.Width > 0 && cell.Style.Bg == nil {
 				t.Errorf("%s: cell %d %q lost its background: %q", name, x, cell.Content, c.String())
 			}
@@ -161,7 +161,8 @@ func TestKeepsBackgroundOfWideGlyphs(t *testing.T) {
 	stretched.BlitStretched(Parse("...", method), image.Pt(1, 0), image.Rect(0, 0, 4, 1), stretched.Bounds())
 	colored(t, stretched, "BlitStretched")
 
-	// A Screen kept after its canvas shrinks ignores what is set outside it.
+	// A Screen kept after its canvas shrinks ignores cells set outside
+	// the canvas.
 	kept := Parse(wide, method)
 	scr = kept.Screen(image.Pt(0, 0), image.Pt(6, 1), kept.Bounds())
 	kept.Resize(2, 1)
@@ -245,8 +246,8 @@ func TestCache(t *testing.T) {
 }
 
 func TestCacheReuse(t *testing.T) {
-	// A large view changing every frame parses into the canvases of the
-	// views before it, beside one that stays.
+	// A large view that changes every frame parses into the canvases of the
+	// views before it. A string that stays the same keeps its own canvas.
 	c := NewCache(method)
 	big := strings.Repeat(strings.Repeat("x", 200)+"\n", 59) + strings.Repeat("x", 200)
 	frame := func(i int) {
@@ -267,7 +268,8 @@ func TestCacheReuse(t *testing.T) {
 		i++
 	}
 	runtime.ReadMemStats(&after)
-	// A canvas of the view is more than a megabyte.
+	// A canvas of the view takes more than a megabyte, so allocating much
+	// less than that per frame shows that canvases are reused.
 	if perFrame := (after.TotalAlloc - before.TotalAlloc) / 50; perFrame > 64<<10 {
 		t.Fatalf("a frame allocates %d bytes", perFrame)
 	}
@@ -281,8 +283,8 @@ func TestCacheReuse(t *testing.T) {
 		t.Fatal("a reused canvas does not hold its own text")
 	}
 
-	// A frame of a negative size, as a natural size is asked for, ends as
-	// one of no cells.
+	// A frame can have a negative size when its natural size is asked for. It
+	// ends like a frame of no cells.
 	c.EndFrame(-200 * 60)
 
 	// A small string is not parsed into a large canvas.
@@ -307,7 +309,7 @@ func TestMixer(t *testing.T) {
 	if got := toRGBA(m.Gray(red, 1)); got.R != got.G || got.G != got.B {
 		t.Fatalf("Gray = %v", got)
 	}
-	// A blend is worked out once, and the next asked for is the one kept.
+	// A blend is computed once. Asking for it again returns the stored color.
 	var fresh Mixer
 	first := fresh.Mix(black, white, 0.25)
 	kept := len(fresh.memo)
@@ -316,8 +318,8 @@ func TestMixer(t *testing.T) {
 	}
 }
 
-// TestMixerNil checks that a nil color is no color to move from or toward,
-// rather than a panic: the other color is returned as it is.
+// TestMixerNil checks that a nil color does not cause a panic. There is
+// nothing to blend with, so the other color is returned as it is.
 func TestMixerNil(t *testing.T) {
 	t.Parallel()
 

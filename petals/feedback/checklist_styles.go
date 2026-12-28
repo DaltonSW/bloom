@@ -12,21 +12,21 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// ChecklistLook is how a [Checklist] is laid out, as [ChecklistStylesFor]
-// builds its styles.
+// ChecklistLook is how a [Checklist] is laid out. Set it with
+// [Checklist.Look], or pass it to [ChecklistStylesFor].
 type ChecklistLook uint8
 
 // Checklist looks.
 const (
-	// ChecklistPlain lists the steps, each sub-step indented under its
-	// step.
+	// ChecklistPlain lists the steps, with sub-steps indented under
+	// their step.
 	ChecklistPlain ChecklistLook = iota
-	// ChecklistTree joins each sub-step to its step with lines, as a tree:
+	// ChecklistTree joins sub-steps to their step with the lines of a tree:
 	// ├ and └.
 	ChecklistTree
-	// ChecklistBoxed puts the steps in a box, with the title and where the
-	// whole of it stands on its top border, and shows more of what a
-	// running step prints: its last three lines.
+	// ChecklistBoxed puts the steps in a box, with the title and the state
+	// of the whole checklist on its top border. A running step shows the
+	// last three lines it printed, rather than one.
 	ChecklistBoxed
 )
 
@@ -40,84 +40,91 @@ func (l ChecklistLook) String() string {
 	return "look(" + strconv.Itoa(int(l)) + ")"
 }
 
-// ChecklistGuide is the lines that join a sub-step to its step, in a
-// [ChecklistTree], each part as wide as [ChecklistStyles] Indent. Empty
-// parts are blanks, as in a [ChecklistPlain].
+// ChecklistGuide holds the lines that join sub-steps to their step in a
+// [ChecklistTree]. Each part should be as wide as [ChecklistStyles.Indent].
+// Narrower parts are padded with blanks, so with every part empty, as in a
+// [ChecklistPlain], sub-steps are only indented.
 type ChecklistGuide struct {
-	// Pipe goes where the line of a step with more sub-steps after it
-	// passes a row, and Tee before a sub-step with more after it, and
-	// Elbow before the last.
+	// Tee goes before a sub-step that has more sub-steps after it, and
+	// Elbow before the last one. Pipe continues the line past the rows
+	// between them.
 	Pipe, Tee, Elbow string
 }
 
-// ChecklistStyles is how a [Checklist] looks, from [DefaultChecklistStyles]
-// or [ChecklistStylesFor].
+// ChecklistStyles is how a [Checklist] looks. Get one from
+// [DefaultChecklistStyles] or [ChecklistStylesFor].
 type ChecklistStyles struct {
-	// Spinner is how a running step's mark moves: its spin, colors and
-	// motion. Its label and time styles aren't used: those are the
-	// checklist's own.
+	// Spinner is how a running step's mark looks and moves: its spin, colors
+	// and motion. Its label and time styles aren't used, because the
+	// checklist has its own.
 	Spinner SpinnerStyles
 	// Pending, Done, Warned, Failed and Skipped are the marks of the steps
 	// in those states, such as ○, ✓, !, ✗ and ⊘.
 	Pending, Done, Warned, Failed, Skipped OutcomeMark
 
-	// Label is a step's label, and Running, Waiting and Off the label of
-	// one that's running, yet to start, or skipped.
+	// Label draws the label of a step that's done, warned or failed.
+	// Running, Waiting and Off draw the label of a step that's running,
+	// pending or skipped.
 	Label, Running, Waiting, Off lipgloss.Style
-	// Time is how long a step took.
+	// Time draws how long a step took.
 	Time lipgloss.Style
-	// Gap is how many cells there are between a step's mark and its label,
-	// and its label and its time.
+	// Gap is the number of cells between a step's mark and its label, and
+	// between its label and its time.
 	Gap int
 
-	// Indent is how far in each level of sub-steps is, and Guide the lines
-	// in it, in GuideStyle.
+	// Indent sets how far in each level of sub-steps is drawn, by its width.
+	// Guide holds the lines drawn in that indent, in GuideStyle.
 	Indent     string
 	Guide      ChecklistGuide
 	GuideStyle lipgloss.Style
 
-	// Gutter goes before each line a step printed, such as "│ ", in
-	// GutterStyle, and the line in Output. A failed step's lines, and why
-	// it failed, are drawn in Error, after the gutter in ErrorGutter, and
-	// what a step warned of in Warning, after the gutter in WarnGutter.
+	// Gutter goes before each line under a step, such as "│ ". What a step
+	// printed is drawn in Output, after a gutter in GutterStyle.
+	//
+	// If the step failed, what it printed and why it failed are drawn in
+	// Error, after a gutter in ErrorGutter. What a step warned of is drawn
+	// in Warning, after a gutter in WarnGutter.
 	Gutter              string
 	GutterStyle, Output lipgloss.Style
 	ErrorGutter, Error  lipgloss.Style
 	WarnGutter, Warning lipgloss.Style
-	// Tail is how many of its last lines a running step shows, and
-	// FailTail how many a failed one shows, before why it failed. Open is
-	// how many rows tall what a step printed is, at most, once it's
-	// expanded, such as by a click on it, scrolling through the rest; 0 is
-	// as tall as all of it.
+	// Tail is how many of its last lines a running step shows. FailTail is
+	// how many a failed step shows before why it failed.
+	//
+	// Open is the most rows the output of an expanded step takes, for
+	// example after a click on the step. Longer output scrolls. Zero sets
+	// no limit.
 	Tail, FailTail, Open int
-	// Scrollbar is the scrollbar beside what an expanded step printed,
-	// while there's more than shows, and ScrollbarHover that scrollbar
-	// under the pointer.
+	// Scrollbar draws the scrollbar beside an expanded step's output, which
+	// shows while some of the output is out of sight. ScrollbarHover draws
+	// it while it's under the pointer.
 	Scrollbar, ScrollbarHover bloom.ScrollbarStyle
 
-	// Title is the checklist's title, and Summary where the whole of it
-	// stands beside it, in the color of its mark once it's done, warned or
-	// failed.
+	// Title draws the checklist's title. Summary draws the state of the
+	// whole checklist beside it. Once the checklist is done, warned or
+	// failed, the state takes the color of that state's mark.
 	Title, Summary lipgloss.Style
-	// Box, given a border, is drawn around the steps, with the title and
-	// where they stand on its top border, and BoxFocused while the
-	// checklist has focus.
+	// Box is drawn around the steps if it has a top border. The title and
+	// the state of the whole checklist are drawn on that border. BoxFocused
+	// is used instead while the checklist has focus.
 	Box, BoxFocused lipgloss.Style
 
-	// Cursor is the fill of the step under the cursor while the checklist
-	// has focus, and CursorHover that row under the pointer; Hover is
-	// another row under the pointer. Text on the cursor's row is drawn in
-	// CursorText.
+	// Cursor is the fill of the row under the cursor while the checklist has
+	// focus, and CursorHover is its fill while it's also under the pointer.
+	// Hover is the fill of any other row under the pointer. CursorText draws
+	// the label on the cursor's row.
 	Cursor, CursorHover, Hover lipgloss.Style
 	CursorText                 lipgloss.Style
 }
 
-// DefaultChecklistStyles returns the [ChecklistPlain] look, on sc.
+// DefaultChecklistStyles returns the styles of [ChecklistPlain], for drawing
+// on sc.
 func DefaultChecklistStyles(sc style.Scope) ChecklistStyles {
 	return ChecklistStylesFor(sc, ChecklistPlain)
 }
 
-// ChecklistStylesFor returns look, on sc. Steps are marked:
+// ChecklistStylesFor returns the styles of look, for drawing on sc. Steps
+// are marked:
 //
 //	○ pending      subtle, its label muted
 //	⠹ running      a spinner in the primary tone, its label bold
@@ -126,11 +133,12 @@ func DefaultChecklistStyles(sc style.Scope) ChecklistStyles {
 //	✗ failed       the danger tone, with what it printed in it
 //	⊘ skipped      subtle, its label too
 //
-// Each mark is its own glyph, so a step reads at any depth, with no color.
-// The marks are text, not Nerd Font icons, which most fonts have. ⊘ and ○
-// are ambiguous in width: a terminal set to draw them two cells wide, as
-// for CJK text, misaligns what follows them. Set the marks to the app's
-// own, such as those of an icon set, in place of them.
+// Each state has a different glyph, so it can be told apart without color.
+//
+// The marks are plain text that most fonts have, not Nerd Font icons. The
+// width of ⊘ and ○ is ambiguous: a terminal set to draw them two cells wide,
+// as for CJK text, misaligns what follows them. For such a terminal, set the
+// marks to others, for example those of an icon set.
 func ChecklistStylesFor(sc style.Scope, look ChecklistLook) ChecklistStyles {
 	sel := sc.Theme().On(style.SelectedRow)
 	spin := DefaultSpinnerStyles(sc)
@@ -180,7 +188,8 @@ func ChecklistStylesFor(sc style.Scope, look ChecklistLook) ChecklistStyles {
 	return s
 }
 
-// mark returns the mark of a step in state st, which isn't running.
+// mark returns the mark of a step in state st. A running step has no mark
+// here, because it shows a spinner.
 func (s *ChecklistStyles) mark(st StepState) OutcomeMark {
 	switch st {
 	case StepDone:
@@ -210,7 +219,7 @@ func (s *ChecklistStyles) label(st StepState) lipgloss.Style {
 	return s.Label
 }
 
-// summary returns the style of where the whole checklist stands, st.
+// summary returns the style for the state of the whole checklist, st.
 func (s *ChecklistStyles) summary(st StepState) lipgloss.Style {
 	switch st {
 	case StepDone:

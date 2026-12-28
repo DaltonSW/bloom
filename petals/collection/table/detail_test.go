@@ -16,8 +16,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// opens is the tests' table, its rows opening to two lines, but for those
-// stopped, which don't, drawn as often as drawn counts.
+// opens returns the tests' table with two lines of details for each row,
+// except stopped services, which can't be opened. If drawn isn't nil, it
+// counts how many times details are drawn.
 func opens(drawn *int) *Model[*svc] {
 	return newTable().Openable(func(s *svc) bool { return s.Status != "stopped" }).
 		Detail(func(s *svc) bloom.Child {
@@ -28,7 +29,7 @@ func opens(drawn *int) *Model[*svc] {
 		})
 }
 
-// opened is the open messages in ms.
+// opened returns the OpenMsgs in ms.
 func opened(ms []tea.Msg) []OpenMsg[*svc] {
 	var out []OpenMsg[*svc]
 	for _, msg := range ms {
@@ -71,7 +72,7 @@ func TestDetail(t *testing.T) {
 		t.Fatalf("closed: %+v", got)
 	}
 
-	// One that has none isn't opened, by the key or the program's toggle.
+	// A row without details can't be opened by the key or by ToggleOpen.
 	u.m.SetCursor("notifier")
 	if got = opened(u.keys("o")); len(got) != 0 || u.m.ToggleOpen("notifier") != nil || u.m.Opened("notifier") {
 		t.Fatalf("opened one with none: %+v", got)
@@ -91,13 +92,14 @@ func TestDetailMouse(t *testing.T) {
 	})
 	u := newUI(t, m, 60, 16)
 
-	// The arrow opens its row, with the cursor on it, and doesn't mark it.
+	// A click on the arrow opens its row and moves the cursor to it, but
+	// doesn't mark it.
 	_, y := at(u.draw(), "billing-worker")
 	x, _ := at(u.draw(), "▸")
 	if got := opened(u.click(x, y)); len(got) != 1 || got[0].Key != "billing-worker" || cursorKey(m) != "billing-worker" {
 		t.Fatalf("opened %+v, cursor on %s", got, cursorKey(m))
 	}
-	// Clicked twice in a row, it's closed and opened, and nothing else.
+	// Two more quick clicks close and open the row, and do nothing else.
 	u.click(x, y)
 	for _, msg := range u.click(x, y) {
 		if _, ok := msg.(ActivateMsg[*svc]); ok {
@@ -108,8 +110,8 @@ func TestDetailMouse(t *testing.T) {
 		t.Fatalf("open %v, %d marked", m.Opened("billing-worker"), m.SelectedLen())
 	}
 
-	// A click on the details moves the cursor to the row, marking nothing,
-	// and what's in them takes its own.
+	// A click on the details moves the cursor to the row and marks nothing. A
+	// button in the details gets its own clicks.
 	u.keys("up")
 	x, y = at(u.draw(), "about billing")
 	u.click(x, y)
@@ -129,7 +131,7 @@ func TestDetailMouse(t *testing.T) {
 		t.Fatalf("pressed %d, %d marked", pressed, m.SelectedLen())
 	}
 
-	// A drag from the details marks from their row on.
+	// A drag that starts on the details marks rows from their row on.
 	u.keys("home")
 	x, y = at(u.draw(), "about billing")
 	_, to := at(u.draw(), "notifier")
@@ -144,7 +146,8 @@ func TestDetailMouse(t *testing.T) {
 	}
 }
 
-// Open rows follow their keys as the rows change, until they're gone.
+// TestDetailFollows checks that open rows follow their keys as the rows
+// change, until the rows are gone.
 func TestDetailFollows(t *testing.T) {
 	t.Parallel()
 
@@ -187,9 +190,9 @@ func TestDetailFollows(t *testing.T) {
 	}
 }
 
-// The table's look holds around an open row: the cursor's fill ends with
-// its line, the lines between columns start again under the last row, and
-// the row stays whole in sight.
+// TestDetailLook checks the table's look around an open row. The cursor's
+// fill covers only the row's own line, the lines between columns resume
+// below the details, and the opened row and its details scroll into sight.
 func TestDetailLook(t *testing.T) {
 	t.Parallel()
 
@@ -204,14 +207,14 @@ func TestDetailLook(t *testing.T) {
 	for y, line := range lines[2:] {
 		want := 4
 		if y == 1 || y == 2 {
-			want = 1 // the details, with their own line down the left
+			want = 1 // the details, with only their own line down the left
 		}
 		if n := strings.Count(line, "│"); n != want {
 			t.Fatalf("line %d has %d lines down it, want %d:\n%s", y+2, n, want, strings.Join(lines, "\n"))
 		}
 	}
 
-	// Opened at the bottom edge, the row and its details scroll into sight.
+	// A row opened at the bottom edge scrolls into sight with its details.
 	u = newUI(t, opens(nil).Footer(false), 60, 6)
 	u.keys("down", "down", "down", "o")
 	if s := u.draw(); !strings.Contains(s, "▾ search-index") || !strings.Contains(s, "in ap-south") {
@@ -219,8 +222,9 @@ func TestDetailLook(t *testing.T) {
 	}
 }
 
-// The menu key opens the menu under the row, past any open above it, and a
-// right click on the details is on their row.
+// TestDetailMenu checks that the menu key opens the menu directly under the
+// cursor's row, even with open rows above it, and that a right click on
+// details counts as one on their row.
 func TestDetailMenu(t *testing.T) {
 	t.Parallel()
 
@@ -240,7 +244,8 @@ func TestDetailMenu(t *testing.T) {
 	}
 }
 
-// Details as wide as the table hold what wraps, and what's given a height.
+// TestDetailSizes checks details as wide as the table: text that wraps, and
+// a table given a fixed height.
 func TestDetailSizes(t *testing.T) {
 	t.Parallel()
 

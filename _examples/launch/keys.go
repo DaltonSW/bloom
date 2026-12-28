@@ -7,8 +7,8 @@ package main
 import "bloomfx.dev/bloom/key"
 
 // keys are the app's own bindings, which go on the outermost node, so they
-// work wherever the focus is. The form's, the tour's and the numbers' are
-// in their own files, on their own nodes.
+// work wherever the focus is. The bindings of the form, the tour and the
+// numbers are in those components' files.
 type keys struct {
 	Quit key.Binding
 }
@@ -16,9 +16,10 @@ type keys struct {
 func defaultKeys() keys {
 	return keys{
 		// ctrl+c quits even while typing in the input.
-		Quit: key.New("app.quit", "quit", "ctrl+c").WithPriority().WithSecondary(), // goes without saying
+		Quit: key.New("app.quit", "quit", "ctrl+c").WithPriority().WithSecondary(), // expected, so short help omits it
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

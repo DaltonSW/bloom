@@ -10,8 +10,8 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// toolbar is a component: it shows its actions with labels when there is
-// room, and only their icons when there is not.
+// toolbar is a component with a Layout method. It shows its actions with
+// labels when there is room, and only their icons when there is not.
 type toolbar struct {
 	st    *styles
 	title string

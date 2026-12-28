@@ -20,9 +20,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// tipRig drives a Root with tooltips on, drawing tree at w×h after every
-// message as Bubble Tea does, with a clock and timer the test moves: the
-// ticks the Root asks for are sent once the clock passes them.
+// tipRig drives a Root with tooltips on. It draws tree at w×h after every
+// message, as Bubble Tea does. The test moves the clock, and the ticks the
+// Root asked for are sent once the clock reaches them.
 type tipRig struct {
 	t     *testing.T
 	r     *Root
@@ -64,8 +64,8 @@ func (g *tipRig) move(x, y int) { g.send(move(x, y)) }
 
 func (g *tipRig) key(s string) { g.send(tea.KeyPressMsg{Code: rune(s[0]), Text: s}) }
 
-// wait moves the clock on by d, sending the ticks that come due on the way,
-// in order.
+// wait moves the clock on by d, and sends the ticks that come due on the
+// way, in order.
 func (g *tipRig) wait(d time.Duration) {
 	end := g.now.Add(d)
 	for {
@@ -89,14 +89,14 @@ func (g *tipRig) wait(d time.Duration) {
 }
 
 // showing returns the text of the tooltip showing, as Root.Tooltip reports
-// it, or "".
+// it, or "" for none.
 func (g *tipRig) showing() string {
 	text, _ := g.r.Tooltip()
 	return text
 }
 
-// want fails unless the tooltip showing is the one of text, or none for "",
-// and it is drawn exactly when it shows.
+// want fails unless Root.Tooltip reports text, or reports no tooltip when
+// text is "". It also fails when a tooltip that shows is not drawn.
 func (g *tipRig) want(text string) {
 	g.t.Helper()
 	if got, ok := g.r.Tooltip(); got != text || ok != (text != "") {
@@ -110,7 +110,7 @@ func (g *tipRig) want(text string) {
 // rows returns the frame drawn last as plain text, by row.
 func (g *tipRig) rows() []string { return strings.Split(ansi.Strip(g.out), "\n") }
 
-// at returns where s is drawn, or -1, -1.
+// at returns the cell where s is first drawn, or -1, -1 if it is not.
 func (g *tipRig) at(s string) (x, y int) {
 	for y, row := range g.rows() {
 		if before, _, ok := strings.Cut(row, s); ok {
@@ -120,8 +120,8 @@ func (g *tipRig) at(s string) (x, y int) {
 	return -1, -1
 }
 
-// twoTips is a blank row, then alpha and beta side by side, each with a
-// tooltip, then two more blank rows, at 30×4.
+// twoTips returns alpha and beta side by side, each with a tooltip, with a
+// blank row above and two below. It is meant to be drawn at 30×4.
 func twoTips() Child {
 	return Column(
 		Text(" "),
@@ -131,7 +131,7 @@ func twoTips() Child {
 	)
 }
 
-// shown has the tooltip of alpha show, as the pointer rests on it.
+// shown rests the pointer on alpha until its tooltip shows.
 func (g *tipRig) shown() {
 	g.t.Helper()
 	g.move(1, 1)
@@ -148,14 +148,14 @@ func TestTooltipArmsOnMotion(t *testing.T) {
 	if len(g.ticks) != 0 {
 		t.Fatal("a tooltip was armed without the pointer moving")
 	}
-	// The pointer rests for 500ms by default.
+	// By default, the pointer must rest for 500ms.
 	g.move(1, 1)
 	g.wait(499 * time.Millisecond)
 	g.want("")
 	g.wait(time.Millisecond)
 	g.want("tip a")
-	// Above alpha, on the next row, lined up with it, with a cell of
-	// padding either side.
+	// The tooltip is on the row above alpha and lined up with it, with a
+	// cell of padding on either side.
 	if x, y := g.at(" tip a "); x != 0 || y != 0 {
 		t.Fatalf("tooltip drawn at %d,%d, want 0,0:\n%s", x, y, ansi.Strip(g.out))
 	}
@@ -174,14 +174,14 @@ func TestTooltipNotArmedByNewFrame(t *testing.T) {
 	}
 	g := newTipRig(t, 30, 2, tree)
 	g.move(21, 1)
-	// The node moves under the pointer, which stays still: the next
-	// message brings hover up to date with the frame, and arms nothing.
+	// The node moves under the pointer, which stays still. The next message
+	// brings hover up to date with the frame, but arms no tooltip.
 	moved = true
 	g.draw()
 	g.send(struct{}{})
 	g.wait(time.Second)
 	g.want("")
-	// Moving now arms it.
+	// Moving the pointer now arms the tooltip.
 	g.move(22, 1)
 	g.wait(defaultTipDelay)
 	g.want("tip a")
@@ -198,7 +198,7 @@ func TestTooltipRestTimer(t *testing.T) {
 	g.wait(200 * time.Millisecond)
 	g.want("tip a")
 
-	// Motion onto another node waits for it from the start.
+	// Motion onto another node starts a new wait for that node.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.move(1, 1)
 	g.wait(300 * time.Millisecond)
@@ -231,10 +231,10 @@ func TestTooltipRestTimer(t *testing.T) {
 	g.want("tip a")
 }
 
-// TestTooltipRecheckedWhenDue checks that a tooltip shows only if its node
-// is still under the pointer in the frame on screen when the wait ends,
-// as the motion that left it may not have been reported, and not that of
-// another node that is under it now.
+// TestTooltipRecheckedWhenDue checks that, when the wait ends, a tooltip
+// shows only if its node is still under the pointer in the frame on screen.
+// The motion that left the node may not have been reported. The tooltip of
+// another node that is now under the pointer must not show either.
 func TestTooltipRecheckedWhenDue(t *testing.T) {
 	t.Parallel()
 
@@ -261,7 +261,7 @@ func TestTooltipStaysOverNodeAndItself(t *testing.T) {
 	g.shown()
 	g.move(4, 1)
 	g.want("tip a")
-	// Onto the tooltip's own cells, above alpha.
+	// Move onto the tooltip's own cells, above alpha.
 	g.move(3, 0)
 	g.want("tip a")
 	g.move(6, 0)
@@ -269,7 +269,7 @@ func TestTooltipStaysOverNodeAndItself(t *testing.T) {
 	// It never closes on its own.
 	g.wait(time.Hour)
 	g.want("tip a")
-	// Off both.
+	// Move off both the node and its tooltip.
 	g.move(10, 0)
 	g.want("")
 }
@@ -331,7 +331,8 @@ func TestTooltipDismissed(t *testing.T) {
 			g.shown()
 			tt.do(g, &state)
 			g.want("")
-			// Drawn as with tooltips off: it leaves nothing behind.
+			// The frame is drawn as it is with tooltips off, so the tooltip
+			// leaves nothing behind.
 			if off := New().Render(30, 4, tree()); g.out != off {
 				t.Fatalf("drawn as\n%s\nwant\n%s", ansi.Strip(g.out), ansi.Strip(off))
 			}
@@ -361,14 +362,14 @@ func TestTooltipNotRearmedAfterDismissal(t *testing.T) {
 			g.move(2, 1)
 			g.wait(time.Second)
 			g.want("")
-			// Onto another node and back.
+			// Move onto another node and back.
 			g.move(7, 1)
 			g.wait(defaultTipDelay)
 			g.want("tip b")
 			g.move(1, 1)
 			g.wait(defaultTipDelay)
 			g.want("tip a")
-			// Off every node and back.
+			// Move off every node and back.
 			g.send(msg)
 			g.send(release(1, 1))
 			g.move(25, 3)
@@ -378,8 +379,8 @@ func TestTooltipNotRearmedAfterDismissal(t *testing.T) {
 		})
 	}
 
-	// The node the pointer rests on is kept away while its tooltip waits,
-	// too, as when typing with the pointer left over a button.
+	// A key press also keeps the tooltip away while it is still waiting, for
+	// example when typing with the pointer left over a button.
 	g := newTipRig(t, 30, 4, twoTips)
 	g.move(1, 1)
 	g.key("x")
@@ -392,8 +393,8 @@ func TestTooltipNotRearmedAfterDismissal(t *testing.T) {
 func TestTooltipWarmWindow(t *testing.T) {
 	t.Parallel()
 
-	// After a tooltip closes as the pointer left, the next shows at once,
-	// for 300ms by default.
+	// After a tooltip closes because the pointer left it, the next one shows
+	// at once. This lasts for 300ms by default.
 	g := newTipRig(t, 30, 4, twoTips)
 	g.shown()
 	g.move(25, 3)
@@ -401,11 +402,12 @@ func TestTooltipWarmWindow(t *testing.T) {
 	g.wait(299 * time.Millisecond)
 	g.move(7, 1)
 	g.want("tip b")
-	// Straight from one node onto the next.
+	// It also does when the pointer moves straight from one node onto the
+	// next.
 	g.move(1, 1)
 	g.want("tip a")
 
-	// Once the window has passed, it waits again.
+	// Once the warm window has passed, the next tooltip waits again.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.shown()
 	g.move(25, 3)
@@ -415,7 +417,7 @@ func TestTooltipWarmWindow(t *testing.T) {
 	g.wait(defaultTipDelay)
 	g.want("tip b")
 
-	// A key press closing it starts no window.
+	// A key press that closes a tooltip starts no warm window.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.shown()
 	g.key("x")
@@ -424,7 +426,7 @@ func TestTooltipWarmWindow(t *testing.T) {
 	g.wait(defaultTipDelay)
 	g.want("tip b")
 
-	// And ends one already started.
+	// A key press ends a warm window that has already started.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.shown()
 	g.move(7, 1)
@@ -433,7 +435,7 @@ func TestTooltipWarmWindow(t *testing.T) {
 	g.move(1, 1)
 	g.want("")
 
-	// Nor does a negative Warm.
+	// A negative Warm means there is no warm window.
 	g = newTipRig(t, 30, 4, twoTips, WithTooltips(Tooltips{Warm: -1}))
 	g.shown()
 	g.move(7, 1)
@@ -443,13 +445,14 @@ func TestTooltipWarmWindow(t *testing.T) {
 func TestTooltipNotArmedWhileBusy(t *testing.T) {
 	t.Parallel()
 
-	// A button held down, as for a drag.
+	// No tooltip shows with a button held down, as in a drag.
 	g := newTipRig(t, 30, 4, twoTips)
 	g.send(down(25, 3))
 	g.send(dragTo(1, 1))
 	g.wait(time.Second)
 	g.want("")
-	// Released over the node, the pointer has to move again.
+	// After the button is released over the node, the pointer has to move
+	// again.
 	g.send(release(1, 1))
 	g.wait(time.Second)
 	g.want("")
@@ -457,21 +460,21 @@ func TestTooltipNotArmedWhileBusy(t *testing.T) {
 	g.wait(defaultTipDelay)
 	g.want("tip a")
 
-	// A button pressed while the tooltip waits.
+	// A button pressed while a tooltip waits stops the wait.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.move(1, 1)
 	g.send(down(1, 1))
 	g.wait(time.Second)
 	g.want("")
 
-	// Selecting text.
+	// No tooltip shows while text is being selected.
 	g = newTipRig(t, 30, 4, func() Child { return Column(twoTips()).Selectable() })
 	g.send(down(25, 3))
 	g.send(dragTo(1, 1))
 	g.wait(time.Second)
 	g.want("")
 
-	// A blurred terminal.
+	// No tooltip shows while the terminal is not focused.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.send(tea.BlurMsg{})
 	g.move(1, 1)
@@ -482,7 +485,7 @@ func TestTooltipNotArmedWhileBusy(t *testing.T) {
 	g.wait(defaultTipDelay)
 	g.want("tip a")
 
-	// The terminal blurred while the tooltip waits.
+	// The terminal losing focus while a tooltip waits stops the wait.
 	g = newTipRig(t, 30, 4, twoTips)
 	g.move(1, 1)
 	g.send(tea.BlurMsg{})
@@ -505,8 +508,8 @@ func TestTooltipNearestAncestor(t *testing.T) {
 		)
 	}
 	g := newTipRig(t, 20, 4, tree)
-	// A node with an entry of its own but no tooltip, as empty text gives
-	// none, shows the one around it.
+	// Empty text gives a node no tooltip. The node has an entry of its own
+	// here, and shows the tooltip of the node around it.
 	g.move(1, 1)
 	g.wait(defaultTipDelay)
 	g.want("outer tip")
@@ -534,8 +537,8 @@ func TestTooltipUnderModalLayer(t *testing.T) {
 	g.want("tip dialog")
 }
 
-// focusTips is a model with focus over three nodes with tooltips and a field
-// without one, which moves the focus with tab.
+// focusTips is a model with a focus, which tab moves. It has three nodes
+// with tooltips, of which two can be focused, and a field without a tooltip.
 type focusTips struct {
 	f Focus
 	g *tipRig
@@ -560,7 +563,8 @@ func newFocusTips(t *testing.T) *focusTips {
 	return m
 }
 
-// press sends key s to the root, which moves the focus, and draws.
+// press sends a press of key s to the root, which may move the focus, and
+// draws.
 func (m *focusTips) press(s string) {
 	key := tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 	if s == "tab" {
@@ -581,16 +585,17 @@ func TestTooltipFocus(t *testing.T) {
 	g.want("")
 	g.wait(time.Millisecond)
 	g.want("tip one")
-	// Placed against the node, below it, as above it is the cell under the
-	// pointer.
+	// The tooltip is placed against the node. It goes below, because the
+	// cell above the node is under the pointer.
 	if x, y := g.at(" tip one "); x != 0 || y != 2 {
 		t.Fatalf("focus tooltip at %d,%d, want 0,2:\n%s", x, y, ansi.Strip(g.out))
 	}
-	// Motion over nothing leaves it.
+	// Moving the pointer over no node leaves the tooltip open.
 	g.move(30, 2)
 	g.want("tip one")
 
-	// Typing in the focused node closes it, and never brings it back.
+	// Typing in the focused node closes the tooltip, and does not bring it
+	// back.
 	m.press("x")
 	g.want("")
 	g.wait(time.Second)
@@ -599,7 +604,7 @@ func TestTooltipFocus(t *testing.T) {
 	g.wait(time.Second)
 	g.want("")
 
-	// Moving on shows the next one.
+	// Moving the focus on shows the next node's tooltip.
 	m.press("tab")
 	g.wait(defaultTipDelay)
 	g.want("tip two")
@@ -608,18 +613,19 @@ func TestTooltipFocus(t *testing.T) {
 	g.wait(time.Second)
 	g.want("")
 
-	// A model that moves the focus with a key of its own, before passing it to
-	// the root.
+	// A model may move the focus with a key of its own, before it passes the
+	// key to the root.
 	m.f.Next(g.r.Frame())
 	m.press("n")
 	g.wait(defaultTipDelay)
 	g.want("tip one")
 
-	// The focus moved away without a key closes it.
+	// Moving the focus away without a key closes the tooltip.
 	m.f.Set("field")
 	g.draw()
 	g.want("")
-	// And moved on without a key while it waits shows none.
+	// Moving the focus on without a key, while the tooltip waits, shows
+	// none.
 	m.press("tab")
 	g.wait(time.Millisecond)
 	m.f.Set("two")
@@ -653,8 +659,9 @@ func TestTooltipPointerAndFocusReplaceEachOther(t *testing.T) {
 	m.press("tab")
 	g.wait(defaultTipDelay)
 	g.want("tip one")
-	// The pointer resting on another node replaces it, after a wait that
-	// starts again once it has been to the focused node and back.
+	// The pointer resting on another node replaces the focus's tooltip. The
+	// wait starts again after the pointer has been to the focused node and
+	// back.
 	g.move(13, 1)
 	g.wait(defaultTipDelay - time.Millisecond)
 	g.move(1, 1)
@@ -663,13 +670,13 @@ func TestTooltipPointerAndFocusReplaceEachOther(t *testing.T) {
 	g.want("tip one")
 	g.wait(defaultTipDelay)
 	g.want("tip three")
-	// And a key press moving the focus replaces that.
+	// A key press that moves the focus replaces the pointer's tooltip.
 	m.press("tab")
 	g.want("")
 	g.wait(defaultTipDelay)
 	g.want("tip two")
-	// The pointer moving inside its own node does not close the focus's,
-	// nor rest there to replace it.
+	// The pointer moving inside its own node does not close the focus's
+	// tooltip. Resting there does not replace it either.
 	g.move(14, 1)
 	g.want("tip two")
 	g.wait(defaultTipDelay)
@@ -747,8 +754,8 @@ func TestTooltipSides(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			// Over the text above and below it, where it would not go without
-			// TipSide.
+			// The rows above and below the node are full of text, so the
+			// tooltip would not go there without TipSide.
 			tree := func() Child {
 				x := Text(strings.Repeat("x", 20))
 				rows := []Child{x, x, x, x, x}
@@ -789,9 +796,10 @@ func TestTooltipChip(t *testing.T) {
 		return func() Child { return Column(Text(" "), Text(" "), Text("alpha").Tooltip(text, opts...)) }
 	}
 
-	// A tooltip's style replaces the root's, which replaces the default. It
-	// is wrapped at MaxWidth, at the screen's width, and at 60 cells by
-	// default. want is the rows the chip is drawn on, rows 0 and 1.
+	// A tooltip's style replaces the root's, which replaces the default. The
+	// text is wrapped at MaxWidth, which is 60 cells by default, and at the
+	// screen's width. want holds rows 0 and 1 of the frame, which the chip
+	// is drawn on.
 	padded := WithTooltips(Tooltips{Style: lipgloss.NewStyle().Padding(0, 2)})
 	long := strings.Repeat("abcd ", 13) + "abcd"
 	blank := func(n int) string { return strings.Repeat(" ", n) }
@@ -820,7 +828,7 @@ func TestTooltipChip(t *testing.T) {
 		})
 	}
 
-	// The default has a background, between the terminal's colors.
+	// The default style has a background, mixed from the terminal's colors.
 	g := newTipRig(t, 30, 3, tip("tip a"))
 	g.move(1, 2)
 	g.wait(defaultTipDelay)
@@ -857,7 +865,7 @@ func TestTooltipClickGoesThrough(t *testing.T) {
 func TestTooltipUnchangedFrame(t *testing.T) {
 	t.Parallel()
 
-	// While none shows, drawn as with tooltips off.
+	// While no tooltip shows, the frame is drawn as it is with tooltips off.
 	g := newTipRig(t, 30, 4, twoTips)
 	if off := New().Render(30, 4, twoTips()); g.out != off {
 		t.Fatalf("drawn with tooltips on as\n%q\nwant\n%q", g.out, off)
@@ -878,8 +886,8 @@ func TestTooltipUnchangedFrame(t *testing.T) {
 func TestTooltipAndCursor(t *testing.T) {
 	t.Parallel()
 
-	// A bubble goes where it does not cover the cursor's cell: below, as
-	// the blank row above has the cursor.
+	// A bubble is placed so that it does not cover the cursor's cell. The
+	// cursor is on the blank row above, so the bubble goes below.
 	tree := Column(Text(" ").Cursor(tea.NewCursor(2, 0)), Row(Fixed(6, Text("alpha").Tooltip("tip a")), Fill(Text(" "))), Text(" "))
 	g := newTipRig(t, 30, 3, func() Child { return tree })
 	g.move(1, 1)
@@ -906,8 +914,8 @@ func TestTooltipAndCursor(t *testing.T) {
 		t.Fatal("no cursor after the tooltip closed")
 	}
 
-	// With a focus, the focused input's cursor under the unfolded text
-	// gives way to one in sight.
+	// With a focus, the cursor of the focused input is hidden under the
+	// unfolded text, so another cursor in sight is shown.
 	var f Focus
 	f.Set("a")
 	tree = Column(
@@ -975,7 +983,8 @@ func TestTruncatedRecorded(t *testing.T) {
 			tree := func(n TextNode) Child { return Column(Row(Fixed(tt.w, n), Fill(Text(" ")))) }
 			cut := tt.full != ""
 
-			// With an ID, the frame reports it, and so does Solve.
+			// When the node has an ID, the frame reports that it was cut,
+			// and so does the frame from Solve.
 			r := New(WithTooltips(Tooltips{}))
 			r.Render(30, 3, tree(tt.node.ID("t")))
 			f := r.Frame()
@@ -986,8 +995,8 @@ func TestTruncatedRecorded(t *testing.T) {
 				t.Fatalf("Truncated reports %t for Solve, want %t", got, cut)
 			}
 
-			// Without one, it has an entry only for its tooltip, which is
-			// its full text.
+			// Without an ID, the node has an entry only to hold its tooltip,
+			// which is its full text.
 			r.Render(30, 3, tree(tt.node))
 			f = r.Frame()
 			switch {
@@ -1006,9 +1015,9 @@ func TestTruncatedRecorded(t *testing.T) {
 	}
 }
 
-// TestTruncatedNotRecorded checks that with tooltips off, or with Truncated
-// set to TipOff, text cut to fit is given no entry and no tooltip, and
-// needs nothing of the mouse, though a node with an ID still reports it.
+// TestTruncatedNotRecorded checks text that is cut to fit with tooltips off,
+// or with Truncated set to TipOff. The text has no entry and no tooltip, and
+// asks for no mouse events. A node with an ID is still reported as cut.
 func TestTruncatedNotRecorded(t *testing.T) {
 	t.Parallel()
 
@@ -1034,7 +1043,8 @@ func TestTruncatedNotRecorded(t *testing.T) {
 		}
 	}
 
-	// Turned on, and off again, at runtime.
+	// Tooltips can be turned on, and truncated text set to TipOff, at
+	// runtime.
 	r := New()
 	r.EnableTooltips(true)
 	if v := r.ViewSize(30, 1, tree()); len(r.Frame().tips) != 2 || v.MouseMode != tea.MouseModeAllMotion {
@@ -1077,8 +1087,8 @@ func TestNoTooltip(t *testing.T) {
 		t.Fatal("NoTooltip keeps Truncated from reporting the node")
 	}
 
-	// None shows on the node, or inside the slot, but the tooltip given
-	// inside it does.
+	// No full text shows on the node, or inside the slot. The tooltip given
+	// inside the slot does show.
 	for _, p := range []image.Point{{1, 1}, {1, 2}, {1, 4}} {
 		g.move(p.X, p.Y)
 		g.wait(time.Second)
@@ -1104,15 +1114,14 @@ func TestTruncatedExplicitWins(t *testing.T) {
 	g.move(1, 1)
 	g.wait(defaultTipDelay)
 	g.want("greeting")
-	// A bubble, not the full text unfolded.
+	// It is a bubble, and the full text is not unfolded.
 	if strings.Contains(ansi.Strip(g.out), "hello world") || !strings.HasPrefix(g.rows()[1], "hell…") {
 		t.Fatalf("drawn as:\n%s", ansi.Strip(g.out))
 	}
 }
 
-// TestUnfold checks that the full text of text cut to fit is drawn over it
-// with its first glyph in the cell where the first glyph of the cut text
-// was.
+// TestUnfold checks that the full text of text cut to fit is drawn over it,
+// with its first glyph in the same cell as the first glyph of the cut text.
 func TestUnfold(t *testing.T) {
 	t.Parallel()
 
@@ -1152,7 +1161,8 @@ func TestUnfold(t *testing.T) {
 func TestUnfoldAtScreenEdges(t *testing.T) {
 	t.Parallel()
 
-	// At the right edge, shifted left just enough to stay on screen.
+	// At the right edge, the chip is shifted left just enough to stay on
+	// screen.
 	const full = "abcdefghijkl"
 	g := newTipRig(t, 20, 2, func() Child {
 		return Column(Row(Fill(Text(" ")), Fixed(6, Text(full).Truncate())), Text(" "))
@@ -1164,7 +1174,8 @@ func TestUnfoldAtScreenEdges(t *testing.T) {
 		t.Fatalf("drawn at %v as %q", g.r.tip.chip, row)
 	}
 
-	// Wider than the screen, a bubble instead, wrapped to fit, beside it.
+	// Text wider than the screen is shown in a bubble beside the node
+	// instead, wrapped to fit.
 	const wide = "abcdefghijklmnop"
 	g = newTipRig(t, 10, 4, func() Child {
 		return Column(Text(" "), Row(Fixed(5, Text(wide).Truncate()), Fill(Text(" "))), Text(" "), Text(" "))
@@ -1196,8 +1207,8 @@ func TestTruncatedAsBubble(t *testing.T) {
 }
 
 // TestUnfoldInlineStyles checks that text with styles of its own keeps its
-// colors when unfolded, on the chip's background all the way across, past a
-// reset in the text.
+// colors when unfolded. The chip's background goes all the way across, even
+// past a reset in the text.
 func TestUnfoldInlineStyles(t *testing.T) {
 	t.Parallel()
 
@@ -1210,7 +1221,8 @@ func TestUnfoldInlineStyles(t *testing.T) {
 	if g.showing() != full || !strings.HasPrefix(g.rows()[0], "   red and plain text ") {
 		t.Fatalf("showing %q, drawn as:\n%s", g.showing(), ansi.Strip(g.out))
 	}
-	// The chip is the padding at 2, the text from 3, and the padding after.
+	// The chip is a cell of padding at 2, the text from 3, and a cell of
+	// padding after the text.
 	drawn := canvas.Parse(g.out, ansi.GraphemeWidth)
 	if c := drawn.CellAt(2, 0); c.Style.Fg == nil {
 		t.Fatal("no foreground on the padding")
@@ -1232,8 +1244,8 @@ func sameRGBA(a, b interface{ RGBA() (r, g, b, a uint32) }) bool {
 	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
-// TestGlyphAt checks where the first glyph of a line cut to fit is found to
-// be against where Lip Gloss draws it.
+// TestGlyphAt checks that glyphAt finds the first glyph of a line cut to fit
+// in the cell where Lip Gloss draws it.
 func TestGlyphAt(t *testing.T) {
 	t.Parallel()
 
@@ -1272,9 +1284,9 @@ func TestGlyphAt(t *testing.T) {
 	}
 }
 
-// panes is a list of entries in a pane on the left, the second with a
-// tooltip, and a pane on the right that is blank but for what is in right,
-// row by row, at 40×5.
+// panes returns two panes side by side, to be drawn at 40×5. The left pane
+// is a list of entries, and the second entry has a tooltip. The right pane
+// has a row for each string in right, and is blank below them.
 func panes(right []string) Child {
 	rows := make([]Child, 5)
 	for y := range rows {
@@ -1302,13 +1314,14 @@ func TestTooltipPlacedOnBlank(t *testing.T) {
 	g.move(1, 1)
 	g.wait(defaultTipDelay)
 	g.want("about beta")
-	// Not above or below, over the entries, but right of the pane's row,
-	// with a cell between, on the blank pane.
+	// The bubble is not above or below, where it would cover other entries.
+	// It is on the blank pane to the right of the entry's row, with a cell
+	// between.
 	if x, y := g.at(" about beta "); x != 17 || y != 1 {
 		t.Fatalf("drawn at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
 
-	// It stays where it is as what is beneath it changes.
+	// The bubble stays where it is as what is beneath it changes.
 	right = []string{" ", "something new is written here"}
 	g.draw()
 	g.want("about beta")
@@ -1316,7 +1329,7 @@ func TestTooltipPlacedOnBlank(t *testing.T) {
 		t.Fatalf("moved to %d,%d as what is beneath changed:\n%s", x, y, ansi.Strip(g.out))
 	}
 
-	// Once shown again, it goes where it now hides least.
+	// When shown again, the bubble goes where it now hides the least.
 	g.move(30, 4)
 	g.move(1, 1)
 	g.wait(defaultTipDelay)
@@ -1340,7 +1353,8 @@ func TestTooltipPlacedAgainOnResize(t *testing.T) {
 	if x, y := g.at(" tip "); x != 7 || y != 1 {
 		t.Fatalf("drawn at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
-	// Too narrow for it right of the node: above it, over what is there.
+	// The screen is now too narrow for the bubble to go right of the node,
+	// so it goes above, over what is there.
 	g.w = 10
 	g.draw()
 	g.want("tip")
@@ -1349,9 +1363,9 @@ func TestTooltipPlacedAgainOnResize(t *testing.T) {
 	}
 }
 
-// TestTooltipPlacedOverContent checks that a bubble is placed over what the
-// frame draws, not over the tooltip drawn before it, which the canvas still
-// holds when the frame is unchanged.
+// TestTooltipPlacedOverContent checks that a bubble is placed by what the
+// frame itself draws. The tooltip drawn before it must not count, although
+// the canvas still holds it when the frame is unchanged.
 func TestTooltipPlacedOverContent(t *testing.T) {
 	t.Parallel()
 
@@ -1369,8 +1383,9 @@ func TestTooltipPlacedOverContent(t *testing.T) {
 	if x, y := g.at(" tip a "); x != 0 || y != 0 {
 		t.Fatalf("drawn at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
-	// Straight onto b, at once, as the pointer left a: above b is blank once
-	// the tooltip of a is gone, and the middle is nearest the pointer.
+	// Move straight onto b, whose tooltip shows at once because the pointer
+	// left a's. The row above b is blank once a's tooltip is gone. Lined up
+	// with the middle of b, the bubble is nearest the pointer.
 	g.move(5, 1)
 	g.want("tip b")
 	if x, y := g.at(" tip b "); x != 3 || y != 0 {
@@ -1404,8 +1419,8 @@ func TestUnfoldOnFocus(t *testing.T) {
 // count returns how many times s is drawn in the frame drawn last.
 func (g *tipRig) count(s string) int { return strings.Count(ansi.Strip(g.out), s) }
 
-// chips returns where the tooltips of the frame drawn last are drawn, in the
-// order they are.
+// chips returns where the tooltips in the last frame drawn are, in the order
+// they were drawn.
 func (g *tipRig) chips() []image.Rectangle {
 	var rects []image.Rectangle
 	for _, o := range g.r.r.topOps {
@@ -1414,11 +1429,11 @@ func (g *tipRig) chips() []image.Rectangle {
 	return rects
 }
 
-// mouseMode returns the mouse mode of the view of the tree, drawn again.
+// mouseMode draws the tree again, and returns the mouse mode of its view.
 func (g *tipRig) mouseMode() tea.MouseMode { return g.r.ViewSize(g.w, g.h, g.tree()).MouseMode }
 
-// noOverlaps fails if any two of rects overlap, or one of them covers one of
-// targets that is not the one at the same index.
+// noOverlaps fails if any two of rects overlap. It also fails if one of
+// rects covers one of targets, other than the target at its own index.
 func noOverlaps(t *testing.T, rects, targets []image.Rectangle) {
 	t.Helper()
 	for i, a := range rects {
@@ -1435,7 +1450,8 @@ func noOverlaps(t *testing.T, rects, targets []image.Rectangle) {
 	}
 }
 
-// key returns the message of a key press of s, or of tab.
+// keyMsg returns the message of a press of key s, which is a letter or
+// "tab".
 func keyMsg(s string) tea.KeyPressMsg {
 	if s == "tab" {
 		return tea.KeyPressMsg{Code: tea.KeyTab}
@@ -1451,7 +1467,8 @@ func TestTooltipPinned(t *testing.T) {
 		return Column(Text(" "), Row(Fixed(6, Text("alpha").Tooltip("tip a").TooltipOpen(pinned)), Fill(Text(" "))), Text(" "))
 	}
 	g := newTipRig(t, 30, 3, tree)
-	// At once, with nothing armed, and without the mouse.
+	// The tooltip shows at once, with no wait started, and asks for no mouse
+	// events.
 	if g.count("tip a") != 1 || len(g.ticks) != 0 {
 		t.Fatalf("pinned tooltip not drawn at once (%d ticks):\n%s", len(g.ticks), ansi.Strip(g.out))
 	}
@@ -1478,7 +1495,8 @@ func TestTooltipPinned(t *testing.T) {
 			t.Fatalf("pinned tooltip gone after %T:\n%s", msg, ansi.Strip(g.out))
 		}
 	}
-	// The pointer resting on its node shows it once.
+	// When the pointer rests on the node, the tooltip is still drawn only
+	// once.
 	g.move(1, 1)
 	g.wait(defaultTipDelay)
 	g.want("tip a")
@@ -1511,13 +1529,14 @@ func TestTooltipPinnedFollowsNode(t *testing.T) {
 	if x, y := g.at(" tip a "); x != 0 || y != 0 {
 		t.Fatalf("drawn at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
-	// Lined up with the end of the node, its middle nearest the node's.
+	// The bubble is lined up with the end of the node, because its middle is
+	// then nearest the node's.
 	at = 10
 	g.draw()
 	if x, y := g.at(" tip a "); x != 9 || y != 0 {
 		t.Fatalf("drawn at %d,%d once its node moved:\n%s", x, y, ansi.Strip(g.out))
 	}
-	// It stays where it is as what is beneath it changes.
+	// The bubble stays where it is as what is beneath it changes.
 	g.tree = func() Child {
 		return Column(Text(strings.Repeat("x", 30)), Row(Fixed(at, nil), Fixed(6, Text("alpha").Tooltip("tip a").TooltipOpen(true)), Fill(Text(" "))), Text(" "))
 	}
@@ -1530,8 +1549,8 @@ func TestTooltipPinnedFollowsNode(t *testing.T) {
 func TestTooltipPinnedTogether(t *testing.T) {
 	t.Parallel()
 
-	// Three nodes side by side, each pinned: none covers another, or
-	// another's node.
+	// Three nodes side by side are pinned. No tooltip covers another, or
+	// another tooltip's node.
 	node := func(s string) Child { return Fixed(6, Text(s).Tooltip("tip "+s).TooltipOpen(true)) }
 	g := newTipRig(t, 30, 3, func() Child {
 		return Column(Text(" "), Row(node("a"), node("b"), node("c"), Fill(Text(" "))), Text(" "))
@@ -1544,9 +1563,9 @@ func TestTooltipPinnedTogether(t *testing.T) {
 	targets := []image.Rectangle{image.Rect(0, 1, 6, 2), image.Rect(6, 1, 12, 2), image.Rect(12, 1, 18, 2)}
 	noOverlaps(t, g.chips(), targets)
 
-	// On one row with one below, the one in the middle fits nowhere, and is
-	// left out, until those either side are unpinned: the one that was
-	// placed keeps its place.
+	// The nodes are on one row, with one row below. The tooltip in the
+	// middle fits nowhere, and is left out until those on both sides are
+	// unpinned. A tooltip that was already placed keeps its place.
 	first, last := true, true
 	g = newTipRig(t, 18, 2, func() Child {
 		return Column(Row(
@@ -1578,9 +1597,9 @@ func TestTooltipPinnedTogether(t *testing.T) {
 	}
 }
 
-// TestTooltipPinnedSide checks that tooltips pinned open together go on
-// the side each asks for when that is free, and where the scorer puts them
-// otherwise.
+// TestTooltipPinnedSide checks that tooltips pinned open together go on the
+// side each asks for when that side is free. Otherwise they go where
+// anchor.Scene.Fit puts them.
 func TestTooltipPinnedSide(t *testing.T) {
 	t.Parallel()
 
@@ -1601,17 +1620,18 @@ func TestTooltipPinnedSide(t *testing.T) {
 	if x, y := g.at(" tip r "); x != 7 || y != 1 {
 		t.Fatalf("tip r at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
-	// Left of left is the right one's tooltip, and right of it the next
-	// node, so it goes where the scorer puts it: above, lined up with its
-	// end, whose middle is nearest the middle of the node.
+	// On the left of the node "left" is the tooltip of "right", and on its
+	// right is the node "next". Fit therefore decides. It puts the tooltip
+	// above, lined up with the node's end, where its middle is nearest the
+	// middle of the node.
 	if x, y := g.at(" tip l "); x != 13 || y != 0 {
 		t.Fatalf("tip l at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
 	noOverlaps(t, g.chips(), nil)
 }
 
-// TestTooltipSideChanged checks that a tooltip left open goes to the side
-// it is then asked to, pinned open or of the pointer.
+// TestTooltipSideChanged checks that an open tooltip moves when the side it
+// asks for changes, both when pinned open and when shown for the pointer.
 func TestTooltipSideChanged(t *testing.T) {
 	t.Parallel()
 
@@ -1634,7 +1654,7 @@ func TestTooltipSideChanged(t *testing.T) {
 }
 
 // TestTooltipMovesForPinned checks that the bubble of the pointer's tooltip
-// moves once one pinned open is placed where it is.
+// moves when a tooltip pinned open is placed over it.
 func TestTooltipMovesForPinned(t *testing.T) {
 	t.Parallel()
 
@@ -1656,16 +1676,17 @@ func TestTooltipMovesForPinned(t *testing.T) {
 		t.Fatalf("drawn as:\n%s", ansi.Strip(g.out))
 	}
 	noOverlaps(t, g.chips(), nil)
-	// The pointer's moves out of the pinned one's way, rather than the
-	// other way around.
+	// The pointer's tooltip moves out of the way of the pinned one, and not
+	// the other way around.
 	if x, y := g.at(" tip a "); x == ax && y == ay {
 		t.Fatalf("the pointer's tooltip stayed at %d,%d:\n%s", x, y, ansi.Strip(g.out))
 	}
 }
 
-// TestTooltipMovedOffScreen checks that an effect moving a node off screen
-// takes what it shows with it: a tooltip pinned open is not drawn, and a
-// sink no longer takes the tooltips, which float again.
+// TestTooltipMovedOffScreen checks what happens when an effect moves a node
+// off screen. A tooltip pinned open on the node is not drawn. A sink that is
+// moved off screen no longer shows tooltips, so they are drawn beside their
+// nodes again.
 func TestTooltipMovedOffScreen(t *testing.T) {
 	t.Parallel()
 
@@ -1694,7 +1715,7 @@ func TestTooltipPinnedCut(t *testing.T) {
 		name  string
 		node  Child
 		opts  []Option
-		shown string // the text pinned open, or ""
+		shown string // the text shown pinned open, or "" for none
 	}{
 		{"cut", Text(full).Truncate().TooltipOpen(true), nil, full},
 		{"fits", Text("short").Truncate().TooltipOpen(true), nil, ""},
@@ -1731,8 +1752,8 @@ func TestTooltipPinnedCut(t *testing.T) {
 		})
 	}
 
-	// Inside NoTooltip, it shows only as it is pinned: the pointer passes
-	// over it, and the frame needs nothing of the mouse.
+	// Inside NoTooltip, the full text shows only because it is pinned. The
+	// pointer passes over it, and the frame asks for no mouse events.
 	g := newTipRig(t, 30, 3, func() Child {
 		return Column(Text(" "), Row(Fixed(6, Column(Text(full).Truncate().TooltipOpen(true)).NoTooltip()), Fill(Text(" "))))
 	})
@@ -1748,8 +1769,8 @@ func TestTooltipPinnedCut(t *testing.T) {
 	}
 }
 
-// sinkTree is a row with a node with a tooltip and text cut to fit, and a
-// status line with a sink, at 40×4.
+// sinkTree returns a node with a tooltip beside text cut to fit, and a
+// status line with a sink on the last row. It is meant to be drawn at 40×4.
 func sinkTree() Child {
 	return Column(
 		Text(" "),
@@ -1774,12 +1795,13 @@ func TestTooltipSink(t *testing.T) {
 	}
 	g.move(1, 1)
 	g.wait(defaultTipDelay)
-	// In the frame it opens in, in the sink alone.
+	// The sink shows the tooltip in the frame it opens in, and nothing else
+	// does.
 	if g.status() != "tip a" || g.count("tip a") != 1 || len(g.chips()) != 0 {
 		t.Fatalf("drawn as:\n%s", ansi.Strip(g.out))
 	}
-	// It stays while the pointer is over its node, and has no cells of its
-	// own, where its bubble would be.
+	// The tooltip stays while the pointer is over its node. It has no cells
+	// where its bubble would be, so moving there closes it.
 	g.move(4, 1)
 	if g.status() != "tip a" {
 		t.Fatalf("sink shows %q", g.status())
@@ -1789,7 +1811,8 @@ func TestTooltipSink(t *testing.T) {
 		t.Fatalf("sink shows %q once the pointer left the node", g.status())
 	}
 
-	// A kind not shown in the sink floats, and leaves the sink alone.
+	// A kind that is not shown in the sink is drawn over the frame, and
+	// leaves the sink blank.
 	g.move(30, 2)
 	g.wait(time.Second)
 	g.move(7, 1)
@@ -1798,7 +1821,7 @@ func TestTooltipSink(t *testing.T) {
 		t.Fatalf("cut text not unfolded:\n%s", ansi.Strip(g.out))
 	}
 
-	// The truncated kind in the sink too.
+	// The full text of truncated text can be shown in the sink too.
 	g = newTipRig(t, 40, 4, sinkTree, WithTooltips(Tooltips{Truncated: TipSink}))
 	g.move(7, 1)
 	g.wait(defaultTipDelay)
@@ -1813,7 +1836,8 @@ func TestTooltipSink(t *testing.T) {
 }
 
 // TestTooltipSinkClosesInFrame checks that a sink stops showing a tooltip in
-// the frame its node moves in, which closes it once the frame is drawn.
+// the same frame that the tooltip's node moves in. The tooltip is only found
+// to have closed after that frame is drawn.
 func TestTooltipSinkClosesInFrame(t *testing.T) {
 	t.Parallel()
 
@@ -1861,13 +1885,15 @@ func TestTooltipSinkPinned(t *testing.T) {
 	if status() != "first row" || len(g.chips()) != 0 {
 		t.Fatalf("drawn as:\n%s", ansi.Strip(g.out))
 	}
-	// The first pinned, in the order of the tree, and nothing floats.
+	// The sink shows the first pinned tooltip in the order of the tree, and
+	// none is drawn over the frame.
 	sel = 2
 	g.draw()
 	if status() != "second row" || len(g.chips()) != 0 || g.count("third row") != 0 {
 		t.Fatalf("drawn as:\n%s", ansi.Strip(g.out))
 	}
-	// The pointer's comes first, and the pinned one is back once it closes.
+	// The pointer's tooltip comes before the pinned ones, which are shown
+	// again once it closes.
 	g.move(1, 0)
 	g.wait(defaultTipDelay)
 	if status() != "tip a" {
@@ -1877,7 +1903,7 @@ func TestTooltipSinkPinned(t *testing.T) {
 	if status() != "second row" {
 		t.Fatalf("sink shows %q", status())
 	}
-	// With no sink on screen, pinned tooltips float.
+	// With no sink on screen, pinned tooltips are drawn over the frame.
 	g.h = 4
 	g.draw()
 	if g.count("second row") != 1 || g.count("third row") != 1 {
@@ -1914,7 +1940,8 @@ func TestTooltipSinkFallback(t *testing.T) {
 			if len(g.r.r.sinks) != 0 {
 				t.Fatalf("%d sinks on screen", len(g.r.r.sinks))
 			}
-			// A bubble, and the cut text unfolded.
+			// The tooltip given is drawn as a bubble, and the cut text is
+			// unfolded.
 			g.move(1, 1)
 			g.wait(defaultTipDelay)
 			if g.count("tip a") != 1 || len(g.chips()) != 1 {
@@ -1932,8 +1959,8 @@ func TestTooltipSinkFallback(t *testing.T) {
 func TestTooltipSinkNode(t *testing.T) {
 	t.Parallel()
 
-	// A row as wide as it is given, inside its style's frame, blank while
-	// there is no tooltip.
+	// A sink is a row as wide as the space it is given, inside its style's
+	// frame. It is blank while there is no tooltip.
 	padded := lipgloss.NewStyle().Padding(0, 2).Background(lipgloss.Color("4"))
 	if got := Solve(0, 0, TooltipSink()).entries; len(got) != 0 {
 		t.Fatalf("a sink has %d entries", len(got))
@@ -1948,7 +1975,8 @@ func TestTooltipSinkNode(t *testing.T) {
 		t.Fatalf("blank sink drawn without its background: %q", out)
 	}
 
-	// Text too long for it is cut, and is not a tooltip of its own.
+	// Text too long for the sink is cut, but does not get a tooltip of its
+	// own.
 	tree := func() Child {
 		return Column(
 			Row(Fixed(6, Text("alpha").Tooltip("a tooltip much too long for the sink")), Fill(Text(" "))),
@@ -1975,8 +2003,9 @@ func TestTooltipSinkNode(t *testing.T) {
 	}
 }
 
-// TestTooltipSinkFrames checks that a sink showing what it did is not drawn
-// again, and one showing something else is.
+// TestTooltipSinkFrames checks that the frame is not drawn again while a
+// sink shows the same text, and is drawn again when the sink shows other
+// text.
 func TestTooltipSinkFrames(t *testing.T) {
 	t.Parallel()
 
@@ -2032,7 +2061,8 @@ func TestRootTooltip(t *testing.T) {
 			if text, ok := g.r.Tooltip(); !ok || text != tt.want {
 				t.Fatalf("Tooltip reports %q, %t, want %q", text, ok, tt.want)
 			}
-			// Hidden, the root draws nothing for it.
+			// When the kind is hidden, the root draws nothing for the
+			// tooltip.
 			if strings.HasPrefix(tt.name, "hidden") && (g.out != blank || len(g.chips()) != 0) {
 				t.Fatalf("a hidden tooltip is drawn:\n%s", ansi.Strip(g.out))
 			}
@@ -2043,7 +2073,8 @@ func TestRootTooltip(t *testing.T) {
 		})
 	}
 
-	// The text of the one showing changes with its node's.
+	// Tooltip returns the new text when the node's tooltip text changes
+	// while it shows.
 	text := "tip a"
 	g := newTipRig(t, 30, 3, func() Child { return Column(Text(" "), Row(Fixed(6, Text("alpha").Tooltip(text)), Fill(Text(" ")))) })
 	g.move(1, 1)
@@ -2052,7 +2083,7 @@ func TestRootTooltip(t *testing.T) {
 	g.draw()
 	g.want("tip a, again")
 
-	// Not one that is pinned.
+	// Tooltip does not report a pinned tooltip.
 	g = newTipRig(t, 30, 3, func() Child {
 		return Column(Text(" "), Row(Fixed(6, Text("alpha").Tooltip("tip a").TooltipOpen(true)), Fixed(6, Text("beta").Tooltip("tip b"))))
 	})
@@ -2065,8 +2096,9 @@ func TestRootTooltip(t *testing.T) {
 }
 
 // TestTooltipWideGlyphs checks that wide glyphs, emoji, and combining
-// characters are drawn whole in a chip of every kind, in the default style,
-// which has colors: in a bubble, wrapped or not, unfolded, and in a sink.
+// characters are drawn whole in every way a tooltip is shown: in a bubble,
+// wrapped or not, unfolded, and in a sink. It uses the default style, which
+// has colors.
 func TestTooltipWideGlyphs(t *testing.T) {
 	t.Parallel()
 
@@ -2084,7 +2116,8 @@ func TestTooltipWideGlyphs(t *testing.T) {
 		})
 	}
 
-	// Wrapped to four cells inside the padding, a line for each word.
+	// The text is wrapped to the four cells inside the padding, with one
+	// word on each line.
 	for _, word := range []string{"界界", "🙂🙂"} {
 		t.Run("wrapped "+word, func(t *testing.T) {
 			t.Parallel()
@@ -2105,8 +2138,8 @@ func TestTooltipWideGlyphs(t *testing.T) {
 		})
 	}
 
-	// Unfolded, the first glyph of the full text is in the cell of the first
-	// glyph of the cut text, wherever the cut lands among wide glyphs.
+	// When unfolded, the first glyph of the full text is in the cell of the
+	// first glyph of the cut text, wherever the cut falls among wide glyphs.
 	right := lipgloss.NewStyle().MaxWidth(6).Align(lipgloss.Right)
 	tests := []struct {
 		name  string
@@ -2142,7 +2175,8 @@ func TestTooltipWideGlyphs(t *testing.T) {
 		})
 	}
 
-	// In a sink, whole, and cut to fit it with "…".
+	// A sink shows the text whole when it fits, and otherwise cuts it with
+	// "…".
 	t.Run("sink", func(t *testing.T) {
 		t.Parallel()
 
@@ -2168,8 +2202,9 @@ func TestTooltipWideGlyphs(t *testing.T) {
 	})
 }
 
-// TestUnfoldMovedByEffect checks that cut text pinned open is unfolded where
-// its text is drawn while an effect moves it, not where it was laid out.
+// TestUnfoldMovedByEffect checks that, while an effect moves cut text that
+// is pinned open, the full text is unfolded where the cut text is drawn, not
+// where it was laid out.
 func TestUnfoldMovedByEffect(t *testing.T) {
 	t.Parallel()
 
@@ -2199,9 +2234,9 @@ func TestUnfoldMovedByEffect(t *testing.T) {
 	}
 }
 
-// TestUnfoldWiderThanScreenKept checks that the bubble shown for cut text
-// wider than the screen, of the pointer or pinned open, is kept from frame to
-// frame, so an unchanged frame is not drawn again.
+// TestUnfoldWiderThanScreenKept checks the bubble shown for cut text wider
+// than the screen, both for the pointer and pinned open. It is cached from
+// frame to frame, so an unchanged frame is not drawn again.
 func TestUnfoldWiderThanScreenKept(t *testing.T) {
 	const wide = "abcdefghijklmnopqrstuvwxyz"
 	for _, pinned := range []bool{false, true} {
@@ -2229,10 +2264,10 @@ func TestUnfoldWiderThanScreenKept(t *testing.T) {
 	}
 }
 
-// TestUnfoldClosesPastTarget checks that cut text unfolded stays open only
-// while the pointer is over the cut text itself: moving onto what the chip
-// covers past it closes it, as leaving any node does, so the tooltip of the
-// node beneath shows at once.
+// TestUnfoldClosesPastTarget checks that unfolded text stays open only while
+// the pointer is over the cut text itself. Moving onto what the chip covers
+// past the cut text closes it, as leaving any node does. The tooltip of the
+// node beneath then shows at once.
 func TestUnfoldClosesPastTarget(t *testing.T) {
 	t.Parallel()
 
@@ -2251,11 +2286,12 @@ func TestUnfoldClosesPastTarget(t *testing.T) {
 	g.want(full)
 	g.move(5, 1)
 	g.want(full)
-	// Onto the status cell, which the chip covers.
+	// Move onto the status cell, which the chip covers.
 	g.move(8, 1)
 	g.want("status ok")
 
-	// Past the target onto the chip over nothing with a tooltip.
+	// Move past the cut text, onto a part of the chip with no tooltip
+	// beneath it.
 	g = newTipRig(t, 30, 3, func() Child {
 		return Column(Text(" "), Row(Fixed(6, Text(full).Truncate()), Fill(Text(" "))), Text(" "))
 	})

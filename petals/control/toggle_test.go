@@ -18,9 +18,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// toggleHarness draws toggles with a root that has the model's focus, as a
-// program does, keys routed with Root.Key, and the rest given to each
-// toggle's Update. It writes down each change, as "name:state".
+// toggleHarness draws toggles with a root that has the model's focus. As a
+// program does, it gives every message to the root, which routes the keys,
+// and to each toggle's Update. It records each change as "name:state".
 type toggleHarness struct {
 	t       *testing.T
 	r       *bloom.Root
@@ -40,8 +40,8 @@ func newToggleHarness(t *testing.T) *toggleHarness {
 	return h
 }
 
-// add returns a toggle named name, in look, on a scope without colors,
-// which writes its changes down.
+// add returns a toggle named name, in look, on a scope without colors. The
+// harness records its changes.
 func (h *toggleHarness) add(name string, look ToggleLook) *Toggle {
 	sc := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
 	tg := NewCheckbox(name).Styles(ToggleStylesFor(sc, look, style.Primary)).FocusFrom(&h.focus).
@@ -89,7 +89,7 @@ func TestToggleFlip(t *testing.T) {
 	if tg.State() != Unchecked {
 		t.Fatalf("flipped back to %v", tg.State())
 	}
-	// Mixed flips to checked.
+	// Flipping a mixed toggle checks it.
 	tg.SetState(Mixed)
 	tg.Flip()
 	if !tg.Checked() {
@@ -101,7 +101,7 @@ func TestToggleFlip(t *testing.T) {
 	if msg, ok := cmd().(ToggleMsg); !ok || msg.State != Unchecked || msg.ID != tg.ID() {
 		t.Fatalf("sent %#v", cmd())
 	}
-	// Set by the program, it sends nothing.
+	// Setting the value from the program sends nothing.
 	var sent bool
 	tg.OnChange(func(ToggleMsg) tea.Cmd { sent = true; return nil })
 	tg.SetChecked(true)
@@ -120,12 +120,12 @@ func TestToggleKeys(t *testing.T) {
 	h.draw()
 	h.send(space)
 	h.want("wrap:checked")
-	// Enter is left to the nodes around it, such as a form.
+	// Enter is left to the nodes around the toggle, for example a form.
 	if _, used := h.r.Key(tea.KeyPressMsg{Code: tea.KeyEnter}); used {
 		t.Fatal("enter was used")
 	}
 
-	// A program that routes keys itself passes them to Update.
+	// A program that routes keys itself passes them to HandleKey.
 	tg.Blur()
 	if _, used := tg.HandleKey(space); used {
 		t.Fatal("used a key without focus")
@@ -148,7 +148,8 @@ func TestToggleClick(t *testing.T) {
 		t.Fatalf("drew\n%s", h.out)
 	}
 
-	// A click on the box, the label or the detail flips it, and focuses it.
+	// A click on the box, the label or the detail flips the toggle and
+	// focuses it.
 	h.send(down(1, 0), up(1, 0))
 	h.want("deploys:checked")
 	if !tg.Focused() {
@@ -192,8 +193,9 @@ func TestToggleStatus(t *testing.T) {
 		t.Fatalf("drew %q", h.out)
 	}
 
-	// It takes focus, so the keyboard reaches why, which a key or a click
-	// shows for a while, changing nothing.
+	// The toggle still takes focus, so that keyboard users can reach
+	// the reason. A key or a click shows the reason for a while and
+	// changes nothing.
 	tg.Focus()
 	if !tg.Focused() {
 		t.Fatal("not focused")
@@ -213,7 +215,7 @@ func TestToggleStatus(t *testing.T) {
 		t.Fatal("a click didn't show why")
 	}
 
-	// A status that runs changes it as ever.
+	// A status that runs lets the toggle change as usual.
 	tg.Status(feedback.Pending, "")
 	h.send(space)
 	h.want("billing:checked")
@@ -309,7 +311,7 @@ func TestToggleSlide(t *testing.T) {
 		t.Fatalf("knob at %v halfway", at)
 	}
 
-	// Flipped again on its way, it turns from where it is.
+	// Flipped again during the slide, the knob turns back from where it is.
 	h.send(space)
 	if at := tg.knobAt(); at != 0.5 {
 		t.Fatalf("knob at %v as it turns", at)
@@ -323,7 +325,8 @@ func TestToggleSlide(t *testing.T) {
 		t.Fatal("frames still run once the slide is over")
 	}
 
-	// A checkbox doesn't slide, nor a switch with motion reduced or off.
+	// A checkbox doesn't slide, and neither does a switch with motion
+	// reduced or off.
 	box := h.add("box", Brackets)
 	box.Flip()
 	if box.frames.Animating() {
@@ -351,12 +354,12 @@ func TestGroup(t *testing.T) {
 		t.Fatalf("drew\n%s", h.out)
 	}
 
-	// An item checked makes the select-all mixed.
+	// Checking one item makes the select-all mixed.
 	h.send(down(5, 1), up(5, 1))
 	h.want("a:checked", "all:mixed")
 
-	// The select-all checks every item that can be changed, which leaves it
-	// mixed, as one can't be; then it unchecks them.
+	// The select-all checks every item that can be changed. One can't be, so
+	// the select-all stays mixed. Flipped again, it unchecks the items.
 	all.Focus()
 	h.send(space)
 	h.want("b:checked")
@@ -366,8 +369,8 @@ func TestGroup(t *testing.T) {
 	h.send(space)
 	h.want("a:unchecked", "b:unchecked", "all:unchecked")
 
-	// Set by the program, the select-all sets every item, and an item the
-	// select-all, sending nothing.
+	// When the program sets the select-all, every item is set. When it sets
+	// an item, the select-all is updated. Neither sends anything.
 	all.SetChecked(true)
 	if !a.Checked() || !b.Checked() || !locked.Checked() {
 		t.Fatal("SetChecked on the select-all didn't check every item")
@@ -376,7 +379,8 @@ func TestGroup(t *testing.T) {
 	if all.State() != Mixed {
 		t.Fatalf("select-all is %v", all.State())
 	}
-	// An item that's mixed itself makes it mixed, though none is checked.
+	// A mixed item makes the select-all mixed, even though no item
+	// is checked.
 	a.SetChecked(false)
 	locked.SetChecked(false)
 	b.SetState(Mixed)
@@ -386,7 +390,7 @@ func TestGroup(t *testing.T) {
 	b.SetChecked(false)
 	h.want()
 
-	// The last item checked checks the select-all.
+	// Checking the last unchecked item checks the select-all.
 	a.SetChecked(true)
 	locked.SetChecked(true)
 	h.send(down(5, 2), up(5, 2))

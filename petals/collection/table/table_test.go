@@ -36,9 +36,13 @@ func svcs() []*svc {
 	}
 }
 
-// columns are the tests' columns: the name, pinned, the status in its
-// tone, the owner, which can be edited, the region, which collapses first,
-// and the CPU, right aligned, with its sum in the footer.
+// columns returns the tests' columns:
+//
+//   - the name, which is pinned
+//   - the status, which has a tone
+//   - the owner, which can be edited
+//   - the region, which is left out first
+//   - the CPU, which is right aligned, with its sum in the footer
 func columns() []Column[*svc] {
 	return []Column[*svc]{
 		NewColumn("NAME", func(s *svc) string { return s.Name }).Sortable().Pin(),
@@ -71,7 +75,7 @@ func newTable() *Model[*svc] {
 	return New(columns()...).Key(func(s *svc) string { return s.Name }).SetRows(svcs())
 }
 
-// msgs runs cmd and the commands it batches, returning their messages.
+// msgs runs cmd and any commands it batches, and returns their messages.
 func msgs(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
@@ -129,7 +133,7 @@ func press(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-// ui is a table on screen in a Root, which routes its keys.
+// ui is a table on screen in a Root, which routes its keys and the mouse.
 type ui struct {
 	t    *testing.T
 	root *bloom.Root
@@ -144,8 +148,8 @@ func newUI(t *testing.T, m *Model[*svc], w, h int) *ui {
 	return u
 }
 
-// draw draws the table, without its styles, trimming the spaces at the
-// ends of its lines.
+// draw draws the table without its styles, and trims the spaces at the ends
+// of its lines.
 func (u *ui) draw() string {
 	lines := strings.Split(ansi.Strip(u.root.Render(u.w, u.h, u.m)), "\n")
 	for i, line := range lines {
@@ -154,8 +158,8 @@ func (u *ui) draw() string {
 	return strings.Join(lines, "\n")
 }
 
-// keys presses each key in turn, through the Root, drawing the table after
-// each, and returns the messages of what they ran.
+// keys presses each key in turn through the Root, and draws the table after
+// each. It returns the messages of the commands they ran.
 func (u *ui) keys(ks ...string) []tea.Msg {
 	u.t.Helper()
 	var out []tea.Msg
@@ -167,8 +171,8 @@ func (u *ui) keys(ks ...string) []tea.Msg {
 	return out
 }
 
-// rightClick clicks the cell at x, y with the right button, running what
-// it does.
+// rightClick clicks the cell at x, y with the right button, and runs the
+// commands that returns.
 func (u *ui) rightClick(x, y int) {
 	u.t.Helper()
 	for _, msg := range []tea.Msg{
@@ -180,7 +184,8 @@ func (u *ui) rightClick(x, y int) {
 	u.draw()
 }
 
-// at is where text first shows on screen, the cell of its first character.
+// at returns the cell where text first shows on screen, at its first
+// character, or -1, -1 if it doesn't show.
 func at(screen, text string) (x, y int) {
 	for y, line := range strings.Split(screen, "\n") {
 		if before, _, found := strings.Cut(line, text); found {
@@ -190,7 +195,8 @@ func at(screen, text string) (x, y int) {
 	return -1, -1
 }
 
-// click clicks the cell at x, y, and returns the messages of what it ran.
+// click clicks the cell at x, y, and returns the messages of the commands it
+// ran.
 func (u *ui) click(x, y int) []tea.Msg {
 	u.t.Helper()
 	var out []tea.Msg
@@ -204,7 +210,7 @@ func (u *ui) click(x, y int) []tea.Msg {
 	return out
 }
 
-// names is the names of the rows shown, in order.
+// names returns the names of the rows shown, in the order shown.
 func names(m *Model[*svc]) []string {
 	var out []string
 	for j := range m.Len() {
@@ -228,8 +234,8 @@ func TestSort(t *testing.T) {
 	if got := cursorKey(u.m); got != "api-gateway" {
 		t.Fatalf("starts on %q", got)
 	}
-	// A click on a title sorts by it, again the other way, and once more
-	// puts back the order given; the cursor stays on its row.
+	// Clicks on a title sort by its column, reverse the order, then restore the
+	// order given. The cursor stays on its row.
 	click := func() SortMsg {
 		t.Helper()
 		x := strings.Index(u.draw(), "CPU")
@@ -261,8 +267,8 @@ func TestSort(t *testing.T) {
 		t.Fatalf("order given: %v, cursor on %q", got, cursorKey(u.m))
 	}
 
-	// With a row cursor, s goes through the columns that sort, and S
-	// reverses the order.
+	// With a row cursor, s moves on to the next sortable column, and S reverses
+	// the order.
 	u.keys("s")
 	if c, desc := u.m.Sorted(); c != 0 || desc {
 		t.Fatalf("s sorts by %d (%v), want the name", c, desc)
@@ -275,8 +281,8 @@ func TestSort(t *testing.T) {
 	if _, desc := u.m.Sorted(); !desc {
 		t.Fatal("S didn't reverse the order")
 	}
-	// The owner can't be sorted by, so s skips it, past the region and the
-	// CPU, back to the order given.
+	// s skips the owner, which can't be sorted by. The region and the CPU are
+	// next, then the order given.
 	u.keys("s", "s", "s")
 	if c, _ := u.m.Sorted(); c != -1 {
 		t.Fatalf("s past the last sorts by %d, want the order given", c)
@@ -288,8 +294,8 @@ func TestSortGroups(t *testing.T) {
 
 	m := newTable().GroupBy(func(s *svc) string { return s.Region }).SortBy(4, true)
 	u := newUI(t, m, 60, 14)
-	// Groups in the order each first appears in the rows given, sorted
-	// within.
+	// The groups are in the order each first appears in the rows given. The
+	// rows are sorted within each group.
 	want := []string{"billing-worker", "api-gateway", "ledger-sync", "auth-service", "notifier", "search-index"}
 	if got := names(m); !slices.Equal(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
@@ -298,8 +304,8 @@ func TestSortGroups(t *testing.T) {
 	if !strings.Contains(screen, "eu-west · 3") || !strings.Contains(screen, "ap-south · 1") {
 		t.Fatalf("no headings:\n%s", screen)
 	}
-	// The cursor stays on its row, the second now, and rests on the
-	// headings.
+	// The cursor stayed on its row, which is now second in its group. It also
+	// stops on headings.
 	u.keys("down", "down")
 	if g, ok := m.onHeading(); !ok || g != "us-east" {
 		r, _ := m.Collection().Cursor()
@@ -322,11 +328,11 @@ func TestFilter(t *testing.T) {
 	if got := names(u.m); !slices.Equal(got, []string{"billing-worker", "ledger-sync"}) {
 		t.Fatalf("shown %v", got)
 	}
-	// The footer counts what's shown, and sums it.
+	// The footer counts and sums only the rows shown.
 	if screen := u.draw(); !strings.Contains(screen, "2 of 6 rows") || !strings.Contains(screen, "Σ 103%") {
 		t.Fatalf("footer:\n%s", screen)
 	}
-	// A match falls in the value it's in.
+	// A match counts only in the value it's in.
 	r := u.m.Collection().Row(0)
 	if got := u.m.cellMatches(u.m.view[r.Index].row, 2, r.Matches); !slices.Equal(got, []int{0, 1, 2}) {
 		t.Fatalf("owner's matches %v, want the first three letters", got)
@@ -353,23 +359,23 @@ func TestPlace(t *testing.T) {
 		return out
 	}
 
-	// Wide, every column, in the order given, the pinned first.
+	// In a wide table, every column shows, in the order given.
 	p := m.place(st.sizes(m.mode, false), 80)
 	if got := shown(p); !slices.Equal(got, []int{0, 1, 2, 3, 4}) || p.left || p.right {
 		t.Fatalf("wide: %v, left %v, right %v", got, p.left, p.right)
 	}
-	// Narrower, the region is left out first, and the rest shrink.
+	// In a narrower one, the region is left out first and the others shrink.
 	p = m.place(st.sizes(m.mode, false), 44)
 	if got := shown(p); !slices.Equal(got, []int{0, 1, 2, 4}) || p.left || p.right {
 		t.Fatalf("narrow: %v, left %v, right %v", got, p.left, p.right)
 	}
-	// Too narrow for the rest at their narrowest, the name stays pinned,
-	// and the others scroll.
+	// When the others don't fit at their narrowest, the name stays pinned and
+	// the rest scroll.
 	p = m.place(st.sizes(m.mode, false), 24)
 	if got := shown(p); got[0] != 0 || !p.right || p.left {
 		t.Fatalf("too narrow: %v, left %v, right %v", got, p.left, p.right)
 	}
-	// A cell cursor's column is kept in sight.
+	// The column of a cell cursor is kept in sight.
 	m.Cursor(CursorCell).SetCursorColumn(4)
 	p = m.place(st.sizes(m.mode, false), 24)
 	if got := shown(p); got[0] != 0 || got[len(got)-1] != 4 || !p.left {
@@ -391,8 +397,8 @@ func TestCellCursor(t *testing.T) {
 	if msg, ok := find[MoveMsg[*svc]](ms); !ok || msg.Column != 2 || msg.Key != "api-gateway" {
 		t.Fatalf("move %+v (%v)", msg, ok)
 	}
-	// Narrower than the columns, right goes on, scrolling them, and left
-	// back.
+	// When the table is too narrow for its columns, right still moves the
+	// cursor on, scrolling the columns, and left moves it back.
 	u.w = 24
 	u.draw()
 	u.keys("right", "right")
@@ -415,7 +421,7 @@ func TestScrollColumns(t *testing.T) {
 	if screen := u.draw(); !strings.Contains(screen, "▸") || strings.Contains(screen, "◂") {
 		t.Fatalf("not scrolled:\n%s", screen)
 	}
-	// With a row cursor, right and left scroll the columns.
+	// With a row cursor, right and left scroll the columns instead.
 	u.keys("right")
 	if !u.m.laid.left {
 		t.Fatalf("right didn't scroll:\n%s", u.draw())
@@ -424,7 +430,7 @@ func TestScrollColumns(t *testing.T) {
 	if u.m.laid.left {
 		t.Fatalf("left didn't scroll back:\n%s", u.draw())
 	}
-	// A click on the mark scrolls too.
+	// A click on the mark scrolls the columns too.
 	screen := u.draw()
 	head, _, _ := strings.Cut(screen, "\n")
 	before, _, ok := strings.Cut(head, "▸")
@@ -474,7 +480,7 @@ func TestEdit(t *testing.T) {
 	t.Parallel()
 
 	u := newUI(t, newTable().Cursor(CursorCell), 60, 10)
-	// Only a column that can be edited is.
+	// A column that isn't editable can't be edited.
 	u.keys("e")
 	if u.m.Editing() {
 		t.Fatal("e edits the name")
@@ -483,7 +489,7 @@ func TestEdit(t *testing.T) {
 	if !u.m.Editing() {
 		t.Fatal("e doesn't edit the owner")
 	}
-	// What's typed goes to the cell, j included, not the rows.
+	// Keys type into the cell, even j, and don't move through the rows.
 	ms := u.keys("backspace", "backspace", "backspace", "backspace", "j", "o", " ", "x")
 	if cursorKey(u.m) != "api-gateway" {
 		t.Fatalf("typing moved the cursor to %q", cursorKey(u.m))
@@ -498,7 +504,7 @@ func TestEdit(t *testing.T) {
 	if !ok || msg.Value != "jo" || msg.Column != 2 || msg.Key != "api-gateway" || u.m.Editing() {
 		t.Fatalf("edit %+v (%v), editing %v", msg, ok, u.m.Editing())
 	}
-	// esc puts it back, and the keys move the rows again.
+	// Esc cancels the edit, and the keys move through the rows again.
 	u.keys("e", "z", "esc")
 	if u.m.Editing() {
 		t.Fatal("esc didn't cancel")
@@ -507,7 +513,7 @@ func TestEdit(t *testing.T) {
 	if cursorKey(u.m) != "auth-service" {
 		t.Fatalf("down after editing moved to %q", cursorKey(u.m))
 	}
-	// A row that's gone stops being edited.
+	// The edit stops when its row is gone.
 	u.keys("e")
 	u.m.SetRows(svcs()[2:])
 	if u.m.Editing() {
@@ -523,13 +529,13 @@ func TestEditInvalid(t *testing.T) {
 	if !u.m.Editing() {
 		t.Fatal("an invalid value stopped the edit")
 	}
-	// The row stays a line tall, with the error beside it, not under it.
+	// The row stays one line tall. The error goes beside it, not under it.
 	screen := u.draw()
 	_, y := at(screen, "api-gateway")
 	if _, next := at(screen, "auth-service"); next != y+1 {
 		t.Fatalf("the edited row isn't a line tall:\n%s", screen)
 	}
-	// A click elsewhere puts it back, as it can't be committed.
+	// A click elsewhere cancels the edit, because the value can't be committed.
 	x, y := at(screen, "notifier")
 	ms := u.click(x, y)
 	if _, ok := find[EditMsg[*svc]](ms); ok || u.m.Editing() {
@@ -540,7 +546,8 @@ func TestEditInvalid(t *testing.T) {
 func TestCellCursorCollapsed(t *testing.T) {
 	t.Parallel()
 
-	// The region is left out first; a cell cursor on it moves beside it.
+	// The region is left out first. A cell cursor on it moves to the nearest
+	// column shown.
 	u := newUI(t, newTable().Cursor(CursorCell).SetCursorColumn(3), 60, 10)
 	u.w = 36
 	u.draw()
@@ -601,7 +608,7 @@ func TestEmpty(t *testing.T) {
 func TestKeysWithoutRoot(t *testing.T) {
 	t.Parallel()
 
-	// A program that routes keys itself gives them to Update.
+	// A program that routes keys itself gives them to HandleKey.
 	m := newTable().Cursor(CursorCell)
 	r := bloom.New()
 	r.Render(60, 10, m)

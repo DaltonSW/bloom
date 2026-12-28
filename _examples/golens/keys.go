@@ -6,10 +6,11 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// appKeys are the app's own bindings, on the outermost node. Quit is a
-// priority binding, so it works past the code view and search, which are
-// modal layers that keep other keys from the nodes beneath them. Search
-// captures text, so "q" still types there, while ctrl+c quits.
+// appKeys are the app's own bindings, which go on the outermost node. The
+// code view and search are modal layers, which keep keys from the nodes
+// beneath them. Quit is a priority binding, so it still works while one is
+// open. Search captures text, so "q" types a letter there, while ctrl+c
+// quits.
 type appKeys struct {
 	Quit, Close key.Binding
 }
@@ -17,7 +18,7 @@ type appKeys struct {
 func defaultAppKeys() appKeys {
 	return appKeys{
 		Quit:  key.New("app.quit", "quit", "q", "ctrl+c").WithPriority().WithOrder(1),
-		Close: key.New("app.close", "quit", "esc").WithSecondary(), // while there's nothing to show
+		Close: key.New("app.close", "quit", "esc").WithSecondary(), // only while there's no tree to show
 	}
 }
 
@@ -70,7 +71,7 @@ func defaultCodeKeys() codeKeys {
 
 var _ = key.Register(defaultCodeKeys())
 
-// searchKeys are the search dialog's bindings, besides the query it types.
+// searchKeys are the search dialog's bindings, apart from typing the query.
 type searchKeys struct {
 	Up, Down, Pick, Clear, Close key.Binding
 }
@@ -87,7 +88,7 @@ func defaultSearchKeys() searchKeys {
 
 var _ = key.Register(defaultSearchKeys())
 
-// keys are every scope's bindings, which the model keeps.
+// keys holds the bindings of every scope. The model keeps it.
 type keys struct {
 	app    appKeys
 	tree   treeKeys

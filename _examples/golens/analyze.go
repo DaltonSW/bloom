@@ -22,14 +22,14 @@ import (
 	"golang.org/x/tools/go/packages"
 )
 
-// kind is what sort of function a node of the graph is.
+// kind is the kind of function a node of the graph stands for.
 type kind uint8
 
 const (
 	kindFunc      kind = iota // a function declared in the project
 	kindMethod                // a method declared in the project
 	kindInterface             // an interface method, whose callees are its implementations
-	kindExternal              // declared outside the project, such as in the standard library
+	kindExternal              // declared outside the project, for example in the standard library
 )
 
 // fn is a function in the call graph.
@@ -45,21 +45,21 @@ type fn struct {
 	file string // relative to the project, for local functions
 	line int    // the line of src[0] in file
 
-	// src is the source of the declaration, doc comment included, with tabs
-	// expanded; toks is its highlighting, by chroma.
+	// src is the source of the declaration, including its doc comment, with
+	// tabs expanded. toks holds chroma's tokens for each line of src.
 	src  []string
 	toks [][]tok
 
-	// calls are the functions this one calls or refers to, in the order
-	// they first appear, and sites where in src each is named. For an
-	// interface method, calls are its implementations in the project.
+	// calls are the functions this one calls or refers to, in the order they
+	// first appear. For an interface method, they are its implementations in
+	// the project. sites holds the places in src where each callee is named.
 	calls   []*fn
 	sites   map[*fn][]site
 	callers []*fn
 }
 
-// site is where a callee is named in a function's source: a line of src, and
-// the cells of that line.
+// site is where a callee is named in a function's source: a line of src, the
+// byte of that line the name starts at, and the name's length in bytes.
 type site struct {
 	line int
 	col  int
@@ -72,7 +72,7 @@ func (f *fn) local() bool { return f.kind == kindFunc || f.kind == kindMethod }
 // qualified is f's name with its package.
 func (f *fn) qualified() string { return f.pkg + "." + f.name }
 
-// siteAt returns the callee named at the cell col of line, if any.
+// siteAt returns the callee named at byte col of line, if any.
 func (f *fn) siteAt(line, col int) (*fn, bool) {
 	for callee, sites := range f.sites {
 		for _, s := range sites {
@@ -98,13 +98,15 @@ type program struct {
 type analyzer struct {
 	root  string
 	fns   map[*types.Func]*fn
-	named []*types.Named // the project's named non-interface types, for implementations
+	named []*types.Named // the project's named, non-interface types, which may implement interfaces
 }
 
-// analyze loads the packages matching patterns in dir, or ./... without any,
-// and builds their call graph. Calls are found from the syntax and types alone, so a call through
-// a function value is not seen, and a call through an interface goes to the
-// interface method, which in turn "calls" each of its implementations.
+// analyze loads the packages in dir that match patterns, and builds their
+// call graph. Without patterns, it loads ./... from dir.
+//
+// It finds calls from syntax and types alone. It doesn't see a call through a
+// function value. A call through an interface goes to the interface method,
+// which in turn "calls" each of its implementations.
 func analyze(dir string, patterns ...string) (*program, error) {
 	if len(patterns) == 0 {
 		patterns = []string{"./..."}
@@ -155,7 +157,7 @@ func anyTyped(pkgs []*packages.Package) bool {
 	return slices.ContainsFunc(pkgs, func(p *packages.Package) bool { return p.TypesInfo != nil })
 }
 
-// get returns the node for obj, making it the first time.
+// get returns the node for obj, and makes the node the first time.
 func (a *analyzer) get(obj *types.Func) *fn {
 	obj = obj.Origin()
 	if f, ok := a.fns[obj]; ok {
@@ -178,7 +180,8 @@ func (a *analyzer) get(obj *types.Func) *fn {
 			f.kind = kindInterface
 		}
 	}
-	// Replaced with the declaration's own text for local functions.
+	// For a local function, file replaces this with the declaration's own
+	// text.
 	f.sig = "func " + f.name + strings.TrimPrefix(types.TypeString(sig, func(p *types.Package) string {
 		return p.Name()
 	}), "func")
@@ -186,7 +189,7 @@ func (a *analyzer) get(obj *types.Func) *fn {
 	return f
 }
 
-// collectTypes notes the named types of pkg that can implement interfaces.
+// collectTypes records the named types of pkg that can implement interfaces.
 func (a *analyzer) collectTypes(pkg *types.Package) {
 	scope := pkg.Scope()
 	for _, name := range scope.Names() {
@@ -236,7 +239,7 @@ func (a *analyzer) file(p *packages.Package, file *ast.File) {
 		if d.Doc != nil {
 			start = d.Doc.Pos()
 		}
-		// Unadjusted for //line directives: this is the line in content.
+		// Ignore //line directives, because this must be the line in content.
 		f.line = tf.PositionFor(start, false).Line
 		from := tf.Offset(tf.LineStart(f.line))
 		raw := strings.Split(string(content[from:tf.Offset(d.End())]), "\n")
@@ -271,8 +274,8 @@ func (a *analyzer) file(p *packages.Package, file *ast.File) {
 	}
 }
 
-// implementations makes each interface method that is called "call" the
-// project's methods that implement it.
+// implementations looks at each interface method that the project uses, and
+// makes the method "call" the project's methods that implement it.
 func (a *analyzer) implementations() {
 	for _, f := range a.fns {
 		if f.kind != kindInterface {
@@ -333,9 +336,10 @@ func (a *analyzer) link(prog *program) {
 	}
 	slices.SortStableFunc(prog.roots, func(x, y *fn) int { return cmp.Compare(rank(x), rank(y)) })
 
-	// Functions only reachable from each other, such as mutual recursion
-	// nothing else calls, become roots too, so that every function can be
-	// found by walking down from a root.
+	// Some functions can only be reached from each other, for example two
+	// that call each other and that nothing else calls. Make one of them a
+	// root too, so that every function can be found by walking down from a
+	// root.
 	seen := make(map[*fn]bool)
 	var walk func(f *fn)
 	walk = func(f *fn) {
@@ -362,9 +366,9 @@ func byName(x, y *fn) int {
 	return cmp.Or(cmp.Compare(x.pkgPath, y.pkgPath), cmp.Compare(x.name, y.name))
 }
 
-// pathTo returns the shortest path to target from a root, as indexes: of the
-// root, then of each callee in turn. It returns nil when target cannot be
-// reached.
+// pathTo returns the shortest path from a root to target, as the index of the
+// root and then the index of each callee in turn. It returns nil if no root
+// reaches target.
 func (p *program) pathTo(target *fn) []int {
 	type step struct {
 		f    *fn
@@ -410,9 +414,10 @@ func signature(fset *token.FileSet, d *ast.FuncDecl) string {
 	return display(b.String())
 }
 
-// display returns source text as it is drawn: tabs as spaces to four-cell
-// stops, and control characters, which comments and strings may hold, as
-// their symbols, so the source can't control the terminal.
+// display returns source text as it is drawn. Tabs become spaces, up to the
+// next multiple of four cells. Control characters, which comments and strings
+// can hold, become visible symbols, so that the source can't control the
+// terminal.
 func display(s string) string {
 	var b strings.Builder
 	col := 0

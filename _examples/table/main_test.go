@@ -26,7 +26,7 @@ func TestTable(t *testing.T) {
 	beat(900)
 	h.AssertSnapshot(snapshot.WithSuffix("start"))
 
-	// A click on a title sorts by it, and again the other way.
+	// A click on a title sorts by it, and another click reverses the order.
 	h.Locate(reel.Contains("MEM")).LeftClick()
 	h.Wait("MEM ▲")
 	beat(600)
@@ -47,7 +47,7 @@ func TestTable(t *testing.T) {
 	h.Wait("billing-worker")
 	beat(500)
 
-	// Marks with space, and a drag over rows.
+	// Mark rows with space, then with a drag over them.
 	h.Key("space").Key("down").Key("space").Wait("2 selected")
 	beat(500)
 	h.Locate(reel.Contains("ledger-sync")).LeftDrag(h.Locate(reel.Contains("mailer")), reel.Delay(40*time.Millisecond))
@@ -56,7 +56,7 @@ func TestTable(t *testing.T) {
 	h.Key("esc").WaitNot("selected")
 	beat(400)
 
-	// An arrow, or o, opens a service to show more of it.
+	// o opens a service to show its details, and closes it again.
 	h.Key("o").Wait("registry.internal/")
 	beat(900)
 	h.Key("o").WaitNot("registry.internal/")
@@ -75,7 +75,7 @@ func TestTable(t *testing.T) {
 	h.Key("enter").Wait("owner is nina")
 	beat(800)
 
-	// The looks, and groups by region.
+	// Go through the looks, then group by region.
 	h.Key("v").Wait("ruled ·")
 	beat(800)
 	h.Key("v").Wait("borderless ·")
@@ -83,8 +83,8 @@ func TestTable(t *testing.T) {
 	h.Key("v").Key("g").Wait("eu-west · 4")
 	beat(1000)
 
-	// A click on a heading folds its group, and again shows its rows; Z
-	// folds them all, and shows them all.
+	// A click on a heading folds its group, and another click shows its rows
+	// again. Z folds every group, then shows them all again.
 	h.Locate(reel.Contains("us-east · 2")).LeftClick()
 	h.Wait("▸ us-east · 2").WaitNot("auth-service")
 	beat(700)
@@ -96,7 +96,7 @@ func TestTable(t *testing.T) {
 	h.Key("Z").Wait("▾ eu-west · 4")
 	beat(600)
 
-	// A right click says what a menu would be for.
+	// A right click shows what a menu would be for.
 	h.Locate(reel.Contains("payments")).RightClick()
 	h.Wait("menu for payments")
 	beat(800)
@@ -105,11 +105,11 @@ func TestTable(t *testing.T) {
 	beat(800)
 	h.Key("g").Key("c").WaitNot("eu-west · 4")
 
-	// Narrower, the region and update columns go first; then the rest
-	// scroll sideways past the pinned name.
+	// As the window narrows, the REGION and UPDATED columns are dropped
+	// first. The columns that are left scroll sideways past the pinned name.
 	h.Resize(70, 24).WaitNot("UPDATED")
 	beat(800)
-	h.Resize(48, 24).Wait("▸│") // the mark of more columns, not a row's arrow
+	h.Resize(48, 24).Wait("▸│") // the mark for more columns, not a row's arrow
 	beat(600)
 	h.Locate(reel.Contains("joel")).Wheel(vt.MouseWheelRight)
 	h.Wait("◂")
@@ -119,7 +119,7 @@ func TestTable(t *testing.T) {
 	h.Resize(110, 24).WaitNot("◂")
 	beat(400)
 
-	// A reload shows a skeleton, a shine sweeping across it, until the
+	// A reload shows a skeleton, with a shine sweeping across it, until the
 	// services are back.
 	h.Key("r").Wait("loading…")
 	beat(500)

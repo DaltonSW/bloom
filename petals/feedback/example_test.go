@@ -17,7 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// A footer of hints, each marked with whether its action can run.
+// A footer of hints. Each one is marked with whether its action can run.
 func ExampleStyles_Hint() {
 	st := feedback.DefaultStyles(style.Default().On(style.Surface))
 	edit := key.New("app.edit", "edit", "e")
@@ -35,8 +35,8 @@ func ExampleStyles_Hint() {
 	// e? edit  ⊘ d delete  ⧗ S seal
 }
 
-// A menu's items, marked as a footer marks their keys: what can't run is
-// dimmed, its tooltip saying why.
+// The items of a menu, marked in the same way as the keys in a footer. An
+// item that can't run is dimmed, and its tooltip says why.
 func ExampleStyles_Item() {
 	st := feedback.DefaultStyles(style.Default().On(style.Overlay))
 	menu := bloom.Column(
@@ -52,8 +52,9 @@ func ExampleStyles_Item() {
 	// ∅ Delete
 }
 
-// A button in its tone, dimmed with its status, with its mark before its
-// label, in the button's own style, so the mark keeps the button's fill.
+// A button that's dimmed because of its status. The status's mark goes
+// before the label in the button's own style, so the mark keeps the
+// button's fill.
 func ExampleStyles_State() {
 	sc := style.Default().On(style.Raised)
 	st := feedback.DefaultStyles(sc)
@@ -67,8 +68,7 @@ func ExampleStyles_State() {
 	//  ⊘ Delete
 }
 
-// Spinners that have finished, each with a mark of how it went, and the
-// time it took.
+// Spinners that have finished, each with a mark of how it went.
 func ExampleSpinner_Finish() {
 	sc := style.Default().Scope
 	steps := []struct {
@@ -95,7 +95,8 @@ func ExampleSpinner_Finish() {
 	// – Deploy canceled
 }
 
-// A spin's frames, unstyled, as a button draws them in its own style.
+// The frames of a spin without styles, so that a button, for example, can
+// draw them in its own style.
 func ExampleSpin_Text() {
 	for _, sp := range []feedback.Spin{feedback.Dots, feedback.Meter, feedback.Scanner(5)} {
 		frames := make([]string, 0, 4)
@@ -110,7 +111,7 @@ func ExampleSpin_Text() {
 	// ●···· •●··· ••●·· •••●·
 }
 
-// A spin of one's own: a half circle that turns.
+// A custom spin: a half circle that turns.
 func ExampleNewSpin() {
 	sp := feedback.NewSpin(100*time.Millisecond, "◐", "◓", "◑", "◒")
 	fmt.Println(sp.Len(), sp.Width(), sp.Period(), sp.Text(sp.Index(250*time.Millisecond)))
@@ -118,9 +119,10 @@ func ExampleNewSpin() {
 	// 4 1 400ms ◑
 }
 
-// Spinners given a metronome of their own share its beats, apart from the
-// rest of the program's, at most 10 times a second: one asks for the next
-// beat, the other finds it on its way.
+// Two spinners given the same metronome share its beats, at most 10 a
+// second, apart from the rest of the program's. The first to start asks for
+// the next beat. The second finds it already on its way, so it has no
+// command to return.
 func ExampleMetronome() {
 	beat := feedback.NewMetronome().FPS(10)
 	a := feedback.NewSpinner("Fetching").Metronome(beat)
@@ -130,7 +132,7 @@ func ExampleMetronome() {
 	// true false
 }
 
-// Glyphs of one's own, changing at random: bits.
+// A spin that shows random bits.
 func ExampleScrambleOf() {
 	sp := feedback.ScrambleOf(8, "01")
 	fmt.Println(sp.Width(), strings.Trim(sp.Text(0), "01") == "")
@@ -138,7 +140,7 @@ func ExampleScrambleOf() {
 	// 8 true
 }
 
-// trim strips s of its styles and of the spaces that end its lines.
+// trim removes the styles from s, and the spaces at the end of each line.
 func trim(s string) string {
 	lines := strings.Split(ansi.Strip(s), "\n")
 	for i, l := range lines {
@@ -147,8 +149,8 @@ func trim(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// A progress bar of a fraction, its edge moving in eighths of a cell, the
-// percent after it, and a label of its own before it.
+// A progress bar with a label before it and the percent after it. Its value
+// is a fraction, and the end of its fill moves in eighths of a cell.
 func ExampleProgress() {
 	p := feedback.NewProgress().Set(0.62)
 	row := bloom.Row(bloom.Auto(bloom.Text("Indexing")), bloom.Fill(p)).Gap(1)
@@ -158,7 +160,7 @@ func ExampleProgress() {
 	// Indexing ███████████▏░░░░░░  62%
 }
 
-// A download, in bytes: how much is done of the total.
+// A download that shows how many bytes are done of the total.
 func ExampleProgress_Total() {
 	p := feedback.NewProgress().Total(48e6).Unit(feedback.Bytes).Readouts(feedback.Count)
 	p.Set(18.2e6)
@@ -168,8 +170,8 @@ func ExampleProgress_Total() {
 	// █████████░░░░░░░░░░░░░░░ 18 MB/48 MB
 }
 
-// The package's bars: blocks, a thin line, and segments, one for each step
-// of a total that's whole.
+// The package's bars: blocks, a thin line, and segments. The segmented bar
+// has one segment for each step, because its total is a whole number.
 func ExampleBar() {
 	sc := style.Default().Scope
 	for _, bar := range []feedback.Bar{feedback.BlockBar, feedback.LineBar, feedback.SegmentBar} {
@@ -183,16 +185,16 @@ func ExampleBar() {
 	// ■ ■ ■ ■ ■ □ □ □ 5/8
 }
 
-// Amounts as a count, and in bytes.
+// Amounts formatted as a count and in bytes.
 func ExampleBytes() {
 	fmt.Println(feedback.Number(7), feedback.Number(12_345), feedback.Bytes(512), feedback.Bytes(18.2e6))
 	// Output:
 	// 7 12k 512 B 18 MB
 }
 
-// Steps run one after another, as the program says how each went: the
-// first that fails stops the checklist, skipping those yet to run, and
-// shows why under it.
+// Steps run one after another, with the program reporting how each went. The
+// first that fails stops the checklist, which skips the remaining steps and
+// shows why the step failed under it.
 func ExampleChecklist() {
 	c := feedback.NewChecklist(
 		feedback.Step{Label: "Lint"},
@@ -201,8 +203,8 @@ func ExampleChecklist() {
 		feedback.Step{Label: "Publish"},
 	).Title("Release")
 
-	// As each step finishes, the next starts: in a program, Start's
-	// command is returned, along with the one that runs the step.
+	// As each step finishes, the next one starts. A real program also
+	// returns the command from Start, along with one that runs the step.
 	k, _ := c.Next()
 	c.Start(k)
 	c.Done(k)
@@ -223,9 +225,9 @@ func ExampleChecklist() {
 	// failed false
 }
 
-// Sub-steps joined to their step as a tree, the step standing as they do,
-// done once they've all finished. A step that's done folds its sub-steps
-// away, until it's expanded, such as by a click on it.
+// Sub-steps joined to their step as a tree. The step is done once its
+// sub-steps have all finished. A step that's done hides its sub-steps until
+// it's expanded, for example by a click on it.
 func ExampleChecklistStylesFor() {
 	c := feedback.NewChecklist(
 		feedback.Step{Label: "Run tests", Steps: []feedback.Step{

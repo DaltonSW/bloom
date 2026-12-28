@@ -13,8 +13,8 @@ import (
 	"getsteep.dev/steep/reel"
 )
 
-// drive runs a with steep, in a 72×14 terminal, with the program quit when
-// the test ends.
+// drive runs a with steep in a 72×14 terminal. It quits the program when the
+// test ends.
 func drive(t *testing.T, a *testApp) *steep.Harness {
 	t.Helper()
 	h := steep.NewHarness(t, a, steep.WithWindowSize(72, 14), steep.WithTimeout(5*time.Second))
@@ -22,7 +22,8 @@ func drive(t *testing.T, a *testApp) *steep.Harness {
 	return h
 }
 
-// A click on a hint runs its binding, as its key does.
+// TestMouseRunsHint checks that a click on a hint runs its binding, as its
+// key does.
 func TestMouseRunsHint(t *testing.T) {
 	t.Parallel()
 
@@ -32,8 +33,9 @@ func TestMouseRunsHint(t *testing.T) {
 	h.Wait("ran: files.open")
 }
 
-// A hint that can't run says why under the pointer, and still runs its
-// binding when clicked, whose handler says why too.
+// TestMouseDeniedTooltip checks that a hint that can't run says why under
+// the pointer. A click still runs its binding, so that the handler can say
+// why too.
 func TestMouseDeniedTooltip(t *testing.T) {
 	t.Parallel()
 
@@ -52,8 +54,9 @@ func TestMouseDeniedTooltip(t *testing.T) {
 	h.Wait("ran: files.delete")
 }
 
-// The toggle's hint opens the overlay, a click on a row runs it, and a
-// click outside closes it.
+// TestMouseOverlay checks that a click on the toggle's hint opens the
+// overlay, a click on a row runs that row, and a click outside closes
+// the overlay.
 func TestMouseOverlay(t *testing.T) {
 	t.Parallel()
 
@@ -69,7 +72,8 @@ func TestMouseOverlay(t *testing.T) {
 	h.WaitNot("Keys").Wait("ran: files.top")
 }
 
-// Each key of a group's hint runs its own binding when clicked.
+// TestMouseGroup checks that a click on each key of a group's hint runs that
+// key's own binding.
 func TestMouseGroup(t *testing.T) {
 	t.Parallel()
 

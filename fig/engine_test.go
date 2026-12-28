@@ -21,8 +21,8 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// charFont returns a font one row tall whose glyphs are their own
-// characters, with the given Full_Layout.
+// charFont returns a font one row tall in which each glyph is its own
+// character. layout is the font's Full_Layout.
 func charFont(t *testing.T, layout int) *fig.Font {
 	t.Helper()
 	var b strings.Builder
@@ -52,8 +52,8 @@ func TestParseErrors(t *testing.T) {
 			t.Errorf("Parse(%q) error = %v, want ErrNotFont", data, err)
 		}
 	}
-	// Glyphs far taller or wider than any font's would make every figure
-	// that large.
+	// Reject glyphs far taller or wider than any real font's, because they
+	// would make every figure that large.
 	for _, data := range []string{
 		"flf2a$ 100000 1 1 0 0",
 		"flf2a$ 1 1 1 0 0\n" + strings.Repeat("#", 1000) + "@\n",
@@ -68,8 +68,8 @@ func TestParseErrors(t *testing.T) {
 func TestParseTruncated(t *testing.T) {
 	t.Parallel()
 
-	// A font that ends early has blank glyphs, as in figlet, however many
-	// comment lines its header claims.
+	// A font that ends early has blank glyphs, as in figlet. That holds for
+	// any number of comment lines its header claims.
 	f, err := fig.Parse([]byte("flf2a$ 3 2 4 0 2000000000\ncomment\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -82,8 +82,9 @@ func TestParseTruncated(t *testing.T) {
 func TestCutSeams(t *testing.T) {
 	t.Parallel()
 
-	// Right to left, the glyphs of "ABA" merge where the third column is,
-	// which a Width of 3 cuts off.
+	// TestCutSeams needs seams in columns that Width cuts off. Right to
+	// left, the glyphs of "ABA" merge at the third column, which a Width of
+	// 3 cuts off.
 	var b strings.Builder
 	b.WriteString("flf2a$ 2 2 5 0 0 1 128\n")
 	for r := ' '; r <= '~'; r++ {
@@ -108,7 +109,7 @@ func TestCutSeams(t *testing.T) {
 			t.Errorf("seam %+v outside the %dx%d figure", s, w, h)
 			continue
 		}
-		// Each seam kept is where the cell it merged is drawn.
+		// Each seam that is kept must be on the cell it merged.
 		if c := fg.At(s.X, s.Y); c.Content != s.Content {
 			t.Errorf("seam %+v is on a cell of %q", s, c.Content)
 		}
@@ -157,7 +158,7 @@ func TestControl(t *testing.T) {
 
 	c := fig.ParseControl([]byte("# swap cases, then map A to Z\nt a-z A-Z\nt A-Z a-z\nf\n0x61 0x7A\nt \\0x31 9\n"))
 	tests := map[rune]rune{'a': 'A', 'B': 'b', 'A': 'a', 'b': 'B', '1': '9', '?': '?'}
-	// After the freeze, 'a' (from 'A') maps to 'z'.
+	// After the freeze, 'a' (mapped from 'A') maps to 'z'.
 	tests['A'] = 'z'
 	for in, want := range tests {
 		if got := c.Map(in); got != want {
@@ -174,8 +175,8 @@ func TestStrict(t *testing.T) {
 	t.Parallel()
 
 	f := charFont(t, int(fig.RuleEqual)|128)
-	// figlet does not smush glyphs narrower than two columns; the standard
-	// does.
+	// figlet does not smush glyphs narrower than two columns, but the
+	// standard does.
 	if got := f.Figure("||", fig.Options{}).String(); got != "||" {
 		t.Errorf("figlet layout = %q, want ||", got)
 	}
@@ -255,7 +256,8 @@ func TestProvenance(t *testing.T) {
 			t.Errorf("cell at seam %+v", c)
 		}
 	}
-	// Src is where each character is in the text as given, CRLFs and all.
+	// Src is the byte offset in the text as given, with each CRLF counted as
+	// two bytes.
 	if g := fonts.Standard().Figure("A\r\nB", fig.Options{}).Glyphs(); g[len(g)-1].Src != 3 {
 		t.Errorf("B is at %d of \"A\\r\\nB\", want 3", g[len(g)-1].Src)
 	}
@@ -310,7 +312,8 @@ func TestPaints(t *testing.T) {
 	if f.Render(nil) != f.String() {
 		t.Error("Render(nil) is not String()")
 	}
-	// Each glyph of a palette is one color: "H" red and "i" blue.
+	// Each glyph of a palette has a single color: red for "H" and blue
+	// for "i".
 	cell := func(g int) fig.Cell {
 		r := f.Glyphs()[g].Rect
 		for y := r.Min.Y; y < r.Max.Y; y++ {

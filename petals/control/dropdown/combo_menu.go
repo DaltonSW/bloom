@@ -14,14 +14,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// item is the row of option o, with key k.
+// item returns the menu row of option o, with key k.
 func item[T comparable](k string, o *Option[T]) list.Item {
 	return list.Item{Key: k, Title: o.Label, Detail: o.Detail, Disabled: o.Disabled, Reason: o.Why}
 }
 
-// rebuild fills the menu with the rows for the query, the cursor on the
-// value picked, or the first option, and the ghost text with what it
-// suggests.
+// rebuild fills the menu with the rows for the query. It puts the cursor on
+// the value picked or on the first option, and sets the ghost text for the
+// option under the cursor.
 func (m *Combo[T]) rebuild() {
 	q := m.query()
 	m.f = nil
@@ -33,14 +33,15 @@ func (m *Combo[T]) rebuild() {
 	case q == "":
 		items = m.everything()
 	case m.ghostOnly:
-		// What completes what's typed, in the options' order.
+		// Show the options that complete what's typed, in the order they
+		// were given.
 		for i := range m.opts {
 			if o := &m.opts[i]; match.HasPrefixFold(o.Label, q) {
 				items = append(items, item(m.okeys[i], o))
 			}
 		}
 	case m.fresh():
-		// As loaded.
+		// Show the options in the order they were loaded.
 		items = make(list.Items, 0, len(m.opts)+2)
 		for i := range m.opts {
 			items = append(items, item(m.okeys[i], &m.opts[i]))
@@ -68,8 +69,8 @@ func (m *Combo[T]) rebuild() {
 	m.ghost()
 }
 
-// everything is the rows of the recent options, under their heading, and
-// then the options, in their groups, as a select's menu has them.
+// everything returns the rows of the recent options under their heading,
+// then those of the other options in their groups, as in a select's menu.
 func (m *Combo[T]) everything() list.Items {
 	items := make(list.Items, 0, len(m.opts)+len(m.recent)+4)
 	recent := make(map[T]bool, len(m.recent))
@@ -106,9 +107,10 @@ func (m *Combo[T]) everything() list.Items {
 	return items
 }
 
-// matches is the rows of the options matching what's typed, best first.
-// The list's own filter would match them too, but it would hide the rows
-// that aren't options, and the recent ones are matched here as options.
+// matches returns the rows of the options that match what's typed, best
+// match first. The list's own filter isn't used because it would hide the
+// rows that aren't options. Recent options are matched only if they are
+// among the options.
 func (m *Combo[T]) matches() list.Items {
 	type hit struct{ i, score int }
 	hits := make([]hit, 0, len(m.opts))
@@ -121,7 +123,7 @@ func (m *Combo[T]) matches() list.Items {
 		}
 	}
 	slices.SortStableFunc(hits, func(a, b hit) int { return b.score - a.score })
-	// Room for the rows rebuild adds after the options.
+	// Leave room for the rows that rebuild adds after the options.
 	items := make(list.Items, 0, len(hits)+2)
 	for _, h := range hits {
 		items = append(items, item(m.okeys[h.i], &m.opts[h.i]))
@@ -129,7 +131,8 @@ func (m *Combo[T]) matches() list.Items {
 	return items
 }
 
-// lit returns where label matches what's typed, for the rows in sight.
+// lit returns the positions in label that match what's typed. It's called
+// only for the rows in sight.
 func (m *Combo[T]) lit(label string) []int {
 	if m.f == nil {
 		return nil
@@ -138,8 +141,8 @@ func (m *Combo[T]) lit(label string) []int {
 	return pos
 }
 
-// home puts the cursor on the value picked, while the menu shows every
-// option, or else on the first.
+// home puts the cursor on the value picked if the menu shows every option,
+// or else on the first option.
 func (m *Combo[T]) home() {
 	if m.query() == "" && m.has {
 		for _, k := range []string{m.keyOf(m.picked.Value, m.recent, "r"), m.keyOf(m.picked.Value, m.opts, "o")} {
@@ -153,8 +156,8 @@ func (m *Combo[T]) home() {
 	m.list.Collection().Home()
 }
 
-// keyOf is the key of the row of the first of opts with value v, its key
-// starting with prefix, or empty.
+// keyOf returns the key of the row of the first option in opts with value v,
+// or empty if there is none. prefix is the start of the key.
 func (m *Combo[T]) keyOf(v T, opts []Option[T], prefix string) string {
 	for i := range opts {
 		if opts[i].Value == v {
@@ -182,8 +185,8 @@ func (m *Combo[T]) option(k string) *Option[T] {
 	return nil
 }
 
-// index returns the index in the options of o, the option of the row with
-// key k, or -1 for a recent one that isn't among them.
+// index returns the index of o among the options, where k is the key of its
+// row. It returns -1 for a recent option that isn't among them.
 func (m *Combo[T]) index(k string, o *Option[T]) int {
 	if k[0] == 'o' {
 		i, _ := strconv.Atoi(k[1:])
@@ -197,8 +200,9 @@ func (m *Combo[T]) index(k string, o *Option[T]) int {
 	return -1
 }
 
-// exact returns the option that can be picked whose label is s, ignoring
-// case, of the options, or else the recent ones.
+// exact returns the option whose label is s, ignoring case and spaces around
+// s, and its index. It looks through the options first, then the recent
+// options, for which the index is -1. It skips options that can't be picked.
 func (m *Combo[T]) exact(s string) (Option[T], int, bool) {
 	if s = strings.TrimSpace(s); s == "" {
 		return Option[T]{}, -1, false
@@ -224,8 +228,9 @@ func (m *Combo[T]) cursor() string {
 	return ""
 }
 
-// pickable reports whether the row under the cursor can be picked: an
-// option that isn't disabled, or the one that creates what's typed.
+// pickable reports whether the row under the cursor can be picked. That is
+// so for an option that isn't disabled, and for the row that creates
+// what's typed.
 func (m *Combo[T]) pickable() bool {
 	k := m.cursor()
 	if k == keyCreate {
@@ -235,9 +240,9 @@ func (m *Combo[T]) pickable() bool {
 	return o != nil && !o.Disabled
 }
 
-// ghost sets the ghost text after what's typed: the rest of the label of
-// the option under the cursor, while it starts with what's typed, and the
-// menu is open, or the combo suggests with ghost text alone.
+// ghost sets the ghost text to the rest of the label of the option under the
+// cursor, if the label starts with what's typed. There is no ghost text
+// while the menu is closed, unless the combo suggests with ghost text alone.
 func (m *Combo[T]) ghost() {
 	q := m.query()
 	if q == "" || (!m.ghostOnly && !m.menu.IsOpen()) {
@@ -254,12 +259,12 @@ func (m *Combo[T]) ghost() {
 		m.in.SetSuggestion("")
 		return
 	}
-	// What's typed keeps its case, and the rest is the label's.
+	// What's typed keeps its case, and the rest is in the label's case.
 	m.in.SetSuggestion(q + o.Label[n:])
 }
 
-// step moves the cursor n rows, or opens the menu for n > 0 while it's
-// closed.
+// step moves the cursor by n rows. If the menu is closed, it opens the menu
+// if n is positive, and does nothing otherwise.
 func (m *Combo[T]) step(n int) tea.Cmd {
 	if !m.listing() {
 		if n > 0 {
@@ -273,9 +278,9 @@ func (m *Combo[T]) step(n int) tea.Cmd {
 	return cmd
 }
 
-// listing reports whether the keys that move go through the options: the
-// menu is open, or ghost text alone goes through what completes what's
-// typed.
+// listing reports whether the keys that move go through the options. They do
+// while the menu is open. In a combo that suggests with ghost text alone,
+// they do while something is typed.
 func (m *Combo[T]) listing() bool {
 	return m.menu.IsOpen() || (m.ghostOnly && m.query() != "")
 }
@@ -288,8 +293,8 @@ func (m *Combo[T]) accept() tea.Cmd {
 	return m.activate(m.cursor())
 }
 
-// activate picks the row with key k: an option, or the one that creates
-// what's typed.
+// activate picks the row with key k, which is an option or the row that
+// creates what's typed.
 func (m *Combo[T]) activate(k string) tea.Cmd {
 	if k == keyCreate {
 		return m.create()
@@ -301,8 +306,8 @@ func (m *Combo[T]) activate(k string) tea.Cmd {
 	return m.pick(*o, m.index(k, o))
 }
 
-// pick picks o, option i, for the user, closing the menu, and sends what
-// changed.
+// pick picks o, option i, for the user. It closes the menu, and sends the
+// change if the value or its text is another one.
 func (m *Combo[T]) pick(o Option[T], i int) tea.Cmd {
 	changed := !m.has || m.picked.Value != o.Value || m.committed != o.Label
 	m.remember(o)
@@ -314,7 +319,7 @@ func (m *Combo[T]) pick(o Option[T], i int) tea.Cmd {
 	return tea.Batch(closed, m.changed(i))
 }
 
-// remember puts o first of the recent options.
+// remember puts o first among the recent options.
 func (m *Combo[T]) remember(o Option[T]) {
 	if m.keep == 0 {
 		return
@@ -325,10 +330,13 @@ func (m *Combo[T]) remember(o Option[T]) {
 	m.measure()
 }
 
-// commit takes what's typed, once it's been edited: the option whose label
-// it is, or in free text, the text itself, and in a strict combo,
-// otherwise, the value picked before, its label put back, or none, for
-// nothing typed.
+// commit settles what's typed, if it has been edited since it was last
+// picked or taken:
+//
+//   - The label of an option that can be picked picks that option.
+//   - In a free text combo, any other text becomes the value.
+//   - In a strict combo, any other text is replaced by the label of the
+//     value picked before, and empty text clears the value.
 func (m *Combo[T]) commit() tea.Cmd {
 	if !m.filtering {
 		return nil
@@ -339,7 +347,8 @@ func (m *Combo[T]) commit() tea.Cmd {
 	}
 	switch {
 	case m.strict && (strings.TrimSpace(t) != "" || !m.has):
-		// Not an option, or emptied with none picked: nothing changes.
+		// The text isn't an option, or it's empty and nothing was picked, so
+		// nothing changes.
 		m.reset(m.committed)
 		return nil
 	case m.strict:
@@ -352,8 +361,8 @@ func (m *Combo[T]) commit() tea.Cmd {
 	return m.changed(-1)
 }
 
-// create sends what's typed, for the program to add an option of it, and
-// in free text, takes it as the value.
+// create sends what's typed, for the program to add an option for it. A free
+// text combo also takes the text as its value.
 func (m *Combo[T]) create() tea.Cmd {
 	t := strings.TrimSpace(m.in.Value())
 	if t == "" {
@@ -378,7 +387,8 @@ func (m *Combo[T]) create() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// changed sends the value, as the user changed it, option i or none.
+// changed sends the combo's value after the user changed it. i is the index
+// of the option picked, or -1 for none.
 func (m *Combo[T]) changed(i int) tea.Cmd {
 	msg := ChangeMsg[T]{ID: m.ID(), Index: i, Value: m.picked.Value, Text: m.committed}
 	if m.onChange != nil {

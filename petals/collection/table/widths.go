@@ -11,31 +11,33 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// plan is where a layout places the columns: those shown, left to right,
-// and whether more are scrolled off either side.
+// plan is where a layout places the columns that are shown, and whether more
+// columns are scrolled off either side.
 type plan struct {
-	// width is how wide the rows are, and gutter how wide the gutter left of
-	// the cells is.
+	// width is the width of the rows. gutter is the width of the gutter left of
+	// the cells.
 	width, gutter int
-	// cols are the columns shown, the pinned first, and order those the
-	// cursor can reach, shown or scrolled off, but not left out.
+	// cols are the columns shown, left to right, the pinned ones first. order
+	// is every column the cursor can reach. It includes columns scrolled off,
+	// but not columns left out for lack of room.
 	cols  []slot
 	order []int
 	// hoff is the first column shown of those not pinned, as an index into
-	// them, once kept in reach of the cursor's column. left and right are
-	// set while columns are scrolled off that side.
+	// them. It has been adjusted to keep the cursor's column in sight. left and
+	// right are set while columns are scrolled off that side.
 	hoff        int
 	left, right bool
 }
 
-// slot is a column as a layout places it: its index in the columns given,
-// where it starts in the row, and how wide it is, padding included.
+// slot is a column as a layout places it. c is its index in the columns
+// given, x is where it starts in the row, and w is its width, padding
+// included.
 type slot struct {
 	c, x, w int
 	pinned  bool
 }
 
-// find is the slot of column c, or nil when it isn't shown.
+// find returns the slot of column c, or nil if the column isn't shown.
 func (p *plan) find(c int) *slot {
 	for i := range p.cols {
 		if p.cols[i].c == c {
@@ -45,8 +47,8 @@ func (p *plan) find(c int) *slot {
 	return nil
 }
 
-// order is the columns in the order they're shown: the pinned first, and
-// those that aren't after them, each in the order given.
+// order returns the columns in the order they're shown: the pinned columns
+// first, then the rest. Each group is in the order given.
 func (m *Model[T]) order() (pinned, rest []int) {
 	for c := range m.cols {
 		if m.cols[c].pinned {
@@ -58,15 +60,16 @@ func (m *Model[T]) order() (pinned, rest []int) {
 	return pinned, rest
 }
 
-// track is column c's sizing.
+// track returns the sizing of column c for package flex.
 func (m *Model[T]) track(sz Sizes, c int) flex.Track {
 	col := &m.cols[c]
 	basis, lo, hi := col.trackFor(m.naturalOf(sz, c), m.widths[c], sz.Pad)
 	return flex.Track{Basis: basis, Min: lo, Max: hi, Grow: col.grow, Shrink: 1, Collapse: col.collapse}
 }
 
-// naturalOf is column c's natural width: its widest value's, or its title's,
-// with room for the sort's mark when it can be sorted by.
+// naturalOf returns column c's natural width: the width of its widest value
+// or of its title, whichever is wider. A sortable column's title includes
+// room for the sort mark.
 func (m *Model[T]) naturalOf(sz Sizes, c int) int {
 	w := ansi.StringWidth(m.cols[c].title)
 	if m.cols[c].compare != nil {
@@ -76,11 +79,17 @@ func (m *Model[T]) naturalOf(sz Sizes, c int) int {
 }
 
 // place works out where the columns go in rows width cells wide, with the
-// room sz says goes around their values, keeping the column of a cell cursor
-// in sight: every column that fits, shrunk to fit, the least important left
-// out first, and once those that can't be left out don't fit at their
-// narrowest, the pinned and as many of the rest as fit from where they're
-// scrolled to. Stacked, it's every column, however wide.
+// room sz puts around their values.
+//
+// If they can, all the columns go in the width, shrunk as needed. If they
+// don't fit without cutting one, the least important columns are left out
+// first (see [fit]). If the columns that can't be left out still don't fit
+// at their narrowest, the rest scroll. The pinned columns then stay,
+// followed by as many of the others as fit from where they're scrolled to.
+// The column of a cell cursor is kept in sight.
+//
+// When sz is Stacked, every column is placed, however wide they are
+// together.
 func (m *Model[T]) place(sz Sizes, width int) plan {
 	p := plan{width: width, gutter: sz.Gutter}
 	if len(m.cols) == 0 {
@@ -111,9 +120,9 @@ func (m *Model[T]) place(sz Sizes, width int) plan {
 		return p
 	}
 
-	// Those that can't be left out don't fit: the pinned keep their room,
-	// at their narrowest, and the rest scroll, those of them that collapsed
-	// staying out.
+	// The columns that can't be left out don't fit. The pinned ones keep their
+	// room, at their narrowest. The rest scroll, except the ones that
+	// collapsed, which stay out.
 	var scroll []int
 	for i, c := range all {
 		if i >= len(pinned) && sizes[i] != flex.Collapsed {
@@ -128,8 +137,8 @@ func (m *Model[T]) place(sz Sizes, width int) plan {
 	room := max(avail-used, 0)
 	p.hoff = m.reach(sz, scroll, room, gap)
 
-	// From hoff, as many as fit at their narrowest; the first always shows,
-	// cut to the room there is.
+	// Show as many columns from hoff as fit at their narrowest. The first of
+	// them always shows, cut to the room there is.
 	shown := append(make([]int, 0, len(all)), pinned...)
 	left := room
 	for i := p.hoff; i < len(scroll); i++ {
@@ -154,9 +163,10 @@ func (m *Model[T]) place(sz Sizes, width int) plan {
 	return p
 }
 
-// fit splits avail cells between tracks, gap apart, as flex does, but
-// leaves out the columns that can be, the least important first, and of
-// those the last, before any other is cut narrower than its values.
+// fit splits avail cells between tracks, gap apart, as [flex.Split] does.
+// Before it cuts a column that can't be left out below its full width, it
+// leaves out the columns that can be. The least important goes first, and
+// the last of those that are equally important.
 func fit(tracks []flex.Track, avail, gap int) []int {
 	sizes := flex.Split(nil, avail, gap, tracks, flex.ShrinkByBasis)
 	for {
@@ -170,7 +180,7 @@ func fit(tracks []flex.Track, avail, gap int) []int {
 		if !cut {
 			return sizes
 		}
-		// The least important column still shown, the last of those tied.
+		// Find the least important column still shown, or the last one if tied.
 		drop := -1
 		for i, t := range tracks {
 			if t.Collapse > 0 && !t.Empty() && sizes[i] != flex.Collapsed &&
@@ -189,9 +199,10 @@ func fit(tracks []flex.Track, avail, gap int) []int {
 	}
 }
 
-// reach is the first of the columns scroll to show, room cells wide, each
-// gap apart: where they're scrolled to, moved as little as it can be to
-// show the column under a cell cursor whole.
+// reach returns the index of the first column to show, of the columns
+// scroll, which are gap apart in room cells. That's where the columns are
+// scrolled to already, moved as little as possible to show the column of a
+// cell cursor whole.
 func (m *Model[T]) reach(sz Sizes, scroll []int, room, gap int) int {
 	hoff := min(max(m.hoff, 0), max(len(scroll)-1, 0))
 	if m.cursor != CursorCell {
@@ -209,7 +220,7 @@ func (m *Model[T]) reach(sz Sizes, scroll []int, room, gap int) int {
 	if at < hoff {
 		return at
 	}
-	// From the cursor's column back, as many as fit before it.
+	// Scroll on until everything from hoff to the cursor's column fits.
 	for hoff < at {
 		need := 0
 		for i := hoff; i <= at; i++ {
@@ -226,8 +237,8 @@ func (m *Model[T]) reach(sz Sizes, scroll []int, room, gap int) int {
 	return hoff
 }
 
-// lay places the columns cols, at sizes, gap apart, after the gutter, the
-// first pinned of them pinned.
+// lay places the columns cols at the widths sizes, gap apart, after the
+// gutter. The first pinned of them are pinned.
 func (p *plan) lay(cols, sizes []int, gap, pinned int) {
 	x := p.gutter
 	first := true
@@ -245,7 +256,8 @@ func (p *plan) lay(cols, sizes []int, gap, pinned int) {
 	}
 }
 
-// overflows reports whether sizes, gap apart, are wider than width.
+// overflows reports whether columns of the given sizes, gap apart, are wider
+// than width.
 func overflows(sizes []int, width, gap int) bool {
 	total, shown := 0, 0
 	for _, w := range sizes {

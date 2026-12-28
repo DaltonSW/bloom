@@ -11,44 +11,50 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// KeyMap is the table's own keys: those of its columns, its cells, and its
-// filter. The keys that move through the rows, and select and activate
-// them, are the collection's (see [Model.RowKeyMap]).
+// KeyMap holds the table's own keys, for its columns, its cells and its
+// filter. The keys that move through the rows, select them and activate them
+// belong to the collection (see [Model.RowKeyMap]).
 type KeyMap struct {
-	// Left and Right move a cell cursor to the column beside it, or with a
-	// row cursor, scroll the columns sideways while they don't all fit.
+	// Left and Right move a cell cursor to the column beside it. With a row
+	// cursor, they scroll the columns sideways when the columns don't all fit.
+	// On a group's heading, Left folds the group and Right shows its rows.
 	Left, Right key.Binding
-	// Sort sorts by the column under a cell cursor, or with a row cursor,
-	// the next column that can be sorted by; again, on the column sorted
-	// by, it reverses the order, and once more, puts back the order the rows
-	// were given in. Reverse reverses the order.
+	// Sort sorts the rows by a column. With a cell cursor, that's the cursor's
+	// column: pressing Sort again reverses the order, and once more restores
+	// the order the rows were given in. With a row cursor, each press moves on
+	// to the next sortable column, and after the last, restores the given
+	// order. Reverse reverses the current order.
 	Sort, Reverse key.Binding
-	// Narrow and Widen make the column under a cell cursor a cell narrower
-	// or wider, and Fit gives it back the width of its values.
+	// Narrow and Widen make the column under a cell cursor one cell narrower or
+	// wider. Fit returns it to the width of its values.
 	Narrow, Widen, Fit key.Binding
-	// Edit edits the cell under a cell cursor, in a column that can be
-	// edited; Commit commits what's typed, and Cancel puts the cell back.
+	// Edit edits the cell under a cell cursor, if its column can be edited.
+	// Commit commits what's typed, and Cancel restores the old value.
 	Edit, Commit, Cancel key.Binding
-	// Fold folds the group the cursor is in, or shows its rows again, and
-	// FoldAll folds every group, or once all are, shows them all. On a
-	// group's heading, Left folds it, and Right shows its rows.
+	// Fold folds the group the cursor is in, or shows its rows again. FoldAll
+	// folds every group, or shows them all if every group is already folded.
 	Fold, FoldAll key.Binding
-	// Open opens the row under the cursor, showing its details under it, or
-	// closes it, in a table whose rows open (see [Model.Detail]).
+	// Open shows the details of the row under the cursor, or hides them, in a
+	// table whose rows can open (see [Model.Detail]).
 	Open key.Binding
-	// Menu asks for a menu of the row or the cell under the cursor, as a
-	// right click does (see [Model.OnContext]).
+	// Menu asks for a menu for the row or cell under the cursor, as a right
+	// click does (see [Model.OnContext]).
 	Menu key.Binding
-	// Filter opens the filter for typing, Apply closes it, keeping what it
-	// shows, and Clear clears it and closes it.
+	// Filter opens the filter for typing. Apply closes it but keeps its query,
+	// and Clear closes it and clears its query.
 	Filter, Apply, Clear key.Binding
 }
 
-// DefaultKeyMap returns left and right (h and l) to move along the cells
-// or scroll the columns, s to sort and S to reverse, - and + to resize a
-// column and = to fit it, e or f2 to edit a cell, enter to commit and esc to
-// cancel, z and Z to fold groups, o to open a row's details, shift+f10 or the menu key for a menu, and
-// / to open the filter, enter to apply it, and esc to clear it.
+// DefaultKeyMap returns the table's default keys:
+//
+//   - left and right, or h and l, move along the cells or scroll the columns
+//   - s sorts, and S reverses the order
+//   - + and - resize a column, and = fits it to its values
+//   - e or f2 edits a cell, enter commits, and esc cancels
+//   - z folds a group, and Z folds them all
+//   - o opens a row's details
+//   - shift+f10 or the menu key opens a menu
+//   - / opens the filter, enter applies it, and esc clears it
 func DefaultKeyMap() KeyMap {
 	return KeyMap{
 		Left:    key.New("table.left", "left", "left", "h").WithHelp("←/h").WithGroup("column"),
@@ -71,17 +77,18 @@ func DefaultKeyMap() KeyMap {
 	}
 }
 
-// Registered, so a [key.Map] knows the table's IDs.
+// Registering the keys lets a [key.Map] recognize the table's IDs.
 var _ = key.Register(DefaultKeyMap())
 
-// shell is the keys of km the filter takes.
+// shell returns the keys of km that the filter uses.
 func (km *KeyMap) shell() shell.Keys {
 	return shell.Keys{Filter: km.Filter, Apply: km.Apply, Clear: km.Clear}
 }
 
-// handlers are the table's bindings, for its node, after those of its
-// filter, and the program's after them, each placing the columns for the
-// frame on screen, as frame finds it, before it runs.
+// handlers returns the bindings for the table's node: the filter's first,
+// then the table's own, then the program's. frame returns the frame on
+// screen. Each binding that depends on the columns places them for that
+// frame before it runs.
 func (m *Model[T]) handlers(frame func() *bloom.Frame) []key.Handler {
 	km := m.keys.Get()
 	k := km.shell()

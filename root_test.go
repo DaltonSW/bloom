@@ -29,7 +29,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// wrapping is on one row when there is room for it, and on two when there
+// wrapping takes one row when there is room for it, and two when there
 // isn't.
 type wrapping struct{}
 
@@ -74,8 +74,8 @@ func TestSolveMatchesRoot(t *testing.T) {
 			want, wantOK := r.Frame().Rect(id)
 			got, gotOK := solved.Rect(id)
 			if id == "dialog" {
-				// Solve does not run effects, so a slid layer is where it
-				// was laid out.
+				// Solve does not run effects, so a layer that slides is
+				// where it was laid out.
 				continue
 			}
 			if got != want || gotOK != wantOK {
@@ -85,10 +85,11 @@ func TestSolveMatchesRoot(t *testing.T) {
 	}
 }
 
-// TestRenderAfterSolve checks that drawing a frame after Solve, which ends
-// frames of a renderer's cache without drawing them, draws the new text
-// rather than taking the frame for the last one drawn, whose canvases that
-// cache would have parsed other text into had Solve used Render's renderers.
+// TestRenderAfterSolve checks that Render draws new text after many calls to
+// Solve. Solve ends frames of a renderer's cache without drawing them. If it
+// used Render's renderers, that cache would parse other text into the
+// canvases of the last drawn frame, and Render would take the new frame for
+// that one.
 func TestRenderAfterSolve(t *testing.T) {
 	if got := ansi.Strip(Render(5, 1, Text("aaaaa"))); got != "aaaaa" {
 		t.Fatalf("first frame: %q", got)
@@ -188,13 +189,13 @@ func TestSetColors(t *testing.T) {
 
 	r := New()
 	want(r, canvas.DefaultEnv.Fg, canvas.DefaultEnv.Bg)
-	// The terminal's reports fill in what the model did not set.
+	// The terminal's reports fill in the colors that the model did not set.
 	r.Update(tea.BackgroundColorMsg{Color: termBg})
 	want(r, canvas.DefaultEnv.Fg, termBg)
 	r.SetColors(nil, paper)
 	want(r, canvas.DefaultEnv.Fg, paper)
-	// A report never replaces a color the model set, but is kept for when
-	// the model sets it back to nil.
+	// A report never replaces a color that the model set. It is kept for
+	// when the model sets the color back to nil.
 	r.Update(tea.BackgroundColorMsg{Color: echoBg})
 	r.Update(tea.ForegroundColorMsg{Color: termFg})
 	want(r, termFg, paper)
@@ -242,7 +243,7 @@ func (c sliceColor) RGBA() (r, g, b, a uint32) {
 	return v, v, v, 0xffff
 }
 
-// goid returns the ID of the calling goroutine, from its stack trace.
+// goid returns the ID of the calling goroutine, read from its stack trace.
 func goid() string {
 	buf := make([]byte, 64)
 	buf = buf[:runtime.Stack(buf, false)]
@@ -252,9 +253,9 @@ func goid() string {
 	return string(id)
 }
 
-// firstWrite is an output that reports when the program first draws: the
-// first write holding want, the view's text, as Bubble Tea writes its
-// startup queries before it.
+// firstWrite is an output that reports when the program first draws. That is
+// the first write that contains want, which is the view's text, because
+// Bubble Tea writes its startup queries before it.
 type firstWrite struct {
 	once  sync.Once
 	want  []byte
@@ -270,12 +271,13 @@ func (w *firstWrite) Write(p []byte) (int, error) {
 
 type doneMsg struct{}
 
-// loopModel records where and in what order Bubble Tea runs a click's
-// handler, Update, and View, and the handler's command.
+// loopModel records on which goroutine, and in what order, Bubble Tea runs a
+// click's handler, Update, and View. It also records where the handler's
+// command runs.
 type loopModel struct {
 	ui      *Root
 	clicked bool
-	steps   []string // "what goroutine"
+	steps   []string // each is "what goroutine"
 	cmdOn   string
 }
 
@@ -284,7 +286,8 @@ func (m *loopModel) Init() tea.Cmd { return nil }
 func (m *loopModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg.(type) {
 	case tea.MouseReleaseMsg:
-		// Before Root.Update, which would run the handler had OnMouse not.
+		// This is recorded before Root.Update, which would run the handler
+		// if OnMouse had not.
 		m.steps = append(m.steps, "update "+goid())
 	case doneMsg:
 		return m, tea.Quit
@@ -307,10 +310,11 @@ func (m *loopModel) View() tea.View {
 	return v
 }
 
-// TestBubbleTeaEventLoop pins the Bubble Tea behavior handlers rely on: it
-// calls OnMouse for an event, then Update with it, then View, all on its
-// event loop, and runs the command OnMouse returns there too, but not the
-// commands in a batch it returns.
+// TestBubbleTeaEventLoop pins the Bubble Tea behavior that handlers rely on.
+// For an event, Bubble Tea calls OnMouse, then Update with the event, then
+// View, all on its event loop. It runs the command that OnMouse returns
+// there too, but if that command returns a batch, it runs the commands of
+// the batch elsewhere.
 func TestBubbleTeaEventLoop(t *testing.T) {
 	t.Parallel()
 
@@ -327,8 +331,9 @@ func TestBubbleTeaEventLoop(t *testing.T) {
 		done <- err
 	}()
 
-	// One deadline for drawing, reading the input, and the command; on it,
-	// the program is stopped before its steps are read.
+	// Drawing, reading the input, and running the command share one
+	// deadline. When it passes, the program is stopped before its steps are
+	// read.
 	timeout := time.After(5 * time.Second)
 	fail := func(why string) {
 		t.Helper()
@@ -337,14 +342,15 @@ func TestBubbleTeaEventLoop(t *testing.T) {
 		_ = feed.Close()
 		t.Fatalf("%s; steps %q", why, m.steps)
 	}
-	// OnMouse comes from the last view drawn, so wait for one.
+	// OnMouse comes from the last view drawn, so wait until one is drawn.
 	select {
 	case <-out.drawn:
 	case <-timeout:
 		fail("nothing was drawn")
 	}
-	// SGR mouse reports, 1-based: a left press and release at 0,0. The
-	// pipe blocks until the program reads them, and fails once closed.
+	// These are SGR mouse reports, which count from 1: a left press and
+	// release at 0,0. The pipe blocks until the program reads them, and the
+	// write fails once the pipe is closed.
 	go func() { _, _ = feed.Write([]byte("\x1b[<0;1;1M\x1b[<0;1;1m")) }()
 	select {
 	case err := <-done:
@@ -369,10 +375,10 @@ func TestBubbleTeaEventLoop(t *testing.T) {
 	}
 }
 
-// TestViewSameContentRoutesLatestFrame checks that a view routes with the
-// latest frame when it draws the same, as Bubble Tea keeps the view it
-// painted over newer ones with the same content, even after one drawing
-// something else that it never painted.
+// TestViewSameContentRoutesLatestFrame checks that a view routes events with
+// the latest frame when that frame draws the same content. Bubble Tea keeps
+// the view it painted when newer views have the same content. This holds
+// even after a view with other content that was never painted.
 func TestViewSameContentRoutesLatestFrame(t *testing.T) {
 	t.Parallel()
 
@@ -386,9 +392,9 @@ func TestViewSameContentRoutesLatestFrame(t *testing.T) {
 	expect(t, &l, "new")
 }
 
-// TestViewSameContentTooltip checks that a node given a tooltip while the
-// pointer is over it, drawing the same, arms it on the next motion, as an
-// editor showing the diagnostic under the pointer does.
+// TestViewSameContentTooltip checks a node that is given a tooltip while the
+// pointer is over it, and still draws the same. The next motion must arm the
+// tooltip. An editor that shows the diagnostic under the pointer does this.
 func TestViewSameContentTooltip(t *testing.T) {
 	t.Parallel()
 
@@ -404,8 +410,8 @@ func TestViewSameContentTooltip(t *testing.T) {
 		return Column(Text(" "), Row(Fixed(6, n), Fill(Text(" "))))
 	}
 	g := newTipRig(t, 30, 2, tree)
-	// Every event goes to the first view, as it would in Bubble Tea before
-	// it paints a newer one.
+	// Every event goes to the first view, as it would in Bubble Tea until it
+	// paints a newer one.
 	shown := g.r.ViewSize(g.w, g.h, tree())
 	for _, msg := range []tea.MouseMsg{move(1, 1), move(2, 1)} {
 		shown.OnMouse(msg)
@@ -415,8 +421,8 @@ func TestViewSameContentTooltip(t *testing.T) {
 	g.want("tip a")
 }
 
-// swapModel has a click's handler replace itself with one that quits,
-// drawing the same.
+// swapModel has a click handler that replaces itself with one that quits.
+// The view draws the same with either.
 type swapModel struct {
 	ui      *Root
 	swapped bool
@@ -437,7 +443,8 @@ func (m *swapModel) View() tea.View {
 }
 
 // TestBubbleTeaSameContent checks, in a running program, that a click is
-// routed with the frame drawn after the last click, which draws the same.
+// routed with the frame drawn after the previous click, even though that
+// frame draws the same content.
 func TestBubbleTeaSameContent(t *testing.T) {
 	t.Parallel()
 
@@ -463,7 +470,7 @@ func TestBubbleTeaSameContent(t *testing.T) {
 		<-done
 		t.Fatal("nothing was drawn")
 	}
-	// Two clicks at 0,0: the first swaps the handler, the second quits.
+	// Two clicks at 0,0. The first swaps the handler, and the second quits.
 	go func() { _, _ = feed.Write([]byte("\x1b[<0;1;1M\x1b[<0;1;1m\x1b[<0;1;1M\x1b[<0;1;1m")) }()
 	select {
 	case err := <-done:
@@ -477,12 +484,13 @@ func TestBubbleTeaSameContent(t *testing.T) {
 	}
 }
 
-// itemID is the ID of the sidebar's items: itemID.Sub(i) is item i.
+// itemID is the parent ID of the sidebar's items. Item i is itemID.Sub(i).
 const itemID ID = "item"
 
-// app is a small program using every part of the package together: a
-// collapsible sidebar of clickable, focusable items, and a modal help dialog
-// that slides in over a dimmed backdrop and closes on a click outside it.
+// app is a small program that uses every part of the package together. It
+// has a collapsible sidebar of clickable, focusable items, and a modal help
+// dialog. The dialog slides in over a dimmed backdrop, and closes on a click
+// outside it.
 type app struct {
 	ui       *Root
 	w, h     int
@@ -567,28 +575,30 @@ func TestApp(t *testing.T) {
 	h := steep.NewHarness(t, newApp(), steep.WithWindowSize(50, 12), steep.WithTimeout(10*time.Second))
 	h.Wait("item 03")
 
-	// The sidebar's border is the first row and column, so item 2 is at 2,3.
+	// The sidebar's border takes the first row and column, so item 2 is at
+	// 2,3.
 	h.LeftClick(3, 3).Wait("selected: 2").Wait("focus: 2")
 
 	h.Key("tab").Wait(">item 03")
 	h.Key("tab").Wait(">item 00")
 
-	// The dialog slides in from the bottom, and is only beside item 02 once
-	// it's in place: settling alone can stop on a frame of the slide when
-	// the machine is busy.
+	// The dialog slides in from the bottom, and is beside item 02 only once
+	// it is in place. Waiting for the screen to settle is not enough,
+	// because on a busy machine that can stop on a frame of the slide.
 	h.Key("?").Wait("│ item 02    ││ ╭───────────────╮").WaitSettle()
 	h.AssertSnapshot()
 
-	// Focus is confined to the dialog, which has nothing to focus. Opening
-	// it already shows "focus: none", so a wait would pass before the tab is
-	// handled: settle, then check the tab did not leave the dialog.
+	// Focus is confined to the dialog, which has nothing to focus. The
+	// screen shows "focus: none" as soon as the dialog opens, so a wait for
+	// that text would pass before the tab is handled. Settle first, then
+	// check that the tab did not leave the dialog.
 	h.Key("tab").WaitSettle().Assert("focus: none")
 
 	// A click on the backdrop closes the dialog and gives focus back.
 	h.LeftClick(1, 1).WaitNot("Keyboard help").Wait("focus: 0")
 
-	// The harness has no pseudo-terminal to signal a resize with, so it is
-	// reported in band, as steep's own resize tests do.
+	// The harness has no pseudo-terminal through which to signal a resize,
+	// so the resize is reported in band, as in steep's own resize tests.
 	if _, err := h.Session().Write([]byte(ansi.SetModeInBandResize)); err != nil {
 		t.Fatal(err)
 	}

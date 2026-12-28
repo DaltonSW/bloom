@@ -15,18 +15,17 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// request is a row of the table: the latest of the requests to one
-// service.
+// request is a row of the table, with the figures of requests to one service.
 type request struct {
 	id, svc      int // svc is an index into services
 	rps, latency int
-	load         int // of 12
+	load         int // out of 12
 }
 
-// requests is the table of requests to each service, the numbers moving
-// every frame. Only the rows in sight are drawn, however many there are.
-// The cursor follows the service selected, and a click on a row selects
-// its service.
+// requests is the table of requests to each service, whose numbers change on
+// every tick. It draws only the rows in sight, however many there are. The
+// cursor follows the selected service, and a click on a row selects its
+// service.
 type requests struct {
 	rows  []*request
 	table *table.Model[*request]
@@ -56,13 +55,13 @@ func newRequests(selected *int) *requests {
 			*selected, r.at = e.Row.svc, e.Row.svc
 			return nil
 		})
-	// The app's keys select a service, whichever pane has the focus, so the
-	// table takes none of its own; the mouse still moves its cursor.
+	// The app's keys select a service whichever pane has focus, so the table
+	// takes no keys of its own. The mouse can still move its cursor.
 	r.table.Blur()
 	return r
 }
 
-// tick moves the numbers on to frame.
+// tick updates the numbers for the given frame.
 func (r *requests) tick(frame int) {
 	for i, q := range r.rows {
 		q.rps = 900 + (i*37+frame)%400
@@ -74,8 +73,8 @@ func (r *requests) tick(frame int) {
 	}
 }
 
-// follow puts the cursor on the first row of service svc, when it's not
-// the one the cursor was last put on.
+// follow puts the cursor on the first row of service svc, unless svc is the
+// service the cursor was last put on.
 func (r *requests) follow(svc int) {
 	if svc != r.at {
 		r.at = svc

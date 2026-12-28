@@ -2,20 +2,26 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command choices is a tour of the choice petal: radios laid out down with
-// a detail under each option, a bar of segments whose thumb slides to the
-// option chosen, radios laid out across that start with none chosen and
-// have to be answered, a cycle that steps through its options, and cards.
+// Command choices is a tour of the choice petal, which picks one of several
+// options. It shows five looks:
+//
+//   - radios laid out down, with a detail under each option
+//   - a bar of segments, whose thumb slides to the chosen option
+//   - radios laid out across, which start with none chosen and require
+//     an answer
+//   - a cycle, which steps through its options
+//   - cards
+//
 // Some options can't be chosen, and say why.
 //
-// Each choice takes the model's focus, so tab and a click move between
-// them, and Root.Update routes keys to the focused one. The line at the bottom
-// says what was chosen last, beside the keys that work now, from the help
-// petal.
+// Every choice shares the model's focus, so tab and a click move between
+// them, and Root.Update routes keys to the focused one. The line at the
+// bottom shows what was chosen last and the keys that work now, listed by
+// the help petal.
 //
-// Keys: tab and shift+tab move the focus, the arrows choose, as do home
-// and end, an underlined letter chooses its option, ctrl+s saves, or says
-// what's still to be chosen, and ctrl+c quits. A click chooses.
+// Keys: tab and shift+tab move the focus, the arrows, home, and end choose,
+// and an underlined letter chooses its option. ctrl+s saves, or says what is
+// still to be chosen, and ctrl+c quits. A click chooses.
 package main
 
 import (
@@ -48,7 +54,8 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// chooser is what the model keeps of each choice, whatever its values.
+// chooser is the part of a choice the model uses, whatever the type of
+// its values.
 type chooser interface {
 	bloom.Child
 	Update(msg tea.Msg) (tea.Cmd, bool)
@@ -121,8 +128,8 @@ func newModel() *model {
 	return m
 }
 
-// newChoice returns a choice of opts, named name, in look, which takes the
-// model's focus and says what it chose.
+// newChoice returns a choice of opts, drawn in look, that shares the model's
+// focus. When it changes, the status line shows name and the chosen value.
 func newChoice(m *model, name string, look control.ChoiceLook, opts ...control.Option[string]) *control.Choice[string] {
 	c := control.NewChoice(opts...).Look(look).FocusFrom(&m.focus).
 		OnChange(func(msg control.ChoiceMsg[string]) tea.Cmd {
@@ -133,8 +140,8 @@ func newChoice(m *model, name string, look control.ChoiceLook, opts ...control.O
 	return c
 }
 
-// save checks every choice, as a form does before it goes on, which shows
-// the error of one that has to be answered.
+// save checks every choice, as a form does before it is submitted. The check
+// makes a required choice with no answer show its error.
 func (m *model) save() tea.Cmd {
 	m.last = "saved"
 	for _, c := range m.choices {
@@ -149,7 +156,8 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	// Every message goes to the choices too, for the frames of the thumb as it slides.
+	// Pass every message to the choices too, which need the frames of the
+	// sliding thumb.
 	for _, c := range m.choices {
 		if ccmd, used := c.Update(msg); used {
 			cmd = tea.Batch(cmd, ccmd)

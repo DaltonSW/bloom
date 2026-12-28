@@ -17,14 +17,14 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// textHarness draws a text input w cells wide with a root, as a program does, and
-// gives it messages through the root, keys routed with Root.Key.
+// textHarness draws a text input w cells wide with a root, and passes it
+// messages the way a program does.
 type textHarness struct {
 	t   *testing.T
 	r   *bloom.Root
 	in  *Text
 	w   int
-	out string // the frame last drawn, without styles
+	out string // the last frame drawn, without styles
 }
 
 func newTextHarness(t *testing.T, in *Text, w int) *textHarness {
@@ -38,7 +38,9 @@ func (hs *textHarness) draw() {
 	hs.out = screen(hs.r.ViewSize(hs.w, 3, hs.in))
 }
 
-// send gives each message to the root, and all but a key to the input's Update, as a program does, drawing after each.
+// send gives each message to the root and then to the input's Update, as a
+// program does, and draws after each. The root routes the key presses, which
+// Update ignores.
 func (hs *textHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		hs.r.Update(msg)
@@ -67,7 +69,7 @@ func TestTextTypingAndCursor(t *testing.T) {
 	hs.want(" path")
 	in.Focus()
 	hs.draw()
-	hs.want(" _ath") // the cursor on the placeholder's first cell
+	hs.want(" _ath") // the cursor is on the placeholder's first cell
 	hs.typed("kv/app")
 	hs.want(" kv/app_")
 	hs.send(left, left, shiftLeft, shiftLeft)
@@ -94,15 +96,15 @@ func TestTextUnfocusedIgnoresKeys(t *testing.T) {
 
 func TestTextScrolling(t *testing.T) {
 	in := NewText()
-	hs := newTextHarness(t, in, 10) // 8 cells inside the padding, the last kept for the caret
+	hs := newTextHarness(t, in, 10) // 8 cells inside the padding, with the last kept for the caret
 	hs.typed("abcdefghijkl")
 	hs.want(" fghijkl_")
 	hs.send(home)
 	hs.want(" _bcdefg")
-	// Moving right within sight doesn't scroll.
+	// Moving right doesn't scroll while the caret stays in sight.
 	hs.send(right, right)
 	hs.want(" ab_defg")
-	// Set from the program, the end of the value is in sight at once.
+	// When the program sets the value, its end is in sight in the next frame.
 	in.SetValue("0123456789")
 	hs.draw()
 	hs.want(" 3456789_")
@@ -126,7 +128,8 @@ func TestTextGhost(t *testing.T) {
 	hs.send(tab)
 	hs.want(" kv/payments/api_")
 
-	// Right takes it too, only at the end; elsewhere, it moves.
+	// Right accepts the ghost text only at the end of the value. Elsewhere, it
+	// moves the caret.
 	in.SetValue("")
 	hs.typed("kv/payments/d")
 	hs.want(" kv/payments/d_")
@@ -137,13 +140,14 @@ func TestTextGhost(t *testing.T) {
 	hs.send(right)
 	hs.want(" kv/payments/db_")
 
-	// tab without ghost text is left to the owner, to move the focus.
+	// Tab without ghost text is left to the program, for example to move the
+	// focus.
 	if _, used := in.HandleKey(tab, hs.r.Frame()); used {
 		t.Fatal("tab without ghost text must reach the owner")
 	}
 }
 
-// A click on the ghost text takes it.
+// TestTextClickGhost checks that a click on the ghost text accepts it.
 func TestTextClickGhost(t *testing.T) {
 	in := NewText().Suggest(Complete("deploy/api"))
 	hs := newTextHarness(t, in, 30)
@@ -202,13 +206,13 @@ func TestTextValidation(t *testing.T) {
 	}
 	hs.want(" 1234_")
 
-	// It shows once the focus leaves, with the mark at the end of the field,
-	// and the error under it.
+	// The error shows once the focus leaves, with the mark at the end of the
+	// field and the text under it.
 	focus.Set("elsewhere")
 	hs.draw()
 	hs.want(" 1234             ✗\ntoo long")
 
-	// Back, it stays as the value changes, until the value is valid.
+	// Once the focus is back, the error stays until the value is valid.
 	focus.Set("port")
 	hs.typed("5")
 	hs.want(" 12345_           ✗\ntoo long")
@@ -223,7 +227,7 @@ func TestTextValidation(t *testing.T) {
 		t.Fatalf("submitted %v", submitted)
 	}
 
-	// Required: blank is an error, which enter shows.
+	// A blank value is an error in a required input, and enter shows it.
 	in.SetValue("")
 	if !errors.Is(in.Err(), ErrRequired) {
 		t.Fatalf("got %v", in.Err())
@@ -238,9 +242,9 @@ func TestTextSetErrSurvivesSubmit(t *testing.T) {
 		OnSubmit(func(SubmitMsg) tea.Cmd { submitted++; return nil })
 	hs := newTextHarness(t, in, 20)
 	in.SetErr(errors.New("name taken"))
-	in.Required(true) // validating again keeps it, as the value didn't change
+	in.Required(true) // validating again keeps the error, because the value didn't change
 	in.Editor().SelectAll()
-	hs.send(tea.PasteMsg{Content: "taken"}) // and so does the same value pasted
+	hs.send(tea.PasteMsg{Content: "taken"}) // pasting the same value keeps the error too
 	hs.send(enter)
 	if submitted != 0 || in.Err() == nil {
 		t.Fatalf("a value SetErr turned away was submitted: %d, err %v", submitted, in.Err())
@@ -280,7 +284,7 @@ func TestTextClear(t *testing.T) {
 	hs.want(" feat/petals_     ×")
 	hs.send(esc)
 	hs.want(" _")
-	// With nothing to clear, esc is left to the owner, such as to close a
+	// With nothing to clear, esc is left to the program, for example to close a
 	// dialog.
 	if _, used := in.HandleKey(esc, hs.r.Frame()); used {
 		t.Fatal("esc in an empty input must reach the owner")
@@ -297,8 +301,8 @@ func TestTextKeys(t *testing.T) {
 		key.Do(b("test.q", "q"), func() tea.Cmd { done = append(done, "q"); return nil }),
 	)
 	hs := newTextHarness(t, in, 20)
-	// A letter is typed, rather than reaching the handlers after the
-	// input's, and esc clears before it ends the editing.
+	// The input types a letter before the added handlers get it, and esc clears
+	// the value before it reaches them.
 	hs.typed("q")
 	hs.send(esc)
 	hs.want(" _")
@@ -306,11 +310,11 @@ func TestTextKeys(t *testing.T) {
 	if !slices.Equal(done, []string{"done", "done"}) {
 		t.Fatalf("the input's own keys must come first, got %q", done)
 	}
-	// Through Update too, as with a program that routes keys itself.
+	// HandleKey, for a program that routes keys itself, runs them too.
 	if _, used := in.HandleKey(esc, hs.r.Frame()); !used || len(done) != 3 {
 		t.Fatal("Update must give keys to the added handlers")
 	}
-	// And only while the input has focus.
+	// They run only while the input has focus.
 	in.Blur()
 	hs.draw()
 	hs.send(esc)
@@ -319,8 +323,9 @@ func TestTextKeys(t *testing.T) {
 	}
 }
 
-// Intercept's handlers come before the input's own, so one takes a letter
-// it would type, while its When holds.
+// TestTextIntercept checks that handlers from Intercept come before the
+// input's own. One takes a letter the input would type, but only while its
+// When holds.
 func TestTextIntercept(t *testing.T) {
 	closed := 0
 	in := NewText()
@@ -343,14 +348,14 @@ func TestTextMouse(t *testing.T) {
 	hs := newTextHarness(t, in, 20)
 	hs.r = bloom.New(bloom.WithClickDelay(false), bloom.WithFocus(&focus))
 	hs.draw()
-	hs.r.ClickAt(4, 0) // the field's padding, then "sec"
+	hs.r.ClickAt(4, 0) // over the "r" of secret, after one cell of padding and "sec"
 	hs.draw()
 	if !in.Focused() {
 		t.Fatal("a click must focus the input")
 	}
 	hs.want(" sec_et/team-a")
 
-	// Drag from "t" of team to the end.
+	// Drag from the first "t" of "team" to the end.
 	hs.send(
 		tea.MouseClickMsg{X: 8, Y: 0, Button: tea.MouseLeft},
 		tea.MouseMotionMsg{X: 14, Y: 0, Button: tea.MouseLeft},
@@ -361,7 +366,8 @@ func TestTextMouse(t *testing.T) {
 	}
 }
 
-// A click on the placeholder reaches the text under it.
+// TestTextClickPlaceholder checks that a click on the placeholder reaches
+// the text under it.
 func TestTextClickPlaceholder(t *testing.T) {
 	in := NewText().Placeholder("e.g. team-a/app")
 	in.Blur()
@@ -398,8 +404,8 @@ func TestTextDisabled(t *testing.T) {
 	}
 }
 
-// Typing captures text, so a letter bound around the input is typed rather
-// than running its binding, while chords still reach theirs.
+// TestTextCapturesText checks that a letter bound around the input is typed
+// and doesn't run its binding, while a chord still runs its own.
 func TestTextCapturesText(t *testing.T) {
 	in := NewText()
 	quit := key.New("app.quit", "quit", "q", "ctrl+q").WithPriority()
@@ -430,7 +436,8 @@ func TestTextRebind(t *testing.T) {
 	hs.want(" he_~~")
 }
 
-// The node's bindings take no key twice.
+// TestTextHandlersDontConflict checks that no two bindings on the input's
+// node take the same key.
 func TestTextHandlersDontConflict(t *testing.T) {
 	in := NewText().Clearable(true)
 	if cs := key.HandlerConflicts(in.handlers(func() *bloom.Frame { return nil })...); len(cs) > 0 {

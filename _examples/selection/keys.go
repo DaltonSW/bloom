@@ -7,10 +7,10 @@ package main
 import "bloomfx.dev/bloom/key"
 
 // keys are the example's own bindings, which go on the outermost node, so
-// they work anywhere. Copy and Quit have priority, so they
-// reach past the dialog, which is modal, and past the note while it types:
-// ctrl+c copies the selection there, or quits when there is none. The
-// note captures text, so "q" there types it.
+// that they work anywhere. Copy and Quit are priority bindings. They work
+// even while the dialog, which is modal, is open, and while the note is being
+// typed in. There too, ctrl+c copies the selection, or quits when there is
+// none. The note captures text, so "q" types a letter in it.
 type keys struct {
 	Copy, Quit, SelectAll, List, Type, AutoCopy, Dialog, Clear key.Binding
 }
@@ -28,5 +28,6 @@ func defaultKeys() keys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example from
+// a config file.
 var _ = key.Register(defaultKeys())

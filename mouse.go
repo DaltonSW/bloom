@@ -55,9 +55,9 @@ func run(cmds []tea.Cmd, handlers []on.Handler, k kinds, e on.Event) []tea.Cmd {
 	return cmds
 }
 
-// runTook appends the commands of the handlers of kinds k to cmds,
-// reporting whether any of them took e, rather than passing it on with
-// [on.Pass].
+// runTook appends the commands of the handlers of kinds k to cmds. It
+// reports whether any of those handlers took e instead of passing it on
+// with [on.Pass].
 func runTook(cmds []tea.Cmd, handlers []on.Handler, k kinds, e on.Event) (_ []tea.Cmd, took bool) {
 	for _, h := range handlers {
 		if k&kindsOf(h.Kind()) != 0 {
@@ -71,8 +71,9 @@ func runTook(cmds []tea.Cmd, handlers []on.Handler, k kinds, e on.Event) (_ []te
 	return cmds, took
 }
 
-// mouseTarget is a node that events go to across frames, with where it was
-// and the handlers it had when last seen, should it leave the frame.
+// mouseTarget is a node that receives events across frames. It keeps where
+// the node was and the handlers it had when last seen, in case the node
+// leaves the frame.
 type mouseTarget struct {
 	key      nodeKey
 	rect     image.Rectangle
@@ -83,7 +84,7 @@ func (f *Frame) target(i int) mouseTarget {
 	return mouseTarget{key: f.entries[i].key, rect: f.entries[i].rect, handlers: f.handlers[i]}
 }
 
-// event returns the event for t of a mouse event at p.
+// event returns the event to give t for msg at p.
 func (t *mouseTarget) event(msg tea.MouseMsg, p image.Point, inside bool) on.Event {
 	return on.Event{
 		Msg: msg, Screen: p, X: p.X - t.rect.Min.X, Y: p.Y - t.rect.Min.Y,
@@ -91,15 +92,15 @@ func (t *mouseTarget) event(msg tea.MouseMsg, p image.Point, inside bool) on.Eve
 	}
 }
 
-// mouse is what a Root keeps between mouse events.
+// mouse is the state a Root keeps between mouse events.
 type mouse struct {
-	// routed is the event OnMouse routed last, which Update then skips.
+	// routed is the last event that OnMouse routed, which Update then skips.
 	routed  tea.MouseMsg
 	at      image.Point // where the pointer was last
 	atOK    bool
-	checked *Frame // the frame hover and drag were last brought up to date with
-	routing *Frame // the frame route is running handlers for, for Context.Frame
-	chain   []int  // scratch
+	checked *Frame // the frame that hover and drag were last brought up to date with
+	routing *Frame // the frame whose handlers route is running, for Context.Frame
+	chain   []int  // scratch for the entries under the pointer
 
 	next        []mouseTarget // scratch for the renderer's hovered
 	press       press
@@ -108,21 +109,25 @@ type mouse struct {
 	lastClick   nodeKey // the node clicked last, if it has a double click handler
 	lastClickAt time.Time
 
-	// The presses in a row on a selectable node, the last on selKey, for a
-	// double click to select a word and a triple click a line.
+	// clicks counts the quick presses in a row on a selectable node, so that
+	// a double click selects a word and a triple click a line. selKey is the
+	// node of the last press.
 	clicks textsel.Clicks
 	selKey nodeKey
 
-	held        heldClick // a click inside a selectable node, held back
-	heldSeq     int       // counts clicks held back, for the tick of one to know it
+	held        heldClick // a click inside a selectable node that is held back
+	heldSeq     int       // counts the clicks held back, so that a tick can tell whether its click is still held
 	scrollChain []int     // scratch for scrolling the text being selected
 }
 
-// heldClick is a click of the left button inside a selectable node held
-// back until it can no longer become a double click, which selects a word
-// instead (see [WithClickDelay]): the nodes it goes to, that node and those
-// around it with left click handlers, innermost first, as they were when
-// the button came up there, and the event it runs them with.
+// heldClick is a left click inside a selectable node that is held back until
+// it can no longer become a double click, which would select a word instead
+// (see [WithClickDelay]).
+//
+// targets are the nodes the click goes to, innermost first: the node
+// clicked, and the nodes around it with left click handlers. They are kept
+// as they were when the button came up. msg and p are the event to run their
+// handlers with.
 type heldClick struct {
 	ok      bool
 	targets []mouseTarget
@@ -130,8 +135,9 @@ type heldClick struct {
 	p       image.Point
 }
 
-// press is the button down, and the nodes it went down on that take its
-// click and a double click, which run when it comes up on them again.
+// press is the button that is down and the nodes it went down on. click is
+// the node that takes its click, and double the node that takes its double
+// click. Their handlers run when the button comes up on them again.
 type press struct {
 	button        tea.MouseButton
 	click, double nodeKey
@@ -139,11 +145,12 @@ type press struct {
 	hold          bool // the click is held back, as it may become a double click
 }
 
-// mouseEvent is the OnMouse handler of the view [Root.View] made for frame
-// f, which is on screen when Bubble Tea calls it. Bubble Tea runs it on the
-// event loop, so handlers run where Update does, but the command it returns
-// runs there too: the handlers' commands are batched, which Bubble Tea runs
-// in the background like those Update returns.
+// mouseEvent is the OnMouse handler of the view that [Root.View] made for
+// frame f, which is on screen when Bubble Tea calls the handler. Bubble Tea
+// calls it on the event loop, so mouse handlers run where Update does.
+// Bubble Tea also runs the returned command on the event loop. That command
+// therefore only returns a batch of the handlers' commands, which Bubble Tea
+// runs in the background like those Update returns.
 func (r *Root) mouseEvent(f *Frame, msg tea.MouseMsg) tea.Cmd {
 	r.mouse.routed = msg
 	cmd := r.route(f, msg)
@@ -153,8 +160,8 @@ func (r *Root) mouseEvent(f *Frame, msg tea.MouseMsg) tea.Cmd {
 	return func() tea.Msg { return tea.BatchMsg{cmd} }
 }
 
-// input handles the messages [Root.Update] gets about the mouse, and keeps
-// hover and drags up to date with the frame on screen.
+// input handles the mouse messages that [Root.Update] gets, and keeps hover
+// and drags up to date with the frame on screen.
 func (r *Root) input(msg tea.Msg) tea.Cmd {
 	s := &r.mouse
 	switch msg := msg.(type) {
@@ -177,8 +184,9 @@ func (r *Root) input(msg tea.Msg) tea.Cmd {
 	}
 	s.checked = f
 	r.checkSelect(f)
-	// The Head of an Editable's range being dragged moves to the text that
-	// moved under the pointer.
+	// Text may have moved under a pointer that is held still. When it is
+	// dragging the range of an Editable, the Head moves to the text now
+	// under it.
 	r.dragHeld()
 	cmds := r.checkDrag(nil, f)
 	if s.atOK {
@@ -194,8 +202,9 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	s := &r.mouse
-	// An older view's OnMouse routes its own frame, which may not be the
-	// last one drawn: handlers reading Context.Frame get the one they are in.
+	// The OnMouse of an older view routes that view's frame, which may not
+	// be the last one drawn. Handlers that read Context.Frame get the frame
+	// they are in.
 	outer := s.routing
 	s.routing = f
 	defer func() { s.routing = outer }()
@@ -212,7 +221,8 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 	switch msg.(type) {
 	case tea.MouseClickMsg:
 		if m.Button == tea.MouseLeft {
-			// A drag still going lost its release, such as outside the window.
+			// A drag that is still going missed its release, for example
+			// because it was outside the window.
 			cmds = r.endDrag(cmds, f, msg, p, chain)
 		}
 		if r.r.focus != nil {
@@ -235,7 +245,8 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 			if r.sel.dragging {
 				r.moveSelect(f, p)
 				if r.sel.moved {
-					// Selecting text is not a click on what it was selected in.
+					// Selecting text is not a click on the node it was
+					// selected in.
 					s.press.ok, s.press.doubleOK = false, false
 				}
 				cmds = append(cmds, r.endSelect())
@@ -249,7 +260,8 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 		cmds = f.offer(cmds, chain, kindsOf(on.KindScroll), msg, p, true)
 	case tea.MouseMotionMsg:
 		if m.Button == tea.MouseNone {
-			// No button is down, so a press still pending lost its release.
+			// No button is down, so a press that is still pending missed
+			// its release.
 			s.press = press{}
 			cmds = r.endDrag(cmds, f, msg, p, chain)
 			cmds = append(cmds, r.endSelect())
@@ -265,13 +277,14 @@ func (r *Root) route(f *Frame, msg tea.MouseMsg) tea.Cmd {
 	return tea.Batch(append(r.hover(cmds, f, msg, chain), r.takeHeldCmds())...)
 }
 
-// pressLeft handles the left button going down at p, where the entries of
-// frame f under the pointer are chain: the drag or selection it starts.
+// pressLeft handles the left button going down at p, and starts the drag
+// or the selection it begins. chain holds the entries of frame f under
+// the pointer.
 func (r *Root) pressLeft(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Point, chain []int) []tea.Cmd {
 	s := &r.mouse
-	// A click anywhere ends the selection, and the flash of the last copy,
-	// and may start another. The range of an Editable is kept until another
-	// selection starts.
+	// A left press anywhere ends the selection and the flash of the last
+	// copy, and may start another selection. The range of an Editable is
+	// kept until another selection starts.
 	r.checkHeld()
 	if !r.sel.held {
 		r.sel = selection{}
@@ -280,8 +293,8 @@ func (r *Root) pressLeft(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Poi
 	if i := f.innermost(chain, kindsOf(on.KindDoubleClick)); i >= 0 {
 		s.press.double, s.press.doubleOK = f.entries[i].key, true
 	}
-	// The innermost node that drags or selects takes the drag, and a drag
-	// handler beats selecting in the same node.
+	// The innermost node that drags or selects takes the drag. In a node
+	// that does both, the drag handler wins.
 	i := f.dragTarget(chain)
 	if i >= 0 && has(f.handlers[i], kindsOf(on.KindDrag)) {
 		cmds = r.settleHeld(cmds, nodeKey{}, p)
@@ -295,8 +308,8 @@ func (r *Root) pressLeft(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Poi
 	}
 	cmds = r.settleHeld(cmds, k, p)
 	if i >= 0 && r.startSelect(f, i, p, msg.Mouse().Mod) && r.clickDelay {
-		// A click here may be the first of a double click, which selects a
-		// word rather than clicks.
+		// This press may be the first of a double click, which selects a
+		// word instead of clicking.
 		if r.sel.unit == textsel.UnitCell {
 			s.press.hold = true
 		} else {
@@ -306,9 +319,9 @@ func (r *Root) pressLeft(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Poi
 	return cmds
 }
 
-// release runs the click handlers of the node pr went down on, if the
-// button came up on it too, or of the nodes around it they pass the click
-// on to.
+// release runs the click handlers of the node that pr went down on, if the
+// button came up on the node too. When they pass the click on, the handlers
+// of the nodes around it run.
 func (r *Root) release(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Point, pr press, chain []int) []tea.Cmd {
 	s := &r.mouse
 	if from := f.from(chain, pr.click); pr.ok && from != nil {
@@ -320,7 +333,7 @@ func (r *Root) release(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Point
 	}
 	from := f.from(chain, pr.double)
 	if !pr.doubleOK || from == nil {
-		// A click on anything else comes between two clicks on the node.
+		// A click elsewhere breaks up a double click on the node.
 		s.lastClick = nodeKey{}
 		return cmds
 	}
@@ -334,9 +347,10 @@ func (r *Root) release(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Point
 	return cmds
 }
 
-// holdClick holds back the click of msg at p on chain[0], of frame f, and
-// of the nodes around it in chain it may pass on to, until it can no
-// longer become a double click, returning the command for when it runs.
+// holdClick holds back the click of msg at p until it can no longer become a
+// double click. The click is on chain[0] of frame f, and may be passed on to
+// the nodes around it, which follow in chain. It returns the command that
+// runs the click later.
 func (r *Root) holdClick(f *Frame, chain []int, msg tea.MouseMsg, p image.Point) tea.Cmd {
 	m := &r.mouse
 	m.heldSeq++
@@ -351,9 +365,10 @@ func (r *Root) holdClick(f *Frame, chain []int, msg tea.MouseMsg, p image.Point)
 	return r.after(wait, func(time.Time) tea.Msg { return clickMsg{root: r, seq: seq} })
 }
 
-// settleHeld deals with the click held back, if any, for a press at p on
-// the selectable node with key k: it is dropped when the press makes it a
-// double click, and otherwise runs now, before the press.
+// settleHeld decides what happens to the click held back, if any, when the
+// button goes down at p on the selectable node with key k. If this press
+// makes it a double click, the held click is dropped. Otherwise it runs now,
+// before the press.
 func (r *Root) settleHeld(cmds []tea.Cmd, k nodeKey, p image.Point) []tea.Cmd {
 	if !r.mouse.held.ok {
 		return cmds
@@ -365,8 +380,8 @@ func (r *Root) settleHeld(cmds []tea.Cmd, k nodeKey, p image.Point) []tea.Cmd {
 	return r.runHeld(cmds)
 }
 
-// runHeldClick runs the click held back, for a tick of msg, if no press
-// came since.
+// runHeldClick runs the click held back when msg is its tick and no press
+// has come since.
 func (r *Root) runHeldClick(msg tea.Msg) tea.Cmd {
 	c, ok := msg.(clickMsg)
 	if !ok || c.root != r || !r.mouse.held.ok || c.seq != r.mouse.heldSeq {
@@ -375,9 +390,9 @@ func (r *Root) runHeldClick(msg tea.Msg) tea.Cmd {
 	return tea.Batch(r.runHeld(nil)...)
 }
 
-// runHeld runs the click held back, with the handlers its nodes have in
-// the frame on screen, should the view have made new ones since, passing it
-// outward as a click is.
+// runHeld runs the click held back, passing it outward as any click is. It
+// uses the handlers that the nodes have in the frame on screen, in case the
+// view has made new ones since.
 func (r *Root) runHeld(cmds []tea.Cmd) []tea.Cmd {
 	h := r.mouse.held
 	r.mouse.held = heldClick{}
@@ -400,8 +415,8 @@ func (r *Root) runHeld(cmds []tea.Cmd) []tea.Cmd {
 	return cmds
 }
 
-// innermost returns the first entry of chain with a handler of kinds k, or
-// -1.
+// innermost returns the first entry of chain that has a handler of kinds k,
+// or -1.
 func (f *Frame) innermost(chain []int, k kinds) int {
 	for _, i := range chain {
 		if has(f.handlers[i], k) {
@@ -411,10 +426,11 @@ func (f *Frame) innermost(chain []int, k kinds) int {
 	return -1
 }
 
-// offer runs the handlers of kinds k of the first entry of chain with one,
-// for msg at p, and when they all pass it on with [on.Pass], those of the
-// next one with one, and so on, until one takes it. inside is whether p is
-// over the entries, as [on.Event.Inside] tells.
+// offer runs handlers of kinds k for msg at p. It starts with the first
+// entry of chain that has any. When all of an entry's handlers pass the
+// event on with [on.Pass], it goes to the next entry that has any,
+// until a handler takes it. inside is whether p is over the entries,
+// for [on.Event.Inside].
 func (f *Frame) offer(cmds []tea.Cmd, chain []int, k kinds, msg tea.MouseMsg, p image.Point, inside bool) []tea.Cmd {
 	for _, i := range chain {
 		if !has(f.handlers[i], k) {
@@ -429,8 +445,8 @@ func (f *Frame) offer(cmds []tea.Cmd, chain []int, k kinds, msg tea.MouseMsg, p 
 	return cmds
 }
 
-// from returns the part of chain from the entry with key k, those around
-// it after it, or nil when it isn't in chain.
+// from returns the part of chain that starts at the entry with key k and
+// continues with the entries around it, or nil when k isn't in chain.
 func (f *Frame) from(chain []int, k nodeKey) []int {
 	for j, i := range chain {
 		if f.entries[i].key == k {
@@ -440,8 +456,8 @@ func (f *Frame) from(chain []int, k nodeKey) []int {
 	return nil
 }
 
-// dragTarget returns the first entry of chain with a drag handler or that
-// is selectable, or -1.
+// dragTarget returns the first entry of chain that is selectable or has a
+// drag handler, or -1.
 func (f *Frame) dragTarget(chain []int) int {
 	for _, i := range chain {
 		if f.entries[i].selectable || has(f.handlers[i], kindsOf(on.KindDrag)) {
@@ -452,7 +468,7 @@ func (f *Frame) dragTarget(chain []int) int {
 }
 
 // clickOutside runs the [on.ClickOutside] handlers of the nodes that take
-// events at p, other than those in chain, which the click is on.
+// events at p, except for the nodes in chain, which the click is on.
 func (f *Frame) clickOutside(cmds []tea.Cmd, msg tea.MouseMsg, p image.Point, chain []int, floor int) []tea.Cmd {
 	k := kindsOf(on.KindClickOutside)
 	for i := floor; i < len(f.entries); i++ {
@@ -464,8 +480,8 @@ func (f *Frame) clickOutside(cmds []tea.Cmd, msg tea.MouseMsg, p image.Point, ch
 	return cmds
 }
 
-// down runs the [on.Down] handlers of the entries under the pointer at p,
-// chain, innermost first, for a button going down.
+// down runs the [on.Down] handlers of every entry in chain, innermost first,
+// for a button going down at p. chain holds the entries under the pointer.
 func (f *Frame) down(cmds []tea.Cmd, msg tea.MouseMsg, p image.Point, chain []int) []tea.Cmd {
 	k := kindsOf(on.KindDown)
 	for _, i := range chain {
@@ -477,17 +493,19 @@ func (f *Frame) down(cmds []tea.Cmd, msg tea.MouseMsg, p image.Point, chain []in
 	return cmds
 }
 
-// dragEvent runs the drag handlers of the node being dragged, if any, for
-// an event at p, where the entries under the pointer are chain.
+// dragEvent runs the drag handlers of the node being dragged, if any, for an
+// event at p. chain holds the entries under the pointer. done is whether the
+// drag ends with this event.
 func (r *Root) dragEvent(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Point, chain []int, done bool) []tea.Cmd {
 	s := &r.mouse
 	if s.drag == nil {
 		return cmds
 	}
 	if p != s.dragStart && s.press.button == tea.MouseLeft {
-		// Dragging is not a click on what was dragged, even back to where it
-		// started, nor half of a double click: a title bar dragged twice in a
-		// row stays put. Another button pressed meanwhile still clicks.
+		// Dragging is not a click on what was dragged, even when the pointer
+		// comes back to where it started. It isn't half of a double click
+		// either, so dragging a title bar twice in a row doesn't double
+		// click it. Another button pressed meanwhile still clicks.
 		s.press.ok, s.press.doubleOK = false, false
 	}
 	e := s.drag.event(msg, p, f.from(chain, s.drag.key) != nil)
@@ -495,21 +513,22 @@ func (r *Root) dragEvent(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Poi
 	return run(cmds, s.drag.handlers, kindsOf(on.KindDrag), e)
 }
 
-// endDrag ends the drag going, if any.
+// endDrag ends the drag that is going on, if any.
 func (r *Root) endDrag(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, p image.Point, chain []int) []tea.Cmd {
 	cmds = r.dragEvent(cmds, f, msg, p, chain, true)
 	r.mouse.drag = nil
 	return cmds
 }
 
-// checkDrag follows the node being dragged into frame f, ending the drag
-// if the node is gone or a modal layer covers it.
+// checkDrag updates the node being dragged from frame f. It ends the drag
+// when the node is gone, is animating out, or is covered by a modal layer.
 func (r *Root) checkDrag(cmds []tea.Cmd, f *Frame) []tea.Cmd {
 	s := &r.mouse
 	if s.drag == nil {
 		return cmds
 	}
-	// One animating out keeps its last handlers, to be told the drag ended.
+	// A node that is animating out keeps the handlers it had, which are told
+	// that the drag ended.
 	i := f.find(s.drag.key)
 	if i >= 0 && !f.entries[i].leaving {
 		*s.drag = f.target(i)
@@ -520,10 +539,11 @@ func (r *Root) checkDrag(cmds []tea.Cmd, f *Frame) []tea.Cmd {
 	return cmds
 }
 
-// covered reports whether a modal layer drawn after entry i takes events
-// from some of it, counting those animating out if leaving. A drag beneath
-// one animating out began in a modal layer it hands events to; see
-// [Frame.hit].
+// covered reports whether a modal layer drawn after entry i takes
+// events from some part of it. A layer that is animating out counts
+// only when leaving is set. checkDrag leaves it unset, because such a
+// layer passes events to the modal layer beneath it, where the drag
+// began; see [Frame.hit].
 func covered(entries []entry, i int, leaving bool) bool {
 	for j := i + 1; j < len(entries); j++ {
 		if e := &entries[j]; e.modal && (leaving || !e.leaving) && e.block.Overlaps(entries[i].vis) {
@@ -533,9 +553,9 @@ func covered(entries []entry, i int, leaving bool) bool {
 	return false
 }
 
-// hover runs the [on.Hover] handlers of the nodes the pointer left and
-// moved onto, now that the entries of frame f under it are chain, and notes
-// them for hover styles.
+// hover runs the [on.Hover] handlers of the nodes that the pointer left and
+// of those it moved onto, and records which nodes are hovered, for hover
+// styles. chain holds the entries of frame f that are now under the pointer.
 func (r *Root) hover(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, chain []int) []tea.Cmd {
 	s, hovered := &r.mouse, r.r.hovered
 	next := s.next[:0]
@@ -550,9 +570,10 @@ func (r *Root) hover(cmds []tea.Cmd, f *Frame, msg tea.MouseMsg, chain []int) []
 		if containsKey(next, t.key) {
 			continue
 		}
-		// A node still in the frame has new handlers; one gone has its last,
-		// as does one that took input away, such as a layer animating out,
-		// so an on.Hover that was told the pointer came is told it left.
+		// A node still in the frame has new handlers. A node that is gone
+		// keeps its last ones, and so does a node that no longer takes
+		// input, such as one in a layer animating out. An on.Hover that was
+		// told the pointer came is therefore always told that it left.
 		if f != nil {
 			if i := f.find(t.key); i >= 0 && !f.entries[i].leaving {
 				t = f.target(i)
@@ -575,10 +596,10 @@ func containsKey(ts []mouseTarget, k nodeKey) bool {
 	return slices.ContainsFunc(ts, func(t mouseTarget) bool { return t.key == k })
 }
 
-// ClickAt runs the handlers for a click of the left button at x, y, as a
-// press and a release with nothing drawn between them, and returns their
-// commands. It is for tests, which can also pass any [tea.MouseMsg] to
-// [Root.Update].
+// ClickAt runs the handlers for a click of the left button at x, y, and
+// returns their commands. The click is a press and a release with nothing
+// drawn between them. ClickAt is for tests, which can also pass any
+// [tea.MouseMsg] to [Root.Update].
 func (r *Root) ClickAt(x, y int) tea.Cmd {
 	return tea.Batch(
 		r.route(r.r.frame, tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft}),
@@ -586,9 +607,9 @@ func (r *Root) ClickAt(x, y int) tea.Cmd {
 	)
 }
 
-// Click runs the handlers for a click of the left button in the middle of
-// the part of the node with ID id that is on screen, as [Root.ClickAt]
-// does, and reports whether the node is on screen.
+// Click runs the handlers for a click of the left button on the node with ID
+// id, as [Root.ClickAt] does. It clicks the middle of the part of the node
+// that is on screen. It reports whether the node is on screen.
 func (r *Root) Click(id ID) (tea.Cmd, bool) {
 	f := r.r.frame
 	i := f.index(id)
@@ -599,12 +620,14 @@ func (r *Root) Click(id ID) (tea.Cmd, bool) {
 	return r.ClickAt((v.Min.X+v.Max.X-1)/2, (v.Min.Y+v.Max.Y-1)/2), true
 }
 
-// ThrottleMouse returns a [tea.WithFilter] filter that drops wheel and
-// motion events that come within every of the last of the same kind let
-// through, which spares a frame for each one when the terminal sends them
-// faster than they can be drawn. A dropped event is not made up for: the
-// wheel scrolls less, and when the pointer stops right after one, hover
-// waits until it moves again.
+// ThrottleMouse returns a filter for [tea.WithFilter] that drops wheel and
+// motion events arriving less than every after the last one of the same kind
+// that was let through. Use it when the terminal sends these events faster
+// than frames can be drawn, because each event let through costs a frame.
+//
+// A dropped event is not made up for. The wheel scrolls less, and when the
+// pointer stops right after a dropped event, hover isn't updated until the
+// pointer moves again.
 func ThrottleMouse(every time.Duration) func(tea.Model, tea.Msg) tea.Msg {
 	var wheel, motion time.Time
 	return func(_ tea.Model, msg tea.Msg) tea.Msg {

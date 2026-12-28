@@ -9,32 +9,37 @@ import (
 	"strings"
 )
 
-// Conflict is a key that more than one binding of a scope is on.
+// Conflict is a key that more than one binding of a scope has.
 type Conflict struct {
-	// Key is the key or sequence the bindings share, or for a prefix, the
-	// shorter one.
+	// Key is the key or sequence that the bindings share. For a prefix, it
+	// is the shorter one.
 	Key string
-	// Bindings are those on Key, in the order they were given, each with
-	// its own ID.
+	// Bindings are the bindings that have Key, in the order they were given.
+	// Each has a different ID. For a prefix, a binding on Key itself comes
+	// first, and the bindings whose sequences start with Key are included.
 	Bindings []Binding
-	// Prefix is set when Key is the whole of one binding's key and the start
-	// of another's sequence, as "g" and "g g" are. That works, the shorter
-	// one waiting for the next key, but is slower to press, so it is
-	// reported apart from a key bound twice.
+	// Prefix is set when Key is the whole key of one binding and the start
+	// of another binding's sequence, such as "g" and "g g". Both bindings
+	// work, but the shorter one has to wait for the next key, so it is
+	// slower to press. Prefixes are therefore reported separately from a key
+	// that is bound twice.
 	Prefix bool
 }
 
-// Conflicts returns the keys that more than one of bs are on, as for the
-// bindings of one scope, which a rebinding screen can warn about before
-// saving. Bindings that share an ID mean the same thing and don't conflict,
-// nor do those that are not enabled. A key bound twice is listed before the
-// prefixes, each in the order of the first binding on it.
+// Conflicts returns the keys that more than one of bs has. Call it with the
+// bindings of one scope, for example so that a rebinding screen can warn
+// before saving.
 //
-// Bindings in different scopes, such as a list's "g" and an app's "g g",
-// don't conflict: the inner one takes the key while it has focus.
+// Bindings that share an ID mean the same thing and don't conflict. Bindings
+// that aren't enabled don't conflict either. Keys that are bound twice are
+// listed before prefixes, each in the order of the first binding involved.
+//
+// Bindings in different scopes don't conflict, so don't pass them together.
+// For example, a list's "g" takes the key before an app's "g g" while the
+// list has focus.
 func Conflicts(bs ...Binding) []Conflict {
 	type bound struct {
-		key     string // normalized, single spaces
+		key     string // normalized to single spaces
 		strokes []string
 		b       int
 	}
@@ -86,12 +91,14 @@ func Conflicts(bs ...Binding) []Conflict {
 	return out
 }
 
-// HandlerConflicts returns the keys that more than one of hs, the key
-// handlers of one node, always takes: bindings made by [Do] without
-// [Handler.When] that share a key, other than a sequence and a binding on
-// its start. Bindings with When, such as enter to open a file and enter to
-// open a folder, can take turns, and one made by [Show] takes no keys.
-// bloom checks every node's in test binaries.
+// HandlerConflicts returns the keys that more than one of hs always takes.
+// hs are the key handlers of one node. bloom checks every node this way in
+// test binaries.
+//
+// Only bindings made by [Do] without [Handler.When] can conflict. Bindings
+// with When can take turns, such as enter to open a file and enter to open a
+// folder. A binding made by [Show] takes no keys. A sequence and a binding
+// on the start of it don't conflict here.
 func HandlerConflicts(hs ...Handler) []Conflict {
 	var bs []Binding
 	for _, h := range hs {

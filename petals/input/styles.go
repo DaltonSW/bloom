@@ -15,90 +15,98 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Styles is how the inputs look, a [Text] or an [Area], each using the
-// slots it has parts for. Build them from a theme with [DefaultStyles] or
-// [StylesFor]. The selection, and the band that sweeps across text as it's
-// copied, are bloom's, drawn as it draws every other selection.
+// Styles holds how a [Text] or an [Area] looks. Each uses the fields that
+// apply to it. Build one from a theme with [DefaultStyles] or [StylesFor].
+//
+// The look of the selection isn't here, nor that of the band that sweeps
+// across text as it's copied. Bloom draws both, as it does for any other
+// text.
 type Styles struct {
-	// FieldStyles is the field, its label and its error. A field with a top
-	// border has the counter on it too. Otherwise, a Text's label goes
-	// before the field and its counter in it, and an Area's label goes
-	// above the field and its counter below it. A Text's Mark goes in its
-	// field, and an Area's beside its counter.
+	// FieldStyles styles the field, its label and its error.
+	//
+	// A field with a top border has the label and the counter on it. Otherwise,
+	// a Text's label goes before the field and its counter inside it, and an
+	// Area's label goes above the field and its counter below it. A Text's Mark
+	// goes inside its field, and an Area's beside its counter.
 	FieldStyles
 
-	// Ghost is the rest of a suggested value after what's typed, drawn
-	// onto the field's fill (see [style.Onto]).
+	// Ghost styles the ghost text, the part of a suggested value after what's
+	// typed. It's drawn onto the field's fill (see [style.Onto]).
 	Ghost lipgloss.Style
 
-	// Prefix and Suffix are the adornments before and after the text, such
-	// as an icon or a unit.
+	// Prefix and Suffix style the text before and after the value, for example
+	// an icon or a unit.
 	Prefix, Suffix lipgloss.Style
 
-	// Counter is how many characters the value holds, of its limit, and
-	// CounterFull the count once the value is at its limit.
+	// Counter styles the count of the value's characters. CounterFull styles it
+	// once the value is at its limit.
 	Counter, CounterFull lipgloss.Style
 
-	// Hint is the key that accepts ghost text, drawn at the end of the
-	// field while there is any to accept, if AcceptHint is set.
+	// Hint draws the key that accepts ghost text. If AcceptHint is set, the key
+	// shows at the end of the field while there is ghost text to accept.
 	Hint       key.Kbd
 	AcceptHint bool
 
-	// LineNumber is the number of each line of an [Area] with
-	// [Area.LineNumbers], and LineNumberCurrent the number of the caret's
-	// line while the area has focus. Prompt is what [Area.Prompt] puts
-	// before each line. Each is drawn onto the field's fill.
+	// LineNumber styles the line numbers of an [Area] with [Area.LineNumbers].
+	// LineNumberCurrent styles the number of the caret's line while the area
+	// has focus. Prompt styles what [Area.Prompt] puts before each row. Each is
+	// drawn onto the field's fill.
 	LineNumber, LineNumberCurrent, Prompt lipgloss.Style
 
-	// Scrollbar is how an Area's scrollbar looks while its text doesn't all
-	// fit, on the field's right border, or in its last column without one,
-	// and ScrollbarHover how it looks under the pointer. A thumb with no
-	// color of its own takes the color of the field's border, as its state
-	// sets it, so it reads as part of the border.
+	// Scrollbar styles an Area's scrollbar, which shows while the text doesn't
+	// all fit. It's on the field's right border, or in the last column if the
+	// field has none. ScrollbarHover styles it under the pointer.
+	//
+	// A thumb with no color of its own takes the current color of the field's
+	// border, so it looks like part of the border.
 	Scrollbar, ScrollbarHover bloom.ScrollbarStyle
 
-	// Cursor is the terminal's own cursor, shown at the caret while the
-	// input has focus: its shape, blink, and color, a nil color being the
-	// terminal's. Its position is the input's to set.
+	// Cursor sets the shape, blink and color of the terminal's own cursor,
+	// which is shown at the caret while the input has focus. A nil color uses
+	// the terminal's. The input sets the position itself.
 	Cursor tea.Cursor
 }
 
-// FieldStyles is how a field looks: an input's, and that of a field that
-// sits beside one in a form and matches it, such as a select.
+// FieldStyles holds how a field looks. The inputs use it, and so can another
+// kind of field that should match them in a form, for example a select.
 type FieldStyles struct {
-	// Field is the box around the value and what sits beside it in it: at
-	// rest, Focused while it has focus, Invalid while it shows an error,
-	// InvalidFocused while it does with focus, and Disabled while it's
-	// disabled. Their frames should be the same size, so nothing moves as
-	// the state does. A field with a top border has the label on it.
+	// These style the box around the value and the parts beside it. Field is
+	// the box at rest, Focused while it has focus, Invalid while it shows an
+	// error, InvalidFocused while it has focus and shows an error, and Disabled
+	// while it's disabled. A box with a top border has the label on it.
+	//
+	// Their frames should be the same size, so that nothing moves when the
+	// state changes.
 	Field, Focused, Invalid, InvalidFocused, Disabled lipgloss.Style
 
-	// Placeholder is the text shown while there's no value, drawn onto the
-	// field's fill (see [style.Onto]).
+	// Placeholder styles the text shown while there's no value. It's drawn onto
+	// the field's fill (see [style.Onto]).
 	Placeholder lipgloss.Style
 
-	// Clear is the button that clears the value, in ClearStyle, or
-	// ClearHover under the pointer.
+	// Clear is the text of the button that clears the value. It's drawn in
+	// ClearStyle, or in ClearHover under the pointer.
 	Clear                  string
 	ClearStyle, ClearHover lipgloss.Style
 
-	// Mark goes at the end of a field that shows an error, in MarkStyle,
-	// so the error shows without color. Empty is no mark.
+	// Mark goes at the end of a field that shows an error, in MarkStyle, so
+	// that the error can be seen without color. Empty draws no mark.
 	Mark      string
 	MarkStyle lipgloss.Style
 
-	// Label is the field's label, and LabelFocused the label while the
-	// field has focus, LabelInvalid while it shows an error, and
-	// LabelDisabled while it's disabled.
+	// Label styles the field's label, LabelFocused while the field has focus,
+	// LabelInvalid while it shows an error, and LabelDisabled while it's
+	// disabled.
 	Label, LabelFocused, LabelInvalid, LabelDisabled lipgloss.Style
 
-	// Error is the error under the field, which wraps to its width.
+	// Error styles the error under the field. The error wraps to the field's
+	// width.
 	Error lipgloss.Style
 }
 
-// State returns the field's box as it is now, focused, showing an error,
-// or disabled, the colors and attributes of its fill, without its frame,
-// for what's drawn in it, and the style of its label.
+// State returns the styles for a field that is or isn't focused, showing an
+// error, or disabled. box is the field's box. ink is the colors and
+// attributes of the box's fill, without its frame, for what's drawn inside
+// the box. label is the style of the field's label.
 func (s *FieldStyles) State(focused, invalid, disabled bool) (box, ink, label lipgloss.Style) {
 	switch {
 	case disabled:
@@ -118,19 +126,19 @@ func (s *FieldStyles) State(focused, invalid, disabled bool) (box, ink, label li
 	return box, ink, label
 }
 
-// Look is how an input's field is framed.
+// Look sets how an input's field is framed.
 type Look uint8
 
 const (
-	// Inset sinks the field into what it's on, as a filled well; where the
-	// well can't show, its text is underlined.
+	// Inset draws the field as a filled well, set into what it's on. Where the
+	// well's fill can't show, its text is underlined.
 	Inset Look = iota
 	// Boxed draws a line around the field, with the label and the counter
 	// on its top edge.
 	Boxed
 	// Underline draws a line under the field.
 	Underline
-	// Inline frames nothing, for an input in a line of text, such as a
+	// Inline draws no frame, for an input within a line of text, for example a
 	// prompt.
 	Inline
 )
@@ -148,7 +156,7 @@ func (l Look) String() string {
 // DefaultStyles returns the styles for drawing on sc, in the [Inset] look.
 func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Inset) }
 
-// StylesFor returns the styles for drawing on sc in look.
+// StylesFor returns the styles for drawing on sc in the given look.
 func StylesFor(sc style.Scope, look Look) Styles {
 	danger := sc.ToneText(style.Danger)
 	s := Styles{
@@ -195,7 +203,7 @@ func StylesFor(sc style.Scope, look Look) Styles {
 		s.Field, s.Focused = field(style.Idle), field(style.Focus)
 		s.Invalid, s.InvalidFocused = field(style.Invalid), field(style.Invalid|style.Focus)
 		s.Disabled = field(style.Disabled)
-		// A keycap's soft fill doesn't show on the well, so the key is in
+		// A keycap's soft fill doesn't show on the well, so put the key in
 		// brackets.
 		s.Hint = key.Brackets(sc.Theme().On(style.Inset), style.Idle)
 	}
@@ -209,7 +217,7 @@ func StylesFor(sc style.Scope, look Look) Styles {
 	return s
 }
 
-// textOf is the color of the text of a field in state st, on sc's fill.
+// textOf returns the color of the text of a field in state st, on sc's fill.
 func textOf(sc style.Scope, st style.State) color.Color {
 	if st.Has(style.Invalid) {
 		return sc.ToneText(style.Danger).GetForeground()

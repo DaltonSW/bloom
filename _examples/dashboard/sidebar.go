@@ -25,9 +25,9 @@ func defaultSidebarKeys() sidebarKeys {
 
 var _ = key.Register(defaultSidebarKeys())
 
-// sidebar is the list of services, which can be clicked, and which springs
-// open and shut. It keeps which service is selected, which the rest of the
-// screen shows.
+// sidebar is the list of services, which can be clicked. It springs open and
+// shut. It holds the index of the selected service, which the other parts of
+// the screen show too.
 type sidebar struct {
 	st       styles
 	keys     sidebarKeys
@@ -35,10 +35,10 @@ type sidebar struct {
 	selected int  // the selected service
 }
 
-// handlers select the service before or after the one selected. The whole
-// screen shows the selection, so they work whichever pane has the focus:
-// the model puts them on its outermost node, as the sidebar's own is in a
-// pane that can take the focus, which would take them only while it has it.
+// handlers returns bindings that select the service before or after the
+// selected one. The model puts them on its outermost node. The whole screen
+// shows the selection, so the bindings must work whichever pane has focus. On
+// the sidebar's own pane, they would work only while that pane has focus.
 func (s *sidebar) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(s.keys.Up, func() tea.Cmd {
@@ -52,7 +52,7 @@ func (s *sidebar) handlers() []key.Handler {
 	}
 }
 
-// Layout is the sidebar's list of services.
+// Layout lists the services.
 func (s *sidebar) Layout(bloom.Context) bloom.Child {
 	items := make([]bloom.Child, 0, len(services)+1)
 	for i, name := range services {

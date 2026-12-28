@@ -2,12 +2,14 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command basics prints layouts without a Bubble Tea program, using
-// bloom.Render, one for each way children share a row or column: fixed,
+// Command basics shows the layout helpers by printing layouts with
+// bloom.Render, without a Bubble Tea program.
+//
+// There is one layout for each way children share a row or column: fixed,
 // filling, weighted, percentage, natural, and clamped sizes, gaps,
-// justification, alignment, spacers, frames, wrapping, and centering; and
-// the grid, flow, spacer, and truncating text helpers. The last shows that a
-// layout is also just a string to Lip Gloss.
+// justification, alignment, spacers, frames, wrapping, and centering. Others
+// show the grid, flow, spacer, and truncating text helpers. The last one
+// shows that a layout is also a plain string to Lip Gloss.
 package main
 
 import (
@@ -31,7 +33,7 @@ type example struct {
 	tree  bloom.Child
 }
 
-// examples are the layouts printed, made with the styles st.
+// examples returns the layouts to print, drawn with the styles st.
 func examples(st *styles) []example {
 	justify := func(j flex.Justify, name string) bloom.Child {
 		return bloom.Row(
@@ -119,8 +121,8 @@ func examples(st *styles) []example {
 	}
 }
 
-// render is every example, under its title, in the styles made from the
-// theme of the example's tint.
+// render returns every example under its title. The styles come from the
+// theme made from the example's tint.
 func render() string {
 	st := newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor))
 	var b strings.Builder

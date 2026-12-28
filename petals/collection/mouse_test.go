@@ -19,11 +19,13 @@ import (
 )
 
 // term is a program around a collection, for steep to drive through a
-// terminal: a Root routes its keys and the mouse, and the line under it
-// says where the cursor is and what the collection last sent, or a
-// string message a test's hook sent, and with focus set, whether the
-// collection has focus. Tests read the collection only from the screen,
-// as the program runs apart from them.
+// terminal. A Root routes its keys and the mouse.
+//
+// The line under the collection says where the cursor is, and what the
+// collection last sent, or a string message that a test's hook sent. With
+// focus set, it also says whether the collection has focus. The program runs
+// concurrently with the tests, so they read the collection only from the
+// screen.
 type term struct {
 	ui    *bloom.Root
 	list  *Model
@@ -47,7 +49,7 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.last = fmt.Sprintf("expanded %s %v", msg.Key, msg.Expanded)
 	case DropMsg:
 		a.last = fmt.Sprintf("dropped %s in %q before %q at %d", strings.Join(msg.Keys, ","), msg.Parent, msg.Before, msg.Index)
-	case string: // a test's own hook saying what it saw
+	case string: // sent by a test's own hook
 		a.last = msg
 	}
 	return a, cmd
@@ -68,27 +70,27 @@ func (a *term) View() tea.View {
 	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
 }
 
-// drive runs m in a w×h terminal, h rows of it and the status line, with
-// the program quit when the test ends.
+// drive runs m in a terminal w wide, with h rows for m and one more for the
+// status line. The program quits when the test ends.
 func drive(t *testing.T, m *Model, w, h int) *steep.Harness {
 	t.Helper()
 	return driveIn(t, bloom.New(), m, w, h)
 }
 
-// driveIn is [drive], with m in ui.
+// driveIn is like [drive], with m in ui.
 func driveIn(t *testing.T, ui *bloom.Root, m *Model, w, h int) *steep.Harness {
 	t.Helper()
 	return driveTerm(t, &term{ui: ui, list: m}, w, h)
 }
 
-// driveFocus is [driveIn], with the status line saying whether m has
+// driveFocus is like [driveIn], and the status line also says whether m has
 // focus.
 func driveFocus(t *testing.T, ui *bloom.Root, m *Model, w, h int) *steep.Harness {
 	t.Helper()
 	return driveTerm(t, &term{ui: ui, list: m, focus: true}, w, h)
 }
 
-// driveTerm runs a in a w×h terminal, as [drive] does.
+// driveTerm is like [drive], and runs a.
 func driveTerm(t *testing.T, a *term, w, h int) *steep.Harness {
 	t.Helper()
 	hs := steep.NewHarness(t, a,
@@ -118,8 +120,8 @@ func TestMouse(t *testing.T) {
 func TestMouseScrollbar(t *testing.T) {
 	t.Parallel()
 
-	// Dragging the thumb down scrolls the rows, and the cursor comes along
-	// onto one in sight.
+	// Dragging the thumb down scrolls the rows, and the cursor moves to a
+	// row in sight.
 	h := drive(t, New(words()), 40, 4)
 	thumb := h.Locate(reel.Contains("┃"))
 	thumb.LeftDrag(thumb.Offset(0, 2))
@@ -134,8 +136,8 @@ func TestMouseScrollbar(t *testing.T) {
 func TestMouseScrollbarKeepsCursor(t *testing.T) {
 	t.Parallel()
 
-	// The cursor, on charlie, is still in sight once the rows are dragged
-	// down a little: they scroll, and it stays.
+	// The cursor is on charlie, which is still in sight after the scrollbar
+	// is dragged down a little. The rows scroll, and the cursor stays.
 	h := drive(t, New(words()), 40, 4)
 	h.Key("down").Key("down").Wait("on charlie |")
 	thumb := h.Locate(reel.Contains("┃"))
@@ -146,7 +148,8 @@ func TestMouseScrollbarKeepsCursor(t *testing.T) {
 func TestMouseFree(t *testing.T) {
 	t.Parallel()
 
-	// A free collection's wheel scrolls, leaving the cursor.
+	// In a free collection, the wheel scrolls the rows and leaves the
+	// cursor.
 	h := drive(t, New(words()).Free(true), 40, 4)
 	h.Locate(reel.Contains("bravo")).Wheel(vt.MouseWheelDown)
 	h.Wait("golf").WaitNot("bravo").Wait("on alpha | -")
@@ -155,8 +158,8 @@ func TestMouseFree(t *testing.T) {
 func TestMouseSkipsDisabled(t *testing.T) {
 	t.Parallel()
 
-	// A click on a row the cursor passes over does nothing, and the cursor
-	// stays to move from where it was.
+	// A click on a row the cursor passes over does nothing. The cursor then
+	// moves on from where it was.
 	h := drive(t, New(Items{{Text: "alpha"}, {Text: "bravo", Disabled: true}, {Text: "charlie"}}).SkipDisabled(true), 40, 3)
 	h.Locate(reel.Contains("bravo")).LeftClick()
 	h.Key("down").Wait("on charlie | -")
@@ -169,14 +172,15 @@ func TestMouseMultiple(t *testing.T) {
 	h.Locate(reel.Contains("alpha")).LeftClick().Wait("selected alpha")
 	h.Locate(reel.Contains("charlie")).LeftClick().Wait("selected alpha,charlie")
 
-	// Shift and a click marks a range from the last click. steep's terminal
-	// sends no modifiers with a click, so it goes to the program.
+	// Shift with a click marks a range from the last click. steep's terminal
+	// sends no modifiers with a click, so the click is sent straight to the
+	// program.
 	at := h.Locate(reel.Contains("delta"))
 	mouse := uv.Mouse{X: at.X, Y: at.Y, Button: uv.MouseLeft, Mod: uv.ModShift}
 	h.SendProgram(uv.MouseClickEvent(mouse)).SendProgram(uv.MouseReleaseEvent(mouse))
 	h.Wait("selected alpha,charlie,delta")
 
-	// The check toggles too.
+	// A click on the check toggles the mark too.
 	h.Locate(reel.Contains("alpha")).Offset(-3, 0).LeftClick()
 	h.Wait("selected charlie,delta")
 	h.AssertSnapshot()
@@ -185,8 +189,8 @@ func TestMouseMultiple(t *testing.T) {
 func TestMouseCheckAfterReload(t *testing.T) {
 	t.Parallel()
 
-	// Moving onto bravo reloads the items without it: its check selects
-	// nothing.
+	// Moving onto bravo replaces the items with ones that don't include it,
+	// so a click on its check selects nothing.
 	m := New(Strings("alpha", "bravo", "charlie")).Selection(SelectMultiple)
 	m.OnMove(func(e Event) tea.Cmd {
 		if e.Key == "bravo" {
@@ -202,8 +206,8 @@ func TestMouseCheckAfterReload(t *testing.T) {
 func TestMouseKeepsOwnFocus(t *testing.T) {
 	t.Parallel()
 
-	// A collection with its own focus is focused only by the program: a
-	// click moves the cursor, and leaves it blurred.
+	// Only the program focuses a collection that keeps its own focus. A
+	// click moves the cursor, and leaves the collection blurred.
 	m := New(Strings("alpha", "bravo")).ActivateOnDoubleClick(true)
 	m.Blur()
 	h := driveFocus(t, bloom.New(), m, 40, 2)
@@ -214,7 +218,8 @@ func TestMouseKeepsOwnFocus(t *testing.T) {
 func TestMouseFocusesFromRoot(t *testing.T) {
 	t.Parallel()
 
-	// With the model's focus, the Root focuses the collection for a click.
+	// If the collection uses the model's focus, the Root focuses it on a
+	// click.
 	var focus bloom.Focus
 	m := New(Strings("alpha", "bravo")).SetID("list").FocusFrom(&focus).ActivateOnDoubleClick(true)
 	h := driveFocus(t, bloom.New(bloom.WithFocus(&focus)), m, 40, 2)
@@ -226,8 +231,8 @@ func TestMouseFocusesFromRoot(t *testing.T) {
 func TestMouseFocusOutsideScope(t *testing.T) {
 	t.Parallel()
 
-	// The focus is confined to a dialog's scope, which the collection isn't
-	// in: a click on it doesn't take the focus there.
+	// The focus is confined to a dialog's scope. The collection isn't in
+	// that scope, so a click on it doesn't take the focus.
 	var focus bloom.Focus
 	focus.Push("dialog")
 	m := New(Strings("alpha", "bravo")).SetID("list").FocusFrom(&focus).ActivateOnDoubleClick(true)
@@ -243,7 +248,7 @@ func TestMouseTreeArrow(t *testing.T) {
 	t.Parallel()
 
 	h := drive(t, New(tree()), 40, 5)
-	// The arrow is left of the text, past the space before it.
+	// The arrow is two cells left of the text, with a space between them.
 	h.Locate(reel.Contains("src")).Offset(-2, 0).LeftClick()
 	h.Wait("expanded src true").Wait("main.go")
 }
@@ -251,7 +256,8 @@ func TestMouseTreeArrow(t *testing.T) {
 func TestMouseTreeArrowAfterReload(t *testing.T) {
 	t.Parallel()
 
-	// Moving onto docs reloads the items, so the arrow clicked is gone.
+	// Moving onto docs replaces the items, so the branch whose arrow was
+	// clicked is gone.
 	m := New(tree())
 	m.OnMove(func(Event) tea.Cmd {
 		m.SetSource(Strings("x-ray"))
@@ -265,14 +271,15 @@ func TestMouseTreeArrowAfterReload(t *testing.T) {
 func TestMouseDrag(t *testing.T) {
 	t.Parallel()
 
-	// A drag takes the cursor along, and isn't a click: nothing activates.
+	// A drag takes the cursor along. It isn't a click, so nothing is
+	// activated.
 	h := drive(t, New(words()), 40, 4)
 	from := h.Locate(reel.Contains("alpha"))
 	from.LeftDrag(h.Locate(reel.Contains("charlie")))
 	h.Wait("on charlie | -")
 
-	// Past the bottom, onto the status line, it scrolls the rows a row at
-	// a time as it moves.
+	// Past the bottom, onto the status line, the drag scrolls the rows one
+	// at a time as the pointer moves.
 	from = h.Locate(reel.Contains("delta"))
 	from.LeftDrag(from.Offset(0, 1))
 	h.Wait("on echo | -").WaitNot("alpha")
@@ -281,12 +288,12 @@ func TestMouseDrag(t *testing.T) {
 func TestMouseDragMarks(t *testing.T) {
 	t.Parallel()
 
-	// In a multiple selection, a drag marks every row from where it
-	// started, on top of what's marked.
+	// In a multiple selection, a drag marks every row from where it started,
+	// on top of what's already marked.
 	h := drive(t, New(Strings("alpha", "bravo", "charlie", "delta", "echo")).Selection(SelectMultiple), 60, 5)
 	h.Locate(reel.Contains("echo")).LeftClick().Wait("selected echo")
-	// A drag over rows sends a selection for each, in any order, so the
-	// screen says what's marked.
+	// A drag over rows sends a selection message for each row, in any order,
+	// so check what's marked on the screen instead.
 	h.Locate(reel.Contains("alpha")).LeftDrag(h.Locate(reel.Contains("charlie")))
 	h.Wait("on charlie |").Wait("[x] alpha").Wait("[x] bravo").Wait("[x] charlie").Wait("[ ] delta").Wait("[x] echo")
 }
@@ -294,8 +301,7 @@ func TestMouseDragMarks(t *testing.T) {
 func TestMouseDragWithinRow(t *testing.T) {
 	t.Parallel()
 
-	// A drag that stays on the row it started on is the click it would
-	// have been.
+	// A drag that stays on the row it started on acts as a click.
 	h := drive(t, New(words()), 40, 4)
 	at := h.Locate(reel.Contains("charlie"))
 	at.LeftDrag(at.Offset(3, 0))

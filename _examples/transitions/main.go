@@ -2,16 +2,20 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command transitions is a gallery of reveal transitions and of the
-// combinators that sequence, stagger, ease and reverse effects. Every card
-// runs its transition in and out on a loop driven by one animated value.
-// Two dialogs open with transitions of their own: one with an iris that
-// grows from the button that opened it, the other unfolding.
+// Command transitions is a gallery of reveal transitions, and of the
+// combinators that sequence, stagger, ease, and reverse effects.
 //
-// Keys: d opens the iris dialog, u the unfolding one, as a click on its
-// button does, esc closes it, space pauses with the gallery fully shown, q
-// quits. The styles are made from a bloom/style theme in styles.go, and the
-// key bindings are in keys.go.
+// Every card runs its transition in and out on a loop, all driven by one
+// animated value. Two dialogs open with transitions of their own. One
+// opens with an iris that grows from the button that opened it, and the
+// other unfolds.
+//
+// Keys: d opens the iris dialog and u the unfolding one, as a click on its
+// button does. Esc closes a dialog, space pauses with the gallery fully
+// shown, and q quits.
+//
+// The styles are made from a bloom/style theme in styles.go, and the key
+// bindings are in keys.go.
 package main
 
 import (
@@ -39,12 +43,12 @@ type model struct {
 	st     styles
 	keys   keys
 	dkey   dialogKeys
-	keyBar *help.Bar // the keys beside the buttons, but the buttons' own
+	keyBar *help.Bar // lists the keys that aren't shown on the buttons
 
-	t      anim.Sequence // the gallery's progress, in and out
+	t      anim.Sequence // the gallery's progress: in and out
 	iris   anim.Presence
 	unfold anim.Presence
-	irisAt image.Point // frame coordinates of the button that opened the iris
+	irisAt image.Point // where the iris grows from: the middle of its button, in frame coordinates
 	paused bool
 
 	irisButton, unfoldButton *control.Button
@@ -61,8 +65,8 @@ func newModel() *model {
 		unfold: anim.NewPresence(open...),
 	}
 	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
-	// One dialog opens at once: the other's button waits until it's gone,
-	// as it closes.
+	// Only one dialog can be open at a time. Neither button works until the
+	// open dialog has finished closing.
 	button := func(label string, kb key.Binding, press func() tea.Cmd) *control.Button {
 		return control.NewButton(label).Key(kb).Tone(style.Primary).When(m.closed).OnPress(press)
 	}
@@ -75,8 +79,9 @@ func newModel() *model {
 	return m
 }
 
-// progress returns the gallery's progress from start: in and out over and
-// over, holding at each end, or when paused, settling fully shown.
+// progress returns the gallery's progress, from start. It goes in and out
+// over and over, holding at each end. When paused is set, it instead settles
+// with the gallery fully shown.
 func progress(start float64, paused bool) anim.Sequence {
 	steps := []anim.Step{
 		anim.To(1), anim.Hold(900 * time.Millisecond),
@@ -108,10 +113,11 @@ func (m *model) pause() tea.Cmd {
 	return m.t.Loop()
 }
 
-// closed reports whether neither dialog is open, so one can open.
+// closed reports whether neither dialog is visible, so that one can open.
 func (m *model) closed() bool { return !m.iris.Visible() && !m.unfold.Visible() }
 
-// handlers are the app's key handlers, for the outermost node.
+// handlers returns the handlers of the app's bindings, for the
+// outermost node.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Pause, m.pause),
@@ -119,9 +125,10 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// layout places the gallery over the bar of buttons, and the dialogs over
-// them both. The app's bindings go on the outermost node, but for those of
-// the buttons, which are on them, and show on them rather than the bar.
+// layout places the gallery above the bar of buttons, and the dialogs over
+// both. The app's bindings go on the outermost node, except for the
+// buttons' keys. Those are on the buttons, and are shown on them rather
+// than in the bar.
 func (m *model) layout() bloom.Child {
 	t := m.t.Float()
 	bar := bloom.Row(
@@ -148,7 +155,7 @@ func (m *model) layout() bloom.Child {
 }
 
 // dialog returns a modal layer over a dimmed gallery. Its bindings are on
-// it, as keys go to a modal layer and the nodes it is inside.
+// the layer, because keys don't go past a modal layer to the gallery.
 func (m *model) dialog(title, text string) bloom.LayerNode {
 	content := bloom.Column(
 		bloom.Text(title).Style(m.st.name),
@@ -159,8 +166,9 @@ func (m *model) dialog(title, text string) bloom.LayerNode {
 		Keys(key.Do(m.dkey.Close, func() tea.Cmd { return tea.Batch(m.iris.Hide(), m.unfold.Hide()) }))
 }
 
-// center returns the middle of the node with the given id in frame, or the
-// zero point, which an iris takes to mean the middle of what it reveals.
+// center returns the middle of the node with the given ID in frame f. If the
+// node isn't there, it returns the zero point, which an iris takes to mean
+// the middle of what it reveals.
 func center(f *bloom.Frame, id bloom.ID) image.Point {
 	r, ok := f.Rect(id)
 	if !ok {

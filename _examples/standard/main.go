@@ -2,17 +2,21 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command standard is the usual shape of a Bubble Tea program: a sidebar, a
-// reader, and a status bar. The sidebar builds its own layout with Layout,
-// the reader is a plain component with a View string, and the status bar
-// sizes itself. The sidebar is kept by value, as components often are, so
-// a click on a page sends a message for Update to handle, rather than
-// changing the sidebar in the handler, which would only change a copy.
+// Command standard shows the usual shape of a Bubble Tea program built with
+// bloom: a sidebar, a reader, and a status bar.
 //
-// The example is laid out as the others are: the styles are made from a
-// bloom/style theme in styles.go, the app's key bindings are in keys.go,
-// each component is in a file of its own, and this file has the model,
-// which keeps the components and places them in View.
+// Each part is a different kind of component. The sidebar builds its own
+// layout with a Layout method, the reader is a plain component with a View
+// string, and the status bar is a Layout of one line that sizes itself.
+//
+// The model keeps the sidebar by value, as components often are. A click on
+// a page therefore sends a message for Update to handle. A click handler
+// that changed the sidebar directly would only change a copy.
+//
+// The files are organized as in the other examples. styles.go makes the
+// styles from a bloom/style theme, keys.go has the app's key bindings, and
+// each component has a file of its own. This file has the model, which keeps
+// the components and places them in View.
 package main
 
 import (
@@ -61,12 +65,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	// The layout is simple enough to build here. A screen with more to it
-	// builds its layout in a method of its own, as most of the examples do.
+	// The layout is simple enough to build here. Most of the examples have a
+	// larger screen, and build its layout in a method of its own.
 	return m.ui.View(bloom.Column(
 		bloom.Fill(bloom.Row(
-			// The sidebar is placed by pointer, so that the tree doesn't copy it,
-			// and its styles, every frame.
+			// The sidebar is placed by pointer, so that the tree doesn't
+			// copy the sidebar and its styles every frame.
 			bloom.Fixed(20, &m.sidebar).Collapsible(1),
 			bloom.Fill(bloom.Box(m.st.page, bloom.View(&m.reader))).Min(30),
 		)),

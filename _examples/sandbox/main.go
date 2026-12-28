@@ -2,22 +2,22 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command sandbox is a falling-sand toy drawn with bloom.Drawable. The
-// world is a grid of pixels, two to a cell, that a uv.Drawable paints with
-// half blocks straight onto the frame, every cell, every frame. Pour rainbow
-// sand, water, stone, and lava with the mouse: sand piles up in bands of
-// color, water spreads, and lava meeting water turns to stone and steam.
+// Command sandbox demonstrates bloom.Drawable with a falling-sand toy. The
+// world is a grid of pixels, two to a cell. A uv.Drawable paints them as half
+// blocks straight onto the frame, every cell of every frame. Pour rainbow
+// sand, water, stone, and lava with the mouse. Sand piles up in bands of
+// color, water spreads, and lava that meets water turns to stone and steam.
 //
-// The world takes its size from where it was drawn, read back from the
-// frame in Update, and its mouse handlers are on the Drawable itself, with
-// the pointer given relative to it. A sidebar meters what a frame costs: a
-// step of the simulation, the world's Draw, and the whole frame, with a
-// second Drawable graphing the frame times.
+// The world takes its size from the area it was last drawn in, which Update
+// reads from the frame. Its mouse handlers are on the Drawable itself, and
+// get the pointer's position relative to it. A sidebar measures what a frame
+// costs: a step of the simulation, the world's Draw, and the whole frame. A
+// second Drawable graphs the frame times.
 //
 // Keys: 1-5 pick a material, [ and ] or the wheel size the brush, r makes it
 // rain, c clears, space pauses, q quits. Drag over the world to pour. The
-// styles are made from a bloom/style theme in styles.go, the materials keep
-// their own colors, in draw.go, and the key bindings are in keys.go.
+// styles are made from a bloom/style theme in styles.go, and the key bindings
+// are in keys.go. The materials keep their own colors, which are in draw.go.
 package main
 
 import (
@@ -38,17 +38,18 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// fps is how many frames a second the example draws: the most Bubble Tea
-// draws, which a frame of the whole world fits in many times over.
+// fps is how many frames the example draws a second. It is the most that
+// Bubble Tea draws. Drawing the whole world takes a small fraction of a
+// frame's time.
 const fps = 120
 
 // stepRate is how many steps the simulation takes a second, whatever the
-// frame rate. Gravity and drift are counted in steps, so more steps would
+// frame rate. Gravity and drift are counted in steps, so a higher rate would
 // make everything fall faster, not more smoothly.
 const stepRate = 60
 
-// worldID is the ID of the world's Drawable, which the world reads its size
-// from.
+// worldID is the ID of the world's Drawable. fit uses it to find the size the
+// world was drawn at.
 const worldID bloom.ID = "world"
 
 // tools are the materials to pour, in the order of their keys (see
@@ -68,18 +69,18 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar // the keys, in the status line
+	bar  *help.Bar // the key hints, in the status line
 
 	world   *world
 	clock   anim.Ticker
-	steps   int // the steps taken, stepRate for each second of the clock
+	steps   int // steps taken so far, stepRate for each second of the clock
 	tool    int // index into tools
 	radius  int
 	pointer brush  // the pointer over the world, in pixels
-	pouring stroke // the left button, which pours the material picked
+	pouring stroke // the left button, which pours the picked material
 	erasing stroke // the right button, which erases
 	raining bool
-	poured  int // steps spent pouring, which turn sand's hue
+	poured  int // steps spent pouring, which advance sand's hue
 
 	perf  perf
 	times []time.Duration // scratch for the frame time graph
@@ -108,9 +109,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, tea.Batch(cmds...)
 }
 
-// fit sizes the world to the cells its Drawable was given in the last
-// frame: the first frame draws it at nothing, and lays it out, and the
-// next message sizes it. The first time, it lays out the scene.
+// fit sizes the world to the cells its Drawable was given in the last frame.
+// The first frame lays out the Drawable while the world is still empty, and
+// the next message sizes the world from that frame. The first time the world
+// gets a size, fit also builds the scene.
 func (m *model) fit() {
 	r, ok := m.ui.Frame().Rect(worldID)
 	if !ok {
@@ -123,8 +125,9 @@ func (m *model) fit() {
 	}
 }
 
-// advance takes the steps the clock has gone on by since the last, at most
-// a few at once, so that a slow frame doesn't snowball.
+// advance takes the steps that are due since the last call, from the clock.
+// It takes at most four at once and skips the others, so that a slow frame
+// doesn't make the next one slower still.
 func (m *model) advance() {
 	want := int(m.clock.Seconds() * stepRate)
 	n := min(want-m.steps, 4)
@@ -145,7 +148,7 @@ func (m *model) advance() {
 	}
 }
 
-// hue is the hue sand is poured in, which turns as it is poured.
+// hue returns the hue that sand is poured in. It advances as sand is poured.
 func (m *model) hue() int { return m.poured / 5 }
 
 // stroke is a button held down over the world.
@@ -154,8 +157,8 @@ type stroke struct {
 	last image.Point // where the pointer was at the last event, in pixels
 }
 
-// to moves the stroke to p, returning where it was, which is p when it
-// starts there.
+// to moves the stroke to p, and returns where it was before. If the stroke
+// starts at p, it returns p.
 func (s *stroke) to(p image.Point) image.Point {
 	from := p
 	if s.held {
@@ -187,9 +190,8 @@ func (m *model) View() tea.View {
 	return v
 }
 
-// handlers are the app's key handlers, for the outermost node. Rain and
-// pause say what they're doing in their labels, which the status line
-// shows.
+// handlers returns the app's key handlers, for the outermost node. The labels
+// of rain and pause include their state, so that the status line shows it.
 func (m *model) handlers() []key.Handler {
 	km := m.keys
 	if m.raining {
@@ -214,10 +216,10 @@ func (m *model) handlers() []key.Handler {
 	return hs
 }
 
-// layout places the world beside the sidebar, which goes when the screen is
-// narrow, over the status line. The app's bindings go on the outermost
-// node, and the status line's keys are the bar's, made from them, after
-// what the mouse does.
+// layout places the world and the sidebar side by side, above the status
+// line. The sidebar is dropped when the screen is too narrow for it. The
+// app's bindings go on the outermost node. The status line shows what the
+// mouse does, then the help bar, which makes its hints from those bindings.
 func (m *model) layout() bloom.Child {
 	mouse := bloom.Text(" drag pour · right drag erase · wheel brush · ").Style(m.st.status)
 	return bloom.Column(
@@ -229,9 +231,9 @@ func (m *model) layout() bloom.Child {
 	).Keys(m.handlers()...)
 }
 
-// worldNode is the world's Drawable, with its mouse handlers, which are
-// given the pointer relative to it. A cell is two pixels tall, so the
-// pointer is on the top one of its cell.
+// worldNode returns the world's Drawable with its mouse handlers, which get
+// the pointer's position relative to it. A cell is two pixels tall, so the
+// pointer is taken to be on the top pixel of its cell.
 func (m *model) worldNode() bloom.Child {
 	b := m.pointer
 	b.r = m.radius
@@ -244,15 +246,17 @@ func (m *model) worldNode() bloom.Child {
 			m.pouring.held = !e.Done
 			return nil
 		}),
-		// The pointer is followed while over the world, to draw the brush.
+		// Show the brush only while the pointer is over the world, and end an
+		// erasing stroke when the pointer leaves it.
 		on.Hover(func(over bool) tea.Cmd {
 			m.pointer.shown = over
 			m.erasing.held = m.erasing.held && over
 			return nil
 		}),
-		// The right button erases, whatever the material, as Drag follows
-		// only the left. A stroke stops at the edge of the world, as these
-		// events come only while the pointer is over it.
+		// The right button erases, whatever material is picked. on.Drag
+		// follows only the left button, so the stroke is tracked here. These
+		// events come only while the pointer is over the world, so a stroke
+		// stops at its edge.
 		on.Mouse(func(e on.Event) tea.Cmd {
 			p := at(e)
 			m.pointer.x, m.pointer.y, m.pointer.shown = p.X, p.Y, true
@@ -264,9 +268,10 @@ func (m *model) worldNode() bloom.Child {
 					m.erasing.held = false
 				}
 			case tea.MouseReleaseMsg:
-				// The stroke ends where the button came up, which the last
-				// move, dropped by the throttle, may not have reached. Older
-				// terminals don't say which button came up.
+				// End the stroke where the button came up. The throttle may
+				// have dropped the last move, so the stroke may not have
+				// reached that spot. Older terminals don't say which button
+				// came up, so MouseNone counts too.
 				if b := e.Msg.Mouse().Button; b != tea.MouseRight && b != tea.MouseNone {
 					break
 				}
@@ -284,7 +289,7 @@ func (m *model) worldNode() bloom.Child {
 	)
 }
 
-// sidebar has the materials to pick, the brush, and the meters.
+// sidebar returns the materials to pick, the brush's size, and the meters.
 func (m *model) sidebar() bloom.Child {
 	st := &m.st
 	rows := []bloom.Child{
@@ -332,8 +337,8 @@ func (m *model) sidebar() bloom.Child {
 	return bloom.Column(rows...)
 }
 
-// options are the program's options: drawing at fps, and taking motion no
-// faster than that.
+// options returns the program's options. It draws at fps, and drops mouse
+// motion that comes faster than that.
 func options() []tea.ProgramOption {
 	return []tea.ProgramOption{tea.WithFPS(fps), tea.WithFilter(bloom.ThrottleMouse(time.Second / fps))}
 }

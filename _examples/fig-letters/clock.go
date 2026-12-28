@@ -15,8 +15,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// start is the time the clock starts at: it rolls over a minute, and an
-// hour, soon after.
+// start is the time the clock starts at. The minute and the hour both roll
+// over soon after it.
 var start = time.Date(2026, 11, 8, 9, 59, 54, 0, time.UTC)
 
 type tickMsg struct{}
@@ -25,9 +25,9 @@ func tick() tea.Cmd {
 	return tea.Tick(time.Second, func(time.Time) tea.Msg { return tickMsg{} })
 }
 
-// clock is a card with the time in it, whose digits roll over as the
-// seconds change: new digits slide in from the top as old ones leave from
-// the bottom, and those that stay put do not move.
+// clock is a card that shows the time. Its digits roll over as the seconds
+// change: new digits slide in from the top as old ones leave from the
+// bottom. Digits that stay the same do not move.
 type clock struct {
 	st     styles
 	now    time.Time
@@ -35,7 +35,7 @@ type clock struct {
 	morph  fig.Morph
 }
 
-// newClock makes a clock at start.
+// newClock returns a clock set to start.
 func newClock() clock {
 	return clock{
 		now:   start,
@@ -43,13 +43,13 @@ func newClock() clock {
 	}
 }
 
-// setStyles sets the styles the clock is drawn with, of which it keeps a copy.
+// setStyles sets the styles the clock is drawn with. The clock keeps a copy.
 func (c *clock) setStyles(st styles) *clock {
 	c.st = st
 	return c
 }
 
-// advance moves the clock on a second, unless it is paused.
+// advance moves the clock forward one second, unless it is paused.
 func (c *clock) advance() tea.Cmd {
 	if c.paused {
 		return nil

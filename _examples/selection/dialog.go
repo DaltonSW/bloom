@@ -11,8 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// dialogKeys are the dialog's bindings, on its layer, which keys go to
-// while it is open, as it is modal.
+// dialogKeys are the dialog's bindings. They go on its layer, which is modal,
+// so keys go to them while the dialog is open.
 type dialogKeys struct {
 	Close key.Binding
 }
@@ -25,8 +25,8 @@ func defaultDialogKeys() dialogKeys {
 
 var _ = key.Register(defaultDialogKeys())
 
-// dialog is the dialog that shows an API token once it is created, over
-// the rest while it is open.
+// dialog shows an API token that was just created. While open, it covers the
+// other panes.
 type dialog struct {
 	st   styles
 	keys dialogKeys
@@ -35,8 +35,8 @@ type dialog struct {
 
 // Layer returns the dialog, as a modal layer.
 func (d *dialog) Layer() bloom.LayerNode {
-	// The whole dialog is selectable: a selection there runs across
-	// the nodes inside it.
+	// The whole dialog is selectable, so a selection runs across the nodes
+	// inside it.
 	return bloom.Layer(bloom.Box(d.st.dialog, bloom.Column(
 		bloom.Text("API token created").Style(d.st.dialogTitle),
 		bloom.Fixed(1, nil),

@@ -6,9 +6,9 @@ package main
 
 import "bloomfx.dev/bloom/key"
 
-// keys are the example's own bindings, which go on the outermost node, but
-// for Iris and Unfold, which press the buttons they're on. Quit has
-// priority, so it reaches past an open dialog, which is modal.
+// keys are the app's own bindings. Quit and Pause go on the outermost node.
+// Iris and Unfold go on the buttons they press. Quit is a priority binding,
+// so it works even while a dialog, which is modal, is open.
 type keys struct {
 	Quit, Pause, Iris, Unfold key.Binding
 }
@@ -22,7 +22,7 @@ func defaultKeys() keys {
 	}
 }
 
-// dialogKeys are a dialog's bindings, on its layer.
+// dialogKeys are a dialog's bindings, which go on its layer.
 type dialogKeys struct {
 	Close key.Binding
 }
@@ -33,7 +33,8 @@ func defaultDialogKeys() dialogKeys {
 	}
 }
 
-// Registered, so a key.Map could rebind them by ID, as from a config file.
+// Registering the bindings lets a key.Map rebind them by ID, for example
+// from a config file.
 var (
 	_ = key.Register(defaultKeys())
 	_ = key.Register(defaultDialogKeys())

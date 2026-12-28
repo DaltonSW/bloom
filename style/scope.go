@@ -10,12 +10,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Scope is a theme's styles for drawing on one layer: text that reads on a
-// dialog, a button that stands off a menu. Get one with [Theme.On]; a
-// [Theme] is the scope for its background.
+// Scope holds a theme's styles for drawing on one layer. With it, text is
+// readable on a dialog, and a button stands out from a menu. Get a Scope
+// with [Theme.On]. A [Theme] is itself the scope of its background.
 //
-// Text styles set no background, so what's drawn keeps the fill under it, as
-// in bloom, where a box's fill shows under its children.
+// Text styles set no background, so text keeps the fill of whatever it is
+// drawn on. In bloom, for example, a box's fill shows under its children.
 type Scope struct {
 	t *Theme
 	l Layer
@@ -29,34 +29,36 @@ func (s Scope) Layer() Layer { return s.l }
 
 func (s Scope) g() *Ground { return s.t.p.On(s.l) }
 
-// Fill is the layer itself: its fill, with its text. On the background, it's
-// the terminal's own unless the palette paints it.
+// Fill returns the style of the layer itself, with its fill and text color.
+// For [Background], the fill is the terminal's own unless the palette
+// paints it.
 func (s Scope) Fill() lipgloss.Style {
 	g := s.g()
 	return g.Text.fg(g.Fill.bg(lipgloss.NewStyle()))
 }
 
-// Text is body text.
+// Text returns the style of body text.
 func (s Scope) Text() lipgloss.Style { return s.g().Text.fg(lipgloss.NewStyle()) }
 
-// Muted is secondary text that still reads as body text.
+// Muted returns the style of secondary text that is still readable as
+// body text.
 func (s Scope) Muted() lipgloss.Style { return s.g().Muted.fg(lipgloss.NewStyle()) }
 
-// Subtle is hints, placeholders and disabled text.
+// Subtle returns the style of hints, placeholders and disabled text.
 func (s Scope) Subtle() lipgloss.Style { return s.g().Subtle.fg(lipgloss.NewStyle()) }
 
-// Heading is a title: body text, in bold.
+// Heading returns the style of a title, which is bold body text.
 func (s Scope) Heading() lipgloss.Style { return s.Text().Bold(true) }
 
-// Line is an outline or divider, as text, for drawing a rule. For a box's
-// border, see [Scope.Box].
+// Line returns the style of an outline or divider that is drawn as text,
+// such as a horizontal rule. For the border of a box, see [Scope.Box].
 func (s Scope) Line() lipgloss.Style { return s.g().Line.fg(lipgloss.NewStyle()) }
 
-// LineStrong is an emphasized line, or a scrollbar's thumb.
+// LineStrong returns the style of an emphasized line or a scrollbar's thumb.
 func (s Scope) LineStrong() lipgloss.Style { return s.g().LineStrong.fg(lipgloss.NewStyle()) }
 
-// ToneText is tone t as text and marks, such as an error's message or a
-// success check. [Neutral] is muted text.
+// ToneText returns the style of text and marks in tone t, such as an error
+// message or a check mark for success. For [Neutral], it is muted text.
 func (s Scope) ToneText(t Tone) lipgloss.Style {
 	if t == Neutral {
 		return s.Muted()
@@ -64,10 +66,10 @@ func (s Scope) ToneText(t Tone) lipgloss.Style {
 	return s.g().Tone(t).Text.fg(lipgloss.NewStyle())
 }
 
-// Shaded reports whether the layer shows apart from the background by its
-// shade alone. Where it doesn't, as with 16 colors, flat surfaces, or for the
-// background itself, a widget that needs it set apart draws a line, as
-// [Scope.Box] does.
+// Shaded reports whether the layer's shade alone sets it apart from the
+// background. That is false for the background itself, with flat surfaces,
+// and at depths that can't show shades, such as 16 colors. A widget that
+// needs the layer set apart then draws a line, as [Scope.Box] does.
 func (s Scope) Shaded() bool {
 	if s.l == Background {
 		return false
@@ -75,10 +77,10 @@ func (s Scope) Shaded() bool {
 	return !same(s.g().Fill.Color, s.t.p.Background.Fill.Color)
 }
 
-// SoftShaded reports whether tone t's soft fill, in state st, shows apart
-// from the layer by its shade alone, as [Scope.Shaded] does for a layer.
-// Where it doesn't, as with 16 colors or none, something drawn on the soft
-// fill that must still read as one, such as a keycap or a tag, is marked
+// SoftShaded reports whether the soft fill of tone t, in state st, differs
+// from the layer's own fill. That is false at depths that can't show shades,
+// such as 16 colors or none. Something that relies on the fill to be
+// recognized, such as a keycap or a tag, then needs to be marked in
 // another way.
 func (s Scope) SoftShaded(t Tone, st State) bool {
 	bg := s.Tone(t, Soft, st).GetBackground()
@@ -88,11 +90,13 @@ func (s Scope) SoftShaded(t Tone, st State) bool {
 	return !same(bg, s.g().Fill.Color)
 }
 
-// Box is the layer as a box, such as a panel or a dialog: its fill, and a
-// border that shows only where the shade can't, hidden but taking the same
-// room where it can, so a box is the same size at any depth. The border is
-// in the primary tone while focused, in danger while invalid, and quiet
-// otherwise. The widget adds its own padding.
+// Box returns the style of a box with the layer's fill, such as a panel or a
+// dialog. The widget adds its own padding.
+//
+// The box always has a border, so it is the same size at any depth. If the
+// layer's shade sets the box apart, the border is hidden. Otherwise the
+// border is in the primary tone while focused, in the danger tone while
+// invalid, and in the color of a normal line in any other state.
 func (s Scope) Box(st State) lipgloss.Style {
 	if s.Shaded() {
 		g := s.g()
@@ -101,11 +105,14 @@ func (s Scope) Box(st State) lipgloss.Style {
 	return s.Frame(Neutral, st)
 }
 
-// Frame is the layer as a box whose line always shows, at any depth, in tone
-// t: a dialog that warns, a toast that confirms, a window whose title sits
-// on its line. A [Neutral] line is the quiet one, in the primary tone while
-// focused; invalid, it's in danger whatever t is. For a box that draws its
-// line only where the shade can't set it apart, see [Scope.Box].
+// Frame returns the style of a box whose border shows at every depth, in
+// tone t. Use it for a dialog that warns, a toast that confirms, or a window
+// with its title on the border. For a border that shows only where the shade
+// can't set the box apart, use [Scope.Box].
+//
+// The border of a [Neutral] frame is in the color of a normal line, or in
+// the primary tone while focused. While invalid, the border is in the danger
+// tone, whatever t is.
 func (s Scope) Frame(t Tone, st State) lipgloss.Style {
 	g := s.g()
 	line := g.Tone(t).Text.Color
@@ -127,24 +134,28 @@ func (s Scope) Frame(t Tone, st State) lipgloss.Style {
 	return box
 }
 
-// Filled is text style st drawn on the layer's fill, such as muted text that
-// must paint its own cells: text styles set no background, so what's drawn
-// keeps the fill under it, which a string rendered on its own doesn't have.
-// st's own colors and attributes win.
+// Filled returns the text style st with the layer's fill as its background.
+// Use it for text that must paint its own cells, such as muted text rendered
+// as a separate string. Text styles set no background, and such a string has
+// no fill under it to keep. The colors and attributes that st sets
+// take precedence.
 func (s Scope) Filled(st lipgloss.Style) lipgloss.Style { return Onto(st, s.Fill()) }
 
-// Onto is text style st drawn on fill, the style of what it's drawn on, such
-// as a field or a selected row: st's colors and attributes, and fill's
-// background and whatever else st doesn't set, but for padding and margins,
-// which [lipgloss.Style.Inherit] leaves out. A placeholder in a field is
-// Onto(sc.Subtle(), sc.Field(st)), not the other way around, which keeps the
-// field's own text color.
+// Onto returns the text style st for drawing on fill, which is the style of
+// a field or a selected row, for example. The result has the colors and
+// attributes that st sets. Everything else comes from fill, including its
+// background, but not its padding and margins, which
+// [lipgloss.Style.Inherit] leaves out.
+//
+// For a placeholder in a field, use Onto(sc.Subtle(), sc.Field(st)). The
+// other order would keep the field's own text color.
 func Onto(st, fill lipgloss.Style) lipgloss.Style { return st.Inherit(fill) }
 
-// HasColor reports whether c is a color, rather than none: nil, or
-// [lipgloss.NoColor], as a style with no background, or a role at a depth
-// that has no color for it, gives. A widget that draws a fill checks it to
-// fall back to reverse video, so the fill shows at any depth.
+// HasColor reports whether c is an actual color. It is false for nil and for
+// [lipgloss.NoColor]. A style returns those if it has no background, or if
+// its role has no color at the theme's depth. A widget that draws a fill can
+// check this and use reverse video instead, so that the fill shows at
+// any depth.
 func HasColor(c color.Color) bool {
 	if c == nil {
 		return false
@@ -153,12 +164,18 @@ func HasColor(c color.Color) bool {
 	return !none
 }
 
-// Row is the fill of a list's row in state st: the selection, a row under
-// the pointer, or one pressed. With [Focus], the list has focus: a list
-// without it marks its selection quietly, with the hover shade, and with the
-// pressed shade under the pointer. A selected row under the pointer, in a
-// list with focus, takes the selection's own hover shade. Text on a selected
-// row is drawn from [SelectedRow]'s scope.
+// Row returns the fill of a list's row in state st. Set [Focus] in st if the
+// list has focus:
+//
+//   - In a list with focus, a selected row has the selected shade, which
+//     changes when the row is hovered.
+//   - In a list without focus, a selected row has the hover shade, or the
+//     pressed shade when it is hovered or pressed.
+//   - Other rows have the hover shade when hovered and the pressed shade
+//     when pressed.
+//   - A disabled row has no fill.
+//
+// Text on a selected row is drawn with the scope of [SelectedRow].
 func (s Scope) Row(st State) lipgloss.Style {
 	g := s.g()
 	base := lipgloss.NewStyle()
@@ -177,13 +194,23 @@ func (s Scope) Row(st State) lipgloss.Style {
 	return base
 }
 
-// Field is a text input in state st: inset into the layer, its text on the
-// inset. Where the inset doesn't show, its text is underlined instead, so the
-// field still reads as one. Focused, its well takes the focus shade, or
-// where shades can't show, its text is bold, so focus shows with no border.
-// Disabled, it isn't inset, and its text is subtle; invalid, its text is in
-// the danger tone. A focused or invalid field sets its border's color too,
-// for a field that draws one. For a placeholder, see [Onto].
+// Field returns the style of a text input in state st. The input is inset
+// into the layer, with its text on the inset. If the inset doesn't differ
+// from the layer, the text is underlined, so that the field can still
+// be recognized.
+//
+// The states show as:
+//
+//   - [Focus]: the inset takes its focus shade. Where shades can't show, the
+//     text is bold, or reversed with no colors. Focus is therefore visible
+//     without a border.
+//   - [Invalid]: the text is in the danger tone.
+//   - [Disabled]: the field isn't inset, and its text is subtle.
+//
+// Unless the field is disabled, the style also sets a border color, for a
+// field that draws a border. It is the color of a normal line, the primary
+// tone with Focus, or the danger tone with Invalid. For a placeholder,
+// see [Onto].
 func (s Scope) Field(st State) lipgloss.Style {
 	g := s.g()
 	field := lipgloss.NewStyle()
@@ -207,9 +234,9 @@ func (s Scope) Field(st State) lipgloss.Style {
 	return legible(field)
 }
 
-// Tone is the core of the style contract: a part in tone t, drawn as
-// variant v, in state st. A button, a badge, a tab or an alert asks for one,
-// and any palette restyles them all at once.
+// Tone returns the style of a part in tone t, drawn as variant v, in state
+// st. It is the central method of this package. Buttons, badges, tabs and
+// alerts all use it, so that a palette restyles all of them at once.
 //
 //	save := t.Tone(style.Primary, style.Solid, style.Idle)
 //	saveHover := t.Tone(style.Primary, style.Solid, style.Hover)
@@ -217,26 +244,29 @@ func (s Scope) Field(st State) lipgloss.Style {
 //
 // The states show as:
 //
-//   - [Hover] and [Active]: a solid or soft fill steps toward the text, an
-//     outline or ghost takes the layer's hover or pressed shade, and a link
-//     turns bold.
-//   - [Selected]: as pressed, or for an outline or ghost, the layer's
-//     selected shade.
-//   - [Focus]: underlined, or italic where it's underlined or reversed
-//     already, or where it's italic too, underlined in place of its reverse
-//     video, or the other way around, so it shows on top of any other state. An outline is bold too, and a neutral
-//     one's line takes the primary tone.
-//   - [Disabled]: subtle text, on the soft fill for solid and soft. It wins
-//     over the other states.
-//   - [Invalid]: the [Danger] tone, whatever t is.
+//   - [Hover] and [Active]: a solid or soft fill takes a step toward the
+//     text. An outline or ghost takes the layer's hover or pressed shade. A
+//     link turns bold.
+//   - [Selected]: the same as Active, except that an outline or ghost takes
+//     the layer's selected shade.
+//   - [Focus]: the text is underlined, or marked in another way if it
+//     already is (see [Focused]), so focus shows on top of any other state.
+//     An outline is also bold, and the border of a neutral outline takes the
+//     primary tone.
+//   - [Disabled]: the text is subtle. A solid or soft variant has the soft
+//     fill. Disabled wins over the other states.
+//   - [Invalid]: the tone is [Danger], whatever t is.
 //
 // Below 256 colors, a solid fill is the terminal's own color in reverse
-// video, which takes its other brightness under the pointer, and the
-// palette's attributes stand in where a fill can't change: hover underlines,
-// and pressed is bold too. A reversed style is never underlined, as Lip Gloss
-// leaves the spaces of underlined text unreversed: it's italic instead. An
-// outline sets its line's color; the widget decides whether to draw one,
-// with [lipgloss.Style.Border].
+// video. It takes the color's other brightness when hovered. Where a fill
+// can't change, the palette's attributes show the state instead: a hovered
+// part is underlined, and a pressed one is also bold.
+//
+// A reversed style is italic instead of underlined, because Lip Gloss
+// doesn't reverse the spaces of underlined text.
+//
+// An outline sets the color of its border. The widget decides whether to
+// draw the border, with [lipgloss.Style.Border].
 func (s Scope) Tone(t Tone, v Variant, st State) lipgloss.Style {
 	if st.Has(Invalid) {
 		t = Danger
@@ -261,14 +291,21 @@ func (s Scope) Tone(t Tone, v Variant, st State) lipgloss.Style {
 	return out
 }
 
-// Focused is st with the keyboard's focus, as [Scope.Tone] shows it:
-// underlined, or italic where it's underlined or reversed already, or where
-// it's italic too, underlined in place of its reverse video, or the other
-// way around. Swapping, rather than only turning reverse off, keeps a state
-// carried by reverse, such as a selection with no color, from looking idle.
-// It never leaves st both reversed and underlined. A widget that builds a
-// focused part from its own styles, such as a label on a fill, marks it
-// with Focused, so focus looks the same in every widget.
+// Focused returns st marked as having the keyboard's focus, in the way that
+// [Scope.Tone] does. Use it in a widget that builds a focused part from its
+// own styles, such as a label on a fill, so that focus looks the same in
+// every widget.
+//
+// The mark depends on what st already has:
+//
+//   - A style that isn't underlined or reversed is underlined.
+//   - A style that is underlined or reversed is made italic.
+//   - A style that is italic as well swaps the two: reverse video becomes an
+//     underline, and an underline becomes reverse video.
+//
+// The swap keeps a state that is shown only by reverse video, such as a
+// selection with no color, from looking like the idle state. The result is
+// never both reversed and underlined.
 func Focused(st lipgloss.Style) lipgloss.Style {
 	st = legible(st)
 	switch {
@@ -281,9 +318,10 @@ func Focused(st lipgloss.Style) lipgloss.Style {
 	return st.Reverse(!rev).Underline(rev)
 }
 
-// legible is st, italic rather than underlined where it's in reverse video:
-// Lip Gloss draws the spaces of underlined text without reverse video, which
-// leaves holes in a reversed fill, as a button's padding.
+// legible returns st, with the underline replaced by italic if st is in
+// reverse video. Lip Gloss draws the spaces of underlined text without
+// reverse video. That leaves holes in a reversed fill, for example in a
+// button's padding.
 //
 // TODO: delete legible, and let [Focused] underline reversed styles, once a
 // Lip Gloss release includes https://github.com/charmbracelet/lipgloss/pull/795,
@@ -295,11 +333,13 @@ func legible(st lipgloss.Style) lipgloss.Style {
 	return st
 }
 
-// pressed reports whether st shows as pressed: active, or selected.
+// pressed reports whether st is drawn as pressed, which it is if the part is
+// active or selected.
 func pressed(st State) bool { return st.Has(Active) || st.Has(Selected) }
 
-// disabled is tone t in variant v that can't be used: subtle text, on the
-// soft fill for a fill, and in a quiet line for an outline.
+// disabled returns the style of a part that can't be used, in tone t and
+// variant v. Its text is subtle. Solid and soft variants have the soft fill,
+// and an outline has a normal line.
 func (s Scope) disabled(t Tone, v Variant) lipgloss.Style {
 	g := s.g()
 	base := lipgloss.NewStyle()
@@ -317,7 +357,8 @@ func (s Scope) disabled(t Tone, v Variant) lipgloss.Style {
 	return g.Subtle.fg(base)
 }
 
-// solid is tone t filled, or for [Neutral], a control.
+// solid returns the style of a fill in tone t. For [Neutral], it is
+// a control.
 func (s Scope) solid(t Tone, st State) lipgloss.Style {
 	g, ts := s.g(), s.g().Tone(t)
 	fill, on := [3]Swatch{ts.Fill, ts.FillHover, ts.FillActive}, [3]Swatch{ts.OnFill, ts.OnFillHover, ts.OnFillActive}
@@ -335,7 +376,7 @@ func (s Scope) solid(t Tone, st State) lipgloss.Style {
 	return on[i].fg(fill[i].bg(lipgloss.NewStyle())).Bold(true)
 }
 
-// soft is tone t on its soft fill.
+// soft returns the style of text in tone t on its soft fill.
 func (s Scope) soft(t Tone, st State) lipgloss.Style {
 	ts := s.g().Tone(t)
 	fill := ts.Soft
@@ -348,8 +389,8 @@ func (s Scope) soft(t Tone, st State) lipgloss.Style {
 	return ts.OnSoft.fg(fill.bg(lipgloss.NewStyle())).Bold(true)
 }
 
-// lined is tone t as text, in an outline's line or a ghost's none, on the
-// layer's shade for the state.
+// lined returns the style of an outline or ghost in tone t. Its fill is the
+// layer's shade for the state. Only an outline has a border color.
 func (s Scope) lined(t Tone, v Variant, st State) lipgloss.Style {
 	g, ts := s.g(), s.g().Tone(t)
 	text, line := ts.Text, ts.Text
@@ -373,14 +414,16 @@ func (s Scope) lined(t Tone, v Variant, st State) lipgloss.Style {
 	return out
 }
 
-// link is tone t as underlined text: bold under the pointer or pressed.
+// link returns the style of underlined text in tone t. It is bold when
+// hovered or pressed.
 func (s Scope) link(t Tone, st State) lipgloss.Style {
 	text := s.g().Tone(t).Text
 	if t == Neutral {
 		text = s.g().Text
 	}
-	// The underline marks a link, so the attributes that stand in for its
-	// color with none are left off, and hover's bold shows.
+	// The underline already marks the link. Leave out the attributes that
+	// replace the tone's color where there is none, so that the bold for
+	// hover shows.
 	out := Swatch{Color: text.Color}.fg(lipgloss.NewStyle()).Underline(true)
 	if st.Has(Hover) || pressed(st) {
 		out = out.Bold(true)
@@ -388,8 +431,8 @@ func (s Scope) link(t Tone, st State) lipgloss.Style {
 	return out
 }
 
-// stateFill is st filled with the layer's shade for st: selected, pressed,
-// or under the pointer, or nothing at rest.
+// stateFill returns st with the layer's shade for a selected, pressed or
+// hovered part as its background. At rest, it returns st unchanged.
 func (s Scope) stateFill(st lipgloss.Style, state State) lipgloss.Style {
 	g := s.g()
 	switch {

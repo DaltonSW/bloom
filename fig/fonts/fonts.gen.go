@@ -8,11 +8,12 @@ import (
 	"bloomfx.dev/bloom/fig"
 )
 
-// Names are the names of the fonts, as [ByName] knows them.
+// Names holds the name of every font, as [ByName] takes it.
 var Names = []string{"ansi-compact", "banner", "banner3", "basic", "bfraktur", "big", "bigmono12", "bigmono9", "block", "bloody", "bubble", "circle", "classy", "coder-mini", "colossal", "cyberlarge", "cybermedium", "digital", "doh", "doom", "emboss", "emboss2", "epic", "fauxcyrillic", "font-font", "fullcyrillic", "future", "graffiti", "isometric1", "isometric3", "ivrit", "larry3d", "lean", "letter", "linguaholic-mini-block", "linguaholic-neon", "linguaholic-rounded", "linguaholic-shadow-3d", "mini", "miniwi", "mnemonic", "mono12", "mono9", "ogre", "pagga", "poison", "puffy", "rectangles", "roman", "rounded", "script", "shadow", "slant", "small", "smblock", "smbraille", "smmono12", "smmono9", "smscript", "smshadow", "smslant", "standard", "starwars", "term", "univers", "whimsy", "wideterm"}
 
-// ByName returns the font named name, such as "standard" or "doom". Using it
-// puts every font in the program, as the name is not known until it runs.
+// ByName returns the font named name, such as "standard" or "doom", and
+// whether there is one. Using it puts every font in the program, because the
+// linker can't tell which names the program will ask for.
 func ByName(name string) (*fig.Font, bool) {
 	switch name {
 	case "ansi-compact":

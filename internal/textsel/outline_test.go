@@ -11,9 +11,9 @@ import (
 	"testing"
 )
 
-// listOutline returns the outline of a leaf, a list of ten items that built
-// items 3 and 4, with a leaf in item 3 and two in item 4, the first inner,
-// and a leaf after the list.
+// listOutline returns an outline of a leaf, a list of ten items, and a leaf
+// after the list. The list built items 3 and 4. Item 3 has one leaf. Item 4
+// has two, and the first of them is inner.
 func listOutline() *Outline {
 	var o Outline
 	o.Reset()
@@ -52,7 +52,7 @@ func TestOutlineNotes(t *testing.T) {
 		t.Fatalf("leaf 3 is at %+v", p)
 	}
 
-	// A list in an item of another keeps the items of both, outermost first.
+	// A leaf in a nested list has the items of both lists, outermost first.
 	o.Reset()
 	outer := o.OpenList(List{Path: 1, Count: 5, First: 0, Last: 0})
 	o.InItem(outer, 0)
@@ -153,7 +153,7 @@ func TestOutlineWalk(t *testing.T) {
 		{Stop{Kind: StopBegin}, Stop{Kind: StopEnd}, "", "L0 M0 L1 L2 L3 M1 L4 ", true},
 		{Stop{Kind: StopMark, I: 0}, Stop{Kind: StopLeaf, I: 3}, "", "M0 L1 L2 L3 ", true},
 		{Stop{Kind: StopLeaf, I: 1}, Stop{Kind: StopMark, I: 1}, "", "L1 L2 L3 M1 ", true},
-		// A mark stops it; a leaf cannot.
+		// A mark can stop the walk, but a leaf cannot.
 		{Stop{Kind: StopBegin}, Stop{Kind: StopEnd}, "L0 M0 ", "L0 M0 ", false},
 	} {
 		if got, ok := walk(tc.a, tc.b, tc.stopAt); got != tc.want || ok != tc.ok {
@@ -161,7 +161,7 @@ func TestOutlineWalk(t *testing.T) {
 		}
 	}
 
-	// The items not built that a selection takes at each mark.
+	// Unbuilt returns the items that a selection takes at each mark.
 	open, closed := Stop{Kind: StopMark, I: 0}, Stop{Kind: StopMark, I: 1}
 	begin, end := Stop{Kind: StopBegin}, Stop{Kind: StopEnd}
 	for _, tc := range []struct {
@@ -188,8 +188,8 @@ func TestOutlineWalk(t *testing.T) {
 func TestOutlineGeometry(t *testing.T) {
 	t.Parallel()
 
-	// Two leaves side by side on rows 0 and 1, a third below them scrolled
-	// half out of sight, and an inner leaf over the first.
+	// Two leaves are side by side on rows 0 and 1. A third leaf below them
+	// is scrolled partly out of sight. An inner leaf covers the first.
 	var o Outline
 	o.Reset()
 	o.AddLeaf(Leaf{Rect: image.Rect(0, 0, 5, 2), Clip: image.Rect(0, 0, 5, 2)})
@@ -201,19 +201,20 @@ func TestOutlineGeometry(t *testing.T) {
 		leaf int
 		at   image.Point
 	}{
-		{image.Pt(2, 1), 0, image.Pt(2, 1)},  // under it, not the inner leaf
-		{image.Pt(7, 0), 1, image.Pt(1, 0)},  // under it
-		{image.Pt(3, 7), 2, image.Pt(3, 4)},  // laid out there, out of sight
-		{image.Pt(5, 1), 0, image.Pt(5, 1)},  // between two on the row: the one before
-		{image.Pt(3, 2), 0, image.Pt(3, 2)},  // below two: the one above in its column
-		{image.Pt(12, 2), 1, image.Pt(6, 2)}, // past them: the nearest before
+		{image.Pt(2, 1), 0, image.Pt(2, 1)},  // under p, ignoring the inner leaf
+		{image.Pt(7, 0), 1, image.Pt(1, 0)},  // under p
+		{image.Pt(3, 7), 2, image.Pt(3, 4)},  // laid out under p, but out of sight there
+		{image.Pt(5, 1), 0, image.Pt(5, 1)},  // between two on the row: the one before p
+		{image.Pt(3, 2), 0, image.Pt(3, 2)},  // below two: the one above in the same column
+		{image.Pt(12, 2), 1, image.Pt(6, 2)}, // past both: the nearest before p
 		{image.Pt(3, 12), 2, image.Pt(3, 9)},
 	} {
 		if leaf, at := o.LeafAt(tc.p); leaf != tc.leaf || at != tc.at {
 			t.Errorf("at %v: leaf %d at %v, want %d at %v", tc.p, leaf, at, tc.leaf, tc.at)
 		}
 	}
-	// Above them all, the first, at the row above it.
+	// For a point above every leaf, LeafAt returns the first leaf, at the
+	// row above it.
 	var below Outline
 	below.AddLeaf(Leaf{Rect: image.Rect(0, 4, 5, 6)})
 	if leaf, at := below.LeafAt(image.Pt(2, 1)); leaf != 0 || at != image.Pt(0, -1) {
@@ -229,8 +230,9 @@ func TestOutlineGeometry(t *testing.T) {
 	if shown != image.Rect(0, 0, 10, 5) || all != image.Rect(0, 0, 10, 9) {
 		t.Fatalf("extent %v of %v", shown, all)
 	}
-	// A list at the top of what is in sight that did not build its first
-	// items goes on above it, and an open leaf on every way.
+	// A list at the top of what is visible that did not build its first
+	// items extends without end above. An open leaf extends without end on
+	// every side.
 	k := o.OpenList(List{Rect: image.Rect(0, 0, 10, 9), Count: 10, First: 2, Last: 9})
 	o.CloseList(k)
 	if _, all = o.Extent(); all.Min.Y != Endless.Min.Y || all.Max.Y != 9 {

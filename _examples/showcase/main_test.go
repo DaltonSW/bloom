@@ -14,8 +14,8 @@ import (
 	"getsteep.dev/steep/reel/effects"
 )
 
-// movedPast holds once the Activity pane's title is right of the Services
-// pane's, on whichever rows they are.
+// movedPast checks that the Activity pane's title is to the right of the
+// Services pane's. The two can be on different rows.
 type movedPast struct{}
 
 func (movedPast) Check(screen reel.ScreenText) ([]reel.Match, bool) {
@@ -27,9 +27,9 @@ func (movedPast) Check(screen reel.ScreenText) ([]reel.Match, bool) {
 func (movedPast) String() string { return "Activity right of Services" }
 
 // checkMovedPast waits for Activity to be dragged past Services, then checks
-// it is still there once the panes have glided into their places. A slow
-// (such as -race, or a busy CI) run can still be mid-glide after the sleep,
-// so the second check waits for Activity to land.
+// that it is still there once the panes have glided into place. In a slow
+// run, for example with -race or on a busy CI machine, the panes can still be
+// gliding after the sleep. The second check therefore waits too.
 func checkMovedPast(h *steep.Harness) {
 	h.WaitFor(movedPast{}).Sleep(1200 * time.Millisecond).WaitFor(movedPast{})
 }
@@ -41,8 +41,8 @@ func dragActivity(h *steep.Harness, dx int) {
 	h.Locate(reel.Contains("⠿ Activity")).Offset(3, 0).LeftDrag(to, reel.Delay(20*time.Millisecond))
 }
 
-// pick clicks the tint named name in the sidebar, and waits for the panes
-// to wave back in with its colors.
+// pick clicks the tint called name in the sidebar, and waits for the panes to
+// wave back in with its colors.
 func pick(h *steep.Harness, name string) {
 	h.Locate(reel.Contains(name)).Offset(2, 0).LeftClick().Wait("▸ " + name).Sleep(1800 * time.Millisecond)
 }
@@ -50,8 +50,8 @@ func pick(h *steep.Harness, name string) {
 func TestShowcase(t *testing.T) {
 	t.Parallel()
 
-	// Recorded at a higher frame rate than the other examples, for the
-	// docs' front page.
+	// Record at a higher frame rate than the other examples, because this
+	// recording is on the docs' front page.
 	opts := append(demo.Options("showcase", 130, 24, effects.Mouse()), steep.WithRecording(reel.Profile{FPS: 50}))
 	h := steep.NewHarness(t, newModel(), opts...)
 	demo.ResizeInBand(t, h)
@@ -61,14 +61,14 @@ func TestShowcase(t *testing.T) {
 	h.Locate(reel.Contains("billing")).LeftClick().Wait("billing is slow").Sleep(demo.Hold(500 * time.Millisecond))
 	pick(h, "Rose Pine")
 
-	// A pane dragged by its title floats under the pointer, and the others
-	// make room as it passes them.
+	// A pane dragged by its title floats under the pointer. The others make
+	// room as it passes them.
 	dragActivity(h, 20)
 	checkMovedPast(h)
 	pick(h, "Catppuccin Mocha")
 
-	// A double click zooms a pane, and another gives the rest their width
-	// back.
+	// A double click zooms a pane, and another gives the other panes their
+	// width back.
 	h.Locate(reel.Contains("⠿ Palette")).Offset(3, 0).LeftClick(reel.Repeat(2)).WaitNot("⠿ Services").Sleep(1200 * time.Millisecond)
 	h.Locate(reel.Contains("⠿ Palette")).Offset(3, 0).LeftClick(reel.Repeat(2)).Wait("⠿ Services").Sleep(demo.Hold(1000 * time.Millisecond))
 
@@ -89,8 +89,8 @@ func TestShowcase(t *testing.T) {
 	h.WaitFinished()
 }
 
-// TestDragPastCollapsed drags a pane past another while the terminal is
-// narrow enough that a pane between them is collapsed out of sight.
+// TestDragPastCollapsed checks that a pane can be dragged past another when a
+// pane between them is collapsed, because the terminal is narrow.
 func TestDragPastCollapsed(t *testing.T) {
 	t.Parallel()
 

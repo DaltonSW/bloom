@@ -15,13 +15,14 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// The expected frames are steep snapshots in testdata. To rewrite them, run
+// the tests with UPDATE_SNAPSHOTS=true.
 
-// draw draws m at w×h in a Root, hovering the row at hoverY, if any.
+// draw draws m at w×h in a Root. The pointer hovers the row at hoverY,
+// unless hoverY is negative.
 func draw(m *Model, w, h, hoverY int) string { return drawOn(style.Default(), m, w, h, hoverY) }
 
-// drawOn is draw, in theme t.
+// drawOn is like draw, with theme t.
 func drawOn(t *style.Theme, m *Model, w, h, hoverY int) string {
 	r := bloom.New(bloom.WithTheme(t))
 	r.Render(w, h, m)
@@ -31,8 +32,9 @@ func drawOn(t *style.Theme, m *Model, w, h, hoverY int) string {
 	return r.Render(w, h, m)
 }
 
-// project is a tree in every state: open branches, one loading, one that
-// failed, icons in tones, details and hints.
+// project returns a tree with items in many states: expanded branches, a
+// branch that's loading, one that failed to load, icons in tones, details
+// and hints.
 func project() *Model {
 	m := New(Items{
 		{Key: "bloom", Text: "bloom/", Children: Items{
@@ -115,8 +117,7 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("narrow", func(t *testing.T) {
 		t.Parallel()
-		// The detail gives way first, then the text, and the hint keeps its
-		// room.
+		// The detail is cut first, then the text. The hint keeps its space.
 		m := project().Styles(DefaultStyles(sc))
 		snapshot.RequireEqual(t, draw(m, 18, 9, -1))
 	})

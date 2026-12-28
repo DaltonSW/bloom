@@ -15,8 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
-// lines.
+// show draws c without styles, and trims the spaces at the end of each line.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
 	for i, line := range lines {
@@ -25,9 +24,9 @@ func show(c bloom.Child, w, h int) string {
 	return strings.Join(lines, "\n")
 }
 
-// Items have a detail beside the title, a hint at the right edge, and a
-// badge, can be disabled with a reason, or dangerous, and fall into groups
-// under headings.
+// An item can have a detail beside its title, a hint at the right edge, and
+// a badge. It can be disabled with a reason, or dangerous. Headings put
+// items in groups.
 func Example() {
 	services := list.New(list.Items{
 		list.Heading("Deployed"),
@@ -47,8 +46,8 @@ func Example() {
 	//   api-mock  ⊘ read-only
 }
 
-// / opens the filter, which shows the items matching what's typed, under
-// the headings of their groups, and how many match.
+// The / key opens the filter. It shows the items that match what's typed,
+// under the headings of their groups, and says how many match.
 func ExampleModel_Filter() {
 	fruits := list.New(list.Items{
 		list.Heading("Pome"),
@@ -89,8 +88,8 @@ func ExampleModel_Selection() {
 	//   [ ] charlie
 }
 
-// DetailLines puts each item's detail under its title, wrapped to as many
-// lines as it allows.
+// DetailLines puts each item's detail under its title, wrapped to at most
+// the given number of lines.
 func ExampleModel_DetailLines() {
 	m := list.New(list.Items{
 		{Title: "ledger-sync", Detail: "ok · 12 replicas"},
@@ -107,7 +106,7 @@ func ExampleModel_DetailLines() {
 	//   search
 }
 
-// Of makes a list of any values.
+// Of makes a list from any values.
 func ExampleOf() {
 	type user struct{ id, name, role string }
 	users := []user{{"1", "ada", "admin"}, {"2", "grace", "dev"}}
@@ -120,8 +119,8 @@ func ExampleOf() {
 	//   grace        dev
 }
 
-// Render draws rows the program's way, around the list's own content, and
-// a row can be as many lines tall as it likes.
+// Render lets the program draw its own rows. These have the list's own
+// content inside them, and the row under the cursor is an extra line tall.
 func ExampleModel_Render() {
 	jobs := list.New(list.Items{
 		{Key: "build", Title: "build", Hint: "2m"},

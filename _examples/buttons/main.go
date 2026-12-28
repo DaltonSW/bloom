@@ -2,16 +2,18 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command buttons is a tour of the button petal: its variants, its tones,
-// buttons with their keys shown as a part of them or as a letter of their
-// label, boxed buttons, a button that loads, one whose status keeps it from
-// running and says why, and one held to confirm.
+// Command buttons is a tour of the button petal. It shows the button's
+// variants and tones, buttons that show their key beside the label or as
+// a letter of it, boxed buttons, and a button that loads. One button has
+// a status that keeps it from running, and says why. Another is held down
+// to confirm.
 //
-// Each button takes the model's focus, so tab and a click move between
-// them, and Root.Update routes keys to the focused one and to every button's
-// own key. The line at the bottom says what was pressed last, beside the
-// keys that work now, from the help petal, which leaves out the buttons'
-// own keys, as they show them.
+// Every button shares the model's focus, so tab and a click move between
+// them. Root.Update routes keys to the focused button, and also to any
+// button whose own key was pressed. The line at the bottom shows what
+// was pressed last and the keys that work now, listed by the help petal.
+// The buttons' own keys are left out of that list, because the buttons
+// show them.
 //
 // Keys: tab and shift+tab move the focus, enter and space press, holding
 // them holds, ctrl+r runs, ctrl+s saves, o opens, and ctrl+c quits. A click
@@ -36,7 +38,7 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// keys are the app's bindings, which its buttons show.
+// keys are the app's bindings. Those with a button are shown on it.
 type keys struct {
 	Run, Save, Open, Quit key.Binding
 }
@@ -52,8 +54,8 @@ func defaultKeys() keys {
 
 var _ = key.Register(defaultKeys())
 
-// deployDoneMsg is the deploy finished, which the deploy button loads
-// until.
+// deployDoneMsg says that the deploy has finished. The deploy button shows
+// as loading until it arrives.
 type deployDoneMsg struct{}
 
 type model struct {
@@ -126,8 +128,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.last = "deployed"
 		cmd = tea.Batch(cmd, m.deploy.SetLoading(false))
 	}
-	// The rest go to the buttons: their timers, their spinners and
-	// holds, and keys coming up.
+	// Pass everything else to the buttons. They need the messages of their
+	// own timers, spinners, and holds, and key releases.
 	for _, b := range m.buttons {
 		if bcmd, used := b.Update(msg); used {
 			cmd = tea.Batch(cmd, bcmd)
@@ -138,7 +140,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	v := m.ui.View(m.layout())
-	// Keys coming up let a held key let go of a hold at once.
+	// With key releases reported, a hold ends as soon as its key is let go.
 	v.KeyboardEnhancements.ReportEventTypes = true
 	return v
 }

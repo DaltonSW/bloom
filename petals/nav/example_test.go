@@ -16,8 +16,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// show draws c, without its styles, trimming the spaces at the ends of its
-// lines.
+// show returns c as drawn, without its styles or the spaces at the ends of
+// its lines.
 func show(c bloom.Child, w, h int) string {
 	lines := strings.Split(ansi.Strip(bloom.Render(w, h, c)), "\n")
 	for i, line := range lines {
@@ -26,8 +26,8 @@ func show(c bloom.Child, w, h int) string {
 	return strings.TrimRight(strings.Join(lines, "\n"), "\n")
 }
 
-// Tabs over a page, switched by ] and [, and the digits, wherever the
-// focus is.
+// Tabs over a page. The ] and [ keys and the digits switch them, wherever
+// the focus is.
 func Example() {
 	pages := nav.NewTabs(
 		nav.Tab[string]{Value: "services", Label: "Services"},
@@ -38,8 +38,8 @@ func Example() {
 		return nil
 	})
 
-	// A program that routes keys itself passes them on; one that routes
-	// them with Root.Key needn't.
+	// Only a program that routes keys itself needs to pass them on. One that
+	// routes them with Root.Key doesn't.
 	pages.HandleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
 	pages.HandleKey(tea.KeyPressMsg{Code: '3', Text: "3"})
 	fmt.Println(show(pages, 40, 2))
@@ -50,8 +50,8 @@ func Example() {
 	// ─────────────────────━━━━━━─────────────
 }
 
-// Every look but those on a border and down a sidebar, with the second tab
-// active.
+// Every look with the second tab active, except the ones for a border and
+// a sidebar.
 func ExampleTabsStylesFor() {
 	sc := style.Default().Scope
 	tabs := []nav.Tab[int]{{Value: 1, Label: "Services"}, {Value: 2, Label: "Deploys"}, {Value: 3, Label: "Logs"}}
@@ -87,7 +87,7 @@ func ExampleTabsStylesFor_onBorder() {
 	// ╰──────────────────────╯
 }
 
-// Tabs down a sidebar, more than fit in its height.
+// Tabs down a sidebar that isn't tall enough to show them all.
 func ExampleTabsStylesFor_vertical() {
 	sc := style.Default().Scope
 	settings := nav.NewTabs(
@@ -105,7 +105,7 @@ func ExampleTabsStylesFor_vertical() {
 	//   ↓ 2
 }
 
-// Closable tabs, which the owner removes when asked to close one.
+// Closable tabs. The owner removes a tab when asked to close it.
 func ExampleTabs_OnClose() {
 	files := nav.NewTabs(
 		nav.Tab[string]{Value: "main.go", Closable: true},

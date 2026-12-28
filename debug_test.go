@@ -102,8 +102,8 @@ Row 0,0 9x1
 	}
 }
 
-// TestDuplicateIDsPanicInTests draws two nodes with the same ID, which
-// panics in a test binary.
+// TestDuplicateIDsPanicInTests checks that drawing two nodes with the same
+// ID panics in a test binary.
 func TestDuplicateIDsPanicInTests(t *testing.T) {
 	t.Parallel()
 	defer func() {

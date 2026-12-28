@@ -11,8 +11,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// editing is a cell being edited: the cell of column col of the row with
-// key key, and what's typed into it.
+// editing is an edit in progress. It's of the cell in column col of the row
+// with key key, and in is the input that holds what's typed.
 type editing struct {
 	key string
 	col int
@@ -28,10 +28,11 @@ func (m *Model[T]) editable() bool {
 // Editing reports whether a cell is being edited.
 func (m *Model[T]) Editing() bool { return m.edit != nil }
 
-// Edit edits the cell under a cell cursor, if its column can be edited, as
-// [KeyMap] Edit does: what's typed goes into it, enter commits it, sending
-// an [EditMsg], and esc puts it back. While it's edited, the table's keys
-// but those type into it.
+// Edit starts editing the cell under a cell cursor, as the [KeyMap] Edit key
+// does. It does nothing if the cell can't be edited. What's typed goes into
+// the cell. Enter commits it and sends an [EditMsg], and esc restores the
+// old value. During the edit, the table's other keys type into the cell
+// instead.
 func (m *Model[T]) Edit() tea.Cmd {
 	if m.edit != nil || !m.editable() {
 		return nil
@@ -40,7 +41,7 @@ func (m *Model[T]) Edit() tea.Cmd {
 	col := &m.cols[m.col]
 	km := input.DefaultTextKeyMap()
 	km.Submit = m.keys.Get().Commit
-	km.Clear = km.Clear.WithDisabled(true) // esc is the table's: it cancels
+	km.Clear = km.Clear.WithDisabled(true) // esc is the table's Cancel key
 	in := input.NewText().KeyMap(km).StylesFunc(func(style.Scope) input.Styles { return m.drawn.Edit }).
 		SetValue(col.value(row)).
 		OnSubmit(func(msg input.SubmitMsg) tea.Cmd { return m.commit(msg.Value) })
@@ -53,8 +54,8 @@ func (m *Model[T]) Edit() tea.Cmd {
 	return in.Focus()
 }
 
-// CancelEdit stops editing the cell being edited, putting it back as it
-// was, as [KeyMap] Cancel does.
+// CancelEdit stops the edit in progress and restores the cell's old value,
+// as the [KeyMap] Cancel key does.
 func (m *Model[T]) CancelEdit() *Model[T] {
 	if m.edit != nil {
 		m.edit = nil
@@ -64,7 +65,8 @@ func (m *Model[T]) CancelEdit() *Model[T] {
 }
 
 // CommitEdit commits what's typed into the cell being edited, as a click
-// outside it does, or when it isn't valid, puts the cell back.
+// outside the cell does. If the value isn't valid, it cancels the edit
+// instead.
 func (m *Model[T]) CommitEdit() tea.Cmd {
 	if m.edit == nil {
 		return nil
@@ -76,7 +78,7 @@ func (m *Model[T]) CommitEdit() tea.Cmd {
 	return m.commit(m.edit.in.Value())
 }
 
-// commit stops editing, and sends what was typed, value, as an EditMsg.
+// commit stops the edit and sends value, what was typed, as an EditMsg.
 func (m *Model[T]) commit(value string) tea.Cmd {
 	ed := m.edit
 	if ed == nil {

@@ -16,45 +16,58 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// DropMsg is items moved to a new place, by a drag or the keys, as sent
-// without [Model.OnDrop]. The collection doesn't move them: the program
-// does, in its source, and gives the collection the items again with
-// [Model.SetSource]. The cursor and the selection follow their keys there.
+// DropMsg is sent when a drag or the keys move items to a new place, unless
+// [Model.OnDrop] is set. The collection doesn't move the items itself. The
+// program moves them in its source, and gives the collection the items again
+// with [Model.SetSource]. The cursor and the selection follow the items'
+// keys.
 type DropMsg struct {
 	ID bloom.ID
-	// Keys are the keys of the items moved, in the order of the source: the
-	// item dragged, or the one under the cursor, or with a multiple
-	// selection, every selected item, when the item dragged is one of them,
-	// other than those inside a selected branch, which go with it.
+	// Keys are the keys of the items moved, in the order of the source.
+	// Usually that is one item: the item dragged, or with the keys, the item
+	// under the cursor. When an item in a multiple selection is dragged, it
+	// is every selected item. Items inside a selected branch are left out,
+	// because they move with the branch.
 	Keys []string
-	// Parent is the key of the branch they go into, or empty for the top
-	// level. Before is the key of the item, among Parent's children, they go
-	// before, or empty for after the last of them.
+	// Parent is the key of the branch the items go into, or empty for the
+	// top level. Before is the key of the child of Parent that they go
+	// before, or empty if they go after the last child.
 	Parent, Before string
-	// Index is where they go among Parent's children, counted as they are
-	// before the move: where Before is, or how many children there are.
+	// Index is the position the items go to among Parent's children, counted
+	// before the move. It is the index of the item Before names, or the
+	// number of children if Before is empty.
 	Index int
 }
 
-// dropTarget is where a drag of the rows would put what it moves.
+// dropTarget is where a drag would put the items it moves. ok is set if it's
+// a valid place.
 type dropTarget struct {
 	ok bool
-	// row is the row the items go before, or into, or -1 for after the last
-	// row.
+	// row is the row the items go before, or -1 to go after the last row.
+	// With into set, the items go into the branch on that row.
 	row  int
 	into bool
 }
 
-// Movable sets whether items can be moved: dragged to another place among
-// the rows, or moved with the keys, each of which sends a [DropMsg] for the
-// program to move them in its source. Dropped on the text of a branch of a
-// tree, they go into it, first among its children; dropped anywhere else on
-// a row, they go before it, among its siblings; dragged down past the last
-// row, they go after it, at the top level. A line shows where they'd go as
-// they're dragged. The keys move the item under the cursor past its
-// sibling before or after it, and in a tree, out of its parent, after it,
-// or into the branch before it, last. Dragging moves items in place of
-// taking the cursor along, and items can't be moved while a filter shows.
+// Movable sets whether items can be moved, by a drag or with the keys. Each
+// move sends a [DropMsg], and the program moves the items in its source.
+// Items can't be moved while there is a filter.
+//
+// Where a drag is dropped decides where the items go, and a line shows the
+// place during the drag:
+//
+//   - On the arrow of a tree's branch, or anywhere right of it, they go into
+//     the branch, before its other children.
+//   - Anywhere else on a row, they go before the item of that row, as its
+//     sibling.
+//   - Below the last row, they go to the end of the top level.
+//
+// A drag that moves items doesn't take the cursor along the rows as
+// [Model.Drag] does.
+//
+// The keys move the item under the cursor past the sibling before or after
+// it. In a tree, they also move it out of its parent, to just after the
+// parent, or into the branch before it, as the last child.
 func (m *Model) Movable(movable bool) *Model {
 	m.movable = movable
 	if !movable {
@@ -70,7 +83,7 @@ func (m *Model) OnDrop(fn func(msg DropMsg) tea.Cmd) *Model { m.onDrop = fn; ret
 // canMove reports whether items can be moved now.
 func (m *Model) canMove() bool { return m.movable && m.query == "" }
 
-// dropped sends msg, the items moved.
+// dropped runs OnDrop with msg, or sends msg without it.
 func (m *Model) dropped(msg DropMsg) tea.Cmd {
 	msg.ID = m.id
 	if m.onDrop != nil {
@@ -79,8 +92,9 @@ func (m *Model) dropped(msg DropMsg) tea.Cmd {
 	return send(msg)
 }
 
-// moveKeys are the keys of what a drag of the item with key k moves: it, or
-// with a multiple selection it's in, the selection.
+// moveKeys returns the keys of the items that a drag of the item with key k
+// moves. That is the item itself, or if it's in a multiple selection, the
+// whole selection, as [Model.topSelected] returns it.
 func (m *Model) moveKeys(k string) []string {
 	if _, ok := m.selected[k]; ok && m.mode == SelectMultiple && len(m.selected) > 1 {
 		return m.topSelected()
@@ -88,7 +102,8 @@ func (m *Model) moveKeys(k string) []string {
 	return []string{k}
 }
 
-// parentKey is the key of the parent of row r, or empty at the top level.
+// parentKey returns the key of the parent of row r, or empty at the top
+// level.
 func (m *Model) parentKey(r *row) string {
 	if r.parent < 0 {
 		return ""
@@ -107,10 +122,11 @@ func (m *Model) within(j int, ks map[string]struct{}) bool {
 	return false
 }
 
-// aim works out where a drag moving the item held would put it, from the
-// row under the pointer in frame f, and the pointer's x across it. Off the
-// rows, other than below the last, such as on the line between two, it
-// stays where it was.
+// aim works out where a drag that moves items would put them, from the row
+// under the pointer in frame f and the pointer's x across the row. When the
+// pointer is off the rows, for example on the line between two of them, the
+// target stays as it was. Below the last row is an exception, and is a
+// target of its own.
 func (m *Model) aim(f *bloom.Frame, cols columns, st *Styles) {
 	mv := m.held.move
 	if mv == nil {
@@ -119,7 +135,8 @@ func (m *Model) aim(f *bloom.Frame, cols columns, st *Styles) {
 	j, mark, below := m.rowUnder(f, mv.p)
 	switch {
 	case mark.ok:
-		// On the line that shows where they'd go: there.
+		// The pointer is on the line that shows where the items would go, so
+		// keep that place.
 		mv.target = mark
 		return
 	case below:
@@ -138,8 +155,7 @@ func (m *Model) aim(f *bloom.Frame, cols columns, st *Styles) {
 		mv.target = dropTarget{ok: true, row: j, into: true}
 		return
 	}
-	// Before the item that's after the one moved, where it is already, isn't
-	// a move.
+	// A single item dropped before the item that follows it wouldn't move.
 	if len(mv.keys) == 1 && r.i > 0 {
 		if prev := r.src.Item(r.i - 1); prev.key() == mv.keys[0] {
 			return
@@ -148,13 +164,14 @@ func (m *Model) aim(f *bloom.Frame, cols columns, st *Styles) {
 	mv.target = dropTarget{ok: true, row: j}
 }
 
-// rowID is the ID of the node of row j of a collection whose items can be
-// moved, which a drag finds the row under the pointer by.
+// rowID returns the ID of row j's node in a collection whose items can be
+// moved. A drag uses it to find the row under the pointer.
 func (m *Model) rowID(j int) bloom.ID {
 	return m.listID + rowSep + bloom.ID(strconv.Itoa(j))
 }
 
-// markID is the ID of the line that shows where t puts what's dragged.
+// markID returns the ID of the line that shows where t puts the items
+// dragged.
 func (m *Model) markID(t dropTarget) bloom.ID {
 	id := m.listID + rowSep + "m" + bloom.ID(strconv.Itoa(t.row))
 	if t.into {
@@ -163,15 +180,17 @@ func (m *Model) markID(t dropTarget) bloom.ID {
 	return id
 }
 
-// rowSep is between a list's ID and a row's, in [Model.rowID] and
+// rowSep separates a list's ID from a row's in [Model.rowID] and
 // [Model.markID].
 const rowSep = "\x00row:"
 
-// rowUnder is the row at p on screen in frame f, as it drew the rows, or -1,
-// or where the line at p that shows where what's dragged goes puts it, and
-// whether p is below the last row, which is in sight. It is read from the
-// frame, rather than the rows' hover, which is told only once the drag that
-// moved the pointer is.
+// rowUnder finds what's at p on screen in frame f. It returns the row there,
+// or -1. If p is on the line that shows where the items dragged would go, it
+// returns that place as mark. below reports whether the last row is in sight
+// and p is below it.
+//
+// It reads the frame rather than the rows' hover, because the hover handlers
+// run only after the drag event for the same pointer move.
 func (m *Model) rowUnder(f *bloom.Frame, p image.Point) (row int, mark dropTarget, below bool) {
 	n := m.count()
 	if f == nil || n == 0 {
@@ -200,7 +219,8 @@ func (m *Model) rowUnder(f *bloom.Frame, p image.Point) (row int, mark dropTarge
 	return -1, dropTarget{}, false
 }
 
-// dropMsg is where the target puts what's moved.
+// dropMsg returns the message that says target t is where the items with
+// keys go.
 func (m *Model) dropMsg(t dropTarget, keys []string) DropMsg {
 	msg := DropMsg{Keys: keys}
 	switch {
@@ -217,9 +237,10 @@ func (m *Model) dropMsg(t dropTarget, keys []string) DropMsg {
 	return msg
 }
 
-// before is the key of the first item of src from i on that isn't one of
-// keys, those moved, which go before it, and its index; or empty, and the
-// count of src's items, for after the last.
+// before returns the key and index of the item that the moved items go
+// before. That is the first item of src, from index i on, that isn't one of
+// keys, the items moved. If there is none, they go after the last item, and
+// it returns an empty key and the length of src.
 func before(src Source, i int, keys []string) (key string, at int) {
 	if src == nil {
 		return "", 0
@@ -233,13 +254,14 @@ func before(src Source, i int, keys []string) (key string, at int) {
 	return "", src.Len()
 }
 
-// moveStart starts a drag moving the item held, its row now under the
-// cursor, and the rows staying where they're scrolled to as it goes.
+// moveStart starts a drag that moves the item held. It puts the cursor on
+// the item's row, and keeps the rows from following the cursor during the
+// drag.
 func (m *Model) moveStart() tea.Cmd {
 	h := &m.held
 	from := m.resolve(h.at, h.key)
 	if from < 0 || m.rowAt(from).has(rowDisabled) {
-		h.phase = dragMoved // a drag of nothing that can move
+		h.phase = dragMoved // the drag has nothing to move
 		return nil
 	}
 	keys := m.moveKeys(h.key)
@@ -253,18 +275,20 @@ func (m *Model) moveStart() tea.Cmd {
 	return cmd
 }
 
-// moveDone ends a drag moving items, dropping them where it aims.
+// moveDone ends a drag that moves items, and drops them at its target.
 func (m *Model) moveDone(e on.Event) tea.Cmd {
 	mv := m.held.move
 	m.loose = false
-	// The rows can have changed since it aimed, such as a branch read.
+	// The rows can have changed since the target was worked out, for example
+	// because a branch's children were read.
 	if mv == nil || !mv.target.ok || mv.target.row >= m.count() || !e.Inside || !m.canMove() {
 		return nil
 	}
 	return m.dropped(m.dropMsg(mv.target, mv.keys))
 }
 
-// marker is the line that shows where t puts what's dragged, at depth.
+// marker returns the line that shows where t puts the items dragged,
+// indented to depth.
 func (m *Model) marker(st *Styles, cols columns, t dropTarget, depth int) bloom.Child {
 	ch := st.SeparatorChar
 	if lipgloss.Width(ch) == 0 {
@@ -277,8 +301,9 @@ func (m *Model) marker(st *Styles, cols columns, t dropTarget, depth int) bloom.
 	return bloom.Fixed(1, bloom.Box(lipgloss.NewStyle(), row).ID(m.markID(t)))
 }
 
-// withMarker is row j's node, box, with the line that shows where what's
-// dragged goes, when it goes next to the row, reporting whether it does.
+// withMarker returns box, the node of row j, with the line that shows where
+// the items dragged would go, if that place is next to the row. It reports
+// whether it added the line.
 func (m *Model) withMarker(st *Styles, cols columns, j, depth int, box bloom.Child) (bloom.Child, bool) {
 	mv := m.held.move
 	if mv == nil || !mv.target.ok {
@@ -296,8 +321,8 @@ func (m *Model) withMarker(st *Styles, cols columns, j, depth int, box bloom.Chi
 	return box, false
 }
 
-// shift moves the item under the cursor with the keys: past the sibling
-// before it (by -1) or after it (by 1).
+// shift moves the item under the cursor for a key press: past the sibling
+// before it if by is -1, or after it if by is 1.
 func (m *Model) shift(by int) tea.Cmd {
 	r, ok := m.movableRow()
 	if !ok {
@@ -305,7 +330,7 @@ func (m *Model) shift(by int) tea.Cmd {
 	}
 	to := r.i + by
 	if by > 0 {
-		to++ // before the one after its next sibling
+		to++ // go before the item after the next sibling
 	}
 	if to < 0 || to > r.src.Len() {
 		return nil
@@ -316,7 +341,8 @@ func (m *Model) shift(by int) tea.Cmd {
 	return m.dropped(msg)
 }
 
-// outdent moves the item under the cursor out of its parent, after it.
+// outdent moves the item under the cursor out of its parent, to just after
+// the parent.
 func (m *Model) outdent() tea.Cmd {
 	r, ok := m.movableRow()
 	if !ok || r.parent < 0 {
@@ -329,7 +355,8 @@ func (m *Model) outdent() tea.Cmd {
 	return m.dropped(msg)
 }
 
-// indent moves the item under the cursor into the branch before it, last.
+// indent moves the item under the cursor into the branch before it, as the
+// last child.
 func (m *Model) indent() tea.Cmd {
 	r, ok := m.movableRow()
 	if !ok || r.i == 0 {
@@ -346,7 +373,8 @@ func (m *Model) indent() tea.Cmd {
 	return m.dropped(msg)
 }
 
-// movableRow is the row under the cursor, when its item can be moved now.
+// movableRow returns the row under the cursor, and whether its item can be
+// moved now.
 func (m *Model) movableRow() (row, bool) {
 	if !m.canMove() || m.cur < 0 || m.cur >= m.count() {
 		return row{}, false

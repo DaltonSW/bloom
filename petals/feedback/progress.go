@@ -16,26 +16,26 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Readout is what a [Progress] bar shows after it, beside the bar: any of
-// [Percent], [Count], [Rate], [Elapsed] and [ETA], or'd together, in that
-// order.
+// Readout is a set of the values a [Progress] bar shows after the bar.
+// Combine [Percent], [Count], [Rate], [Elapsed] and [ETA] with |. They're
+// always shown in that order.
 type Readout uint8
 
 // Readouts.
 const (
 	// Percent is how much is done, such as " 62%". It reads 100% only once
-	// all of it is.
+	// everything is done.
 	Percent Readout = 1 << iota
 	// Count is how much is done of the total, such as "7/10", or
-	// "4.2 MB/12 MB" in [Bytes]; while the total isn't known, how much is
-	// done alone.
+	// "4.2 MB/12 MB" in [Bytes]. While the total isn't known, it's only how
+	// much is done.
 	Count
-	// Rate is how fast it's going, such as "18 MB/s".
+	// Rate is how much is done a second, such as "18 MB/s".
 	Rate
-	// Elapsed is the time spent since it started, such as "12s".
+	// Elapsed is the time spent since the bar started, such as "12s".
 	Elapsed
-	// ETA is the time left at its rate, such as "eta 7s", or "eta –" until
-	// there's a rate to go by.
+	// ETA is the time left at the current rate, such as "eta 7s". It's
+	// "eta –" until there's a rate.
 	ETA
 )
 
@@ -54,34 +54,36 @@ func (r Readout) String() string {
 			r &^= bit
 		}
 	}
-	if r != 0 { // bits that are no readout
+	if r != 0 { // bits that aren't a readout
 		names = append(names, "readout("+strconv.Itoa(int(r))+")")
 	}
 	return strings.Join(names, "|")
 }
 
-// rateWindow is how far back the rate looks: a rate from longer ago than
-// it counts for less than a third, and one without an update for longer
-// fades.
+// rateWindow is how far back the rate looks. A rate from that long ago has
+// faded to about a third of its weight. Once there has been no update for
+// longer than that, the rate itself fades.
 const rateWindow = 3 * time.Second
 
-// Progress is how far along something is: a bar, filled as much as is
-// done, with readouts after it, such as the percent, the rate and the time
-// left. Make one with [NewProgress].
+// Progress is a bar that shows how much of something is done. Readouts after
+// the bar show, for example, the percent, the rate and the time left. Make
+// one with [NewProgress].
 //
 //	████████▋░░░░░  62% 18 MB/s eta 7s
 //
-// It has no label of its own: put one beside it, in a row, as suits the
-// layout, such as in a column of its own to line bars up. In a row, give
-// the bar a Fill slot, as it fills the room it's given:
+// It has no label of its own. Put a label beside it in a row, for example in
+// a column of its own to line up several bars. The bar fills the room it's
+// given, so give it a Fill slot:
 //
 //	bloom.Row(bloom.Fixed(12, bloom.Text("Downloading").Truncate()), bloom.Fill(p)).Gap(1)
 //
-// While its total isn't known, a band of light sweeps across it, to say
-// it's working. It takes no keys or focus. Pass it every message, as it
-// springs to each new value, sweeps and glints, on its own messages. Start
-// it for what moves with time: the sweep, the glint, and the time spent
-// and left.
+// While its total isn't known, a band of light sweeps across the bar to show
+// that it's working.
+//
+// It takes no keys or focus. Pass it every message, because its own messages
+// move the fill to each new value, the sweep and the glint. Start it if it
+// shows anything that moves with time: the sweep, the glint, or the time
+// spent and left.
 type Progress struct {
 	beats
 
@@ -92,18 +94,18 @@ type Progress struct {
 	unit     func(float64) string
 
 	total, value float64
-	fill         anim.Value // the fill drawn, from 0 to 1, as it springs
-	spring       [2]float64 // the frequency and damping fill was made with
+	fill         anim.Value // the fraction the fill is drawn at, from 0 to 1, as it springs
+	spring       [2]float64 // the frequency and damping that fill was made with
 
 	now     func() time.Time
 	started time.Time
-	ended   time.Time // once all of it was done
+	ended   time.Time // when everything was done, or zero
 	rate    rateMeter
 }
 
-// NewProgress returns a progress bar of 0 done of a total of 1, so values
-// are fractions until a total is set, with the default styles and the
-// percent after it.
+// NewProgress returns a progress bar with nothing done, the default styles,
+// and the percent after it. Its total is 1, so values are fractions until
+// [Progress.Total] sets another.
 func NewProgress() *Progress {
 	p := &Progress{
 		total:    1,
@@ -117,10 +119,11 @@ func NewProgress() *Progress {
 	return p
 }
 
-// glintEvery is how long [Progress.Glint]'s band takes to come around.
+// glintEvery is the time between passes of the band of light set by
+// [Progress.Glint].
 const glintEvery = 2400 * time.Millisecond
 
-// progressLook is what a bar's options say of how it looks.
+// progressLook holds the options of a bar that its styles are made from.
 type progressLook struct {
 	bar                   Bar
 	tones                 []style.Tone
@@ -128,7 +131,7 @@ type progressLook struct {
 	warn, danger          float64
 }
 
-// styles returns the look's styles, for drawing on sc.
+// styles returns the styles made from the options in l, for drawing on sc.
 func (l *progressLook) styles(sc style.Scope) ProgressStyles {
 	st := ProgressStylesFor(sc, l.bar, l.tones...)
 	switch {
@@ -144,46 +147,50 @@ func (l *progressLook) styles(sc style.Scope) ProgressStyles {
 	return st
 }
 
-// Bar sets what the bar is drawn of: [BlockBar] unless it's set, or
-// [LineBar], [SegmentBar], or one of the program's.
+// Bar sets the glyphs the bar is drawn with: [BlockBar], [LineBar],
+// [SegmentBar], or one of the program's own. The default is [BlockBar].
 func (p *Progress) Bar(b Bar) *Progress { p.look.bar = b; return p.restyle() }
 
-// Tone sets the tone what's done is in, or with more than one, the tones of a
-// gradient along it: [style.Primary] unless it's set.
+// Tone sets the tone of the fill, the part that's done. Given more
+// than one tone, it colors the fill with a gradient of them. The
+// default is [style.Primary].
 func (p *Progress) Tone(tones ...style.Tone) *Progress { p.look.tones = tones; return p.restyle() }
 
-// Across sets whether the gradient of [Progress.Tone]'s tones spans the whole
-// bar, rather than what's done, so the last of them shows only once all of it
-// is, as on a gauge that runs from cool to hot.
+// Across sets whether the gradient of [Progress.Tone] spans the whole bar
+// rather than only the fill. The last tone then shows only once everything
+// is done. Use it, for example, for a gauge that runs from cool to hot.
 func (p *Progress) Across(enabled bool) *Progress { p.look.across = enabled; return p.restyle() }
 
-// Thresholds colors the bar and its percent by how much is done, for
-// something filling up, such as a disk: in the success tone, then the warning
-// tone from warn, and the danger tone from danger, as fractions from 0 to 1.
+// Thresholds colors the bar and its percent by how much is done. Use it for
+// something that fills up, such as a disk. They're in the success tone at
+// first, in the warning tone from warn, and in the danger tone from danger.
+// Both are fractions from 0 to 1.
 func (p *Progress) Thresholds(warn, danger float64) *Progress {
 	p.look.warn, p.look.danger = warn, danger
 	return p.restyle()
 }
 
-// Inside sets whether the percent, or the count, goes inside the bar, over
-// its middle, rather than after it.
+// Inside sets whether the percent goes in the middle of the bar rather than
+// after it. If the bar shows the count but not the percent, the count goes
+// there instead.
 func (p *Progress) Inside(enabled bool) *Progress { p.look.inside = enabled; return p.restyle() }
 
-// Glint sets whether a band of light passes over what's done every few
-// seconds, while there's more to do, to say it's still working.
+// Glint sets whether a band of light passes over the fill every few seconds
+// until everything is done, to show that work is still going on.
 func (p *Progress) Glint(enabled bool) *Progress { p.look.glint = enabled; return p.restyle() }
 
 func (p *Progress) restyle() *Progress { p.styles.Reset(); return p }
 
-// Styles sets how the bar looks, whatever the theme, in place of those its
-// other options make, such as [Progress.Bar] and [Progress.Tone].
+// Styles sets how the bar looks, whatever the theme. It replaces the styles
+// made by the bar's other options, such as [Progress.Bar] and
+// [Progress.Tone].
 func (p *Progress) Styles(st ProgressStyles) *Progress { p.styles.Set(st); return p }
 
-// StylesFunc sets fn to give the styles each time the bar is drawn, for the
-// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
-// those its other options make, such as [Progress.Bar] and [Progress.Tone]. It
-// runs each time, so styles that are slow to make are best kept until what
-// they're made from changes.
+// StylesFunc sets fn to return the bar's styles, in place of those made by
+// its other options, such as [Progress.Bar] and [Progress.Tone]. It's called
+// each time the bar is drawn, with the scope of the theme and layer the bar
+// is drawn on (see [bloom.Context.Theme]). If the styles are slow to make,
+// have fn keep them until what they're made from changes.
 func (p *Progress) StylesFunc(fn func(sc style.Scope) ProgressStyles) *Progress {
 	p.styles.Func(fn)
 	return p
@@ -191,15 +198,16 @@ func (p *Progress) StylesFunc(fn func(sc style.Scope) ProgressStyles) *Progress 
 
 func (p *Progress) st() ProgressStyles { return p.styles.Get() }
 
-// Width sets how many cells wide the bar is, without its readouts. Zero, as it is by default, fills the room it's given.
+// Width sets the width of the bar in cells, without its readouts. Zero, the
+// default, fills the room the bar is given.
 func (p *Progress) Width(cells int) *Progress { p.width = max(cells, 0); return p }
 
-// Readouts sets what's shown after the bar, such as [Percent] | [ETA], or
-// 0 for nothing.
+// Readouts sets what's shown after the bar, such as [Percent] | [ETA]. Zero
+// shows nothing. The default is [Percent].
 func (p *Progress) Readouts(r Readout) *Progress { p.readouts = r; return p }
 
-// Unit sets how amounts are written, in the count and the rate, such as
-// [Bytes]. It's [Number] by default.
+// Unit sets the function that formats amounts in the count and the rate,
+// such as [Bytes]. The default is [Number].
 func (p *Progress) Unit(fn func(float64) string) *Progress {
 	if fn == nil {
 		fn = Number
@@ -208,14 +216,16 @@ func (p *Progress) Unit(fn func(float64) string) *Progress {
 	return p
 }
 
-// Metronome has the bar move on m's beats, which it shares with the
-// spinners and bars given m, rather than with the rest of the program's.
-// Nil goes back to sharing those. Set it before the bar starts.
+// Metronome makes the bar move on m's beats. It then shares beats only with
+// the spinners and bars that were also given m, not with the rest of the
+// program's. Nil goes back to sharing the program's beats. Set it before the
+// bar starts.
 func (p *Progress) Metronome(m *Metronome) *Progress { p.setMetronome(m); return p }
 
-// Total sets how much there is to do, such as a file's size in bytes, the
-// fill jumping to how much of it is done. Zero or less is a total that
-// isn't known: a band of light sweeps across the bar until there is one.
+// Total sets how much there is to do, such as a file's size in bytes. The
+// fill jumps to the fraction of it that's done. If n is zero or less, the
+// total isn't known, and a band of light sweeps across the bar until one
+// is set.
 func (p *Progress) Total(n float64) *Progress {
 	p.total = max(n, 0)
 	if p.total > 0 {
@@ -229,9 +239,9 @@ func (p *Progress) Total(n float64) *Progress {
 // Known reports whether the total is known.
 func (p *Progress) Known() bool { return p.total > 0 }
 
-// Start starts the clock, from no time spent, for what moves with it: the
-// sweep, while the total isn't known, the glint, and the time spent and
-// left. Return the command, which moves them.
+// Start starts the bar's clock, with the time spent at zero. The clock moves
+// the time spent and left, the glint, and the sweep shown while the total
+// isn't known. Return the command, which keeps them moving.
 func (p *Progress) Start() tea.Cmd {
 	p.started, p.ended = p.now(), time.Time{}
 	p.rate = rateMeter{}
@@ -240,9 +250,10 @@ func (p *Progress) Start() tea.Cmd {
 	return p.wake()
 }
 
-// wake asks for a beat, if what it draws moves with time and none is on
-// its way: as it starts, or once moving on starts its glint, or takes it
-// back from all done.
+// wake returns a command for the next beat if something in the bar moves
+// with time and no beat is on its way. That's needed when the bar starts.
+// It's also needed when a new value starts the glint, or when the bar was
+// done and no longer is.
 func (p *Progress) wake() tea.Cmd {
 	if st := p.st(); !p.ticking(&st) {
 		return nil
@@ -250,17 +261,18 @@ func (p *Progress) wake() tea.Cmd {
 	return p.metronome().want()
 }
 
-// Set jumps to n done, of the total, without easing, such as to start
-// over. Once it's started, move it with [Progress.To] or [Progress.Add]
-// instead, whose command keeps what moves with time moving.
+// Set sets how much is done to n, and the fill jumps there. Use it, for
+// example, to start over. While the bar is started, use [Progress.To] or
+// [Progress.Add] instead, because the command they return keeps the glint,
+// sweep and times moving.
 func (p *Progress) Set(n float64) *Progress {
 	p.move(n)
 	p.fill.Set(p.Fraction())
 	return p
 }
 
-// To moves to n done, of the total, the fill springing there from where it
-// is. Return the command, which moves it.
+// To sets how much is done to n, and the fill springs there from where it
+// is. Return the command, which moves the fill.
 func (p *Progress) To(n float64) tea.Cmd {
 	p.move(n)
 	st := p.st()
@@ -276,11 +288,11 @@ func (p *Progress) To(n float64) tea.Cmd {
 	return tea.Batch(p.fill.To(p.Fraction()), p.wake())
 }
 
-// Add moves on by n, as [Progress.To] does.
+// Add adds n to how much is done, and moves the fill as [Progress.To] does.
 func (p *Progress) Add(n float64) tea.Cmd { return p.To(p.value + n) }
 
-// move sets the value to n, at least 0, and no more than a total that's
-// known, noting it for the rate.
+// move sets the value to n and records it for the rate. n is limited to
+// between 0 and the total, if the total is known.
 func (p *Progress) move(n float64) {
 	n = max(n, 0)
 	if p.total > 0 {
@@ -291,7 +303,8 @@ func (p *Progress) move(n float64) {
 	p.noteDone()
 }
 
-// noteDone notes when all of it was done, or that it no longer is.
+// noteDone records when everything was done, or clears that time if
+// something is left to do.
 func (p *Progress) noteDone() {
 	switch {
 	case !p.Done():
@@ -304,8 +317,8 @@ func (p *Progress) noteDone() {
 // Value returns how much is done.
 func (p *Progress) Value() float64 { return p.value }
 
-// Fraction returns how much is done, from 0 to 1, or 0 while the total
-// isn't known.
+// Fraction returns how much is done as a fraction from 0 to 1. It's 0 while
+// the total isn't known.
 func (p *Progress) Fraction() float64 {
 	if p.total <= 0 {
 		return 0
@@ -313,11 +326,12 @@ func (p *Progress) Fraction() float64 {
 	return min(max(p.value/p.total, 0), 1)
 }
 
-// Done reports whether all of it is done, of a total that's known.
+// Done reports whether everything is done. It's false while the total
+// isn't known.
 func (p *Progress) Done() bool { return p.total > 0 && p.value >= p.total }
 
-// Elapsed returns the time spent: since it started, or until all of it was
-// done.
+// Elapsed returns the time from when the bar started to now, or to when
+// everything was done. It's 0 if the bar never started.
 func (p *Progress) Elapsed() time.Duration {
 	switch {
 	case p.started.IsZero():
@@ -328,11 +342,10 @@ func (p *Progress) Elapsed() time.Duration {
 	return p.now().Sub(p.started)
 }
 
-// Rate returns how much is done a second, of late, as it's moved on, and
-// whether it knows yet. Its updates from the last few seconds count most,
-// and once there are none for a while, it fades, as what it's waiting on
-// may have stalled. Once all of it is done, it's the rate over the whole
-// of it, from when it started.
+// Rate returns how much is being done a second, and whether that's known
+// yet. Updates from the last few seconds count most. If there are none for a
+// while, the rate fades, because the work may have stalled. Once everything
+// is done, it's the average rate since the start.
 func (p *Progress) Rate() (float64, bool) {
 	if el := p.Elapsed(); p.Done() && el > 0 {
 		return p.value / el.Seconds(), true
@@ -340,8 +353,9 @@ func (p *Progress) Rate() (float64, bool) {
 	return p.rate.at(p.now())
 }
 
-// ETA returns the time left at its rate, and whether it knows: once it has
-// a total, and a rate above zero. It's 0 once all of it is done.
+// ETA returns the time left at the current [Progress.Rate], and whether
+// that's known. It's known once there's a total and a rate above zero. Once
+// everything is done, it's 0.
 func (p *Progress) ETA() (time.Duration, bool) {
 	switch {
 	case p.Done():
@@ -360,9 +374,9 @@ func (p *Progress) ETA() (time.Duration, bool) {
 	return time.Duration(secs * float64(time.Second)), true
 }
 
-// ticking reports whether what it draws changes with time, so it moves on
-// beats: once started, and not done, while it sweeps or glints, or shows
-// a time or a rate.
+// ticking reports whether the bar needs beats because something it draws
+// changes with time. It does once it's started and until it's done, while it
+// sweeps or glints, or shows a time or a rate.
 func (p *Progress) ticking(st *ProgressStyles) bool {
 	if p.started.IsZero() || p.Done() {
 		return false
@@ -370,16 +384,17 @@ func (p *Progress) ticking(st *ProgressStyles) bool {
 	return p.total <= 0 || p.readouts&(Rate|Elapsed|ETA) != 0 || p.glints(st)
 }
 
-// glints reports whether a glint passes over its fill: with full motion,
-// once started, while there's a fill, and more to do.
+// glints reports whether a glint passes over the fill. It does if the styles
+// have one, motion is full, the bar has started, and something is done but
+// not everything.
 func (p *Progress) glints(st *ProgressStyles) bool {
 	return st.Glint > 0 && motion(st.Motion) == anim.Full && !p.started.IsZero() && p.Known() && !p.Done() &&
 		p.value > 0
 }
 
-// Update handles the bar's own messages, reporting whether it used msg:
-// the frames of its fill as it springs, and its beats. Pass it every
-// message.
+// Update handles the bar's own messages, and reports whether it used msg.
+// Those are its beats and the frames of its fill as it springs. Pass it
+// every message.
 func (p *Progress) Update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg.(type) {
 	case anim.FrameMsg:
@@ -395,23 +410,25 @@ func (p *Progress) Update(msg tea.Msg) (tea.Cmd, bool) {
 	return p.metronome().want(), true
 }
 
-// shown is the fraction the fill is drawn at, as it springs, from 0 to 1.
+// shown returns the fraction the fill is drawn at, from 0 to 1. While the
+// fill springs, it differs from [Progress.Fraction].
 func (p *Progress) shown() float64 {
 	return min(max(p.fill.Float(), 0), 1)
 }
 
-// rateMeter works out a rate from the values it's given over time, as a
-// moving average weighted by time, so it reads the same however often
-// it's given them.
+// rateMeter computes a rate from values given over time. It's a moving
+// average weighted by time, so the rate doesn't depend on how often values
+// are given.
 type rateMeter struct {
-	last  time.Time // the last value it took
+	last  time.Time // when v was given
 	v     float64
 	r     float64
 	known bool
 }
 
-// add notes value v at now. One less than the last starts it over.
-// Values closer together than a tenth of a second are taken together.
+// add records value v at now. A value less than the last one starts the
+// meter over. A value within a tenth of a second of the last one recorded is
+// skipped, and its change is counted with the next one.
 func (m *rateMeter) add(now time.Time, v float64) {
 	if m.last.IsZero() || v < m.v {
 		*m = rateMeter{last: now, v: v}
@@ -429,8 +446,8 @@ func (m *rateMeter) add(now time.Time, v float64) {
 	m.last, m.v, m.r, m.known = now, v, r, true
 }
 
-// at is the rate at now, which fades once it has had no value for longer
-// than its window.
+// at returns the rate at now, and whether there is one yet. The rate fades
+// once no value has been recorded for longer than rateWindow.
 func (m *rateMeter) at(now time.Time) (float64, bool) {
 	if !m.known {
 		return 0, false
@@ -441,9 +458,9 @@ func (m *rateMeter) at(now time.Time) (float64, bool) {
 	return m.r, true
 }
 
-// Number writes n as a count: whole, or to a tenth, such as "7" or
-// "2.5", and in thousands, millions and so on from 10,000, such as "12k"
-// or "1.4M".
+// Number formats n as a count, rounded to a tenth, such as "7" or
+// "2.5". From 10,000, it uses thousands, millions and so on, such as
+// "12k" or "1.4M".
 func Number(n float64) string {
 	if math.Abs(n) < 10_000 {
 		return trimFloat(n)
@@ -451,8 +468,8 @@ func Number(n float64) string {
 	return scaled(n, 1000, "", []string{"k", "M", "G", "T", "P", "E"})
 }
 
-// Bytes writes n bytes in decimal units, as downloads count them, such as
-// "512 B", "18 MB" or "4.2 GB".
+// Bytes formats n bytes in decimal units, as download sizes usually are,
+// such as "512 B", "18 MB" or "4.2 GB".
 func Bytes(n float64) string {
 	if math.Abs(n) < 1000 {
 		return strconv.Itoa(int(math.Round(n))) + " B"
@@ -460,9 +477,10 @@ func Bytes(n float64) string {
 	return scaled(n, 1000, " ", []string{"kB", "MB", "GB", "TB", "PB", "EB"})
 }
 
-// scaled writes n in the largest of units, each base times the last, it's
-// at least one of, to a tenth below 10, and whole above, with sep between
-// the number and the unit.
+// scaled formats n in the largest of units that n is at least one of, with
+// sep between the number and the unit. The first unit is base, and each
+// other unit is base times the one before. Numbers below 10 are rounded to a
+// tenth, and others to a whole number.
 func scaled(n, base float64, sep string, units []string) string {
 	u := -1
 	for math.Abs(n) >= base && u < len(units)-1 {
@@ -478,15 +496,14 @@ func scaled(n, base float64, sep string, units []string) string {
 	return trimFloat(n) + sep + units[u]
 }
 
-// trimFloat writes n to a tenth, without a trailing ".0".
+// trimFloat formats n rounded to a tenth, without a trailing ".0".
 func trimFloat(n float64) string {
 	n = math.Round(n*10) / 10
 	return strconv.FormatFloat(n, 'f', -1, 64)
 }
 
-// formatETA writes the time left, d, as the time spent is written: "7s",
-// "1m04s" or "1h02m", rounded up to the second, so it reads 0s only once
-// it's done.
+// formatETA formats the time left, such as "7s", "1m04s" or "1h02m". It
+// rounds up to the second, so it reads 0s only once no time is left.
 func formatETA(d time.Duration) string {
 	return formatElapsed((d + time.Second - 1).Truncate(time.Second))
 }

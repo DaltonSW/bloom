@@ -14,8 +14,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// layerOptions are layouts whose glyph layers are checked against the
-// figure: smushed, overlapped either way, stacked vertically, and backwards.
+// layerOptions are the layouts whose glyph layers are checked against the
+// figure. They cover smushed glyphs, glyphs overlapped with either one on
+// top, lines stacked vertically, and right-to-left text.
 var layerOptions = []fig.Options{
 	{},
 	{Horizontal: fig.Universal},
@@ -28,10 +29,10 @@ var layerOptions = []fig.Options{
 	{Width: 25, Justify: fig.Center},
 }
 
-// TestLayersMakeTheFigure checks that drawing each glyph's layer over the
-// ones before it, at rest, gives exactly the figure: what lets a TextNode
-// switch between drawing a figure whole and drawing it glyph by glyph
-// without anything changing on screen.
+// TestLayersMakeTheFigure checks that drawing every glyph's layer at rest,
+// each over the ones before it, gives exactly the figure. A TextNode relies
+// on this to switch between drawing a figure whole and drawing it glyph by
+// glyph without a visible change.
 func TestLayersMakeTheFigure(t *testing.T) {
 	t.Parallel()
 
@@ -49,10 +50,14 @@ func TestLayersMakeTheFigure(t *testing.T) {
 	}
 }
 
-// TestLayersRowOffsets checks layers where a glyph's rows move by different
-// amounts: justified, as figlet pads each row on its own; cut to fit a line
-// right to left, as each row keeps its own end; and pushed along right to
-// left by a glyph whose rows are of different lengths.
+// TestLayersRowOffsets checks the layers of glyphs whose rows move by
+// different amounts. That happens in three cases:
+//
+//   - The line is justified, because figlet pads each row on its own.
+//   - A right-to-left line is cut to fit, because each row keeps its
+//     own end.
+//   - Right to left, a glyph is pushed along by another whose rows have
+//     different lengths.
 func TestLayersRowOffsets(t *testing.T) {
 	t.Parallel()
 

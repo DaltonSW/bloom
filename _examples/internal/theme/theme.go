@@ -2,9 +2,10 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package theme makes the examples' bloom/style themes from bubbletint
-// tints. bubbletint's roles fill a style.Palette by its role tags, with
-// nothing imported either way; this is those few lines, once.
+// Package theme makes the examples' bloom/style themes from bubbletint tints.
+// The roles in bubbletint fill a style.Palette by its role tags, so neither
+// package imports the other. This package holds the few lines that connect
+// them, so that the examples don't repeat them.
 package theme
 
 import (
@@ -14,12 +15,13 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// New returns the theme of tint t, fitted to profile p.
+// New returns the theme of tint t, fitted to the colors that profile p can
+// show.
 func New(t *tint.Tint, p colorprofile.Profile) *style.Theme {
 	f := roles.Derive(t).Fit(roles.Target{Profile: p})
 	pal := style.Palette{Depth: style.DepthOf(p), Dark: f.Palette().Dark()}
-	// Scan fails only on role tags it can't read, a mistake in the program
-	// that the styles example's scan_test catches.
+	// Scan fails only if it can't read a role tag. That would be a mistake in
+	// the program, which the styles example's scan_test catches.
 	if err := f.Scan(&pal); err != nil {
 		panic(err)
 	}

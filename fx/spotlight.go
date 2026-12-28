@@ -11,19 +11,20 @@ import (
 	"bloomfx.dev/bloom/canvas"
 )
 
-// Spotlight dims everything but a rectangle, for drawing attention to part
-// of a screen, such as a step of a tour. It suits backdrops, where t is the
-// strength.
+// Spotlight dims everything but a rectangle, to draw attention to part of a
+// screen, for example in a step of a tour. It suits backdrops, where t is
+// the strength.
 type Spotlight struct {
 	// Rect is the area left lit, in frame coordinates, as returned by
 	// Frame.Rect. An empty Rect dims everything.
 	Rect image.Rectangle
 	// Amount is how far colors outside Rect move toward the terminal's
-	// background, from 0 to 1; zero is 0.7.
+	// background, from 0 to 1. Zero means 0.7.
 	Amount float64
 	// Soft is how many cells around Rect the dimming takes to reach its full
-	// amount; zero is a hard edge. Horizontal distances count for half, as
-	// cells are twice as tall as they are wide, so the falloff looks round.
+	// amount. Zero gives a hard edge. Horizontal distances count for half,
+	// because cells are twice as tall as they are wide, so the falloff
+	// looks round.
 	Soft int
 }
 
@@ -67,6 +68,6 @@ func (e Spotlight) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// spotlightMin is the dimming below which colors are left alone, as the
-// mixer cannot tell such amounts apart from none.
+// spotlightMin is the dimming below which colors are left alone, because the
+// mixer treats such small amounts as none.
 const spotlightMin = 1.0 / 1024

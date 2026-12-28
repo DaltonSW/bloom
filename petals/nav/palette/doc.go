@@ -13,27 +13,28 @@
 //
 // # What it lists
 //
-// Its first page lists, under headings:
+// The first page lists commands under headings:
 //
-//   - the commands run lately from it, which [Model.Recent] keeps, while
-//     nothing is typed;
-//   - the program's own [Command]s, from [Model.Commands], in their groups;
-//   - the actions of the keymap in effect, in the "Actions" group: the
-//     bindings that keys reach in the frame on screen as it opens, from
-//     [bloom.Root.Bindings], as the help petal lists them, each with its
-//     key.
+//   - the commands run recently from the palette, while nothing is typed, if
+//     [Model.Recent] keeps any
+//   - the program's own [Command]s, from [Model.Commands], in their groups
+//   - the actions of the keymap in effect, each with its key, in the
+//     "Actions" group
 //
-// It reads the bindings as it opens, and lists them as they were then:
-// it's modal, so the bindings under it don't reach keys while it's open.
-// An action it runs, it runs once it has closed, in the frame drawn
-// without it, with [bloom.Root.RunNext]. What the bindings can't say, as
-// it's the app's, [Model.Annotate] fills in, as the help petal's bar and
-// overlay do: whether the action can run, and whether it's listed at all.
-// Give all three the same, unless the palette is to leave out more.
+// The actions are the bindings that keys could reach in the frame on screen
+// when the palette opened. They come from [bloom.Root.Bindings], as in the
+// help petal. The palette reads them once, because it's modal: the bindings
+// under it don't get keys while it's open. It runs an action only after it
+// has closed, in the next frame drawn without it, with [bloom.Root.RunNext].
 //
-// A command that can't run (see [feedback.Status.Runs]) stays listed,
-// dimmed, its mark before it, and why in place of its detail; the cursor
-// rests on it, but enter does nothing.
+// [Model.Annotate] adds what the app knows about a binding but the binding
+// doesn't say: whether the action can run, and whether it's listed at all.
+// The help petal's bar and overlay take the same function. Give all three
+// the same one, unless the palette should leave out more.
+//
+// A command that can't run (see [feedback.Status.Runs]) stays listed but
+// dimmed. Its mark is before the title, and the reason is in place of its
+// detail. The cursor can rest on it, but enter does nothing.
 //
 //	╭──────────────────────────────────────────────────────────╮
 //	│  Commands                                                │
@@ -50,72 +51,87 @@
 //	│ ↑↓ select   enter run   tab complete   esc clear         │
 //	╰──────────────────────────────────────────────────────────╯
 //
-// That's in 16 colors: where the theme has shades, the box is its fill
-// alone, with no line around it.
+// This example is in 16 colors. If the theme has shades, the box is only a
+// fill, with no line around it.
 //
 // # Searching
 //
-// Typing matches the commands' titles, as fzf matches, best first, the
-// letters that matched lit up; [Model.Matcher] matches otherwise. A command
-// matches by its [Command.Keywords] and its detail too, but for less. The
-// groups stay, each under its heading, ordered by their best match, so
-// enter runs the best of all.
+// Typing matches the commands' titles as fzf does, best first, and
+// highlights the letters that matched. [Model.Matcher] sets another way to
+// match. A command also matches by its [Command.Keywords] and its detail,
+// but with a lower score. Commands stay in their groups under headings.
+// The groups are ordered by their best match, so enter runs the best match
+// of all.
 //
-// Tab types the rest of the title of the command under the cursor, which
-// shows after the query, dimmed, where the query is the start of it. With
-// all of it typed, tab opens the command's page, if it has one. It doesn't
-// type the titles of commands that were loaded for the query.
+// Tab completes the title of the command under the cursor. If the query is
+// the start of the title, the rest of the title is shown dimmed after the
+// query. Once the whole title is typed, tab opens the command's page, if it
+// has one. Tab doesn't complete the titles of commands that were loaded for
+// the query.
 //
 // # Pages
 //
-// A command with a [Command.Page] opens a [Page] in place of the first one,
-// under its own title, such as a list of themes; esc, or backspace
-// with nothing typed, goes back, to what was typed before it, and a click
-// on the title of a page under it goes back to that one. A command with [Command.Current] is
-// the one in effect, checked, the cursor on it as the page opens. One with
-// [Command.Preview] shows what it would do as the cursor rests on it, such
-// as a theme tried on; the page's [Page.Revert] puts it back if the
-// palette leaves the page without running one. [Model.OpenPage] opens the
-// palette on a page alone, which going back from closes.
+// A command with a [Command.Page] opens a [Page] in place of the first page,
+// such as a list of themes, under the page's own title. Esc goes back to the
+// page before, and so does backspace with nothing typed. The query typed on
+// that page is restored. A click on the title of an earlier page goes back
+// to that one.
+//
+// A command with [Command.Current] is the choice in effect. It is checked,
+// and the cursor is on it when the page opens. A command with
+// [Command.Preview] shows what it would do while the cursor rests on it, for
+// example by trying on a theme. If the palette leaves the page without
+// running a command, [Page.Revert] undoes the preview.
+//
+// [Model.OpenPage] opens the palette on a page alone. Going back from that
+// page closes the palette.
 //
 // # Modes
 //
-// [Model.Mode] adds a page that typing its prefix at the start of the
-// query opens, such as > for the actions alone ([Model.Actions]), : to go
-// to a file, / to search, or @ for a symbol: what's typed after the prefix
-// is matched to its commands. A [Dialog] lists the modes as tabs, and the
-// other shapes on their edge while nothing is typed, each a click away; a
-// click on a tab keeps what's typed. [Model.OpenMode] opens the palette in
-// one.
+// [Model.Mode] adds a page that opens when its prefix is typed at the start
+// of the query. For example, > could list only the actions
+// ([Model.Actions]), : could go to a file, / could search, and @ could find
+// a symbol. What's typed after the prefix is matched to the page's commands.
+// [Model.OpenMode] opens the palette in a mode.
+//
+// A [Dialog] lists the modes as tabs, and a click on a tab keeps what's
+// typed. The other shapes list them on their edge while nothing is typed,
+// and a click opens one.
 //
 // # Loading
 //
-// A page's [Page.Load] gives commands for the query as they arrive, such
-// as a search that takes a while: it's asked as the page opens, and as
-// typing pauses for [Model.LoadDelay], on a goroutine of its own. What it
-// sends shows as it arrives, after the page's own commands, as given, with
-// a spinner at the end of the query's row until it's done, and why on a
-// row after them, if it fails. Only the last load counts: the context of
-// those before it is canceled. Pass the palette every message, with the
-// frame on screen, for what it loads to arrive:
+// [Page.Load] gives a page commands that take a while to find, such as the
+// results of a search. It runs on its own goroutine when the page opens, and
+// when typing pauses for [Model.LoadDelay]. The commands it sends show as
+// they arrive, after the page's own, in the order given. A spinner at the
+// end of the query's row shows until it's done. If it fails, a row after the
+// commands says why.
+//
+// Only the last load counts, and the context of any earlier one is canceled.
+// For loaded commands to arrive, pass the palette every message, with the
+// frame on screen:
 //
 //	cmd, _ := m.palette.Update(msg, m.ui.Frame())
 //
 // # Shapes
 //
-// [Model.Shape] is where the palette goes: a [Dialog]
-// near the top of the screen, over a dimmed backdrop, with a title, and
-// its keys along the bottom, a [Sheet] across the
-// top, or [Inline] across the bottom, its query on the last line, as vim's
-// ":" is. Each fades in, or for a sheet or a line, where the theme's motion
-// moves cells, slides in from its edge.
+// [Model.Shape] sets where the palette goes:
+//
+//   - [Dialog] is a box near the top of the screen, over a dimmed backdrop,
+//     with a title, and its keys along the bottom.
+//   - [Sheet] runs across the top of the screen.
+//   - [Inline] runs across the bottom, with the query on the last line, like
+//     vim's ":".
+//
+// Each shape fades in. If the theme's motion moves cells, a sheet or an
+// inline palette slides in from its edge instead.
 //
 // # Mouse
 //
-// A click runs a command, or opens its page, the wheel and the scrollbar
-// scroll, a click on a page's title goes back to it, one on a mode opens
-// it, and one on a key in the palette's bar presses it. A click outside
-// the palette closes it.
+// A click on a command runs it, or opens its page. The wheel and the
+// scrollbar scroll. A click on a page's title goes back to that page, a
+// click on a mode opens it, and a click on a key in the palette's bar
+// presses it. A click outside the palette closes it.
 //
 // # Keys
 //
@@ -131,21 +147,24 @@
 //	palette.page-down  pgdown          a page of commands on
 //	palette.page-up    pgup            a page of commands back
 //
-// Open is on the node [Model.Attach] wraps, as a priority binding, so keys
-// reach it wherever the focus is, a modal layer's too, unless something
-// takes ":" first, such as a text input. The query is an
-// [bloomfx.dev/petals/input] text input, with its keys: esc clears it
-// before the palette's close goes back, or closes it.
+// The open key is a priority binding on the node that [Model.Attach] wraps.
+// It works wherever the focus is, even in a modal layer, unless something
+// takes ":" first, such as a text input.
+//
+// The query is a text input from [bloomfx.dev/petals/input], with that
+// input's keys. With text in the query, esc clears it. With none, esc goes
+// back a page or closes the palette.
 //
 // # Styles
 //
-// [Styles] is how the palette looks, for more than its shape: from
-// [StylesFor] a [Shape] over a [style.Scope], given with [Model.Styles] or
-// [Model.StylesFunc].
-// It's drawn on the scope's [style.Overlay] layer, its commands a
-// [bloomfx.dev/petals/collection/list]'s rows, in its [list.Styles], its
-// keys and marks as the [bloomfx.dev/petals/feedback] petal draws them,
-// and its bar the help petal's.
+// [Styles] sets more of the palette's look than its shape. Make them with
+// [StylesFor], from a [style.Scope] and a [Shape], and set them with
+// [Model.Styles] or [Model.StylesFunc].
+//
+// The palette is drawn on the scope's [style.Overlay] layer. Its commands
+// are rows of a [bloomfx.dev/petals/collection/list], drawn in
+// [list.Styles]. Its keys and marks are drawn as in the
+// [bloomfx.dev/petals/feedback] petal, and its bar is the help petal's.
 //
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [style.Overlay]: https://pkg.go.dev/bloomfx.dev/bloom/style#Overlay

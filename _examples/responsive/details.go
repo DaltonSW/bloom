@@ -11,8 +11,8 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// details is the panel beside the reader, about the article open: its
-// title, its tags, and how long it is.
+// details is the panel beside the reader. It shows the open article's title,
+// its tags, and how long it is.
 type details struct {
 	st  *styles
 	art article
@@ -30,7 +30,7 @@ func (d details) Layout(bloom.Context) bloom.Child {
 	return bloom.Box(d.st.pane, info)
 }
 
-// chips returns tags as chips that wrap onto lines to fit.
+// chips returns tags as chips, which wrap onto more lines to fit.
 func (st *styles) chips(tags []string) bloom.Child {
 	cs := make([]bloom.Child, len(tags))
 	for i, tag := range tags {

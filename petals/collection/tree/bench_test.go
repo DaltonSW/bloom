@@ -11,8 +11,8 @@ import (
 	"bloomfx.dev/bloom"
 )
 
-// big returns n directories of 100 files each, every one expanded by the
-// caller.
+// big returns n directories of 100 files each, all collapsed until the
+// caller expands them.
 func big(n int) Items {
 	out := make(Items, 0, n)
 	for i := range n {
@@ -26,8 +26,9 @@ func big(n int) Items {
 	return out
 }
 
-// BenchmarkLayout draws trees of ever more rows, all expanded, which cost
-// about the same, as only the rows in sight are laid out.
+// BenchmarkLayout draws trees with increasing numbers of rows, all expanded.
+// Each should cost about the same, because only the rows in sight are laid
+// out.
 func BenchmarkLayout(b *testing.B) {
 	for _, n := range []int{1, 100, 1000} {
 		b.Run(strconv.Itoa(n*101)+"-rows", func(b *testing.B) {
@@ -50,14 +51,15 @@ func BenchmarkFilter(b *testing.B) {
 	b.ReportAllocs()
 	i := 0
 	for b.Loop() {
-		// A query a letter longer each time, as typed, and back.
+		// The query grows by a letter each time, as if typed, then starts
+		// over.
 		m.Filter("fil-9.g"[:1+i%7])
 		i++
 	}
 }
 
-// BenchmarkMark marks a directory and takes the mark off, in a tree of
-// 101,000 items with some already marked, each settling the whole
+// BenchmarkMark marks a directory and takes the mark off again, in a tree of
+// 101,000 items with some already marked. Each change settles the whole
 // selection.
 func BenchmarkMark(b *testing.B) {
 	m := New(big(1000)).Selection(SelectMultiple)

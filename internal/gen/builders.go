@@ -5,12 +5,14 @@
 package main
 
 // nodes are the exported node types of package bloom, in the order their
-// builders are written. Each embeds meta, which the builders set. Noun is
-// what a builder's documentation calls the node. Own marks a node with a
-// Layout of its own, which bloom calls to lay it out; every other node is
-// given a Layout that returns the node itself, which bloom never calls.
+// builders are written. Each embeds meta, which the builders set.
 //
-//nolint:goconst // each type is named where something is said of it.
+// Noun is the noun used for the node in generated docs. Own marks a node
+// with a Layout of its own, which bloom calls to lay it out. Every other
+// node is given a Layout that returns the node itself, which bloom never
+// calls.
+//
+//nolint:goconst // a type's name is written out where it is used.
 var nodes = []node{
 	{Type: "TextNode", Noun: "node"},
 	{Type: "SlotNode", Noun: "slot"},
@@ -34,25 +36,26 @@ var nodes = []node{
 }
 
 // builders are the builder methods the node types share, in the order they
-// are written for each type. Every type has a builder unless Only names the
-// types that have it, or Except the types that do not.
+// are written for each type. Every type has a builder, unless Only is set
+// and does not name the type, or Except names it.
 //
-// Doc is the documentation of the builder, in paragraphs split by blank
-// lines, wrapped when written. It is a text/template given the node, so
-// {{.Noun}} is what the node is called. Docs replaces it for the types it
-// names, for what holds only for them.
+// Doc is the documentation of the builder. Its paragraphs are separated by
+// blank lines, and are wrapped when written. It is a text/template executed
+// with the node, so {{.Noun}} is the node's noun. Docs replaces Doc for the
+// types it names, where something holds only for them.
 var builders = []builder{
 	{
 		Name:   "ID",
 		Params: "(id ID)",
 		Body:   "n.id = id",
-		Doc:    "ID sets the ID that focus and [Frame.Rect] refer to the {{.Noun}} by.",
+		Doc:    "ID sets the ID that focus and [Frame.Rect] use to find the {{.Noun}}.",
 		Docs: map[string]string{
-			"SlotNode":      "ID sets the ID that focus, layout animation, and [Frame.Rect] refer to the slot by.",
-			"LayerNode":     "ID sets the ID that focus, layout animation, anchoring, and [Frame.Rect] refer to the layer by.",
-			"ListNode":      "ID sets the ID that focus, [Frame.Rect], [Frame.List], and [ScrollbarOf] refer to the list by.",
-			"ViewportNode":  "ID sets the ID that focus, [Frame.Rect], [Frame.Viewport], and [ScrollbarOf] refer to the viewport by.",
-			"ScrollbarNode": "ID sets the ID that focus and [Frame.Rect] refer to the scrollbar by. It is in the frame only while it is drawn.",
+			"SlotNode":     "ID sets the ID that focus, layout animation, and [Frame.Rect] use to find the slot.",
+			"LayerNode":    "ID sets the ID that focus, layout animation, anchoring, and [Frame.Rect] use to find the layer.",
+			"ListNode":     "ID sets the ID that focus, [Frame.Rect], [Frame.List], and [ScrollbarOf] use to find the list.",
+			"ViewportNode": "ID sets the ID that focus, [Frame.Rect], [Frame.Viewport], and [ScrollbarOf] use to find the viewport.",
+			"ScrollbarNode": "ID sets the ID that focus and [Frame.Rect] use to find the scrollbar. The scrollbar is in the frame only " +
+				"while it is drawn.",
 		},
 	},
 	{
@@ -60,13 +63,16 @@ var builders = []builder{
 		Params:  "(handlers ...on.Handler)",
 		Body:    "n.handlers = with(n.handlers, handlers)",
 		Imports: []string{"bloomfx.dev/bloom/on"},
-		Doc:     "On adds mouse handlers to the {{.Noun}}, made by package [on].",
+		Doc:     "On adds mouse handlers to the {{.Noun}}. Make them with package [on].",
 		Docs: map[string]string{
-			"FlexNode": "On adds mouse handlers to the node, made by package [on]. They take events on the gaps between children too.",
-			"BoxNode": "On adds mouse handlers to the box, made by package [on]. The box takes events on its frame as well as inside it, " +
-				"and the positions handlers are given are relative to its outer corner.",
-			"ListNode":      "On adds mouse handlers to the list, made by package [on]. They take events on the gaps between items too, such as the wheel.",
-			"ScrollbarNode": "On adds mouse handlers to the scrollbar, made by package [on], beside the one of [ScrollbarNode.OnScroll]. They take events only while it is drawn.",
+			"FlexNode": "On adds mouse handlers to the node. Make them with package [on]. They also take events on the gaps between " +
+				"children.",
+			"BoxNode": "On adds mouse handlers to the box. Make them with package [on]. The box takes events on its frame as well " +
+				"as inside it. The positions given to handlers are relative to its outer corner.",
+			"ListNode": "On adds mouse handlers to the list. Make them with package [on]. They also take events on the gaps between " +
+				"items, for example from the wheel.",
+			"ScrollbarNode": "On adds mouse handlers to the scrollbar. Make them with package [on]. They run alongside the handler of " +
+				"[ScrollbarNode.OnScroll], and take events only while the scrollbar is drawn.",
 		},
 	},
 	{
@@ -74,109 +80,124 @@ var builders = []builder{
 		Params:  "(handlers ...key.Handler)",
 		Body:    "n.keys = with(n.keys, handlers)",
 		Imports: []string{"bloomfx.dev/bloom/key"},
-		Doc: "Keys adds key handlers to the {{.Noun}}, made by package [key]. [Root.Key] gives them keys while the {{.Noun}} " +
-			"or a node inside it has focus, the innermost first, and [Root.Bindings] lists their bindings. " +
-			"A {{.Noun}} that can't take focus, and isn't inside a node that can, takes keys wherever the focus is.",
+		Doc: "Keys adds key handlers to the {{.Noun}}. Make them with package [key]. [Root.Key] gives them keys while the " +
+			"{{.Noun}} or a node inside it has focus, starting with the innermost node. [Root.Bindings] lists their " +
+			"bindings.\n\n" +
+			"If the {{.Noun}} can't take focus, and isn't inside a node that can, its handlers take keys wherever the focus " +
+			"is.",
 		Docs: map[string]string{
-			"ScrollbarNode": "Keys adds key handlers to the scrollbar, made by package [key], which work only while it is drawn. " +
-				"See [Root.Key].",
+			"ScrollbarNode": "Keys adds key handlers to the scrollbar. Make them with package [key]. They work only while the scrollbar " +
+				"is drawn. See [Root.Key].",
 		},
 	},
 	{
 		Name: "Focusable",
 		Body: "n.focusable = true",
-		Doc:  "Focusable makes the {{.Noun}} one that [Focus] can move to.",
+		Doc:  "Focusable lets [Focus] move to the {{.Noun}}.",
 		Docs: map[string]string{
-			"ScrollbarNode": "Focusable makes the scrollbar one that [Focus] can move to while it is drawn.",
+			"ScrollbarNode": "Focusable lets [Focus] move to the scrollbar while it is drawn.",
 		},
 	},
 	{
 		Name: "Selectable",
 		Body: "n.selectable = true",
-		// A drawable and a scrollbar have no text to select, and a sink's
+		// A drawable and a scrollbar have no text to select. A sink's text
 		// is not known until the frame is drawn.
 		Except: []string{"DrawableNode", "ScrollbarNode", "TooltipSinkNode"},
-		Doc: "Selectable lets the left button select text in the {{.Noun}} by dragging over it, as a terminal selects text, " +
-			"but kept inside the {{.Noun}}. Holding alt as the drag starts selects a rectangle of cells instead. " +
-			"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] handler. " +
-			"See [Root.Selection] for the text selected.",
+		Doc: "Selectable lets the user select text in the {{.Noun}} by dragging over it with the left button. It works as in " +
+			"a terminal, but the selection is kept inside the {{.Noun}}. Holding alt as the drag starts selects a rectangle " +
+			"of cells instead. See [Root.Selection] for the text selected.\n\n" +
+			"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] " +
+			"handler.",
 		Docs: map[string]string{
-			"TextNode": "Selectable lets the left button select text in the node by dragging over it, as a terminal selects text, " +
-				"but kept inside the node. Holding alt as the drag starts selects a rectangle of cells instead. " +
-				"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] handler. " +
-				"See [Root.Selection] for the text selected. Text scrolled out of sight is selected as well.",
-			"BoxNode": "Selectable lets the left button select text in the box by dragging over it, as a terminal selects text, " +
-				"but kept inside the box. Holding alt as the drag starts selects a rectangle of cells instead. " +
-				"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] handler. " +
-				"See [Root.Selection] for the text selected. Only what is inside the box's frame is selected.",
-			"ListNode": "Selectable lets the left button select text in the list by dragging over it, as a terminal selects text, " +
-				"but kept inside the list. Holding alt as the drag starts selects a rectangle of cells instead. " +
-				"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] handler. " +
-				"See [Root.Selection] for the text selected.\n\n" +
-				"A selection is kept in the items it starts and ends in, by their index, so it stays as they scroll out of sight and back, " +
-				"and reaches the items between them, which the list does not build: dragging past the list's edge, " +
-				"when its [on.Scroll] handler moves its offset, takes the items that scroll into sight. " +
-				"The text selected is that of every item it covers, built or not. When the list's items change, " +
-				"the selection keeps to the same indexes, and ends when an index it is in is past the count, or the list leaves the frame. " +
-				"A rectangle selected with alt held is of the cells in sight: nothing is selected while a corner of it is scrolled away.",
-			"ViewportNode": "Selectable lets the left button select text in the viewport by dragging over it, as a terminal selects text, " +
-				"but kept inside the viewport. Holding alt as the drag starts selects a rectangle of cells instead, " +
-				"and a triple click selects the whole line, on all the rows it wraps to. " +
-				"See [Root.Selection] for the text selected, which takes the lines scrolled out of sight as well, " +
-				"with the rows of a wrapped line joined again, and without the gutters.\n\n" +
-				"The selection is kept on the buffer's text, rather than on the rows drawn, so that it stays on the same text " +
-				"as the viewport scrolls and wraps its lines differently, and as lines are appended, and the buffer is edited, " +
-				"such as to take out the first lines of a capped log. Setting the buffer's content again, as [Buffer.SetContent] does, clears it.",
+			"TextNode": "Selectable lets the user select text in the node by dragging over it with the left button. It works as in " +
+				"a terminal, but the selection is kept inside the node. Holding alt as the drag starts selects a rectangle " +
+				"of cells instead. See [Root.Selection] for the text selected. Text scrolled out of sight is selected as " +
+				"well.\n\n" +
+				"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] " +
+				"handler.",
+			"BoxNode": "Selectable lets the user select text in the box by dragging over it with the left button. It works as in a " +
+				"terminal, but the selection is kept inside the box. Holding alt as the drag starts selects a rectangle of " +
+				"cells instead. See [Root.Selection] for the text selected. Only what is inside the box's frame is " +
+				"selected.\n\n" +
+				"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] " +
+				"handler.",
+			"ListNode": "Selectable lets the user select text in the list by dragging over it with the left button. It works as in " +
+				"a terminal, but the selection is kept inside the list. Holding alt as the drag starts selects a rectangle " +
+				"of cells instead. See [Root.Selection] for the text selected.\n\n" +
+				"The innermost selectable node under the pointer takes the drag, unless a node inside it has an [on.Drag] " +
+				"handler.\n\n" +
+				"A selection is kept by the indexes of the items it starts and ends in. It stays on those items as they " +
+				"scroll out of sight and back, and includes the items between them, even ones the list does not build. " +
+				"Dragging past the list's edge also selects the items that scroll into sight, when the list's [on.Scroll] " +
+				"handler moves its offset. The text selected is that of every item covered, built or not.\n\n" +
+				"When the list's items change, the selection keeps to the same indexes. It ends when one of its indexes is " +
+				"past the count, or when the list leaves the frame.\n\n" +
+				"A rectangle selected with alt held covers only cells in sight. Nothing is selected while a corner of it is " +
+				"scrolled away.",
+			"ViewportNode": "Selectable lets the user select text in the viewport by dragging over it with the left button. It works as " +
+				"in a terminal, but the selection is kept inside the viewport. Holding alt as the drag starts selects a " +
+				"rectangle of cells instead. A triple click selects the whole line, on all the rows it wraps to.\n\n" +
+				"See [Root.Selection] for the text selected. It includes the lines scrolled out of sight, joins the rows of " +
+				"a wrapped line again, and leaves out the gutters.\n\n" +
+				"The selection is kept on the buffer's text, rather than on the rows drawn. It stays on the same text as " +
+				"the viewport scrolls or wraps its lines differently, as lines are appended, and as the buffer is edited, " +
+				"for example to remove the first lines of a capped log. Setting the buffer's content again, for example " +
+				"with [Buffer.SetContent], clears it.",
 		},
 	},
 	{
 		Name:   "Tooltip",
 		Params: "(text string, opts ...TipOption)",
 		Body:   "n.tip = newTooltip(text, opts)",
-		Doc: "Tooltip gives the {{.Noun}} a tooltip showing text, which a [Root] with tooltips on (see [WithTooltips]) " +
-			"draws beside it once the pointer has rested on it, or once a key press has moved the focus onto it. " +
-			"Without them it does nothing. A node without a tooltip of its own shows that of the nearest node it is inside that has one. " +
-			"On a [TextNode.Truncate] node, it shows in place of the full text the node was cut from. " +
-			"Empty text gives the {{.Noun}} no tooltip. The text is drawn without the escape sequences that [TextNode.Trusted] keeps.",
+		Doc: "Tooltip gives the {{.Noun}} a tooltip showing text. A [Root] with tooltips on (see [WithTooltips]) draws it " +
+			"beside the {{.Noun}} once the pointer has rested on the {{.Noun}}, or once a key press has moved the focus " +
+			"onto it. With tooltips off, it does nothing. Empty text gives the {{.Noun}} no tooltip.\n\n" +
+			"A node without a tooltip of its own shows that of the nearest node it is inside that has one. On a " +
+			"[TextNode.Truncate] node, the tooltip shows in place of the full text the node was cut from. The text is drawn " +
+			"without the escape sequences that [TextNode.Trusted] keeps.",
 	},
 	{
 		Name: "NoTooltip",
 		Body: "n.noTip = true",
-		Doc: "NoTooltip keeps the [TextNode.Truncate] nodes inside the {{.Noun}} that are cut to fit from showing their full text " +
-			"as a tooltip, such as where the app shows it some other way. A tooltip given with Tooltip, " +
-			"to the {{.Noun}} or to a node inside it, still shows, and so does the full text of a node pinned open with TooltipOpen.",
+		Doc: "NoTooltip stops the [TextNode.Truncate] nodes inside the {{.Noun}} from showing their full text as a tooltip " +
+			"when they are cut to fit. Use it, for example, where the app shows the full text some other way.\n\n" +
+			"A tooltip given with Tooltip still shows, on the {{.Noun}} or on a node inside it. So does the full text of a " +
+			"node pinned open with TooltipOpen.",
 		Docs: map[string]string{
-			"TextNode": "NoTooltip keeps the node's full text from showing as its tooltip when it is cut to fit with [TextNode.Truncate], " +
-				"such as where the app shows it some other way. A tooltip given with Tooltip still shows, " +
-				"and so does the full text while the node is pinned open with TooltipOpen.",
+			"TextNode": "NoTooltip stops the node from showing its full text as a tooltip when it is cut to fit with " +
+				"[TextNode.Truncate]. Use it, for example, where the app shows the full text some other way.\n\n" +
+				"A tooltip given with Tooltip still shows. So does the full text while the node is pinned open with " +
+				"TooltipOpen.",
 		},
 	},
 	{
 		Name:   "TooltipOpen",
 		Params: "(open bool)",
 		Body:   "n.tipOpen = open",
-		Doc: "TooltipOpen pins the {{.Noun}}'s tooltip open while open is true: a [Root] with tooltips on (see [WithTooltips]) " +
-			"shows it at once, without the pointer or the focus, and keys and the pointer do not close it. " +
-			"Several can be pinned at once, each placed where it covers none of the others or their nodes, " +
-			"and one that fits nowhere is left out of the frame. " +
-			"It shows the tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text, " +
-			"even inside a node with NoTooltip, as the app asked for it. Text that fits, and a {{.Noun}} without a tooltip, show nothing. " +
-			"Use it to show the full text of a row the app has selected, which bloom does not know of.",
+		Doc: "TooltipOpen pins the {{.Noun}}'s tooltip open while open is true. Use it, for example, to show the full text " +
+			"of a row the app has selected, which bloom does not know about.\n\n" +
+			"A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once, without the pointer or the focus. " +
+			"Keys and the pointer do not close it. It is the tooltip given with Tooltip, or without one, the full text of a " +
+			"[TextNode.Truncate] node that was cut to fit. The full text shows even inside a node with NoTooltip, because " +
+			"the app asked for it. Text that fits, and a {{.Noun}} without a tooltip, show nothing.\n\n" +
+			"Several tooltips can be pinned at once. Each is placed where it covers none of the others or their nodes, and " +
+			"one that fits nowhere is left out of the frame.",
 	},
 	{
 		Name:    "HoverStyle",
 		Params:  "(style lipgloss.Style)",
 		Body:    "n.hover = &style",
 		Imports: []string{"charm.land/lipgloss/v2"},
-		// The types that draw themselves with a style of their own.
+		// Only these types draw themselves with a style of their own.
 		Only: []string{"TextNode", "BoxNode"},
 		Docs: map[string]string{
-			"TextNode": "HoverStyle renders the text with style instead of its own while the pointer is over it, " +
-				"which needs no state in the model. It should take the same space as the node's style, " +
-				"changing only how it looks. See [on.Hover] for when the pointer is followed.",
-			"BoxNode": "HoverStyle draws the box's frame with style instead of its own while the pointer is over it. " +
-				"It should take the same space as the box's style, changing only how it looks. " +
+			"TextNode": "HoverStyle draws the text with style instead of its own while the pointer is over it. It needs no state in " +
+				"the model. style should take the same space as the node's own style, and change only how the text looks. " +
 				"See [on.Hover] for when the pointer is followed.",
+			"BoxNode": "HoverStyle draws the box's frame with style instead of its own while the pointer is over the box. style " +
+				"should take the same space as the box's own style, and change only how the frame looks. See [on.Hover] for " +
+				"when the pointer is followed.",
 		},
 	},
 	{
@@ -185,18 +206,18 @@ var builders = []builder{
 		Body:    "n.cursor = c",
 		Imports: []string{"charm.land/bubbletea/v2"},
 		Only:    []string{"TextNode"},
-		Doc: "Cursor shows the terminal cursor at c, relative to the {{.Noun}}'s top-left cell, " +
-			"while that cell is on screen and not covered by a later layer. A terminal has one cursor: " +
-			"with [WithFocus], a cursor inside a focusable node with an ID is shown " +
-			"only while the nearest such node, which may be the {{.Noun}} itself, is focused, and is shown " +
-			"over one in no such node. Otherwise the cursor drawn last is shown.",
+		Doc: "Cursor shows the terminal cursor at c, relative to the {{.Noun}}'s top-left cell, while that cell is on screen " +
+			"and not covered by a later layer.\n\n" +
+			"A terminal has one cursor. With [WithFocus], a cursor inside a focusable node with an ID is shown only while " +
+			"the nearest such node, which may be the {{.Noun}} itself, is focused. It is then shown over a cursor that is " +
+			"in no such node. Otherwise, the cursor drawn last is shown.",
 	},
 	{
 		Name: "Scope",
 		Body: "n.scope = true",
 		// A modal layer is a scope too; see LayerNode.Modal.
 		Only: []string{"SlotNode"},
-		Doc: "Scope makes the {{.Noun}} a focus scope: [Focus.Within] reports whether focus is inside it, " +
-			"and [Focus.Push] confines focus to it. A {{.Noun}} needs an ID to be a scope.",
+		Doc: "Scope makes the {{.Noun}} a focus scope. [Focus.Within] reports whether focus is inside it, and [Focus.Push] " +
+			"confines focus to it. A {{.Noun}} needs an ID to be a scope.",
 	},
 }

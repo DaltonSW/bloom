@@ -15,11 +15,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the styles the example draws with. newStyles makes them all
+// from one bloom/style theme, so that no style is a package global.
+//
+// The model keeps a styles value, and gives a copy to each component it
+// keeps. A component built anew each frame instead takes a pointer to the
+// styles of whatever builds it, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -30,18 +31,20 @@ type styles struct {
 	dim   lipgloss.Style // notes, and the keys' descriptions
 	plain lipgloss.Style // the header, when no font fits
 
-	// good, bad, and warn color what is up, down, or slow.
+	// good, bad, and warn color what is up, down, and slow.
 	good lipgloss.Style
 	bad  lipgloss.Style
 	warn lipgloss.Style
 
-	// meter is a service's latency bar: good, then warn once it's slow,
-	// past 200ms of 300.
+	// meter is the bar that shows a service's latency. It turns from the
+	// success tone to the warning tone past 200ms of 300, where a service
+	// counts as slow.
 	meter feedback.ProgressStyles
 
-	// The colors the figures and the chart are blended in, which take
-	// colors rather than styles: the body text, which the header's shine
-	// turns toward, and the tones the chart's rows go from and to.
+	// The colors that the figures and the chart blend, which must be colors
+	// rather than styles. shineTo is the body text's color, which the
+	// header's shine turns toward. calm and alarm are the ends of the
+	// chart's range, from the bottom row to the top.
 	shineTo, calm, alarm color.Color
 
 	headerPaint fig.Paint
@@ -49,19 +52,19 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light.
 func newStyles(t *style.Theme) styles {
-	// Everything is drawn on the background's fill, so the toast's backdrop
-	// has a color to dim.
+	// Everything is drawn on the background's fill, so that the toast's
+	// backdrop has a color to dim.
 	onBg := t.Fill()
-	// The figures are painted in the tones' colors, from the palette.
+	// The figures are painted in the tones' text colors, from the palette.
 	g := t.Palette().Background
 
 	title := t.Filled(t.ToneText(style.Primary).Bold(true))
 	meter := feedback.DefaultProgressStyles(t.Scope)
 	meter.Bar.Empty, meter.Track, meter.TrackFill = " ", onBg, false
-	meter.Color = feedback.Thresholds(t.Scope, 2.0/3, math.Inf(1)) // slow, but never down
+	meter.Color = feedback.Thresholds(t.Scope, 2.0/3, math.Inf(1)) // a slow service is never colored as down
 	return styles{
 		theme: t,
 		onBg:  onBg,
@@ -84,7 +87,8 @@ func newStyles(t *style.Theme) styles {
 	}
 }
 
-// card is a panel with a title, and a note on the right, on its border.
+// card returns a panel with a title at the left of its top border and a note
+// at the right.
 func (st *styles) card(title, note string, child bloom.Child) bloom.BoxNode {
 	return bloom.Box(st.panel, child).
 		Edge(bloom.Top, bloom.Start, bloom.Text(" "+title+" ").Style(st.title)).

@@ -2,8 +2,8 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package same tells whether the values a frame was drawn from are the same
-// as the last frame's, so that what was worked out from them can be kept.
+// Package same reports whether the values a frame is drawn from match those
+// of the last frame, so that results computed from them can be reused.
 package same
 
 import (
@@ -16,10 +16,12 @@ import (
 )
 
 // Style reports whether a and b render the same. Styles cannot be compared
-// with ==, so they are compared deeply, but first by their bytes, which is
-// far cheaper and matches the usual case of styles copied from the same one
-// each frame. A style with a transform function never matches, as the
-// function may give something else each time, and is rendered every time.
+// with ==, so they are compared deeply. Their bytes are compared first,
+// which is far cheaper and matches the usual case of styles copied from the
+// same one each frame.
+//
+// A style with a transform function never matches, because the function may
+// return something different each time. Such a style is rendered every time.
 func Style(a, b *lipgloss.Style) bool {
 	if a.GetTransform() != nil || b.GetTransform() != nil {
 		return false
@@ -41,11 +43,12 @@ func Effect(a, b fx.Effect) bool {
 	return va.Type() == vb.Type() && Fixed(va) && a == b
 }
 
-// Fixed reports whether v is comparable and cannot change without changing
-// v itself, so that it can be compared with == or be a map key. A value
-// behind a pointer can change without the pointer changing, including one
-// wrapped by another value, such as an effect wrapped by [fx.Delay]. The
-// zero Value, of a nil interface, is fixed.
+// Fixed reports whether v is comparable and cannot change without v itself
+// changing, so that it can be compared with == or used as a map key. A
+// pointer is not fixed, because the value behind it can change while the
+// pointer stays the same. Neither is a value that wraps one, such as an
+// effect wrapped by [fx.Delay]. The zero Value, which stands for a nil
+// interface, is fixed.
 func Fixed(v reflect.Value) bool {
 	if !v.IsValid() {
 		return true

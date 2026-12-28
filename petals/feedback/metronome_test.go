@@ -14,8 +14,9 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Spinners on a metronome share its beats: one is on its way at a time,
-// whichever of them asked for it, and it stops once none of them moves.
+// Spinners on a metronome share its beats. Only one beat is on its way at
+// a time, whichever spinner asked for it, and beats stop once no spinner
+// is spinning.
 func TestMetronome(t *testing.T) {
 	t.Parallel()
 
@@ -45,15 +46,16 @@ func TestMetronome(t *testing.T) {
 		t.Errorf("the second to see a beat: used %v, asked again %v", seen, again != nil)
 	}
 
-	// Another metronome's beats aren't theirs.
+	// The spinners don't use another metronome's beats.
 	other := NewMetronome()
 	if _, seen := a.Update(beatMsg{m: other, gen: 1}); seen {
 		t.Error("used another metronome's beat")
 	}
 
-	// Once one finishes, the other keeps it going; once both have, it
-	// stops. A finished spinner doesn't use a beat, so a parent that stops
-	// at the first to use a message still passes it on to the other.
+	// When one spinner finishes, the other keeps the metronome going. It
+	// stops once both have. A finished spinner reports a beat as not used,
+	// so a parent that stops at the first spinner to use a message still
+	// passes the beat to the other.
 	a.Finish(Succeeded)
 	beat = beatMsg{m: m, gen: m.gen}
 	if again, seen := a.Update(beat); seen || again != nil {
@@ -69,13 +71,15 @@ func TestMetronome(t *testing.T) {
 	if m.armed() {
 		t.Error("the metronome beats on with nothing spinning")
 	}
-	// It starts again with the next to start.
+	// The metronome starts again when a spinner does.
 	if a.Start() == nil {
 		t.Error("starting again asked for no beat")
 	}
 
-	// A beat that went to no spinner on it, such as one no longer passed
-	// messages, is given up on, in time, so starting again asks anew.
+	// A beat can be lost if it goes to no spinner on the metronome, for
+	// example because its spinner is no longer passed messages. After a
+	// while the metronome gives up on it, so starting a spinner asks for a
+	// new one.
 	a.Finish(Succeeded)
 	m.armedAt = time.Now().Add(-parkFor - 2*time.Second)
 	if a.Start() == nil {
@@ -83,9 +87,10 @@ func TestMetronome(t *testing.T) {
 	}
 }
 
-// Spinners given no metronome share one, as they're passed each other's
-// beats: that of the first beat passed. The one left behind is quit, so its
-// beat on its way brings nothing.
+// Spinners that weren't given a metronome come to share one once they're
+// passed each other's beats. They use the metronome of the first beat
+// passed. The metronome left behind is quit, so the beat it had on its way
+// brings no message.
 func TestMetronomeJoin(t *testing.T) {
 	t.Parallel()
 
@@ -99,7 +104,7 @@ func TestMetronomeJoin(t *testing.T) {
 		t.Fatal("two spinners share a metronome before either's beat")
 	}
 
-	// a's beat, as the program passes it to each.
+	// Pass a's beat to both spinners, as a program does.
 	beat := beatMsg{m: ma, gen: ma.gen}
 	if _, used := a.Update(beat); !used {
 		t.Error("a didn't use its own beat")
@@ -121,8 +126,8 @@ func TestMetronomeJoin(t *testing.T) {
 		t.Error("the beat of the metronome left behind is still on its way")
 	}
 
-	// A later beat of the one left behind moves no one, nor does one of a
-	// metronome given.
+	// A spinner doesn't move for a later beat of the metronome left behind,
+	// or for a beat of a metronome that was given to others.
 	if _, used := a.Update(beatMsg{m: mb, gen: mb.gen}); used || a.metronome() != ma {
 		t.Error("a moved to the metronome left behind")
 	}
@@ -132,8 +137,7 @@ func TestMetronomeJoin(t *testing.T) {
 		t.Error("a joined a metronome given to others")
 	}
 
-	// A spinner made later, whose beat comes first, gathers them all the
-	// same.
+	// The same happens for a spinner made later whose beat comes first.
 	c, _ := clocked("c", st)
 	c.Start()
 	mc := c.metronome()
@@ -143,8 +147,8 @@ func TestMetronomeJoin(t *testing.T) {
 	}
 }
 
-// With motion off, a spinner is drawn again only as its time counts, and
-// not at all where nothing changes.
+// With motion off, a spinner is drawn again only when its time changes. If
+// it shows no time, it's never drawn again.
 func TestMetronomeStill(t *testing.T) {
 	t.Parallel()
 
@@ -165,9 +169,9 @@ func TestMetronomeStill(t *testing.T) {
 	}
 }
 
-// A spinner is drawn again as its frame turns, not before, and as drawn,
-// it's at the start of its frame. Spinners of the same pace turn together,
-// however far apart they started.
+// The next beat comes when a spinner's frame changes, and not before. In
+// between, the spinner is drawn as at the start of its frame. Spinners of
+// the same pace change together, however far apart they started.
 func TestMetronomePace(t *testing.T) {
 	t.Parallel()
 
@@ -195,7 +199,7 @@ func TestMetronomePace(t *testing.T) {
 	}
 }
 
-// Unfocused, the metronome beats less often.
+// The metronome beats less often while the terminal isn't focused.
 func TestMetronomeFocus(t *testing.T) {
 	t.Parallel()
 
@@ -211,9 +215,9 @@ func TestMetronomeFocus(t *testing.T) {
 	}
 }
 
-// A spinner that isn't drawn holds its beat back, costing nothing, until
-// it's laid out, when the beat comes as its frame turns; and once it's no
-// longer drawn, it holds the next one back again.
+// A spinner that isn't laid out holds its beat back, so it costs nothing.
+// Once it's laid out, the beat comes when its frame changes. When it's no
+// longer laid out, the next beat is held back again.
 func TestMetronomeHidden(t *testing.T) {
 	t.Parallel()
 
@@ -230,7 +234,7 @@ func TestMetronomeHidden(t *testing.T) {
 	case <-time.After(50 * time.Millisecond):
 	}
 
-	bloom.Render(4, 1, s) // it shows
+	bloom.Render(4, 1, s) // lay it out
 	var beat tea.Msg
 	select {
 	case beat = <-got:
@@ -241,13 +245,14 @@ func TestMetronomeHidden(t *testing.T) {
 		t.Fatalf("drawn: used %v, asked for the next %v", used, next != nil)
 	}
 
-	// No longer laid out: the next is held back.
+	// It isn't laid out again, so the next beat is held back.
 	if d := s.metronome().dueIn(); d < parkFor-time.Second {
 		t.Errorf("hidden, its next beat comes in %s", d)
 	}
 }
 
-// dueIn returns how long until the beat on its way comes, as asked so far.
+// dueIn returns how long until the beat on its way comes, or 0 if there's
+// none. It can still be moved earlier.
 func (c *Metronome) dueIn() time.Duration {
 	if !c.armed() {
 		return 0

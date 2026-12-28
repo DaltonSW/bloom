@@ -24,27 +24,28 @@ func TestPalette(t *testing.T) {
 	h.Wait("Notes").Wait("# Notes")
 	beat(700)
 
-	// : lists every action, with its key, beside the app's own commands.
+	// : lists every action with its key, beside the app's own commands.
 	// README.md can't be deleted, and the palette says why.
 	h.Key(":").Wait("Search commands").Wait("README.md is protected")
 	beat(1400)
 	h.AssertSnapshot(snapshot.WithSuffix("open"))
 
-	// Typing narrows them, best first, and enter runs one.
+	// Typing narrows the list, best match first, and enter runs a command.
 	typing("sidebar")
 	h.Wait("Toggle sidebar")
 	beat(800)
 	h.Key("enter").WaitNot("Search commands").WaitNot(" Notes ")
 	beat(900)
 
-	// Run lately, it comes first next time.
+	// A command that was run recently comes first the next time.
 	h.Key(":").Wait("Recent")
 	beat(1000)
 	h.Key("enter").Wait(" Notes ")
 	beat(700)
 
-	// Theme is a page of tints, each tried on as the cursor rests on it.
-	// Tab completes the name of one, and pressed again, opens its page.
+	// Theme is a page of tints, each previewed as the cursor rests on
+	// it. Tab completes the command's name, and pressing it again opens
+	// the page.
 	h.Key(":")
 	typing("the")
 	h.Key("tab")
@@ -57,8 +58,8 @@ func TestPalette(t *testing.T) {
 	}
 	h.Wait("›   Kanagawa Wave")
 	h.AssertSnapshot(snapshot.WithSuffix("theme"))
-	// Esc goes back, to what was typed, putting the tint back, and a click
-	// on one picks it.
+	// Esc goes back to what was typed and puts the old tint back. A click on
+	// a tint picks it.
 	h.Key("esc").WaitNot("Pick a theme").Wait("change the colors")
 	beat(600)
 	h.Key("enter").Wait("Pick a theme")
@@ -67,8 +68,8 @@ func TestPalette(t *testing.T) {
 	h.WaitNot("Pick a theme").Wait("ran Dracula")
 	beat(1000)
 
-	// @ goes to a heading of the note open, scrolled to as the cursor
-	// moves.
+	// @ goes to a heading of the open note. The note scrolls as the
+	// cursor moves.
 	h.Key(":")
 	typing("@")
 	h.Wait("Go to a heading")
@@ -79,7 +80,7 @@ func TestPalette(t *testing.T) {
 	h.Key("enter").WaitNot("Go to a heading")
 	beat(900)
 
-	// / searches every note, streaming in what it finds, a note at a time.
+	// / searches every note, and streams in what it finds, a note at a time.
 	h.Key(":")
 	typing("/the")
 	h.Wait("Searching").Wait("line 2")
@@ -91,7 +92,8 @@ func TestPalette(t *testing.T) {
 	beat(400)
 	h.Key("esc").WaitNot("Search commands")
 
-	// The palette can go across the top, or the bottom, as vim's ":".
+	// The palette can also go across the top, or on a line at the bottom,
+	// like vim's ":".
 	h.Key("s").Wait("palette sheet")
 	h.Key(":").Wait("Search commands")
 	beat(1200)

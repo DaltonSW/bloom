@@ -16,68 +16,76 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Binding is an action's keys.
+// Binding is an action and the keys that run it.
 type Binding struct {
-	// ID names the action for rebinding, as "<widget>.<action>", such as
-	// "listbox.up". Bindings that mean the same thing share one, so one
-	// rebinding reaches all of them.
+	// ID names the action for rebinding. It has the form
+	// "<widget>.<action>", such as "listbox.up". Bindings that mean the same
+	// thing share an ID, so rebinding it once changes all of them.
 	ID string
 	// Label says what the action does, such as "page up".
 	Label string
-	// Keys are the keys or sequences that press it, such as "ctrl+r", "G"
-	// or "g g" (see [Valid]). With none, it is turned off.
+	// Keys are the keys or sequences that press the binding, such as
+	// "ctrl+r", "G" or "g g" (see [Valid]). With no keys, the binding is
+	// turned off.
 	Keys []string
-	// Help is the key as help shows it, such as "↑/k", in place of the
-	// first of Keys. It is shown as it is, whatever [Glyphs] the program
-	// writes keys in.
+	// Help is the text that help shows for the binding's keys, such as
+	// "↑/k". It replaces the first of Keys, which is shown by default. It is
+	// shown exactly as written, whatever [Glyphs] the program uses.
 	Help string
-	// Disabled turns the binding off, keeping its keys: it takes no keys,
-	// and bloom's Root.Bindings leaves it out, so help, which-key and the
-	// palette don't list it. For a binding that works only some of the
-	// time, listed as inactive meanwhile, use [Handler.When].
+	// Disabled turns the binding off but keeps its keys. A disabled binding
+	// takes no keys, and bloom's Root.Bindings leaves it out, so help,
+	// which-key and the palette don't list it. For a binding that only works
+	// some of the time, and is listed as inactive otherwise,
+	// use [Handler.When].
 	Disabled bool
-	// Hidden leaves the binding out of help, while it still works, as for a
-	// second way to press something already shown.
+	// Hidden leaves the binding out of help, although it still works. Use
+	// it, for example, for a second way to press something already shown.
 	Hidden bool
-	// Secondary leaves the binding out of short help, such as a footer, which
-	// has room for the keys that matter most, while full help, such as a
-	// list of every key, still lists it, as for undo in a text input.
+	// Secondary leaves the binding out of short help, such as a footer,
+	// which only has room for the keys that matter most. Full help, such as
+	// a list of every key, still lists it. Undo in a text input is
+	// an example.
 	Secondary bool
-	// Group names the bindings that short help shows as one hint, of each
-	// one's key, labeled Group, such as "move" for up and down: "↑↓ move".
-	// Full help lists each on its own.
+	// Group names a set of bindings that short help shows as one hint. The
+	// hint shows the key of each binding, labeled with Group. For example,
+	// up and down in the group "move" are shown as "↑↓ move". Full help
+	// lists each binding on its own.
 	Group string
-	// Order is where help lists the binding among those it lists with it,
-	// lowest first, and those of the same Order in the order keys reach
-	// them, as all are by default, at zero: such as -1 for the keys that
-	// move, to lead a footer, or 1 for quit, to end it.
+	// Order sets the binding's position in help, lowest first. Bindings with
+	// the same Order are listed in the order that keys reach them. The
+	// default is zero. For example, use -1 for the keys that move, to put
+	// them first in a footer, or 1 for quit, to put it last.
 	Order int
-	// Weight is how much the binding matters to short help, such as a
-	// footer, too narrow for all of them: those of the lowest Weight are
-	// left out first. It's zero by default; quit, kept the longest, might
-	// be 1.
+	// Weight is how important the binding is to short help. When a footer or
+	// other short help is too narrow for all bindings, those with the lowest
+	// Weight are left out first. The default is zero. Quit might have 1, so
+	// that it is kept the longest.
 	Weight int
-	// Priority lets the binding take its keys before the focused node does,
-	// such as ctrl+s to save from inside a text input. A text input still
-	// takes plain text first (see [CaptureText]), and an open popup takes
-	// every key first (see [CaptureAll]). A priority binding also reaches
-	// past a modal layer, as ctrl+c to quit should.
+	// Priority lets the binding take its keys before the focused node does.
+	// Use it, for example, for ctrl+s to save from inside a text input. A
+	// priority binding also works past a modal layer, as ctrl+c to
+	// quit should.
+	//
+	// Two kinds of node still take keys before it. A text input takes plain
+	// text first (see [CaptureText]), and an open popup takes every key
+	// first (see [CaptureAll]).
 	Priority bool
 }
 
-// New returns a binding of id, which does what label says, on keys.
+// New returns a binding with the given ID, label and keys. label says what
+// the binding does.
 func New(id, label string, keys ...string) Binding {
 	return Binding{ID: id, Label: label, Keys: keys}
 }
 
-// WithHelp returns b, shown in help as k.
+// WithHelp returns b with k as its [Binding.Help].
 func (b Binding) WithHelp(k string) Binding {
 	b.Help = k
 	return b
 }
 
-// WithKeys returns b on keys instead, such as for a site that wants other
-// defaults than the widget's.
+// WithKeys returns b with keys in place of its own. Use it where you want
+// defaults other than the widget's.
 func (b Binding) WithKeys(keys ...string) Binding {
 	b.Keys = keys
 	return b
@@ -89,50 +97,51 @@ func (b Binding) WithPriority() Binding {
 	return b
 }
 
-// WithHidden returns b left out of help.
+// WithHidden returns b as a [Binding.Hidden] binding, left out of help.
 func (b Binding) WithHidden() Binding {
 	b.Hidden = true
 	return b
 }
 
-// WithSecondary returns b as a [Binding.Secondary] binding, listed in full
-// help only.
+// WithSecondary returns b as a [Binding.Secondary] binding, which only full
+// help lists.
 func (b Binding) WithSecondary() Binding {
 	b.Secondary = true
 	return b
 }
 
-// WithGroup returns b in the [Binding.Group] named group, which short help
-// shows as one hint, labeled group.
+// WithGroup returns b in the [Binding.Group] named group. Short help shows
+// the group as one hint, labeled with that name.
 func (b Binding) WithGroup(group string) Binding {
 	b.Group = group
 	return b
 }
 
-// WithOrder returns b listed in help at [Binding.Order] n, lowest first.
+// WithOrder returns b with [Binding.Order] n. Help lists the lowest first.
 func (b Binding) WithOrder(n int) Binding {
 	b.Order = n
 	return b
 }
 
-// WithWeight returns b of [Binding.Weight] n, kept in short help over
-// those of lower weight.
+// WithWeight returns b with [Binding.Weight] n. Short help keeps it over
+// bindings of lower weight.
 func (b Binding) WithWeight(n int) Binding {
 	b.Weight = n
 	return b
 }
 
-// WithDisabled returns b turned off while disabled is true.
+// WithDisabled returns b with [Binding.Disabled] set to disabled.
 func (b Binding) WithDisabled(disabled bool) Binding {
 	b.Disabled = disabled
 	return b
 }
 
-// Enabled reports whether b has keys and isn't turned off.
+// Enabled reports whether b has keys and isn't disabled.
 func (b Binding) Enabled() bool { return !b.Disabled && len(b.Keys) > 0 }
 
-// HelpKey is how help shows b's key, as written, or "" when it has none.
-// See [Binding.Glyph] to write it in the program's glyphs.
+// HelpKey returns the text that help shows for b's key. It is
+// [Binding.Help], or else the first of b's keys as written, or "" if b has
+// neither. Use [Binding.Glyph] to get the key in the program's glyphs.
 func (b Binding) HelpKey() string {
 	if b.Help != "" || len(b.Keys) == 0 {
 		return b.Help
@@ -140,9 +149,10 @@ func (b Binding) HelpKey() string {
 	return b.Keys[0]
 }
 
-// Glyph is how help shows b's key, in the glyphs the program writes keys
-// in (see [SetGlyphs]), or "" when it has none. Draw it as a keycap or in
-// brackets with [Kbd.Binding].
+// Glyph returns the text that help shows for b's key, in the program's
+// glyphs (see [SetGlyphs]). It is [Binding.Help] as written, or else the
+// first of b's keys, or "" if b has neither. To draw the key as a keycap or
+// in brackets, use [Kbd.Binding].
 func (b Binding) Glyph() string {
 	if b.Help != "" || len(b.Keys) == 0 {
 		return b.Help
@@ -150,9 +160,9 @@ func (b Binding) Glyph() string {
 	return Format(b.Keys[0])
 }
 
-// Matches reports whether msg presses b: b is enabled, and one of its keys,
-// not a sequence, is msg. It is for matching keys in an Update; a sequence
-// needs [Binding.Match].
+// Matches reports whether msg presses b. It does if b is enabled and msg is
+// one of its keys. Use it to match keys in an Update. It never matches a
+// sequence, which needs [Binding.Match].
 func (b Binding) Matches(msg tea.KeyPressMsg) bool {
 	if !b.Enabled() {
 		return false
@@ -175,16 +185,16 @@ func Matches(msg tea.KeyPressMsg, bs ...Binding) bool {
 	return false
 }
 
-// Match is how far a run of key presses goes toward a binding.
+// Match is how far a series of key presses goes toward pressing a binding.
 type Match uint8
 
 const (
-	// NoMatch is a run of keys that presses none of a binding's keys.
+	// NoMatch means that the keys press none of the binding's keys.
 	NoMatch Match = iota
-	// Partial is a run of keys that starts one of a binding's sequences,
+	// Partial means that the keys start one of the binding's sequences,
 	// which more keys may finish.
 	Partial
-	// Full is a run of keys that is one of a binding's keys or sequences.
+	// Full means that the keys are one of the binding's keys or sequences.
 	Full
 )
 
@@ -198,10 +208,10 @@ func (m Match) String() string {
 	return "match(" + strconv.Itoa(int(m)) + ")"
 }
 
-// Match reports how far the key presses, in the order they came, go toward
-// b: [Full] when they are one of its keys, [Partial] when they start one of
-// its sequences, and [NoMatch] otherwise, or when b is not enabled. A full
-// match wins over a partial one.
+// Match reports how far pressed, the key presses in the order they came,
+// goes toward b. It returns [Full] if they are one of b's keys or sequences,
+// and [Partial] if they start one of its sequences. A full match wins over a
+// partial one. Otherwise, or if b isn't enabled, it returns [NoMatch].
 func (b Binding) Match(pressed ...tea.KeyPressMsg) Match {
 	if !b.Enabled() || len(pressed) == 0 {
 		return NoMatch
@@ -238,8 +248,8 @@ func matchSeq(k string, pressed []tea.KeyPressMsg) Match {
 }
 
 // HasPrefix reports whether the key or sequence k starts with the keys of
-// prefix, a key or a sequence written as [Valid] takes them, such as to list
-// the sequences that go on from the keys pressed so far.
+// prefix. Use it, for example, to list the sequences that continue the keys
+// pressed so far. Both are written in the form that [Valid] accepts.
 func HasPrefix(k, prefix string) bool {
 	ks, ps := strings.Fields(k), strings.Fields(prefix)
 	if len(ps) > len(ks) {
@@ -253,12 +263,13 @@ func HasPrefix(k, prefix string) bool {
 	return true
 }
 
-// Valid reports whether k is a key or sequence that a binding can be on: one
-// or more keys split by spaces, each a single character or a key's name,
-// such as "enter" or "f5", after modifiers in the order ctrl, alt, shift,
-// meta, hyper, super, as [tea.KeyPressMsg.String] writes them. Space is
-// "space", and an uppercase letter is written as itself, "G", not
-// "shift+g".
+// Valid returns an error unless k is a key or sequence that a binding can
+// use. A sequence is several keys separated by spaces.
+//
+// Each key is a single character or a key's name, such as "enter" or "f5".
+// It may follow modifiers in the order ctrl, alt, shift, meta, hyper, super,
+// as [tea.KeyPressMsg.String] writes them. Space is written "space". An
+// uppercase letter is written as itself: "G", not "shift+g".
 func Valid(k string) error {
 	strokes := strings.Fields(k)
 	if len(strokes) == 0 {
@@ -294,7 +305,8 @@ func validStroke(s string) error {
 		case !unicode.IsPrint(r):
 			return fmt.Errorf("%q: unknown key %q", s, rest)
 		case shiftOnly && last == modifierIndex(tea.ModShift) && unicode.IsLower(r):
-			// Shift with a character types another, which is what's pressed.
+			// Shift with a lowercase letter types an uppercase one, and that
+			// is the character the terminal reports.
 			return fmt.Errorf("%q: write the character shift types, such as \"G\" for shift+g", s)
 		}
 		return nil
@@ -308,17 +320,18 @@ func validStroke(s string) error {
 	return fmt.Errorf("%q: unknown key %q", s, rest)
 }
 
-// isGrapheme reports whether s could be the text of one key press of more
-// than one rune, such as an emoji with a skin tone, rather than a key's
-// name: none of its runes are ASCII, spaces or controls.
+// isGrapheme reports whether s could be the text of a single key press that
+// has several runes, such as an emoji with a skin tone. That is the case if
+// none of its runes are ASCII, spaces or controls, which rules out names
+// of keys.
 func isGrapheme(s string) bool {
 	return !strings.ContainsFunc(s, func(r rune) bool {
 		return r <= unicode.MaxASCII || unicode.IsSpace(r) || unicode.IsControl(r)
 	})
 }
 
-// modifierOf returns the index in modifiers of the modifier s starts with,
-// before a key, or -1.
+// modifierOf returns the index in modifiers of the modifier that s starts
+// with, or -1. A modifier only counts if a key follows it.
 func modifierOf(s string) int {
 	for i, m := range modifiers {
 		if len(s) > len(m.prefix) && strings.HasPrefix(s, m.prefix) {
@@ -338,12 +351,13 @@ func modifierIndex(mod tea.KeyMod) int {
 	return -1
 }
 
-// spaceKey is how the space bar is written, as [tea.Key.Keystroke] writes
-// it.
+// spaceKey is how the space bar is written. It is the same as
+// in [tea.Key.Keystroke].
 const spaceKey = "space"
 
-// modifiers are the modifiers in the order [tea.Key.Keystroke] writes them,
-// with the keys that are that modifier, which don't name it twice.
+// modifiers lists the modifiers in the order that [tea.Key.Keystroke] writes
+// them. left and right are the keys for the modifier itself. When one of
+// them is pressed, the modifier isn't written as a prefix too.
 var modifiers = [...]struct {
 	mod         tea.KeyMod
 	prefix      string
@@ -357,8 +371,8 @@ var modifiers = [...]struct {
 	{tea.ModSuper, "super+", tea.KeyLeftSuper, tea.KeyRightSuper},
 }
 
-// names are the keys [tea.Key.Keystroke] writes by name, such as "enter",
-// taken from it once so they can't drift.
+// names maps key codes to the names that [tea.Key.Keystroke] writes, such as
+// "enter". It is built from Keystroke once, so the two can't differ.
 var names = sync.OnceValue(func() map[rune]string {
 	out := map[rune]string{}
 	add := func(c rune) {
@@ -375,7 +389,8 @@ var names = sync.OnceValue(func() map[rune]string {
 	return out
 })
 
-// knownNames are the names of [names], to check keys written by name.
+// knownNames is the set of names in [names]. It is used to check keys that
+// are written by name.
 var knownNames = sync.OnceValue(func() map[string]bool {
 	out := map[string]bool{}
 	for _, n := range names() {
@@ -384,8 +399,9 @@ var knownNames = sync.OnceValue(func() map[string]bool {
 	return out
 })
 
-// is reports whether msg.String() == s, without building the string, as
-// matching runs for every binding a key press reaches.
+// is reports whether msg.String() == s without building the string. It
+// avoids the allocation because it runs for every binding that a key
+// press reaches.
 func is(msg tea.KeyPressMsg, s string) bool {
 	if msg.Text != "" && msg.Text != " " {
 		return s == msg.Text
@@ -418,18 +434,20 @@ func is(msg tea.KeyPressMsg, s string) bool {
 	return n == len(s) && r == code && (r != utf8.RuneError || n == 3)
 }
 
-// IsText reports whether msg types text, such as "a", "G" or a space,
-// rather than a chord such as ctrl+a or a key such as enter. A node that
-// captures text (see [CaptureText]) takes these before priority bindings.
+// IsText reports whether msg types text, such as "a", "G" or a space. A
+// chord such as ctrl+a and a key such as enter don't. A node that captures
+// text (see [CaptureText]) takes text before priority bindings.
 func IsText(msg tea.KeyPressMsg) bool {
 	return msg.Text != "" && msg.Mod&^(tea.ModShift|tea.ModCapsLock|tea.ModNumLock) == 0
 }
 
-// TypesText reports whether key k, as a binding has it, starts with a key
-// that types text, such as "q", "G", "space" or "space f", which a node that
-// captures text takes, so a sequence it starts never runs there. A widget
-// that types, such as a filter, can leave such keys out of the bindings it
-// shares the keys with.
+// TypesText reports whether k, a key or sequence of a binding, starts with a
+// key that types text. Examples are "q", "G", "space" and "space f".
+//
+// A node that captures text takes such a key, so a sequence that starts with
+// it never runs there. Use TypesText in a widget that text is typed into,
+// such as a filter, to drop those keys from the bindings that work alongside
+// the typing.
 func TypesText(k string) bool {
 	strokes, err := Parse(k)
 	if err != nil || len(strokes) == 0 {

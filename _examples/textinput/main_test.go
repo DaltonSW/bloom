@@ -24,9 +24,8 @@ func TestTextInput(t *testing.T) {
 	h.Wait("a kubectl command").Wait("enter a service name")
 	beat(700)
 
-	// Ghost text completes the command, and tab takes it.
-	// The line at the bottom changes once the input's message comes back,
-	// after the frame that shows what was typed.
+	// Ghost text completes the command, and tab accepts it. The line at the
+	// bottom shows each change to the input.
 	h.Type("kubectl ro", typed).Wait("kubectl rollout status deploy/api").Wait("[tab]").
 		Wait(`command changed to "kubectl ro"`)
 	beat(600)
@@ -36,19 +35,19 @@ func TestTextInput(t *testing.T) {
 	h.Key("enter").Wait(`command submitted "kubectl rollout status deploy/api"`)
 	beat(600)
 
-	// The port takes only digits, five at most, and checks its range once
-	// the focus leaves it.
+	// The port takes at most five characters, all digits. It checks its
+	// range once the focus leaves it.
 	h.Key("tab").Type("8o08o00", typed).Wait("80800").Wait("5/5")
 	beat(400)
 	h.Key("tab").Wait("must be between 1 and 65535")
 	beat(800)
 	h.AssertSnapshot(snapshot.WithSuffix("invalid"))
 
-	// Back, and the error goes as it's fixed.
+	// Go back to the port. The error goes away once the value is fixed.
 	h.Key("shift+tab").Key("backspace").Key("backspace").WaitNot("must be between").Wait("3/5")
 	beat(600)
 
-	// The branch clears with a click on ×, and undo brings it back.
+	// A click on × clears the branch, and undo brings it back.
 	h.Locate(reel.Contains("×")).LeftClick().WaitNot("feat/petals").Wait("0/40")
 	beat(500)
 	h.Key("ctrl+z").Wait("feat/petals").Wait("11/40")
@@ -58,7 +57,7 @@ func TestTextInput(t *testing.T) {
 	h.Type("fix/caret", typed).Wait("fix/caret")
 	beat(400)
 
-	// The name lets in only what its pattern matches.
+	// The name accepts only text that matches its pattern.
 	h.Locate(reel.Contains("enter a service name")).LeftClick()
 	h.Type("Api Gateway", typed).Wait("piateway").WaitNot("Api")
 	beat(400)

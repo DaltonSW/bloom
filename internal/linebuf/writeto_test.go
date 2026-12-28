@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-// limitWriter takes left bytes, and then fails with err, or without one when
-// it is nil.
+// limitWriter accepts left bytes in total. After that its writes are short,
+// and return err, which may be nil.
 type limitWriter struct {
 	strings.Builder
 

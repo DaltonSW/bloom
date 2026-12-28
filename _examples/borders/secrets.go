@@ -17,12 +17,12 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// filterNames are the tabs over the list, each a prefix of the paths it
-// shows.
+// filterNames are the names of the tabs over the list. Apart from "all",
+// each is the first part of the paths it shows.
 var filterNames = []string{"all", "kv", "pki", "db"}
 
-// statusMsg is what the status line says, sent by a click on one of the
-// list's icons.
+// statusMsg is new text for the status line. A click on one of the list's
+// icons sends it.
 type statusMsg string
 
 // secretsKeys are the list's bindings. Its filter tabs have their own.
@@ -39,22 +39,23 @@ func defaultSecretsKeys() secretsKeys {
 
 var _ = key.Register(defaultSecretsKeys())
 
-// secrets is the scrolled list of paths, with its title, filter tabs, and
-// position on its border, icons down its left side, and a scrollbar on its
-// right side that can be dragged.
+// secrets is the scrolling list of paths. Its border has its title, filter
+// tabs, and position, icons down its left side, and a scrollbar on its right
+// side that can be dragged.
 type secrets struct {
 	st      styles
 	keys    secretsKeys
-	phase   *anim.Sequence // the loop its border effect runs on, which the model keeps
+	phase   *anim.Sequence // the loop that drives the border effect, kept by the model
 	filters *nav.Tabs[string]
 	paths   []string
-	listed  *bloom.Buffer // the paths the filter shows
+	listed  *bloom.Buffer // the paths that match the filter
 	at      bloom.ViewportPos
 }
 
-// handlers scroll the list with up and down, from where it was in the
-// frame on screen. They go on the list's node, which takes keys wherever
-// the focus is, as nothing can take it.
+// handlers returns handlers that scroll the list with up and down. They
+// scroll from the list's position in the frame on screen, which frame
+// returns. They go on the list's node. Nothing in the list can take the
+// focus, so they work wherever the focus is.
 func (s *secrets) handlers(frame func() *bloom.Frame) []key.Handler {
 	scroll := func(to func(bloom.ViewportView) bloom.ViewportPos) func() tea.Cmd {
 		return func() tea.Cmd {
@@ -69,8 +70,9 @@ func (s *secrets) handlers(frame func() *bloom.Frame) []key.Handler {
 	}
 }
 
-// newFilters returns the filter tabs, on the list's border, which tab
-// goes round, as well as a click, showing the paths each filter does.
+// newFilters returns the filter tabs for the list's border. Tab goes round
+// them, and a click picks one. Changing the filter shows the paths that
+// match it.
 func (s *secrets) newFilters() *nav.Tabs[string] {
 	km := nav.DefaultTabsKeyMap().FocusedOnly()
 	km.Next = km.Next.WithKeys("tab").WithDisabled(false)
@@ -87,7 +89,7 @@ func (s *secrets) newFilters() *nav.Tabs[string] {
 		})
 }
 
-// shown returns the paths the filter shows.
+// shown returns the paths that match the filter.
 func (s *secrets) shown() []string {
 	f, _ := s.filters.Value()
 	if f == filterNames[0] {
@@ -102,20 +104,21 @@ func (s *secrets) shown() []string {
 	return out
 }
 
-// showFilter lists the paths the filter shows, from the top.
+// showFilter lists the paths that match the filter, scrolled to the top.
 func (s *secrets) showFilter() {
 	s.at = bloom.ViewportPos{}
 	s.listed.SetLines(s.shown()...)
 }
 
 func (s *secrets) Layout(ctx bloom.Context) bloom.Child {
-	// The position is where the list is now, a page as tall as it was in
-	// the last frame, which the frame itself is a step behind while nothing
-	// else draws a new one.
+	// The position shown is computed from s.at, which is where the list is
+	// now. Only the number of rows comes from the last frame. The last
+	// frame's own position would be a step behind until something else drew
+	// a new frame.
 	v, _ := ctx.Frame().Viewport(paneList)
 	n, rows := s.listed.Len(), max(v.Rows, 1)
 	first := min(max(s.at.Line, 0), max(n-rows, 0))
-	// The scrollbar drags the list with the list's OnScroll.
+	// Dragging the scrollbar moves the list through the viewport's OnScroll.
 	box := bloom.Box(s.st.pane, bloom.Viewport(s.listed).ID(paneList).At(s.at).Style(s.st.text).
 		OnScroll(func(p bloom.ViewportPos) tea.Cmd { s.at = p; return nil })).
 		Edge(bloom.Top, bloom.Start, bloom.Text("◆ secrets").Style(s.st.title)).

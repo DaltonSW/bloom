@@ -21,8 +21,8 @@ func TestTour(t *testing.T) {
 	h.Key("down").Sleep(demo.Hold(150 * time.Millisecond)).Key("down").Sleep(demo.Hold(150 * time.Millisecond)).Key("down")
 	h.Wait("cache").Sleep(400 * time.Millisecond)
 
-	// A click selects a service: the header is row 0 and the sidebar's border
-	// row 1, so the sixth service, ingest, is on row 7.
+	// A click selects a service. The header is on row 0 and the sidebar's
+	// border on row 1, so the sixth service, ingest, is on row 7.
 	h.LeftClick(4, 7).Wait("◆ fleet  ·  10 services  ·  ingest").Sleep(demo.Hold(400 * time.Millisecond))
 
 	// The dialog slides up over a dimmed, desaturated backdrop.
@@ -30,7 +30,7 @@ func TestTour(t *testing.T) {
 	h.Key("right").Sleep(demo.Hold(400 * time.Millisecond)).Key("left").Sleep(demo.Hold(400 * time.Millisecond))
 	h.Key("enter").WaitNot("Restart ingest?").Wait("restarting ingest").Sleep(demo.Hold(500 * time.Millisecond))
 
-	// Every effect, on a toast.
+	// Show a toast with each effect.
 	for i, name := range []string{"fade", "slide", "wipe", "dissolve", "typewriter", "scramble"} {
 		h.Key(strconv.Itoa(i + 1)).Wait("✓ " + name).Sleep(demo.Hold(900 * time.Millisecond))
 	}
@@ -39,8 +39,9 @@ func TestTour(t *testing.T) {
 	h.Key("ctrl+b").WaitNot("● api").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Key("ctrl+b").Wait("● api").Sleep(demo.Hold(700 * time.Millisecond))
 
-	// Narrow terminals collapse the log panel first, then the sidebar. The
-	// status bar stays one row, its key hints giving way before the timing.
+	// A narrower terminal collapses the log panel first, and then the
+	// sidebar. The status bar stays one row, and drops key hints before the
+	// timing.
 	h.Resize(84, 30).Wait("of 120fps").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Resize(60, 30).WaitNot("● api").Wait("of 120fps").Sleep(demo.Hold(700 * time.Millisecond))
 	h.Resize(120, 30).Wait("● api").Sleep(demo.Hold(900 * time.Millisecond))

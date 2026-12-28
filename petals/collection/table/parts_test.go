@@ -21,9 +21,9 @@ import (
 
 var plain = lipgloss.NewStyle()
 
-// cards is a view of a table made only of what the package exports, as a
-// program would write one: a line of titles, and each row a card of two
-// lines, its first cell over the rest.
+// cards draws a table its own way, using only what the package exports, as a
+// program would. It has a line of titles and draws each row as a card of two
+// lines, with the first cell above the others.
 type cards struct{ *table.Model[*fruit] }
 
 func (v cards) Layout(ctx bloom.Context) bloom.Child {
@@ -98,7 +98,8 @@ func newCards() cards {
 	).Key(func(f *fruit) string { return f.Name }).SetRows(rows)}
 }
 
-// The view draws all there is: nothing of the table's own look is in it.
+// TestPartsDrawsOnlyTheView checks that everything drawn comes from the
+// program's layout, and nothing from the table's own look.
 func TestPartsDrawsOnlyTheView(t *testing.T) {
 	t.Parallel()
 
@@ -127,13 +128,13 @@ func TestPartsDrawsOnlyTheView(t *testing.T) {
 		t.Fatalf("%d selected, want 1", n)
 	}
 
-	// The table's own look is still there, for the same model.
+	// The same model can still draw the table's own look.
 	if own := show(v.Model, 40, 10); !strings.Contains(own, "▎") || !strings.Contains(own, "WEIGHT ▼") {
 		t.Fatalf("own look:\n%s", own)
 	}
 }
 
-// term is a program around v, whose last line says what happened.
+// term is a program around v. Its last line shows what happened last.
 type term struct {
 	ui    *bloom.Root
 	focus bloom.Focus
@@ -178,8 +179,8 @@ func drive(t *testing.T, v cards) *steep.Harness {
 	return h
 }
 
-// Everything the mouse and the keys do in the table's own look, they do in
-// a view of the program's.
+// TestPartsWork checks that the mouse and the keys do the same in a
+// program's own layout as in the table's own look.
 func TestPartsWork(t *testing.T) {
 	t.Parallel()
 
@@ -191,7 +192,7 @@ func TestPartsWork(t *testing.T) {
 		h.Wait("NAME+")
 		name.LeftClick()
 		h.Wait("NAME-")
-		// The edge is the last cell of the column, 6 wide.
+		// The edge is the last cell of the column, which is 6 cells wide.
 		edge := name.Offset(5, 0)
 		edge.Hover()
 		h.Wait("|")
@@ -208,7 +209,7 @@ func TestPartsWork(t *testing.T) {
 		h.Locate(reel.Contains("120g")).LeftClick()
 		h.Wait("on banana").Wait("> banana")
 		h.Key("down").Wait("on cherry")
-		// The menu key opens it under the card, however tall it is.
+		// The menu key opens the menu under the whole card, whatever its height.
 		h.Key("shift+f10").Wait("menu 0 cherry at 2,9")
 		h.Key("/").Type("zzz").Wait("nothing for zzz")
 		h.Key("esc").Wait("> apple")
@@ -224,7 +225,7 @@ func TestPartsWork(t *testing.T) {
 		yellow.LeftClick()
 		h.Wait("<yellow>").Wait("on banana:1")
 		h.Key("e").Key("ctrl+u").Type("green").Wait("green ").WaitNot("yellow")
-		// A click elsewhere commits it.
+		// A click elsewhere commits the edit.
 		h.Locate(reel.Contains("cherry")).LeftClick()
 		h.Wait("edited banana")
 		h.Locate(reel.Contains("60g")).RightClick()
@@ -251,8 +252,9 @@ func TestPartsWork(t *testing.T) {
 	})
 }
 
-// Columns scroll and collapse for a view of the program's as for the
-// table's own, in the room it says they have.
+// TestPartsColumns checks that columns scroll and are left out to fit the
+// room that a program's own layout says there is, as in the table's own
+// look.
 func TestPartsColumns(t *testing.T) {
 	t.Parallel()
 
@@ -276,7 +278,8 @@ func TestPartsColumns(t *testing.T) {
 	if len(got.Headers) != 2 || got.Before || !got.After || got.Width != 15 || got.Headers[1].X != 8 {
 		t.Fatalf("narrow: %+v", got)
 	}
-	// Stacked, the width leaves none out, and there's nowhere to scroll.
+	// When Stacked, no column is left out for lack of width, so there's nothing
+	// to scroll.
 	draw(table.Sizes{Width: 15, Stacked: true})
 	if len(got.Headers) != 3 || got.Before || got.After || m.ScrollColumns(1) {
 		t.Fatalf("stacked: %+v", got)

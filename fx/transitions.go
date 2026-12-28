@@ -11,13 +11,17 @@ import (
 	"bloomfx.dev/bloom/canvas"
 )
 
-// Fade crossfades a node in over the frame beneath it. Backgrounds blend
-// from the one beneath to the node's own; until t=0.5 each cell shows the
-// glyph beneath, fading into that background, and after it the node's own,
-// fading in. At t=0 the node looks exactly like what is beneath it. Cells
-// over or holding wide glyphs keep the node's glyph throughout. A cell
-// without a background of its own is left without one, so it stays on the
-// background beneath, or the terminal's own, translucent or not.
+// Fade crossfades a node in over the frame beneath it. At t=0 the node looks
+// exactly like what is beneath it.
+//
+// Backgrounds blend from the one beneath to the node's own. Until t=0.5, each
+// cell shows the glyph beneath, fading out into that background. After that,
+// it shows the node's own glyph, fading in. A cell that holds a wide glyph,
+// or is over one, keeps the node's glyph throughout.
+//
+// A cell with no background of its own is left without one. It therefore
+// stays on the background beneath, or on the terminal's own, translucent
+// or not.
 type Fade struct{}
 
 // Apply implements [Effect].
@@ -42,14 +46,15 @@ func (Fade) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Slide moves a node in from beyond a side or corner of its viewport, such
-// as a dialog rising from the bottom of the screen, or from a few cells
-// away, such as a toast nudged in from the edge it sits on.
+// Slide moves a node in from a side or corner. By default it comes from
+// beyond the edge of its viewport, for example a dialog rising from the
+// bottom of the screen. With Cells, it comes from only a few cells away, for
+// example a toast nudged in from the edge it sits on.
 type Slide struct {
 	// From is where the node comes from. The zero value is Bottom.
 	From Direction
-	// Cells is how far the node comes from on each axis it moves along. Zero
-	// is from beyond the viewport.
+	// Cells is how many cells away the node starts, on each axis it moves
+	// along. Zero means it starts beyond the viewport.
 	Cells int
 }
 
@@ -59,7 +64,8 @@ func (e Slide) Apply(s *canvas.Surface, t float64) {
 		return
 	}
 	r, vp := s.Rect(), s.Viewport
-	// The node moves against the way from its side or corner.
+	// dx and dy point away from the side or corner the node comes from, so
+	// its starting offset is the opposite way.
 	dx, dy := cmp.Or(e.From, Bottom).Vector()
 	if e.Cells > 0 {
 		k := lerpInt(e.Cells, 0, t)
@@ -106,8 +112,8 @@ func (e Wipe) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Dissolve reveals a node's cells in a random order, the same for the same
-// Seed.
+// Dissolve reveals a node's cells in a random order, which is the same for
+// the same Seed.
 type Dissolve struct {
 	Seed uint32
 }
@@ -142,11 +148,12 @@ func (Typewriter) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// scrambleGlyphs are what [Scramble] shows in place of a cell's own glyph.
+// scrambleGlyphs are the glyphs [Scramble] shows in place of a cell's own.
 const scrambleGlyphs = `!#$%&*+-/<=>?@\^_|~0123456789`
 
 // Scramble shows random glyphs that settle into a node's own, in a random
-// order, the same for the same Seed. Only single-width glyphs are scrambled.
+// order. The glyphs and the order are the same for the same Seed. Only
+// single-width glyphs are scrambled.
 type Scramble struct {
 	Seed uint32
 }

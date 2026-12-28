@@ -24,7 +24,8 @@ func TestTree(t *testing.T) {
 	beat(800)
 	h.AssertSnapshot(snapshot.WithSuffix("start"))
 
-	// A directory is read once it's opened, its arrow a spinner meanwhile.
+	// A directory is read once it's opened. Its arrow is a spinner
+	// meanwhile.
 	h.Key("down").Key("down").Key("down").Key("down").Key("right").Wait("loading…")
 	beat(300)
 	h.Wait("focus.go")
@@ -33,19 +34,19 @@ func TestTree(t *testing.T) {
 	h.Wait("cmd/  loading…").Wait("│ ├─▸ bloom/")
 	beat(500)
 
-	// One that can't be read says why, and r reads it again.
+	// A directory that can't be read says why, and r reads it again.
 	h.Key("down").Key("down").Key("down").Key("right")
 	h.Wait("permission denied  r retry")
 	beat(900)
 	h.Key("r").Wait("loading…").Wait("modules.txt")
 	beat(800)
 
-	// Marks at any depth, counted inside a collapsed directory; and a drag
-	// moves a file into another.
+	// Files can be marked at any depth, and are counted inside a collapsed
+	// directory. A drag moves the marked files into another directory.
 	h.Key("tab")
 	beat(400)
-	// A pause at each step draws the rows, and the line where it'd go, as
-	// the drag passes over them.
+	// The drag pauses at each step, so that the frames show the rows it
+	// passes over, and the line where the files would go.
 	h.Locate(reel.Contains("README.md")).LeftDrag(h.Locate(reel.Contains("▣ layer/")).Offset(2, 0), reel.Delay(40*time.Millisecond))
 	h.Wait("marks: moved 3 into bloom/layer")
 	beat(900)
@@ -59,12 +60,12 @@ func TestTree(t *testing.T) {
 	h.Locate(reel.Contains("▣ bloom/")).LeftClick().WaitNot("▣ bloom/")
 	beat(900)
 
-	// Servers under arrows only, a region opened with a click on its arrow.
+	// The servers have arrows only. A click on an arrow opens a region.
 	h.Locate(reel.Contains("us-east")).Offset(-2, 0).LeftClick()
 	h.Wait("worker-2")
 	beat(700)
 
-	// The filter: the ancestors of what matches stay open.
+	// The filter keeps the ancestors of each match open.
 	h.Locate(reel.Contains("/ gen")).LeftClick()
 	h.Type("e").Wait("2 matches")
 	beat(800)

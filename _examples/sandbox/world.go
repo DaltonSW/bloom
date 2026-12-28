@@ -18,13 +18,13 @@ const (
 	steam
 )
 
-// hues is how many hues sand cycles through as it is poured, so that what
-// is poured settles in bands of color.
+// hues is how many hues sand cycles through as it is poured. Changing hue
+// makes the sand settle in bands of color.
 const hues = 48
 
-// world is a falling-sand simulation: a grid of pixels, each of one
-// material, that fall, flow, and react a step at a time. Its pixels are
-// half a cell tall, so a world for an area of w×h cells is w×2h pixels.
+// world is a falling-sand simulation. It is a grid of pixels, each of one
+// material, which fall, flow, and react one step at a time. A pixel is half a
+// cell tall, so a world for an area of w×h cells is w×2h pixels.
 type world struct {
 	w, h int
 	px   []pixel // row by row, from the top left
@@ -37,17 +37,17 @@ type world struct {
 // pixel is a pixel of the world.
 type pixel struct {
 	mat   material
-	shade uint8 // its color within its material's palette
+	shade uint8 // index into its material's palette
 	speed uint8 // how fast it is falling, in sixteenths of a pixel a step
-	moved uint8 // the step it last moved in, so it moves once a step
+	moved uint8 // the step it last moved in, so that it moves only once a step
 }
 
 func newWorld(seed uint64) *world {
 	return &world{rng: rand.New(rand.NewPCG(seed, seed^0x9e3779b97f4a7c15))} //nolint:gosec // not for security.
 }
 
-// resize changes the size of the world to w×h pixels, keeping what it
-// holds against the bottom left, where it has settled.
+// resize changes the size of the world to w×h pixels. What the world holds
+// stays against the bottom left, because that is where it has settled.
 func (wd *world) resize(w, h int) {
 	w, h = max(w, 0), max(h, 0)
 	if w == wd.w && h == wd.h {
@@ -73,8 +73,8 @@ func (wd *world) clear() {
 	wd.grains = 0
 }
 
-// at returns the material at x, y. Outside the world is stone, so nothing
-// falls or flows out of it.
+// at returns the material at x, y. It returns stone for anywhere outside the
+// world, so that nothing falls or flows out.
 func (wd *world) at(x, y int) material {
 	if x < 0 || y < 0 || x >= wd.w || y >= wd.h {
 		return stone
@@ -82,7 +82,9 @@ func (wd *world) at(x, y int) material {
 	return wd.px[y*wd.w+x].mat
 }
 
-// set makes the pixel at x, y m, in a shade picked for it.
+// set turns the pixel at x, y into material m, in a random shade of it. hue
+// picks the hue of sand, and other materials ignore it. Outside the world,
+// set does nothing.
 func (wd *world) set(x, y int, m material, hue int) {
 	if x < 0 || y < 0 || x >= wd.w || y >= wd.h {
 		return
@@ -101,9 +103,9 @@ func (wd *world) set(x, y int, m material, hue int) {
 	p.mat, p.shade, p.speed = m, uint8(shade), 0 //nolint:gosec // palettes have fewer than 256 colors.
 }
 
-// paint pours m into the circle of radius r around x, y. Loose materials
-// are sprinkled, so that they pour rather than land as a block, and only
-// into empty pixels; stone and empty, the eraser, fill the circle.
+// paint pours m into the circle of radius r around x, y. Stone, and empty for
+// the eraser, fill the circle. The other materials are sprinkled into its
+// empty pixels, so that they pour instead of landing as a block.
 func (wd *world) paint(x, y, r int, m material, hue int) {
 	for py := y - r; py <= y+r; py++ {
 		for px := x - r; px <= x+r; px++ {
@@ -119,8 +121,8 @@ func (wd *world) paint(x, y, r int, m material, hue int) {
 	}
 }
 
-// rain sprinkles loose materials across the top row: rainbow sand, water,
-// and now and then a drop of lava.
+// rain sprinkles materials across the top row: rainbow sand, water, and an
+// occasional drop of lava.
 func (wd *world) rain(hue int) {
 	for x := range wd.w {
 		switch n := wd.rng.IntN(100); {
@@ -134,9 +136,10 @@ func (wd *world) rain(hue int) {
 	}
 }
 
-// update moves every pixel once: it scans from the bottom up, so falling
-// pixels fall into room made this step, alternating the direction of each
-// row so that nothing drifts one way.
+// update takes one step, in which every pixel moves at most once. It scans
+// from the bottom up, so that falling pixels can fall into room made earlier
+// in the step. The scan's direction alternates from row to row and from step
+// to step, so that nothing drifts one way.
 func (wd *world) update() {
 	wd.step++
 	for y := wd.h - 1; y >= 0; y-- {
@@ -187,29 +190,32 @@ func (wd *world) sinks(m material, x, y int) bool {
 	return false
 }
 
-// drift is how often, one step in so many, a pixel falling freely of each
-// material falls a pixel to the side as well, so that a stream fans out as
-// it falls, rather than falling as a column. Zero never drifts.
+// drift is how often a freely falling pixel of each material also moves a
+// pixel to the side, as one step in every drift steps. It makes a stream fan
+// out as it falls, instead of falling as a column. Zero means the material
+// never drifts.
 var drift = [steam + 1]uint32{sand: 4, water: 3, lava: 8}
 
-// gravity is how much faster a pixel falls each step it falls freely, and
-// fastest how fast it can fall, both in sixteenths of a pixel a step. A
-// pixel falls at least a pixel a step, so gravity speeds it up after eight
-// steps, and from rest, it falls 60 pixels in about half a second.
+// gravity is how much speed a pixel gains in each step it falls freely, and
+// fastest is its top speed. Both are in sixteenths of a pixel a step. A
+// falling pixel always moves at least one pixel a step, so gravity makes no
+// difference until the ninth step. From rest, a pixel falls 60 pixels in
+// about half a second.
 const (
 	gravity = 2
 	fastest = 5 * 16
 )
 
-// fall moves the pixel at x, y of material m down, or down a slope, or for
-// a liquid, up to spread pixels to the side. Falling through empty pixels,
-// it speeds up, by gravity each step; through anything else, such as sand
-// through water, it sinks a pixel a step.
+// fall moves the pixel at x, y, of material m, down or down a slope. If it
+// can do neither, a liquid flows up to spread pixels to the side. A pixel
+// falling through empty pixels gains speed by gravity each step. Falling
+// through anything else, for example sand through water, it sinks one pixel a
+// step.
 func (wd *world) fall(x, y int, m material, spread int) {
 	p := &wd.px[y*wd.w+x]
 	if wd.sinks(m, x, y+1) {
-		// One draw picks whether to drift, which way, and how to round the
-		// distance.
+		// One random number decides whether to drift, which way, and how to
+		// round the distance.
 		r := wd.rng.Uint32()
 		tx := x
 		if n := drift[m]; n > 0 && r%(2*n) < 2 {
@@ -225,15 +231,16 @@ func (wd *world) fall(x, y int, m material, spread int) {
 		v := min(p.speed+gravity, fastest)
 		far := int(v >> 4)
 		if r>>28 < uint32(v&15) {
-			far++ // the fraction of a pixel, on average
+			far++ // make up the fraction of a pixel on average
 		}
 		far = max(far, 1)
 		ty := y + 1
 		for ty-y < far && wd.at(tx, ty+1) == empty {
 			ty++
 		}
-		// Short of far, it lands, on whatever is under it, and falls on at
-		// that one's speed: nothing, unless it is falling too.
+		// If the pixel got less than far, it landed on the pixel below it,
+		// and takes that pixel's speed. That speed is zero unless the pixel
+		// below is falling too.
 		switch j := (ty+1)*wd.w + tx; {
 		case ty-y == far:
 		case ty+1 < wd.h && wd.px[j].moved == wd.step:
@@ -247,14 +254,14 @@ func (wd *world) fall(x, y int, m material, spread int) {
 	}
 	p.speed = 0
 	d := 1 - 2*wd.rng.IntN(2)
-	ways := [2]int{d, -d} // which way to try first, and then
+	ways := [2]int{d, -d} // a random side first, then the other
 	for _, dir := range ways {
 		if wd.sinks(m, x+dir, y+1) && wd.sinks(m, x+dir, y) {
 			wd.swap(x, y, x+dir, y+1)
 			return
 		}
 	}
-	// A liquid flows as far as it can to the side, up to spread.
+	// A liquid flows as far as it can to one side, up to spread.
 	for _, dir := range ways {
 		far := 0
 		for k := 1; k <= spread && wd.at(x+dir*k, y) == empty; k++ {
@@ -267,8 +274,8 @@ func (wd *world) fall(x, y int, m material, spread int) {
 	}
 }
 
-// rise moves the steam at x, y up, or up a slope, or to the side, and now
-// and then lets it vanish.
+// rise moves the steam at x, y up, up a slope, or to the side. At random,
+// about once in 90 steps, the steam vanishes instead.
 func (wd *world) rise(x, y int) {
 	if wd.rng.IntN(90) == 0 {
 		wd.px[y*wd.w+x].mat = empty
@@ -284,8 +291,8 @@ func (wd *world) rise(x, y int) {
 	}
 }
 
-// quench turns the lava at x, y to stone, and the water beside it to steam,
-// when there is water beside it.
+// quench checks whether the lava at x, y is touching water. If so, it turns
+// the lava to stone and the water to steam, and returns true.
 func (wd *world) quench(x, y int) bool {
 	hit := false
 	for _, n := range [...][2]int{{x, y - 1}, {x - 1, y}, {x + 1, y}, {x, y + 1}} {
@@ -301,15 +308,15 @@ func (wd *world) quench(x, y int) bool {
 	return hit
 }
 
-// swap trades the pixels at x1, y1 and x2, y2, which have both moved this
-// step.
+// swap exchanges the pixels at x1, y1 and x2, y2, and marks both as moved in
+// this step.
 func (wd *world) swap(x1, y1, x2, y2 int) {
 	i, j := y1*wd.w+x1, y2*wd.w+x2
 	wd.px[i], wd.px[j] = wd.px[j], wd.px[i]
 	wd.px[i].moved, wd.px[j].moved = wd.step, wd.step
 }
 
-// scene lays out a few stone ledges and a basin for things to pour over.
+// scene builds a few stone ledges and a basin for things to pour over.
 func (wd *world) scene() {
 	w, h := wd.w, wd.h
 	ledge := func(x0, y0, x1, y1 int) {

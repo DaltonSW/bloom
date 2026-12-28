@@ -12,11 +12,12 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's styles, all made from one bloom/style theme by
-// newStyles, so that nothing is a package global. The model keeps them, and
-// gives a copy to each component it keeps. A component built afresh each
-// frame borrows the styles of whatever builds it, by pointer, rather than
-// copying them into every frame.
+// styles holds the example's styles. newStyles makes them all from one
+// bloom/style theme, so none of them is a package global.
+//
+// The model keeps the styles, and gives a copy to each component it keeps. A
+// component that is built again for each frame takes a pointer to its
+// builder's styles, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
@@ -24,27 +25,27 @@ type styles struct {
 	title   lipgloss.Style // the log's name, on the frame
 	counter lipgloss.Style // how many lines the log has, on the frame
 	status  lipgloss.Style // the status line
-	hint    lipgloss.Style // where the log is, and the keys
+	hint    lipgloss.Style // the scroll position and the state beside it
 	numbers lipgloss.Style // the line numbers
 
-	// The scrollbars on the log's frame, and while the pointer is over
-	// them.
+	// The scrollbars on the log's frame. barHover is for while the pointer is
+	// over one.
 	bar      bloom.ScrollbarStyle
 	barHover bloom.ScrollbarStyle
 
 	match   lipgloss.Style // a match of the search
-	current lipgloss.Style // the match found
-	focused lipgloss.Style // the line of the match found
+	current lipgloss.Style // the match found last
+	focused lipgloss.Style // the line of the match found last
 
-	// The styles of a log line, as the escape sequences that start them, made
-	// once rather than rendered for each line.
+	// The styles of a log line, as the escape sequences that start them. They
+	// are made once, which saves rendering a style for each line.
 	stamp  string
 	levels map[string]string
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light, and at any color depth.
+// theme for a role, and never for a color, so the example reads well on any
+// theme, dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
 	muted := t.Muted()
 	return styles{

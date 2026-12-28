@@ -33,7 +33,7 @@ func dragTo(x, y int) tea.MouseMsg {
 	return tea.MouseMotionMsg{X: x, Y: y, Button: tea.MouseLeft}
 }
 
-// log records what handlers ran, in order.
+// log records which handlers ran, in order.
 type log []string
 
 func (l *log) add(s string) func() tea.Cmd {
@@ -69,13 +69,14 @@ func TestClickRunsOnRelease(t *testing.T) {
 	r.Update(release(1, 0))
 	expect(t, &l, "a")
 
-	// Released over another node: neither is clicked.
+	// When the button is released over another node, neither node
+	// is clicked.
 	r.Update(down(1, 0))
 	r.Update(release(6, 0))
 	expect(t, &l)
 
-	// Motion with no button down means the release was lost, such as
-	// outside the window, so a late release does not click.
+	// Motion with no button down means that the release was lost, for
+	// example outside the window. A late release then doesn't click.
 	r.Update(down(1, 0))
 	r.Update(move(1, 0))
 	r.Update(release(1, 0))
@@ -84,7 +85,7 @@ func TestClickRunsOnRelease(t *testing.T) {
 	r.Update(tea.MouseClickMsg{X: 6, Y: 0, Button: tea.MouseRight})
 	r.Update(tea.MouseReleaseMsg{X: 6, Y: 0, Button: tea.MouseRight})
 	r.Update(tea.MouseClickMsg{X: 6, Y: 0, Button: tea.MouseMiddle})
-	r.Update(tea.MouseReleaseMsg{X: 6, Y: 0}) // terminals that do not say which button
+	r.Update(tea.MouseReleaseMsg{X: 6, Y: 0}) // some terminals don't say which button was released
 	expect(t, &l, "b right", "b middle")
 }
 
@@ -112,8 +113,8 @@ func TestInnermostOfEachKind(t *testing.T) {
 	expect(t, &l)
 }
 
-// passer logs the handlers that run, which pass their event on with
-// [on.Pass] unless they are marked to take it.
+// passer makes handlers that log their name when they run. A handler passes
+// its event on with [on.Pass] unless take has its name.
 type passer struct {
 	l    log
 	take map[string]bool
@@ -137,7 +138,8 @@ func TestScrollPassesOutward(t *testing.T) {
 		return on.Scroll(func(_, dy int) tea.Cmd { return p.fn(name + " " + strconv.Itoa(dy))() })
 	}
 	mouse := func(name string) on.Handler { return on.Mouse(func(on.Event) tea.Cmd { return p.fn(name)() }) }
-	// A node with no handler of its own between them is passed over.
+	// The Column between them has no wheel handler of its own, so it
+	// is skipped.
 	tree := Column(
 		Column(Text("x").On(scroll("inner"), mouse("inner mouse"))).On(on.Click(p.l.add("click"))),
 		Text("y"),
@@ -146,8 +148,9 @@ func TestScrollPassesOutward(t *testing.T) {
 	r.Render(10, 3, Column(tree).On(scroll("outer"), mouse("outer mouse")))
 	wheel := func() { r.Update(tea.MouseWheelMsg{X: 0, Y: 0, Button: tea.MouseWheelDown}) }
 
-	// The first handler that takes the step has it, and those around it
-	// don't run. on.Mouse is passed on the same way.
+	// The first node with a handler that takes the step ends it, and the
+	// handlers of the nodes around it don't run. on.Mouse is passed on the
+	// same way.
 	p.take["outer 1"], p.take["outer mouse"] = true, true
 	wheel()
 	expect(t, &p.l, "inner 1", "middle 1", "middle too 1", "outer 1", "inner mouse", "outer mouse")
@@ -158,12 +161,13 @@ func TestScrollPassesOutward(t *testing.T) {
 	wheel()
 	expect(t, &p.l, "inner 1", "inner mouse")
 
-	// None taking it is the end of it.
+	// When no handler takes the step, every handler runs once and nothing
+	// else happens.
 	clear(p.take)
 	wheel()
 	expect(t, &p.l, "inner 1", "middle 1", "middle too 1", "outer 1", "inner mouse", "outer mouse")
 
-	// Away from the inner node, the step starts further out.
+	// A wheel step away from the inner node starts at a node further out.
 	p.take["outer -1"] = true
 	r.Update(tea.MouseWheelMsg{X: 0, Y: 1, Button: tea.MouseWheelUp})
 	expect(t, &p.l, "middle -1", "middle too -1", "outer -1", "outer mouse")
@@ -194,16 +198,16 @@ func TestClickPassesOutward(t *testing.T) {
 		r.Update(tea.MouseReleaseMsg{X: 3, Y: 1, Button: b})
 	}
 
-	// A click passed on by the cell and the row reaches the pane, with where
-	// it was in the pane.
+	// A click passed on by the cell and the row reaches the pane. The event
+	// gives the click's position in the pane.
 	p.take["pane"] = true
 	click(tea.MouseLeft)
 	expect(t, &p.l, "cell", "row", "pane")
 	if at.X != 3 || at.Y != 1 || at.W != 10 {
 		t.Fatalf("the pane got the click at %d,%d of %d, want 3,1 of 10", at.X, at.Y, at.W)
 	}
-	// The second click of a double click is a click too, and the cell's
-	// double click handler passes it to the pane's.
+	// The second click of a double click also runs the click handlers. The
+	// cell's double click handler then passes it on to the pane's.
 	p.take["pane double"] = true
 	click(tea.MouseLeft)
 	expect(t, &p.l, "cell", "row", "pane", "cell double", "pane double")
@@ -214,20 +218,20 @@ func TestClickPassesOutward(t *testing.T) {
 	click(tea.MouseLeft)
 	expect(t, &p.l, "cell", "row")
 
-	// Pass batched with nothing is still Pass.
+	// Pass still works when it is batched with a nil command.
 	p.take["pane middle"] = true
 	click(tea.MouseMiddle)
 	expect(t, &p.l, "cell middle", "pane middle")
 
-	// Nothing taking it is the end of it.
+	// When no handler takes the click, nothing else happens.
 	clear(p.take)
 	click(tea.MouseRight)
 	expect(t, &p.l, "cell right", "pane right")
 }
 
-// TestHeldClickPassesOutward checks that a click on selectable text, held
-// back until it can no longer become a double click, is passed on when it
-// runs.
+// TestHeldClickPassesOutward checks a click on selectable text, which is
+// held back until it can no longer become a double click. The click is still
+// passed on when its handlers run.
 func TestHeldClickPassesOutward(t *testing.T) {
 	t.Parallel()
 
@@ -249,7 +253,8 @@ func TestEventIsRelativeToHandlerNode(t *testing.T) {
 	t.Parallel()
 
 	var got on.Event
-	// The text inside has an ID, which used to make positions relative to it.
+	// The text inside has an ID. That ID must not make positions relative to
+	// the text.
 	bar := Box(lipgloss.NewStyle().Border(lipgloss.NormalBorder()), Text("seek").ID("label")).
 		On(on.ClickAt(func(e on.Event) tea.Cmd { got = e; return nil }))
 	r := New()
@@ -293,15 +298,15 @@ func TestDoubleClick(t *testing.T) {
 	r.ClickAt(0, 0)
 	expect(t, &l, "click", "click", "double")
 
-	// A third click starts again, as does one too late.
+	// A third click starts over, and so does a click that comes too late.
 	now = now.Add(100 * time.Millisecond)
 	r.ClickAt(0, 0)
 	now = now.Add(500 * time.Millisecond)
 	r.ClickAt(0, 0)
 	expect(t, &l, "click", "click")
 
-	// Clicks on two nodes are not a double click, nor are two clicks with
-	// one on something else between them.
+	// Clicks on two different nodes are not a double click. Neither are two
+	// clicks on one node with a click elsewhere between them.
 	r.ClickAt(0, 1)
 	r.ClickAt(0, 0)
 	r.ClickAt(0, 1)
@@ -347,7 +352,8 @@ func TestHover(t *testing.T) {
 	r.Update(move(0, 0))
 	expect(t, &l, "+list", "+row")
 
-	// A dialog opening over the pointer ends the hover, without it moving.
+	// A dialog that opens over the page ends the hover, even though the
+	// pointer doesn't move.
 	r.Render(20, 4, tree(true))
 	r.Update(nil)
 	expect(t, &l, "-row", "-list")
@@ -355,8 +361,8 @@ func TestHover(t *testing.T) {
 	r.Update(nil)
 	expect(t, &l, "+list", "+row")
 
-	// Leaving runs the handler of the frame drawn last, not of the frame the
-	// pointer arrived in.
+	// When the pointer leaves, the handler from the last frame drawn runs,
+	// not the one from the frame in which the pointer arrived.
 	r.Render(20, 4, Overlay(Row(Fixed(10, Column(Text("row").On(hover("new row")), Text("other")).On(hover("list"))))))
 	r.Update(move(0, 1))
 	expect(t, &l, "-new row")
@@ -364,8 +370,8 @@ func TestHover(t *testing.T) {
 	r.Update(move(0, 0))
 	expect(t, &l, "+row")
 
-	// The window losing focus ends it too, until the pointer moves, with
-	// the handlers of the frame drawn last.
+	// The hover also ends when the window loses focus, and stays ended until
+	// the pointer moves. The handlers of the last frame drawn run.
 	r.Render(20, 4, Overlay(Row(Fixed(10, Column(Text("row").On(hover("new row")), Text("other")).On(hover("list"))))))
 	r.Update(tea.BlurMsg{})
 	expect(t, &l, "-new row", "-list")
@@ -433,7 +439,7 @@ func TestDrag(t *testing.T) {
 		t.Fatalf("drag end %+v", end)
 	}
 
-	// Other buttons going down and up leave the drag going.
+	// Pressing and releasing other buttons doesn't end the drag.
 	events = nil
 	r.Update(down(12, 0))
 	r.Update(tea.MouseClickMsg{X: 12, Y: 0, Button: tea.MouseRight})
@@ -443,7 +449,7 @@ func TestDrag(t *testing.T) {
 		t.Fatalf("a right click ended a left drag: %+v", events)
 	}
 
-	// No more drag events once released.
+	// No drag events are sent after the release.
 	events = nil
 	r.Update(dragTo(3, 0))
 	if len(events) != 0 {
@@ -513,7 +519,8 @@ func TestDragFollowsNodeByTreePosition(t *testing.T) {
 	r := New()
 	r.Render(20, 2, tree(false))
 	r.Update(down(0, 0))
-	// A sibling before it appearing moves it on screen, not in the tree.
+	// When the sibling before the node appears, the node moves on screen,
+	// but its place in the tree stays the same.
 	r.Render(20, 2, tree(true))
 	r.Update(dragTo(2, 1))
 	if moves != 2 {
@@ -537,14 +544,14 @@ func TestClickOutside(t *testing.T) {
 	r := New()
 	r.Render(20, 3, tree(false))
 
-	// The click reaches what it is on as well.
+	// A click outside the menu also reaches the node it is on.
 	r.ClickAt(1, 0)
 	expect(t, &l, "close menu", "field")
 	r.ClickAt(18, 0)
 	expect(t, &l, "menu")
 
-	// A modal layer takes the click on its backdrop from what is beneath it,
-	// the menu included.
+	// A click on the backdrop of a modal layer goes to that layer, not to
+	// what is beneath it, including the menu.
 	r.Render(20, 3, tree(true))
 	r.ClickAt(1, 0)
 	expect(t, &l, "backdrop")
@@ -606,15 +613,15 @@ func TestOnMouseRunsHandlersOnce(t *testing.T) {
 	cmd := v.OnMouse(release(0, 0))
 	expect(t, &l, "click")
 
-	// The handler's command is not run on the event loop, but batched for
-	// Bubble Tea to run in the background.
+	// The handler's command doesn't run on the event loop. It is batched, so
+	// Bubble Tea runs it in the background.
 	batch, ok := cmd().(tea.BatchMsg)
 	if !ok || len(batch) != 1 || batch[0]() != "sent" {
 		t.Fatalf("OnMouse command sent %#v", cmd())
 	}
 
-	// Update skips the event OnMouse ran handlers for, but runs them for
-	// one it did not see.
+	// Update skips an event whose handlers OnMouse already ran. It runs the
+	// handlers for an event that OnMouse didn't see.
 	if r.Update(release(0, 0)) != nil {
 		t.Fatal("Update ran handlers again")
 	}
@@ -632,7 +639,8 @@ func TestViewRoutesItsOwnFrame(t *testing.T) {
 	var l log
 	r := New()
 	shown := r.ViewSize(10, 1, Text("old").On(on.Click(l.add("old"))))
-	// A newer view, not yet on screen, has another node there.
+	// A newer view, which is not on screen yet, has another node in the
+	// same place.
 	r.ViewSize(10, 1, Text("new").On(on.Click(l.add("new"))))
 	shown.OnMouse(down(0, 0))
 	shown.OnMouse(release(0, 0))
@@ -743,7 +751,7 @@ func TestHit(t *testing.T) {
 	}
 }
 
-// topHit returns the ID of the topmost node at x, y, or nil.
+// topHit returns the ID of the topmost node at x, y, or "" if there is none.
 func topHit(f *Frame, x, y int) ID {
 	if path := f.Hit(x, y); len(path) > 0 {
 		return path[len(path)-1]
@@ -769,7 +777,8 @@ func TestSlideMovesHits(t *testing.T) {
 		t.Fatalf("a click on the slid layer went to %v", hit)
 	}
 
-	// Drawing the same frame again is skipped, but must not lose the slide.
+	// Drawing the same frame again is skipped, but the slide must
+	// still apply.
 	v = r.ViewSize(10, 10, tree)
 	if again, _ := r.Frame().Rect("up"); again != got || v.Cursor == nil || v.Cursor.Y != got.Min.Y {
 		t.Fatalf("redrawn slid layer at %v with cursor %+v, want %v", again, v.Cursor, got)
@@ -779,8 +788,8 @@ func TestSlideMovesHits(t *testing.T) {
 func TestSlidingLayerHits(t *testing.T) {
 	t.Parallel()
 
-	// The layer starts partly off the overlay; sliding brings cells that
-	// were clipped into view, and they must be hit as the layer's.
+	// The layer starts partly outside the overlay. Sliding brings clipped
+	// cells into view, and a hit on them must find the layer.
 	tree := Overlay(Text("base").ID("base"),
 		Layer(Text("ABCD")).ID("layer").Anchor(Start, Start).Offset(-2, 0).Transition(0.5, fx.Slide{From: fx.Right}))
 	r := New()
@@ -794,9 +803,9 @@ func TestSlidingLayerHits(t *testing.T) {
 	}
 }
 
-// frameReader lays out a list of 100 items kept scrolled to item keep. A
-// click on it notes the first item shown, as ctx.Frame tells it, and Layout
-// notes the frame ctx.Frame returns while laying out.
+// frameReader lays out a list of 100 items that is kept scrolled to item
+// keep. A click on it stores the first item shown, according to ctx.Frame.
+// Layout stores the frame that ctx.Frame returns during layout.
 type frameReader struct {
 	keep     int
 	first    *int
@@ -822,7 +831,7 @@ func TestContextFrame(t *testing.T) {
 	var inLayout *Frame
 	r := New()
 
-	// The first frame has none before it.
+	// Before the first frame, ctx.Frame returns nil.
 	r.Render(10, 5, frameReader{keep: 50, first: &first, inLayout: &inLayout})
 	if inLayout != nil {
 		t.Fatalf("Layout of the first frame got frame %p, want none", inLayout)
@@ -832,7 +841,8 @@ func TestContextFrame(t *testing.T) {
 		t.Fatalf("handler read first item %d, want 46, from the frame on screen", first)
 	}
 
-	// Laid out again, Layout gets the frame before; the handler, the new one.
+	// In the next frame, Layout gets the frame before it. The click handler
+	// gets the new one.
 	before := r.Frame()
 	r.Render(10, 5, frameReader{keep: 80, first: &first, inLayout: &inLayout})
 	if inLayout != before {
@@ -843,7 +853,7 @@ func TestContextFrame(t *testing.T) {
 		t.Fatalf("handler read first item %d, want 76, from the frame on screen", first)
 	}
 
-	// An older view's events read the frame they were found in, not the
+	// The handlers of an older view read that view's own frame, not the
 	// newer one laid out since.
 	shown := r.ViewSize(10, 5, frameReader{keep: 20, first: &first, inLayout: &inLayout})
 	r.ViewSize(10, 5, frameReader{keep: 90, first: &first, inLayout: &inLayout})
@@ -861,8 +871,8 @@ func TestContextFrame(t *testing.T) {
 	}
 }
 
-// TestEveryNodeTakesHandlers checks the node types that had no ID or
-// handlers of their own before every node type was given them.
+// TestEveryNodeTakesHandlers checks the node types that got an ID and
+// handlers later than the others.
 func TestEveryNodeTakesHandlers(t *testing.T) {
 	t.Parallel()
 
@@ -902,8 +912,8 @@ func TestEveryNodeTakesHandlers(t *testing.T) {
 	expect(t, &l, names...)
 }
 
-// TestTransitionEntryMoves checks that a transition's own entry moves with
-// its cells, as the entries of what is in it do.
+// TestTransitionEntryMoves checks that the frame entry of a transition moves
+// with its cells, like the entries of the nodes inside it.
 func TestTransitionEntryMoves(t *testing.T) {
 	t.Parallel()
 
@@ -919,8 +929,8 @@ func TestTransitionEntryMoves(t *testing.T) {
 	}
 }
 
-// TestPresentTakesHandlers checks that a hidden presence given an ID and
-// handlers is still absent.
+// TestPresentTakesHandlers checks that a hidden presence stays absent from
+// the frame when it has an ID and handlers.
 func TestPresentTakesHandlers(t *testing.T) {
 	t.Parallel()
 
@@ -942,8 +952,8 @@ func TestPresentTakesHandlers(t *testing.T) {
 	expect(t, &l, "present")
 }
 
-// leavingPresence returns a presence on a clock of its own, shown, then
-// hidden, so it is animating out until the clock moves on.
+// leavingPresence returns a presence that was shown and then hidden, along
+// with its clock. The presence is animating out until the clock moves on.
 func leavingPresence() (anim.Presence, *time.Time) {
 	now := time.Unix(1, 0)
 	p := anim.NewPresence(anim.Duration(time.Second), anim.Clock(func() time.Time { return now }))
@@ -954,8 +964,8 @@ func leavingPresence() (anim.Presence, *time.Time) {
 	return p, &now
 }
 
-// TestLeavingLayerTakesNoInput checks that a modal layer animating out is
-// drawn, but runs none of its handlers, while it still keeps clicks from
+// TestLeavingLayerTakesNoInput checks that a modal layer that is animating
+// out is drawn, but runs none of its handlers. It still keeps clicks from
 // what is beneath it until it is gone.
 func TestLeavingLayerTakesNoInput(t *testing.T) {
 	t.Parallel()
@@ -985,8 +995,8 @@ func TestLeavingLayerTakesNoInput(t *testing.T) {
 	expect(t, &l, "base")
 }
 
-// TestLeavingLayerIsNotFocusable checks that focus passes over the nodes of
-// a layer animating out.
+// TestLeavingLayerIsNotFocusable checks that the focus skips the nodes of a
+// layer that is animating out.
 func TestLeavingLayerIsNotFocusable(t *testing.T) {
 	t.Parallel()
 
@@ -1004,7 +1014,7 @@ func TestLeavingLayerIsNotFocusable(t *testing.T) {
 }
 
 // TestLeavingPresentTakesNoInput checks that a node shown with Present runs
-// none of its handlers while it animates out, so a click reaches what is
+// none of its handlers while it animates out. A click then reaches the node
 // around it.
 func TestLeavingPresentTakesNoInput(t *testing.T) {
 	t.Parallel()
@@ -1017,8 +1027,9 @@ func TestLeavingPresentTakesNoInput(t *testing.T) {
 	expect(t, &l, "row")
 }
 
-// TestLeavingLayerEndsHover checks that a node hovered when its layer starts
-// animating out is told the pointer left, once it moves.
+// TestLeavingLayerEndsHover checks a node that is hovered when its layer
+// starts to animate out. The node is told that the pointer left once the
+// pointer moves.
 func TestLeavingLayerEndsHover(t *testing.T) {
 	t.Parallel()
 
@@ -1042,9 +1053,8 @@ func TestLeavingLayerEndsHover(t *testing.T) {
 	expect(t, &l, "hover false")
 }
 
-// TestLeavingLayerPassesToDialogBeneath checks that a click while the top
-// dialog of a stack animates out goes to the dialog beneath it, rather than
-// being kept from it.
+// TestLeavingLayerPassesToDialogBeneath checks clicks while the top dialog
+// of a stack animates out. They go to the dialog beneath it.
 func TestLeavingLayerPassesToDialogBeneath(t *testing.T) {
 	t.Parallel()
 
@@ -1066,9 +1076,9 @@ func TestLeavingLayerPassesToDialogBeneath(t *testing.T) {
 	expect(t, &l, "outside first")
 }
 
-// TestLeavingPresentTakesFloatsInput checks that a layer floating inside a
-// node shown with Present takes no input while the node animates out, though
-// it is painted after the node.
+// TestLeavingPresentTakesFloatsInput checks a layer that floats inside a
+// node shown with Present. The layer takes no input while the node animates
+// out, even though it is painted after the node.
 func TestLeavingPresentTakesFloatsInput(t *testing.T) {
 	t.Parallel()
 
@@ -1086,8 +1096,8 @@ func TestLeavingPresentTakesFloatsInput(t *testing.T) {
 	expect(t, &l)
 }
 
-// TestLeavingLayerEndsDrag checks that a drag in a layer that starts
-// animating out ends, telling the handler that began it.
+// TestLeavingLayerEndsDrag checks that a drag ends when its layer starts to
+// animate out, and that the handler that began the drag is told.
 func TestLeavingLayerEndsDrag(t *testing.T) {
 	t.Parallel()
 
@@ -1122,9 +1132,9 @@ func TestLeavingLayerEndsDrag(t *testing.T) {
 	}
 }
 
-// TestLeavingLayerEndsSelection checks that text being selected in a layer
-// that starts animating out is no longer selected, from the first mouse
-// event on the frame it starts in.
+// TestLeavingLayerEndsSelection checks that a selection being dragged ends
+// when its layer starts to animate out. It ends with the first mouse event
+// after the frame in which the layer starts to leave.
 func TestLeavingLayerEndsSelection(t *testing.T) {
 	t.Parallel()
 
@@ -1151,10 +1161,10 @@ func TestLeavingLayerEndsSelection(t *testing.T) {
 	}
 }
 
-// TestNodesFollowTheirNearestID raises a window, a layer with an ID, as a
-// press goes down on a button in it without one: the button is known by
-// where it is in the window, so it is still the node the press went down
-// on when it comes up, for a click, a double click, and a drag.
+// TestNodesFollowTheirNearestID checks that a button without an ID is still
+// the same node after its window, a layer with an ID, is raised by the
+// press. The button is known by its place in the window. The release
+// therefore still finds it, for a click, a double click, and a drag.
 func TestNodesFollowTheirNearestID(t *testing.T) {
 	t.Parallel()
 
@@ -1220,8 +1230,8 @@ func TestNodesFollowTheirNearestID(t *testing.T) {
 	expect(t, &l, "b drag")
 }
 
-// TestDown runs the Down handlers of every node the pointer is in as any
-// button goes down, innermost first, and leaves their clicks be.
+// TestDown checks that any button going down runs the Down handlers of every
+// node under the pointer, innermost first. Clicks on those nodes still work.
 func TestDown(t *testing.T) {
 	t.Parallel()
 
@@ -1265,7 +1275,7 @@ func TestDragIsNotAClick(t *testing.T) {
 	r := New()
 	r.Render(10, 1, tree)
 
-	// Two drags in a row, which end on the node, are neither clicks nor a
+	// Two drags in a row that end on the node are not clicks, and not a
 	// double click.
 	for range 2 {
 		r.Update(down(0, 0))
@@ -1274,13 +1284,13 @@ func TestDragIsNotAClick(t *testing.T) {
 	}
 	expect(t, &l)
 
-	// Nor is one that comes back to where it started.
+	// A drag that comes back to where it started is not a click either.
 	r.Update(down(0, 0))
 	r.Update(dragTo(3, 0))
 	r.Update(release(0, 0))
 	expect(t, &l)
 
-	// A press that comes up where it went down is still a click.
+	// A press released where it went down is still a click.
 	r.Update(down(0, 0))
 	r.Update(release(0, 0))
 	expect(t, &l, "click")

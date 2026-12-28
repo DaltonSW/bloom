@@ -18,18 +18,17 @@ import (
 
 const heading = "Mission Control"
 
-// headerFonts are the fonts the header steps down through.
+// headerFonts are the fonts the header can use, largest first.
 var headerFonts = []*fig.Font{fonts.ANSICompact(), fonts.Doom(), fonts.Small(), fonts.Mini()}
 
-// header is the heading in the largest of headerFonts that fits, or in
-// plain text when none does, with a shine sweeping across its strokes now
-// and then.
+// header shows the heading in the largest of headerFonts that fits, or in
+// plain text when none fits. Now and then a shine sweeps across its strokes.
 type header struct {
 	st      styles
-	shimmer anim.Sequence // 0 to 1 across the header, then a pause, over and over
+	shimmer anim.Sequence // moves the shine across the header, from 0 to 1, then pauses, over and over
 }
 
-// newHeader makes the header, its shine not yet started.
+// newHeader returns the header. Its shine starts once shimmer is played.
 func newHeader() header {
 	return header{
 		shimmer: anim.NewSequence(0,
@@ -40,7 +39,8 @@ func newHeader() header {
 	}
 }
 
-// setStyles sets the styles the header is drawn with, of which it keeps a copy.
+// setStyles sets the styles the header is drawn with. The header keeps
+// a copy.
 func (hd *header) setStyles(st styles) *header {
 	hd.st = st
 	return hd
@@ -53,9 +53,9 @@ func (hd *header) Layout(bloom.Context) bloom.Child {
 		Fallback(bloom.Text(strings.ToUpper(heading)).Style(hd.st.plain).Truncate())
 }
 
-// shine returns the header's paint with a band of light t of the way across
-// it, diagonally, turning the strokes it passes over toward the body text's
-// color.
+// shine returns the header's paint with a diagonal band of light across it.
+// t is how far the band has moved, from 0 to 1. The band turns the strokes
+// it passes over toward the body text's color.
 func (hd *header) shine(t float64) fig.Paint {
 	if t <= 0 || t >= 1 {
 		return hd.st.headerPaint
@@ -72,8 +72,8 @@ func (hd *header) shine(t float64) fig.Paint {
 	})
 }
 
-// headerFont returns the name of the font the header is shown in at the
-// window's width, w.
+// headerFont returns the name of the font the header uses in a window w
+// cells wide.
 func headerFont(w int) string {
 	for _, f := range headerFonts {
 		if fw, _ := f.Figure(heading, fig.Options{}).Size(); fw <= w {

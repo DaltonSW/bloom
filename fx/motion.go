@@ -14,18 +14,20 @@ import (
 	uv "github.com/charmbracelet/ultraviolet"
 )
 
-// decodeGlyphs are what the leading cell of a [Decode] column shows.
+// decodeGlyphs are the glyphs that the leading cell of a [Decode] lane shows.
 const decodeGlyphs = `0123456789ABCDEF:=+*<>|/\`
 
 // decodeSteps is how many times per transition the leading glyphs change.
 const decodeSteps = 48
 
-// Decode reveals a node like digital rain settling into text: each lane, a
-// column for rain from the top or bottom, a row from the left or right, or a
-// diagonal from a corner, is revealed from From after a random delay. The
-// leading cell of a lane shows a bright random glyph, the cells behind it
-// their own content, and those ahead of it nothing. The delays are the same
-// for the same Seed. Only single-width glyphs are replaced.
+// Decode reveals a node like digital rain settling into text. The rain falls
+// along lanes, which are columns from the top or bottom, rows from the left
+// or right, and diagonals from a corner. Each lane is revealed from From
+// after a random delay.
+//
+// The leading cell of a lane shows a bright random glyph. The cells behind it
+// show their own content, and those ahead of it are hidden. Only single-width
+// glyphs are replaced. The delays are the same for the same Seed.
 type Decode struct {
 	// From is where the rain starts. The zero value is Top.
 	From Direction
@@ -38,13 +40,13 @@ func (e Decode) Apply(s *canvas.Surface, t float64) {
 		return
 	}
 	sw := newSweep(cmp.Or(e.From, Top), s.Width(), s.Height())
-	// The front runs a stride past the last cell, so each lane's leading
-	// glyph leaves it before t=1.
+	// The front runs one stride past the last cell, so that every lane has
+	// lost its leading glyph before t=1.
 	stride := float64(sw.stride())
 	span := float64(sw.steps()) + stride
 	step := uint32(max(t, 0) * decodeSteps)
 
-	// Every lane finishes by t=1, the later it starts the faster it falls.
+	// Every lane finishes by t=1, so a lane that starts later falls faster.
 	lo, lanes := sw.lanes()
 	var buf [512]float64
 	fronts := buf[:0]
@@ -87,11 +89,11 @@ var (
 	glitchCyan color.Color = color.RGBA{R: 0x20, G: 0xe0, B: 0xff, A: 0xff}
 )
 
-// Glitch shows a node as if the signal were breaking up: rows jitter
-// sideways in short bursts, their colors split toward red and cyan, and some
-// cells are hidden or garbled. The pattern changes in steps, so it flickers,
-// and fades to nothing as t reaches 1. It is the same for the same Seed. Rows
-// holding wide glyphs are not moved.
+// Glitch shows a node as if the signal were breaking up. Rows jitter sideways
+// in short bursts, with their colors split toward red and cyan. Some cells
+// are hidden or garbled. The pattern changes in steps, so it flickers, and it
+// weakens until it is gone at t=1. The pattern is the same for the same Seed.
+// A wide glyph cut by the edge of the node as its row moves becomes blanks.
 type Glitch struct {
 	Seed uint32
 }
@@ -139,13 +141,13 @@ func (e Glitch) Apply(s *canvas.Surface, t float64) {
 	}
 }
 
-// Shake moves a node from side to side with a decaying wobble, such as an
-// input that rejected what was typed. t is the shake's progress: the node is
+// Shake moves a node from side to side with a decaying wobble, for example an
+// input that rejected what was typed. t is the shake's progress. The node is
 // still at 0 and at 1.
 type Shake struct {
-	// Amount is how far, in cells, the node moves at most; zero is 2.
+	// Amount is how far the node moves at most, in cells. Zero means 2.
 	Amount int
-	// Times is how many times the node swings each way; zero is 4.
+	// Times is how many times the node swings each way. Zero means 4.
 	Times int
 }
 
@@ -164,24 +166,26 @@ func (e Shake) Apply(s *canvas.Surface, t float64) {
 	s.Offset.X += int(math.Round(float64(amount) * math.Sin(2*math.Pi*float64(times)*t) * (1 - t)))
 }
 
-// Shimmer sweeps a highlight band across a node, diagonally by default, for
-// placeholders shown while content loads. t is the band's position: it starts just off the
-// node and ends just off the other side, so a value that runs from 0 to 1 and
-// then jumps back to 0 loops seamlessly.
+// Shimmer sweeps a highlight band across a node, diagonally by default. Use
+// it for placeholders shown while content loads.
+//
+// t is the band's position. The band starts just off the node and ends just
+// off the other side. A value that runs from 0 to 1 and then jumps back to 0
+// therefore loops without a visible jump.
 type Shimmer struct {
-	// Color is what colors are mixed toward in the band; nil is the
-	// terminal's foreground.
+	// Color is the color that cells in the band are mixed toward. Nil means
+	// the terminal's foreground.
 	Color color.Color
-	// Width is how wide the band is, in columns, a row counting as two; zero
-	// is 6.
+	// Width is how wide the band is, in columns, with a row counting as two.
+	// Zero means 6.
 	Width int
-	// From is where the band starts. From a side, the band is parallel to
-	// it, and from a corner it is diagonal. The zero value is TopLeft.
+	// From is where the band starts. A band from a side is parallel to that
+	// side, and a band from a corner is diagonal. The zero value is TopLeft.
 	From Direction
 }
 
-// shimmerStrength is how far colors in the middle of the band move toward
-// its color.
+// shimmerStrength is how far colors in the middle of the band move toward the
+// band's color.
 const shimmerStrength = 0.6
 
 // Apply implements [Effect].
@@ -194,9 +198,10 @@ func (e Shimmer) Apply(s *canvas.Surface, t float64) {
 		width = 6
 	}
 	half := float64(width) / 2
-	// The band's center travels across the surface in columns, rows counting
-	// double, from just before the start to just past the far side. Only the
-	// cells of a row within half of it are touched.
+	// The band's center travels across the surface, from just before the
+	// start to just past the far side. It is measured in columns, with a row
+	// counting as two. Only cells within half the band's width of the center
+	// are touched.
 	sw := newSweep(cmp.Or(e.From, TopLeft), s.Width(), s.Height())
 	center := -half + min(max(t, 0), 1)*(sw.extent()+float64(width))
 	for y := range s.Height() {
@@ -208,8 +213,9 @@ func (e Shimmer) Apply(s *canvas.Surface, t float64) {
 				continue
 			}
 		} else {
-			// The cells whose sweep step is within the band's reach, from the
-			// start of the row, which is the first or the last cell.
+			// near and far are the steps at the band's two edges, counted
+			// from the step of the row's first cell. If steps go down along
+			// the row, the range is mirrored to get columns.
 			near, far := (center-half)/sw.cols-float64(along), (center+half)/sw.cols-float64(along)
 			if dAlong < 0 {
 				near, far = -far, -near

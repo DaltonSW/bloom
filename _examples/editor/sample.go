@@ -33,7 +33,7 @@ var (
 	}
 )
 
-// generatedLine is line i of the generated text.
+// generatedLine returns line i of the generated text.
 func generatedLine(i int) string {
 	s := fmt.Sprintf("%s %s %s, on line %d.", subjects[i%len(subjects)], verbs[i/3%len(verbs)], objects[i/7%len(objects)], i+1)
 	if i%5 == 0 {

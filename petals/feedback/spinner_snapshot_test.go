@@ -16,8 +16,8 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// truecolor is a true color theme of its own, on a surface, with 16
-// colors of its own, so they can be mixed.
+// truecolor returns the scope of a surface in a true color theme. The theme
+// defines its own 16 colors, so all of its colors can be mixed.
 func truecolor() style.Scope {
 	var ansi [16]color.Color
 	for i, hex := range []string{
@@ -31,7 +31,8 @@ func truecolor() style.Scope {
 	}, style.DepthTrue)).On(style.Surface)
 }
 
-// spinDepths are the color depths spinners are drawn in.
+// spinDepths returns a scope for each color depth that snapshots are
+// drawn in.
 func spinDepths() map[string]style.Scope {
 	return map[string]style.Scope{
 		"truecolor": truecolor(),
@@ -40,9 +41,9 @@ func spinDepths() map[string]style.Scope {
 	}
 }
 
-// gallery draws every spin, a row each: its name, then its first frames,
-// each from a spinner that has spun that long, in a gradient of the
-// primary and secondary tones on the right.
+// gallery draws a row for each spin: its name, then its first four frames,
+// then the same frames in a gradient of the primary and secondary tones.
+// Each frame comes from a spinner that has spun for that long.
 func gallery(sc style.Scope) bloom.Child {
 	spins := allSpins()
 	names := make([]string, 0, len(spins))
@@ -78,7 +79,7 @@ func TestSpinGallery(t *testing.T) {
 	}
 }
 
-// variants draws a spinner of each kind, a row each.
+// variants draws one spinner of each kind, each in its own row.
 func variants(sc style.Scope) bloom.Child {
 	at := func(label string, st SpinnerStyles, d time.Duration) *Spinner {
 		s, tick := clocked(label, st)

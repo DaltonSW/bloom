@@ -17,22 +17,25 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Layout implements [bloom.Child]: the field, as tall as its text between
-// its least and most rows, or as the room it's given, if that's less, with
-// its label and counter on its top edge or around it, its scrollbar on its
-// right edge or in its last column, and the error under it once it shows.
-// It doesn't change the area; the handlers it makes do, when they run. The
-// text is a viewport with a caret, which bloom draws the selection of, sets
-// from the mouse, scrolls with the wheel, and copies.
+// Layout implements [bloom.Child]. It lays out the field, the label and
+// counter on the field's top edge or around it, the scrollbars, and the
+// error under the field once it shows. The field is as tall as its text,
+// within the numbers of rows set by [Area.Rows], or as tall as the room it's
+// given if that's less.
+//
+// Layout doesn't change the area. Only the handlers it makes do, when they
+// run. The text is a viewport with a caret. Bloom draws the viewport's
+// selection, scrolls it with the wheel, copies from it, and sets the caret
+// and the selection from the mouse.
 func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 	st := m.styles.In(ctx)
 	focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
 	box, ink, labelStyle := st.State(focused, m.ShowsErr(), m.disabled)
 	edged := box.GetBorderTopSize() > 0
 
-	// The least rows give way to the room the area is given, down to a row,
-	// so that on a short screen it shrinks, its frame whole, and scrolls,
-	// rather than being cut off.
+	// If the area has less room than its smallest number of rows, reduce that
+	// number, down to one row. On a short screen, the area then shrinks and
+	// scrolls with its frame whole, instead of being cut off.
 	least := m.minRows
 	if room := ctx.Height(); room > 0 {
 		chrome := box.GetVerticalFrameSize()
@@ -52,8 +55,8 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 	bar := bloom.ScrollbarOf(m.TextID()).Style(bars).HoverStyle(st.ScrollbarHover)
 	var inner bloom.Child = text
 	if !m.noScrollbars && box.GetBorderRightSize() == 0 {
-		// Without a right border, the scrollbar takes the last column, in
-		// place of a cell of padding where there is one.
+		// Without a right border, the scrollbar takes the last column. If the
+		// field has padding there, it replaces one cell of the padding.
 		box = box.PaddingRight(max(box.GetPaddingRight()-1, 0))
 		inner = bloom.Row(bloom.Fill(text), bloom.Fixed(1, bar))
 	}
@@ -68,8 +71,8 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 			Style(bars).HoverStyle(st.ScrollbarHover))
 	}
 
-	// The counter, and the mark of an error, at the end of the top edge, or
-	// under the field.
+	// The counter and the error's mark go at the end of the top edge, or
+	// otherwise under the field.
 	type end struct {
 		s   string
 		sty lipgloss.Style
@@ -94,8 +97,8 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 		ends = ends[:0]
 	}
 
-	// As tall as its text, however much room it's given, or with no most
-	// rows, as tall as the room.
+	// The field is as tall as its text, however much room it's given. Without a
+	// largest number of rows, it's as tall as the room.
 	slot := bloom.Auto(field)
 	if m.maxRows == 0 {
 		slot = bloom.Fill(field)
@@ -119,8 +122,9 @@ func (m *Area) Layout(ctx bloom.Context) bloom.Child {
 	return bloom.Column(parts...)
 }
 
-// text is the value, in a viewport with its gutters, scrolled to where it
-// was left, with the placeholder while it's empty.
+// text returns the value in a viewport with its gutters, scrolled to where
+// the user left it. While the value is empty, the placeholder is drawn over
+// it.
 func (m *Area) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 	return bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
 		vp := bloom.Viewport(m.ed.Buffer()).ID(m.TextID()).At(m.pos).Wrap(m.wrap).Style(ink).WheelStep(m.wheel).
@@ -145,9 +149,9 @@ func (m *Area) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 		cur := st.Cursor
 		if !m.disabled {
 			vp = vp.Caret(m.ed.Caret()).OnCaret(func(sel bloom.Range) tea.Cmd {
-				// The mouse moved the caret: up and down keep to its new
-				// column. Without the model's focus, which the Root moves
-				// on a click, a click on the text focuses the area itself.
+				// The mouse moved the caret. SetRange makes up and down keep to the
+				// caret's new column. With the model's focus, the Root moves the focus
+				// on a click. Without it, focus the area here.
 				m.ed.SetRange(sel)
 				if m.focus == nil {
 					m.focused = true
@@ -163,10 +167,10 @@ func (m *Area) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 		if m.placeholder == "" || !m.ed.Empty() || w <= 0 {
 			return vp
 		}
-		// A layer covers what's under it, rather than taking the field's
-		// background as a node in it does, so it takes the field's own. The
-		// caret, at the start, is on its first cell, which it covers, so it
-		// draws the cursor.
+		// A layer covers what's under it and doesn't take on the field's
+		// background, so give the placeholder the field's background. It also
+		// covers the caret, which is on the layer's first cell, so draw the cursor
+		// on the placeholder.
 		node := bloom.Text(m.placeholder).Style(style.Onto(st.Placeholder, ink))
 		if focused {
 			c := cur
@@ -178,8 +182,8 @@ func (m *Area) text(st *Styles, ink lipgloss.Style, focused bool) bloom.Child {
 	})
 }
 
-// lineNumber returns the gutter of the line numbers, w cells wide, the
-// caret's standing out while focused.
+// lineNumber returns the function that draws the line numbers, in a gutter w
+// cells wide. While focused, the number of the caret's line stands out.
 func (m *Area) lineNumber(st *Styles, ink lipgloss.Style, w int, focused bool) func(bloom.GutterRow) string {
 	number, current := style.Onto(st.LineNumber, ink), style.Onto(st.LineNumberCurrent, ink)
 	caret := -1

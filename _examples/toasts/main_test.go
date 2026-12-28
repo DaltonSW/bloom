@@ -14,8 +14,8 @@ import (
 	"getsteep.dev/steep/reel"
 )
 
-// The toasts count down with the clock, so the tour waits on what they say
-// rather than comparing whole frames.
+// TestToasts plays the tour. The toasts count down with the clock, so the
+// test waits for text to appear rather than comparing whole frames.
 func TestToasts(t *testing.T) {
 	m := newModel()
 	h := steep.NewHarness(t, m, demo.Options("toasts", 100, 30)...)
@@ -25,7 +25,7 @@ func TestToasts(t *testing.T) {
 	h.Wait("Welcome to the toasts").Wait("README.md")
 	beat(800)
 
-	// A toast in each tone, the newest nearest the edge.
+	// Show toasts in several tones. The newest is nearest the edge.
 	for _, k := range []struct{ key, text string }{
 		{"1", "Build cache warmed"},
 		{"2", "Deployed web-api"},
@@ -41,19 +41,21 @@ func TestToasts(t *testing.T) {
 	h.Key("l").Key("l").Wait("Connection lost ×3")
 	beat(800)
 
-	// Deleting says so, with an Undo whose key works from anywhere.
+	// Deleting a file shows a toast with an Undo action, whose key works
+	// wherever the focus is.
 	h.Key("d").Wait("Moved README.md to the trash").WaitNot("  README.md")
 	beat(800)
 	h.Key("u").Wait("Restored README.md").Wait("  README.md")
 	beat(800)
 
-	// A release publishes behind a spinner, which settles in its place.
+	// A release publishes behind a spinner, which the result replaces.
 	h.Key("p").Wait("Publishing release")
 	beat(600)
 	h.Wait("Published v2.1.0").WaitNot("Publishing release")
 	beat(800)
 
-	// The keyboard: into the toasts, up one, dismiss it, and back out.
+	// With the keyboard, move into the toasts, go up one, dismiss it, and go
+	// back out.
 	h.Caption("alt+t: the toasts take the focus, and their time stands still")
 	h.Key("d").Wait("Moved README.md")
 	h.Key("alt+t").Wait("x dismiss")
@@ -66,14 +68,14 @@ func TestToasts(t *testing.T) {
 	h.EndCaption()
 	beat(500)
 
-	// The pointer over the stack stands their time still too, and shows
-	// each toast's ×.
+	// The pointer over the stack also pauses the countdowns, and shows an ×
+	// on each toast.
 	h.Locate(reel.Contains("Moved README.md")).Hover()
 	beat(1500)
 	h.Wait("Moved README.md")
 	h.Locate(reel.Contains("files")).Hover()
 
-	// The other looks, and another corner.
+	// Show the other looks, then another corner.
 	h.Key("v").Wait("Drawn as a bar")
 	h.Key("2").Wait("Deployed web-api")
 	beat(1200)

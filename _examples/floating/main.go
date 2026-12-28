@@ -2,28 +2,33 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command floating is a tour of overlay.Float, the one way petals place
-// what floats next to something else, and keep it on screen.
+// Command floating is a tour of overlay.Float, which petals use to place
+// something next to something else and keep it on screen.
 //
 // The toolbar's buttons, from the control petal, each toggle a card of their
-// own, drawn four ways:
-// flush against the button, a cell away from it, with a triangle in the gap
-// pointing at it, and pointing at it with an arrow joined to the card's
-// border. The one at the right edge is shifted along it to stay on screen.
-// A click on a task opens its menu beside it; the menu follows the task as
-// the list scrolls, and closes once the task scrolls out of sight. Typing a
-// "/" on the command line at the bottom opens completions at the cursor,
-// which follow it as it types: asked for below, they go above, as there's
-// no room below, and they show at most 8 at once, and scroll.
+// own. The four cards are drawn in four ways: flush against the button, a
+// cell away from it, with a triangle in the gap pointing at it, and with an
+// arrow joined to the card's border pointing at it. The card at the right
+// edge is shifted left to stay on screen.
+//
+// A click on a task opens its menu beside it. The menu follows the task as
+// the list scrolls, and closes once the task scrolls out of sight.
+//
+// Typing a "/" on the command line at the bottom opens completions at the
+// cursor, which follow the cursor as it moves. They are asked for below the
+// cursor, but go above, because there is no room below. They show at most 8
+// commands at once, and scroll.
 //
 // Keys: tab and shift+tab move the focus, enter and space press the focused
-// button, pgup and pgdown scroll the tasks, up and down move through the
-// completions and tab or enter takes one, esc closes what's open and gives
-// the focus back to what opened it, ctrl+c quits. A click outside what's
-// open closes it, and so does the focus moving out of it, such as with tab
-// from a button whose card is open. Each key is a binding with an ID: the
-// app's in keys.go, each float's own, overlay.close, and each button's,
-// button.press. The styles are made from a bloom/style theme in styles.go.
+// button, and pgup and pgdown scroll the tasks. Up and down move through the
+// completions, and tab or enter takes one. Esc closes what is open and gives
+// the focus back to what opened it, and ctrl+c quits. A click outside what
+// is open closes it. So does moving the focus out of it, for example with
+// tab from a button whose card is open.
+//
+// Each key is a binding with an ID. The app's are in keys.go, each float has
+// its own, overlay.close, and each button has its own, button.press. The
+// styles are made from a bloom/style theme in styles.go.
 package main
 
 import (
@@ -76,12 +81,12 @@ type model struct {
 
 	tasks  []string
 	scroll int
-	menu   *overlay.Float // the menu of task menuRow, beside it
+	menu   *overlay.Float // the menu beside the task at index row
 	row    int
 
 	cmd    *input.Text    // the command line
-	comps  *overlay.Float // the completions, at the command line's cursor
-	cursor int            // the completion under the cursor
+	comps  *overlay.Float // the completions, at the text cursor of the command line
+	cursor int            // the index of the highlighted completion
 
 	status string
 }
@@ -115,19 +120,20 @@ func newModel() *model {
 	for i := range 30 {
 		m.tasks = append(m.tasks, fmt.Sprintf("task %02d", i+1))
 	}
-	// Beside the task, with its first item on the task's row, across the
-	// menu's top line.
+	// Place the menu beside the task. The shift of one row puts the menu's
+	// first item, rather than its top line, on the task's row.
 	m.menu = float("").Side(bloom.Right, bloom.Start).Shift(-1)
-	// Below the cursor, as asked, though the command line is at the bottom.
-	// At most 10 rows, its box's padding included, so it shows 8 commands
-	// at once, as a shell's completions do.
+	// Ask for the completions below the cursor. The command line is at the
+	// bottom of the screen, so they go above it instead. At most 10 rows,
+	// including the padding of its box, shows 8 commands at once, as a
+	// shell's completions do.
 	m.comps = float(cmdID).Side(bloom.Bottom, bloom.Start).Max(0, 10)
 	m.cmd = m.newCommandLine()
 	m.focus.Set(cmdID)
 	return m
 }
 
-// floats are every float, for Update to give each message to.
+// floats returns every float. Update passes each message to all of them.
 func (m *model) floats() []*overlay.Float {
 	fs := []*overlay.Float{m.menu, m.comps}
 	for _, c := range m.cards {
@@ -140,18 +146,20 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	// Text the terminal pastes goes to the command line, while it has focus.
+	// Pass every message to the command line too, so that it gets pasted
+	// text while it has focus.
 	ccmd, _ := m.cmd.Update(msg, m.ui.Frame())
 	cmds = append(cmds, ccmd)
 	switch msg := msg.(type) {
 	case overlay.ClosedMsg:
-		// What the app closed itself, it has said why already.
+		// When the app closed the float itself, it has already set
+		// the status.
 		if msg.Reason != overlay.Closed {
 			m.status = fmt.Sprintf("closed: %s", msg.Reason)
 		}
 	}
-	// Each float closes once what it hangs from is gone from the frame, or
-	// the focus has left it.
+	// A float closes once its anchor is gone from the frame, or the focus
+	// has left it.
 	for _, f := range m.floats() {
 		cmd, _ := f.Update(msg, m.ui.Frame())
 		cmds = append(cmds, cmd)
@@ -190,7 +198,8 @@ func (m *model) layout() bloom.Child {
 	return bloom.Overlay(base, layers...).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }
 
-// button is c's button, on while its card is open, with the card below it.
+// button returns c's button, with its card below it. The button is drawn as
+// on while the card is open.
 func (m *model) button(c *card) bloom.Child {
 	body := bloom.Column(
 		bloom.Text(strings.ToUpper(c.label[:1])+c.label[1:]).Style(m.st.cardHead),
@@ -199,12 +208,13 @@ func (m *model) button(c *card) bloom.Child {
 	return c.float.Attach(c.button, bloom.Box(m.st.cardPad, body))
 }
 
-// taskList is the tasks, in a scroll that the wheel and page keys move.
+// taskList lists the tasks, in a scroll that the wheel and the page
+// keys move.
 type taskList struct{ m *model }
 
 func (l taskList) Layout(ctx bloom.Context) bloom.Child {
 	m := l.m
-	// The scroll keeps to the last offset that still fills the space.
+	// last is the largest offset at which the tasks still fill the space.
 	last := func() int { return max(len(m.tasks)-ctx.Height(), 0) }
 	scrollBy := func(n int) {
 		m.scroll = min(max(m.scroll+n, 0), last())
@@ -232,7 +242,8 @@ func (l taskList) Layout(ctx bloom.Context) bloom.Child {
 
 func taskID(i int) bloom.ID { return bloom.ID(fmt.Sprintf("task-%d", i)) }
 
-// taskMenu is the menu of the task it was opened on, beside it.
+// taskMenu returns the layer of the task menu, beside the task it was
+// opened on.
 func (m *model) taskMenu() bloom.LayerNode {
 	task := m.tasks[m.row]
 	item := func(label, did string) bloom.Child {
@@ -248,9 +259,11 @@ func (m *model) taskMenu() bloom.LayerNode {
 	))
 }
 
-// newCommandLine returns the command line's input. Its completions move to
-// its cursor as it changes, and while they're open, it takes every key, so
-// their keys come before the rest. Enter, as tab, takes one.
+// newCommandLine returns the command line's input. When its text changes,
+// its completions move to its cursor. While they are open, the input takes
+// every key, so the completions' keys come before any others. Enter takes
+// a completion, as tab does, so the input's own binding for enter is
+// turned off.
 func (m *model) newCommandLine() *input.Text {
 	km := input.DefaultTextKeyMap()
 	km.Submit = km.Submit.WithDisabled(true)
@@ -259,8 +272,8 @@ func (m *model) newCommandLine() *input.Text {
 		Keys(m.cmdKeys()...)
 }
 
-// commandLine is the command line, with its completions at its cursor
-// while it starts with "/".
+// commandLine returns the command line, with its completions at its cursor
+// while its text starts with "/".
 func (m *model) commandLine() bloom.Child {
 	return bloom.Row(
 		bloom.Fixed(2, bloom.Text(">").Style(m.st.muted)),
@@ -268,7 +281,8 @@ func (m *model) commandLine() bloom.Child {
 	)
 }
 
-// matches are the commands that start with what's typed.
+// matches returns the commands that start with what is typed, other than an
+// exact match.
 func (m *model) matches() []string {
 	cmd := m.cmd.Value()
 	if !strings.HasPrefix(cmd, "/") {
@@ -283,15 +297,15 @@ func (m *model) matches() []string {
 	return out
 }
 
-// col is the command line's cursor's column, past the input's padding. A
-// command is short enough that the input never scrolls.
+// col returns the column of the command line's cursor, including the input's
+// padding. A command is short enough that the input never scrolls.
 func (m *model) col() int {
 	v := m.cmd.Value()
 	return 1 + ansi.StringWidth(v[:min(m.cmd.Editor().Cursor().Col, len(v))])
 }
 
-// typed moves the completions to the cursor, and opens them while there
-// are some, and closes them once there are none.
+// typed moves the completions to the cursor. It opens them when there are
+// some, and closes them when there are none.
 func (m *model) typed() tea.Cmd {
 	m.comps.At(image.Rect(m.col(), 0, m.col()+1, 1))
 	n := len(m.matches())
@@ -306,8 +320,9 @@ func (m *model) typed() tea.Cmd {
 	return nil
 }
 
-// cmdKeys are the completions' keys, on the command line's node after its
-// own, while the completions are open.
+// cmdKeys returns the completions' key handlers, which are active while the
+// completions are open. They go on the command line's node, after the
+// input's own.
 func (m *model) cmdKeys() []key.Handler {
 	open := m.comps.IsOpen
 	return []key.Handler{
@@ -324,7 +339,8 @@ func (m *model) cmdKeys() []key.Handler {
 	}
 }
 
-// accept takes completion i.
+// accept replaces the typed text with completion i, and closes the
+// completions.
 func (m *model) accept(i int) tea.Cmd {
 	ms := m.matches()
 	if i >= len(ms) {
@@ -335,16 +351,16 @@ func (m *model) accept(i int) tea.Cmd {
 	return m.comps.Close()
 }
 
-// completions are the commands that match, as many as fit, around the
-// cursor.
+// completions lists the matching commands around the highlighted one, as
+// many as fit.
 type completions struct{ m *model }
 
 func (c completions) Layout(ctx bloom.Context) bloom.Child {
 	m := c.m
 	ms := m.matches()
-	// The float is no taller than its Max, or the room it has, which it
-	// gives its content: the window of matches that fits, with the cursor
-	// in it.
+	// The float gives its content the height it can have, which is limited
+	// by its Max and by the room on screen. Show the part of the matches
+	// that fits in that height and includes the highlighted one.
 	h := max(ctx.Height(), 1)
 	first := min(max(m.cursor-h+1, 0), max(len(ms)-h, 0))
 	rows := make([]bloom.Child, 0, min(h, len(ms)))

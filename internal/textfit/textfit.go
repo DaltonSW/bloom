@@ -2,10 +2,10 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package textfit fits text to the cells it is drawn in: cutting and padding
-// it to a width measured with a given [ansi.Method], stacking it a grapheme
-// to a row, and laying it out and rendering it with a Lip Gloss style,
-// measured as Lip Gloss measures it.
+// Package textfit fits text to the cells it is drawn in. It cuts and pads
+// text to a width measured with a given [ansi.Method], and stacks text one
+// grapheme to a row. It also lays out and renders text with a Lip Gloss
+// style, measured as Lip Gloss measures it.
 package textfit
 
 import (
@@ -20,15 +20,16 @@ import (
 // lineBreaks replaces line breaks with spaces, for text shown on one line.
 var lineBreaks = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")
 
-// OneLine returns s with its line breaks as spaces, for text shown on one
-// line.
+// OneLine returns s with each line break replaced by a space, for text shown
+// on one line.
 func OneLine(s string) string { return lineBreaks.Replace(s) }
 
-// Stack returns s with a line for each of its graphemes, keeping its escape
-// sequences, for text running down a side. Its own line breaks are dropped.
+// Stack returns s with each of its graphemes on a line of its own, for text
+// running down a side. Escape sequences are kept, and the line breaks of s
+// are dropped.
 func Stack(s string) string {
 	if seq, _, n, _ := ansi.DecodeSequence(s, 0, nil); n == len(s) && seq != "\n" && seq != "\r" {
-		return s // one glyph, as a button usually is
+		return s // one glyph, as in most buttons
 	}
 	var b strings.Builder
 	b.Grow(2 * len(s))
@@ -50,8 +51,8 @@ func Stack(s string) string {
 	return b.String()
 }
 
-// Pad pads s with spaces to w cells measured with method, as truncating
-// may leave it short when a wide glyph does not fit.
+// Pad pads s with spaces to w cells measured with method. Truncated text may
+// need padding, because it is left short when a wide glyph does not fit.
 func Pad(s string, w int, method ansi.Method) string {
 	if d := w - method.StringWidth(s); d > 0 {
 		return s + strings.Repeat(" ", d)
@@ -59,9 +60,9 @@ func Pad(s string, w int, method ansi.Method) string {
 	return s
 }
 
-// Truncate cuts s to width cells measured with method, with "…",
-// keeping whole graphemes, and pads it back to width when a wide glyph that
-// did not fit leaves it short.
+// Truncate cuts s to width cells measured with method, keeping whole
+// graphemes. When s is cut, the result ends with "…". The result is padded
+// to width when it is short, for example because a wide glyph did not fit.
 func Truncate(s string, width int, method ansi.Method) string {
 	if width <= 0 {
 		return ""
@@ -69,12 +70,14 @@ func Truncate(s string, width int, method ansi.Method) string {
 	return Pad(method.Truncate(s, width, "…"), width, method)
 }
 
-// Render renders s with style st, as [lipgloss.Style.Render] does, with
-// the lines wrapped first, by [linebuf.Wrap] to the width the style wraps
-// them to, so that Lip Gloss has none to wrap: its wrapping leaves a row
-// wider than that when a run of hyphens comes at the end of it, which a box
-// as wide as the style then cuts. Lines are measured as Lip Gloss measures
-// them, whatever the renderer measures with.
+// Render renders s with style st, as [lipgloss.Style.Render] does, but wraps
+// the lines with [linebuf.Wrap] first. They are wrapped to the width that
+// the style wraps to, so Lip Gloss has nothing left to wrap. Lip Gloss's own
+// wrapping leaves a row too wide when a run of hyphens comes at the end of
+// it, and a box as wide as the style then cuts that row.
+//
+// Lines are measured as Lip Gloss measures them, whatever method the
+// renderer uses.
 func Render(st lipgloss.Style, s string) string {
 	w := st.GetWidth() - st.GetHorizontalBorderSize() - st.GetHorizontalPadding()
 	if w <= 0 || st.GetInline() {
@@ -87,9 +90,10 @@ func Render(st lipgloss.Style, s string) string {
 	return st.Render(linebuf.Wrap(s, ansi.GraphemeWidth, w))
 }
 
-// StyleText returns text s as Lip Gloss renders it with style before
-// wrapping it, and style with those steps taken off it: after the string
-// the style holds, transformed, and with tabs as spaces.
+// StyleText applies the steps of style that Lip Gloss takes before it wraps
+// text. It returns the resulting text, and style without those steps. The
+// steps put the string that the style holds before s, apply its transform,
+// and replace tabs with spaces.
 func StyleText(s string, style lipgloss.Style) (string, lipgloss.Style) {
 	if v := style.Value(); v != "" {
 		s, style = v+" "+s, style.SetString()
@@ -106,8 +110,10 @@ func StyleText(s string, style lipgloss.Style) (string, lipgloss.Style) {
 }
 
 // TabWidth returns how many spaces style draws a tab as, or -1 when it keeps
-// tabs. It is 4 unless the style sets it, and [lipgloss.Style.GetTabWidth]
-// reports an unset width as 0, the same as one set to 0, which drops tabs.
+// tabs. The default is 4. A width of 0 drops tabs.
+//
+// [lipgloss.Style.GetTabWidth] returns 0 both for an unset width and for a
+// width set to 0, so TabWidth tells the two apart.
 func TabWidth(style lipgloss.Style) int {
 	if tw := style.GetTabWidth(); tw != 0 {
 		return tw
@@ -118,9 +124,9 @@ func TabWidth(style lipgloss.Style) int {
 	return 4
 }
 
-// Cut returns the cells of s from left up to right, as [ansi.Method.Cut]
-// does, which in x/ansi v0.11.9 trims the left with TruncateWc rather than
-// TruncateLeftWc for [ansi.WcWidth].
+// Cut returns the cells of s from left up to right, as [ansi.Method.Cut] is
+// meant to. For [ansi.WcWidth], that method trims the left with TruncateWc
+// rather than TruncateLeftWc, as of x/ansi v0.12.0.
 func Cut(m ansi.Method, s string, left, right int) string {
 	if right <= left {
 		return ""
@@ -128,8 +134,9 @@ func Cut(m ansi.Method, s string, left, right int) string {
 	return m.TruncateLeft(m.Truncate(s, right, ""), left, "")
 }
 
-// LineWidth is the room for a line of text inside width, kept within the
-// style's own width and MaxWidth, less its padding, borders, and margins.
+// LineWidth returns the room for a line of text inside width. The room is
+// kept within the style's own width and MaxWidth, less its padding, borders,
+// and margins.
 func LineWidth(style lipgloss.Style, width int) int {
 	if w := style.GetWidth(); w > 0 {
 		width = min(width, w+style.GetHorizontalMargins())

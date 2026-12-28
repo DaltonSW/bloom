@@ -12,16 +12,18 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// styles are the example's colors and styles, all made from one bloom/style
-// theme by newStyles, so that nothing is a package global. The model keeps
-// them, and gives a copy to each component it keeps. A component built
-// afresh each frame borrows the styles of whatever builds it, by pointer,
-// rather than copying them into every frame.
+// styles holds the colors and styles the example draws with. newStyles
+// makes them all from one bloom/style theme, so that none of them is a
+// package global.
+//
+// The model keeps a styles value, and gives a copy to each component it
+// keeps. A component built anew each frame instead takes a pointer to the
+// styles of whatever builds it, which avoids copying them every frame.
 type styles struct {
 	theme *style.Theme
 
-	// The colors the border effects are drawn in, taken from the theme's
-	// tones, as effects blend colors rather than draw styles.
+	// The colors the border effects are drawn in, from the theme's tones.
+	// Effects blend colors rather than draw with styles.
 	accent color.Color
 	pink   color.Color
 	warn   color.Color
@@ -43,9 +45,11 @@ type styles struct {
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
-// theme for a role, never a color, so the example reads on any theme, dark
-// or light. Pink is the theme's secondary tone, which the example uses for
-// its own sake.
+// theme for a role, never a color, so the example reads well on any theme,
+// dark or light.
+//
+// pink is the theme's secondary tone, which the example uses only
+// for decoration.
 func newStyles(t *style.Theme) styles {
 	g := t.Palette().Background
 	panel := t.Box(style.Idle)

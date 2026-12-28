@@ -10,8 +10,8 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// typed draws c in a w×h screen, its field at row y, after keys, each a
-// key or text typed.
+// typed presses keys on c in a w×h screen, with its field at row y, and
+// returns the frame. Each of keys is a key or text to type.
 func typed(c *Combo[string], w, h, y int, keys ...string) string {
 	r := newComboRig(c, w, h, y)
 	for _, k := range keys {
@@ -30,23 +30,23 @@ func TestComboFrames(t *testing.T) {
 	for name, sc := range depths() {
 		t.Run(name+"-matches", func(t *testing.T) {
 			t.Parallel()
-			// The letters that match are lit up, more are on their way,
-			// and what's typed can be created.
+			// The letters that match are highlighted, options are loading,
+			// and there's a row to create what's typed.
 			c := NewCombo(services()...).Styles(DefaultComboStyles(sc)).Creatable(true)
 			c.loading = true
 			snapshot.RequireEqual(t, typed(c, 40, 12, 1, "kbn"))
 		})
 		t.Run(name+"-recent", func(t *testing.T) {
 			t.Parallel()
-			// Nothing typed, the recent options come first.
+			// With nothing typed, the recent options come first.
 			c := NewCombo(services()...).Styles(ComboStylesFor(sc, Boxed)).Label("Service").Recent(3).
 				SetRecent(services()[4], services()[0])
 			snapshot.RequireEqual(t, typed(c, 40, 16, 1, "down"))
 		})
 		t.Run(name+"-ghost", func(t *testing.T) {
 			t.Parallel()
-			// The ghost text of the option under the cursor, and the key
-			// that takes it.
+			// The ghost text of the option under the cursor shows, with the
+			// key that accepts it.
 			c := NewCombo(services()...).Styles(DefaultComboStyles(sc)).GhostOnly(true)
 			snapshot.RequireEqual(t, typed(c, 40, 3, 1, "chec"))
 		})
@@ -64,7 +64,7 @@ func TestComboFrames(t *testing.T) {
 	})
 	t.Run("above", func(t *testing.T) {
 		t.Parallel()
-		// With no room below the field, the menu opens above it.
+		// There's no room below the field, so the menu opens above it.
 		c := NewCombo(services()...)
 		snapshot.RequireEqual(t, typed(c, 40, 12, 10, "e"))
 	})

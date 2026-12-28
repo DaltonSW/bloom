@@ -14,13 +14,14 @@ import (
 	"getsteep.dev/steep/snapshot"
 )
 
-// The frames are steep's snapshots, in testdata: run the tests with
-// UPDATE_SNAPSHOTS=true to write them anew.
+// These tests compare frames with steep's snapshots in testdata. Run them
+// with UPDATE_SNAPSHOTS=true to write new snapshots.
 
-// draw draws m at w×h in a Root, hovering the row at hoverY, if any.
+// draw draws m at w×h in a Root. If hoverY isn't negative, the pointer is
+// over the row there.
 func draw(m *Model[*svc], w, h, hoverY int) string { return drawOn(style.Default(), m, w, h, hoverY) }
 
-// drawOn is draw, in theme t.
+// drawOn is like draw, but in theme t.
 func drawOn(t *style.Theme, m *Model[*svc], w, h, hoverY int) string {
 	r := bloom.New(bloom.WithTheme(t))
 	r.Render(w, h, m)
@@ -53,7 +54,7 @@ func TestLooks(t *testing.T) {
 					t.Parallel()
 					m := v.set(newTable().Look(look.look)).Selection(SelectMultiple).
 						SetSelected("auth-service").Footer(true)
-					m.Collection().Step(1) // onto auth-service, marked
+					m.Collection().Step(1) // onto auth-service, which is marked
 					snapshot.RequireEqual(t, draw(m, size[0], size[1], 4))
 					m.Blur()
 					snapshot.RequireEqual(t, draw(m, size[0], size[1], -1), snapshot.WithSuffix("blurred"))
@@ -74,8 +75,8 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("scrolled", func(t *testing.T) {
 		t.Parallel()
-		// The name stays pinned while the cell cursor takes the columns
-		// sideways, and marks say there are more.
+		// The name stays pinned while the other columns scroll to the cell cursor,
+		// and marks show which side has more.
 		m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Cursor(CursorCell).SetCursorColumn(4)
 		snapshot.RequireEqual(t, draw(m, 26, 8, -1))
 	})
@@ -97,14 +98,14 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("joined", func(t *testing.T) {
 		t.Parallel()
-		// The lines join the box, at the head, the footer, and between the
-		// columns, down to the footer.
+		// The lines join the box at the header, at the footer, and between the
+		// columns. The lines between columns continue down to the footer.
 		m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Zebra(true).Boxed(true).Joined(true).Footer(true)
 		snapshot.RequireEqual(t, draw(m, 60, 14, -1))
 	})
 	t.Run("joined-titled", func(t *testing.T) {
 		t.Parallel()
-		// The title and the count on the border keep clear of the joins.
+		// The joins leave room around the title and the count on the border.
 		m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Boxed(true).Joined(true).Title("Running services").
 			Selection(SelectMultiple).SetSelected("notifier").Footer(true)
 		snapshot.RequireEqual(t, draw(m, 60, 14, -1))

@@ -17,7 +17,7 @@ func TestEffects(t *testing.T) {
 
 	h := steep.NewHarness(t, newModel(), demo.Options("effects", 120, 32)...)
 
-	// One full loop: in, held, and out again.
+	// Wait for one full loop: in, held, and out again.
 	h.Wait("Custom: sweep").Wait("t = 1.00").Sleep(demo.Hold(900 * time.Millisecond))
 	h.Wait("t = 0.00").Sleep(demo.Hold(400 * time.Millisecond))
 

@@ -13,8 +13,8 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// nodeMeta sets to to the meta of c, and reports whether c is one of the
-// node types, and whether it is one with a Layout of its own, which bloom
+// nodeMeta copies the meta of c to to. node reports whether c is one of the
+// node types, and own whether that type has a Layout of its own, which bloom
 // calls to lay it out.
 func nodeMeta(c Child, to *meta) (node, own bool) {
 	switch n := c.(type) {
@@ -65,240 +65,264 @@ func nodeMeta(c Child, to *meta) (node, own bool) {
 	return true, false
 }
 
-// Layout implements [Child], returning the node itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the node itself. bloom lays the node
+// out without calling Layout.
 func (n TextNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the slot itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the slot itself. bloom lays the node
+// out without calling Layout.
 func (n SlotNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the row or column itself: bloom lays
-// it out without calling it.
+// Layout implements [Child] and returns the row or column itself. bloom lays
+// the node out without calling Layout.
 func (n FlexNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the grid itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the grid itself. bloom lays the node
+// out without calling Layout.
 func (n GridNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the flow itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the flow itself. bloom lays the node
+// out without calling Layout.
 func (n WrapNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the box itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the box itself. bloom lays the node
+// out without calling Layout.
 func (n BoxNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the node itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the node itself. bloom lays the node
+// out without calling Layout.
 func (n CenterNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the scroll itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the scroll itself. bloom lays the
+// node out without calling Layout.
 func (n ScrollNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the transition itself: bloom lays it
-// out without calling it.
+// Layout implements [Child] and returns the transition itself. bloom lays the
+// node out without calling Layout.
 func (n TransitionNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the node itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the node itself. bloom lays the node
+// out without calling Layout.
 func (n DrawableNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the overlay itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the overlay itself. bloom lays the
+// node out without calling Layout.
 func (n OverlayNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the layer itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the layer itself. bloom lays the node
+// out without calling Layout.
 func (n LayerNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the list itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the list itself. bloom lays the node
+// out without calling Layout.
 func (n ListNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the viewport itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the viewport itself. bloom lays the
+// node out without calling Layout.
 func (n ViewportNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the scrollbar itself: bloom lays it
-// out without calling it.
+// Layout implements [Child] and returns the scrollbar itself. bloom lays the
+// node out without calling Layout.
 func (n ScrollbarNode) Layout(Context) Child { return n }
 
-// Layout implements [Child], returning the sink itself: bloom lays it out
-// without calling it.
+// Layout implements [Child] and returns the sink itself. bloom lays the node
+// out without calling Layout.
 func (n TooltipSinkNode) Layout(Context) Child { return n }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the node by.
+// ID sets the ID that focus and [Frame.Rect] use to find the node.
 func (n TextNode) ID(id ID) TextNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the node, made by package [on].
+// On adds mouse handlers to the node. Make them with package [on].
 func (n TextNode) On(handlers ...on.Handler) TextNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
-// them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A node that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the node. Make them with package [key].
+// [Root.Key] gives them keys while the node or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the node can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n TextNode) Keys(handlers ...key.Handler) TextNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the node one that [Focus] can move to.
+// Focusable lets [Focus] move to the node.
 func (n TextNode) Focusable() TextNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the node by dragging over
-// it, as a terminal selects text, but kept inside the node. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected. Text
-// scrolled out of sight is selected as well.
+// Selectable lets the user select text in the node by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the node. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected. Text scrolled
+// out of sight is selected as well.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n TextNode) Selectable() TextNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the node a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the node no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the node a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the node once the pointer has rested
+// on the node, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the node no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n TextNode) Tooltip(text string, opts ...TipOption) TextNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the node's full text from showing as its tooltip when it is
-// cut to fit with [TextNode.Truncate], such as where the app shows it some
-// other way. A tooltip given with Tooltip still shows, and so does the full
-// text while the node is pinned open with TooltipOpen.
+// NoTooltip stops the node from showing its full text as a tooltip when it is
+// cut to fit with [TextNode.Truncate]. Use it, for example, where the app
+// shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows. So does the full text while the
+// node is pinned open with TooltipOpen.
 func (n TextNode) NoTooltip() TextNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the node's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a node without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the node's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a node without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n TextNode) TooltipOpen(open bool) TextNode {
 	n.tipOpen = open
 	return n
 }
 
-// HoverStyle renders the text with style instead of its own while the pointer
-// is over it, which needs no state in the model. It should take the same
-// space as the node's style, changing only how it looks. See [on.Hover] for
-// when the pointer is followed.
+// HoverStyle draws the text with style instead of its own while the pointer
+// is over it. It needs no state in the model. style should take the same
+// space as the node's own style, and change only how the text looks. See
+// [on.Hover] for when the pointer is followed.
 func (n TextNode) HoverStyle(style lipgloss.Style) TextNode {
 	n.hover = &style
 	return n
 }
 
 // Cursor shows the terminal cursor at c, relative to the node's top-left
-// cell, while that cell is on screen and not covered by a later layer. A
-// terminal has one cursor: with [WithFocus], a cursor inside a focusable node
-// with an ID is shown only while the nearest such node, which may be the node
-// itself, is focused, and is shown over one in no such node. Otherwise the
-// cursor drawn last is shown.
+// cell, while that cell is on screen and not covered by a later layer.
+//
+// A terminal has one cursor. With [WithFocus], a cursor inside a focusable
+// node with an ID is shown only while the nearest such node, which may be the
+// node itself, is focused. It is then shown over a cursor that is in no such
+// node. Otherwise, the cursor drawn last is shown.
 func (n TextNode) Cursor(c *tea.Cursor) TextNode {
 	n.cursor = c
 	return n
 }
 
-// ID sets the ID that focus, layout animation, and [Frame.Rect] refer to the
-// slot by.
+// ID sets the ID that focus, layout animation, and [Frame.Rect] use to find
+// the slot.
 func (n SlotNode) ID(id ID) SlotNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the slot, made by package [on].
+// On adds mouse handlers to the slot. Make them with package [on].
 func (n SlotNode) On(handlers ...on.Handler) SlotNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the slot, made by package [key]. [Root.Key] gives
-// them keys while the slot or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A slot that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the slot. Make them with package [key].
+// [Root.Key] gives them keys while the slot or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the slot can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n SlotNode) Keys(handlers ...key.Handler) SlotNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the slot one that [Focus] can move to.
+// Focusable lets [Focus] move to the slot.
 func (n SlotNode) Focusable() SlotNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the slot by dragging over
-// it, as a terminal selects text, but kept inside the slot. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the slot by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the slot. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n SlotNode) Selectable() SlotNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the slot a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the slot no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the slot a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the slot once the pointer has rested
+// on the slot, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the slot no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n SlotNode) Tooltip(text string, opts ...TipOption) SlotNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the slot that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the slot or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the slot from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the slot or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n SlotNode) NoTooltip() SlotNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the slot's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a slot without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the slot's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a slot without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n SlotNode) TooltipOpen(open bool) SlotNode {
 	n.tipOpen = open
 	return n
 }
 
-// Scope makes the slot a focus scope: [Focus.Within] reports whether focus is
+// Scope makes the slot a focus scope. [Focus.Within] reports whether focus is
 // inside it, and [Focus.Push] confines focus to it. A slot needs an ID to be
 // a scope.
 func (n SlotNode) Scope() SlotNode {
@@ -306,1283 +330,1459 @@ func (n SlotNode) Scope() SlotNode {
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the row or column by.
+// ID sets the ID that focus and [Frame.Rect] use to find the row or column.
 func (n FlexNode) ID(id ID) FlexNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the node, made by package [on]. They take events
-// on the gaps between children too.
+// On adds mouse handlers to the node. Make them with package [on]. They also
+// take events on the gaps between children.
 func (n FlexNode) On(handlers ...on.Handler) FlexNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the row or column, made by package [key].
+// Keys adds key handlers to the row or column. Make them with package [key].
 // [Root.Key] gives them keys while the row or column or a node inside it has
-// focus, the innermost first, and [Root.Bindings] lists their bindings. A row
-// or column that can't take focus, and isn't inside a node that can, takes
-// keys wherever the focus is.
+// focus, starting with the innermost node. [Root.Bindings] lists their
+// bindings.
+//
+// If the row or column can't take focus, and isn't inside a node that can,
+// its handlers take keys wherever the focus is.
 func (n FlexNode) Keys(handlers ...key.Handler) FlexNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the row or column one that [Focus] can move to.
+// Focusable lets [Focus] move to the row or column.
 func (n FlexNode) Focusable() FlexNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the row or column by
-// dragging over it, as a terminal selects text, but kept inside the row or
-// column. Holding alt as the drag starts selects a rectangle of cells
-// instead. The innermost selectable node under the pointer takes the drag,
-// unless a node inside it has an [on.Drag] handler. See [Root.Selection] for
-// the text selected.
+// Selectable lets the user select text in the row or column by dragging over
+// it with the left button. It works as in a terminal, but the selection is
+// kept inside the row or column. Holding alt as the drag starts selects a
+// rectangle of cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n FlexNode) Selectable() FlexNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the row or column a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// row or column no tooltip. The text is drawn without the escape sequences
-// that [TextNode.Trusted] keeps.
+// Tooltip gives the row or column a tooltip showing text. A [Root] with
+// tooltips on (see [WithTooltips]) draws it beside the row or column once the
+// pointer has rested on the row or column, or once a key press has moved the
+// focus onto it. With tooltips off, it does nothing. Empty text gives the row
+// or column no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n FlexNode) Tooltip(text string, opts ...TipOption) FlexNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the row or column that
-// are cut to fit from showing their full text as a tooltip, such as where the
-// app shows it some other way. A tooltip given with Tooltip, to the row or
-// column or to a node inside it, still shows, and so does the full text of a
-// node pinned open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the row or column from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the row or column or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n FlexNode) NoTooltip() FlexNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the row or column's tooltip open while open is true: a
-// [Root] with tooltips on (see [WithTooltips]) shows it at once, without the
-// pointer or the focus, and keys and the pointer do not close it. Several can
-// be pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a row or column without a tooltip, show nothing. Use it
-// to show the full text of a row the app has selected, which bloom does not
-// know of.
+// TooltipOpen pins the row or column's tooltip open while open is true. Use
+// it, for example, to show the full text of a row the app has selected, which
+// bloom does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a row or column without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n FlexNode) TooltipOpen(open bool) FlexNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the grid by.
+// ID sets the ID that focus and [Frame.Rect] use to find the grid.
 func (n GridNode) ID(id ID) GridNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the grid, made by package [on].
+// On adds mouse handlers to the grid. Make them with package [on].
 func (n GridNode) On(handlers ...on.Handler) GridNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the grid, made by package [key]. [Root.Key] gives
-// them keys while the grid or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A grid that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the grid. Make them with package [key].
+// [Root.Key] gives them keys while the grid or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the grid can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n GridNode) Keys(handlers ...key.Handler) GridNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the grid one that [Focus] can move to.
+// Focusable lets [Focus] move to the grid.
 func (n GridNode) Focusable() GridNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the grid by dragging over
-// it, as a terminal selects text, but kept inside the grid. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the grid by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the grid. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n GridNode) Selectable() GridNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the grid a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the grid no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the grid a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the grid once the pointer has rested
+// on the grid, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the grid no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n GridNode) Tooltip(text string, opts ...TipOption) GridNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the grid that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the grid or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the grid from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the grid or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n GridNode) NoTooltip() GridNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the grid's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a grid without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the grid's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a grid without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n GridNode) TooltipOpen(open bool) GridNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the flow by.
+// ID sets the ID that focus and [Frame.Rect] use to find the flow.
 func (n WrapNode) ID(id ID) WrapNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the flow, made by package [on].
+// On adds mouse handlers to the flow. Make them with package [on].
 func (n WrapNode) On(handlers ...on.Handler) WrapNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the flow, made by package [key]. [Root.Key] gives
-// them keys while the flow or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A flow that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the flow. Make them with package [key].
+// [Root.Key] gives them keys while the flow or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the flow can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n WrapNode) Keys(handlers ...key.Handler) WrapNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the flow one that [Focus] can move to.
+// Focusable lets [Focus] move to the flow.
 func (n WrapNode) Focusable() WrapNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the flow by dragging over
-// it, as a terminal selects text, but kept inside the flow. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the flow by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the flow. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n WrapNode) Selectable() WrapNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the flow a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the flow no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the flow a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the flow once the pointer has rested
+// on the flow, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the flow no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n WrapNode) Tooltip(text string, opts ...TipOption) WrapNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the flow that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the flow or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the flow from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the flow or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n WrapNode) NoTooltip() WrapNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the flow's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a flow without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the flow's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a flow without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n WrapNode) TooltipOpen(open bool) WrapNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the box by.
+// ID sets the ID that focus and [Frame.Rect] use to find the box.
 func (n BoxNode) ID(id ID) BoxNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the box, made by package [on]. The box takes
-// events on its frame as well as inside it, and the positions handlers are
-// given are relative to its outer corner.
+// On adds mouse handlers to the box. Make them with package [on]. The box
+// takes events on its frame as well as inside it. The positions given to
+// handlers are relative to its outer corner.
 func (n BoxNode) On(handlers ...on.Handler) BoxNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the box, made by package [key]. [Root.Key] gives
-// them keys while the box or a node inside it has focus, the innermost first,
-// and [Root.Bindings] lists their bindings. A box that can't take focus, and
-// isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the box. Make them with package [key]. [Root.Key]
+// gives them keys while the box or a node inside it has focus, starting with
+// the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the box can't take focus, and isn't inside a node that can, its handlers
+// take keys wherever the focus is.
 func (n BoxNode) Keys(handlers ...key.Handler) BoxNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the box one that [Focus] can move to.
+// Focusable lets [Focus] move to the box.
 func (n BoxNode) Focusable() BoxNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the box by dragging over it,
-// as a terminal selects text, but kept inside the box. Holding alt as the
-// drag starts selects a rectangle of cells instead. The innermost selectable
-// node under the pointer takes the drag, unless a node inside it has an
-// [on.Drag] handler. See [Root.Selection] for the text selected. Only what is
-// inside the box's frame is selected.
+// Selectable lets the user select text in the box by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the box. Holding alt as the drag starts selects a rectangle of cells
+// instead. See [Root.Selection] for the text selected. Only what is inside
+// the box's frame is selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n BoxNode) Selectable() BoxNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the box a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the box no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the box a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the box once the pointer has rested on
+// the box, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the box no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n BoxNode) Tooltip(text string, opts ...TipOption) BoxNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the box that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the box or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the box from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the box or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n BoxNode) NoTooltip() BoxNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the box's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a box without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the box's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a box without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n BoxNode) TooltipOpen(open bool) BoxNode {
 	n.tipOpen = open
 	return n
 }
 
 // HoverStyle draws the box's frame with style instead of its own while the
-// pointer is over it. It should take the same space as the box's style,
-// changing only how it looks. See [on.Hover] for when the pointer is
-// followed.
+// pointer is over the box. style should take the same space as the box's own
+// style, and change only how the frame looks. See [on.Hover] for when the
+// pointer is followed.
 func (n BoxNode) HoverStyle(style lipgloss.Style) BoxNode {
 	n.hover = &style
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the node by.
+// ID sets the ID that focus and [Frame.Rect] use to find the node.
 func (n CenterNode) ID(id ID) CenterNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the node, made by package [on].
+// On adds mouse handlers to the node. Make them with package [on].
 func (n CenterNode) On(handlers ...on.Handler) CenterNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
-// them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A node that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the node. Make them with package [key].
+// [Root.Key] gives them keys while the node or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the node can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n CenterNode) Keys(handlers ...key.Handler) CenterNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the node one that [Focus] can move to.
+// Focusable lets [Focus] move to the node.
 func (n CenterNode) Focusable() CenterNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the node by dragging over
-// it, as a terminal selects text, but kept inside the node. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the node by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the node. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n CenterNode) Selectable() CenterNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the node a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the node no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the node a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the node once the pointer has rested
+// on the node, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the node no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n CenterNode) Tooltip(text string, opts ...TipOption) CenterNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the node that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the node or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the node from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the node or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n CenterNode) NoTooltip() CenterNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the node's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a node without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the node's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a node without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n CenterNode) TooltipOpen(open bool) CenterNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the scroll by.
+// ID sets the ID that focus and [Frame.Rect] use to find the scroll.
 func (n ScrollNode) ID(id ID) ScrollNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the scroll, made by package [on].
+// On adds mouse handlers to the scroll. Make them with package [on].
 func (n ScrollNode) On(handlers ...on.Handler) ScrollNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the scroll, made by package [key]. [Root.Key]
-// gives them keys while the scroll or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A scroll that
-// can't take focus, and isn't inside a node that can, takes keys wherever the
-// focus is.
+// Keys adds key handlers to the scroll. Make them with package [key].
+// [Root.Key] gives them keys while the scroll or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the scroll can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n ScrollNode) Keys(handlers ...key.Handler) ScrollNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the scroll one that [Focus] can move to.
+// Focusable lets [Focus] move to the scroll.
 func (n ScrollNode) Focusable() ScrollNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the scroll by dragging over
-// it, as a terminal selects text, but kept inside the scroll. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the scroll by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the scroll. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n ScrollNode) Selectable() ScrollNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the scroll a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// scroll no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the scroll a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the scroll once the pointer has rested
+// on the scroll, or once a key press has moved the focus onto it. With
+// tooltips off, it does nothing. Empty text gives the scroll no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n ScrollNode) Tooltip(text string, opts ...TipOption) ScrollNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the scroll that are
-// cut to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the scroll or to
-// a node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the scroll from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the scroll or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n ScrollNode) NoTooltip() ScrollNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the scroll's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a scroll without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the scroll's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a scroll without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n ScrollNode) TooltipOpen(open bool) ScrollNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the transition by.
+// ID sets the ID that focus and [Frame.Rect] use to find the transition.
 func (n TransitionNode) ID(id ID) TransitionNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the transition, made by package [on].
+// On adds mouse handlers to the transition. Make them with package [on].
 func (n TransitionNode) On(handlers ...on.Handler) TransitionNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the transition, made by package [key]. [Root.Key]
-// gives them keys while the transition or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A transition
-// that can't take focus, and isn't inside a node that can, takes keys
-// wherever the focus is.
+// Keys adds key handlers to the transition. Make them with package [key].
+// [Root.Key] gives them keys while the transition or a node inside it has
+// focus, starting with the innermost node. [Root.Bindings] lists their
+// bindings.
+//
+// If the transition can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n TransitionNode) Keys(handlers ...key.Handler) TransitionNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the transition one that [Focus] can move to.
+// Focusable lets [Focus] move to the transition.
 func (n TransitionNode) Focusable() TransitionNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the transition by dragging
-// over it, as a terminal selects text, but kept inside the transition.
-// Holding alt as the drag starts selects a rectangle of cells instead. The
-// innermost selectable node under the pointer takes the drag, unless a node
-// inside it has an [on.Drag] handler. See [Root.Selection] for the text
-// selected.
+// Selectable lets the user select text in the transition by dragging over it
+// with the left button. It works as in a terminal, but the selection is kept
+// inside the transition. Holding alt as the drag starts selects a rectangle
+// of cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n TransitionNode) Selectable() TransitionNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the transition a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// transition no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the transition a tooltip showing text. A [Root] with tooltips
+// on (see [WithTooltips]) draws it beside the transition once the pointer has
+// rested on the transition, or once a key press has moved the focus onto it.
+// With tooltips off, it does nothing. Empty text gives the transition no
+// tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n TransitionNode) Tooltip(text string, opts ...TipOption) TransitionNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the transition that
-// are cut to fit from showing their full text as a tooltip, such as where the
-// app shows it some other way. A tooltip given with Tooltip, to the
-// transition or to a node inside it, still shows, and so does the full text
-// of a node pinned open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the transition from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the transition or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n TransitionNode) NoTooltip() TransitionNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the transition's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a transition without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the transition's tooltip open while open is true. Use it,
+// for example, to show the full text of a row the app has selected, which
+// bloom does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a transition without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n TransitionNode) TooltipOpen(open bool) TransitionNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the node by.
+// ID sets the ID that focus and [Frame.Rect] use to find the node.
 func (n DrawableNode) ID(id ID) DrawableNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the node, made by package [on].
+// On adds mouse handlers to the node. Make them with package [on].
 func (n DrawableNode) On(handlers ...on.Handler) DrawableNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
-// them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A node that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the node. Make them with package [key].
+// [Root.Key] gives them keys while the node or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the node can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n DrawableNode) Keys(handlers ...key.Handler) DrawableNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the node one that [Focus] can move to.
+// Focusable lets [Focus] move to the node.
 func (n DrawableNode) Focusable() DrawableNode {
 	n.focusable = true
 	return n
 }
 
-// Tooltip gives the node a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the node no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the node a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the node once the pointer has rested
+// on the node, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the node no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n DrawableNode) Tooltip(text string, opts ...TipOption) DrawableNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the node that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the node or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the node from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the node or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n DrawableNode) NoTooltip() DrawableNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the node's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a node without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the node's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a node without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n DrawableNode) TooltipOpen(open bool) DrawableNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the overlay by.
+// ID sets the ID that focus and [Frame.Rect] use to find the overlay.
 func (n OverlayNode) ID(id ID) OverlayNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the overlay, made by package [on].
+// On adds mouse handlers to the overlay. Make them with package [on].
 func (n OverlayNode) On(handlers ...on.Handler) OverlayNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the overlay, made by package [key]. [Root.Key]
-// gives them keys while the overlay or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A overlay that
-// can't take focus, and isn't inside a node that can, takes keys wherever the
-// focus is.
+// Keys adds key handlers to the overlay. Make them with package [key].
+// [Root.Key] gives them keys while the overlay or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the overlay can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n OverlayNode) Keys(handlers ...key.Handler) OverlayNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the overlay one that [Focus] can move to.
+// Focusable lets [Focus] move to the overlay.
 func (n OverlayNode) Focusable() OverlayNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the overlay by dragging over
-// it, as a terminal selects text, but kept inside the overlay. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the overlay by dragging over it
+// with the left button. It works as in a terminal, but the selection is kept
+// inside the overlay. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n OverlayNode) Selectable() OverlayNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the overlay a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// overlay no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the overlay a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the overlay once the pointer has
+// rested on the overlay, or once a key press has moved the focus onto it.
+// With tooltips off, it does nothing. Empty text gives the overlay no
+// tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n OverlayNode) Tooltip(text string, opts ...TipOption) OverlayNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the overlay that are
-// cut to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the overlay or to
-// a node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the overlay from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the overlay or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n OverlayNode) NoTooltip() OverlayNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the overlay's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a overlay without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the overlay's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a overlay without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n OverlayNode) TooltipOpen(open bool) OverlayNode {
 	n.tipOpen = open
 	return n
 }
 
 // ID sets the ID that focus, layout animation, anchoring, and [Frame.Rect]
-// refer to the layer by.
+// use to find the layer.
 func (n LayerNode) ID(id ID) LayerNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the layer, made by package [on].
+// On adds mouse handlers to the layer. Make them with package [on].
 func (n LayerNode) On(handlers ...on.Handler) LayerNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the layer, made by package [key]. [Root.Key]
-// gives them keys while the layer or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A layer that
-// can't take focus, and isn't inside a node that can, takes keys wherever the
-// focus is.
+// Keys adds key handlers to the layer. Make them with package [key].
+// [Root.Key] gives them keys while the layer or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the layer can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n LayerNode) Keys(handlers ...key.Handler) LayerNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the layer one that [Focus] can move to.
+// Focusable lets [Focus] move to the layer.
 func (n LayerNode) Focusable() LayerNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the layer by dragging over
-// it, as a terminal selects text, but kept inside the layer. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the layer by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the layer. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n LayerNode) Selectable() LayerNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the layer a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// layer no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the layer a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the layer once the pointer has rested
+// on the layer, or once a key press has moved the focus onto it. With
+// tooltips off, it does nothing. Empty text gives the layer no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n LayerNode) Tooltip(text string, opts ...TipOption) LayerNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the layer that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the layer or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the layer from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the layer or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n LayerNode) NoTooltip() LayerNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the layer's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a layer without a tooltip, show nothing. Use it to show the full text
-// of a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the layer's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a layer without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n LayerNode) TooltipOpen(open bool) LayerNode {
 	n.tipOpen = open
 	return n
 }
 
 // ID sets the ID that focus, [Frame.Rect], [Frame.List], and [ScrollbarOf]
-// refer to the list by.
+// use to find the list.
 func (n ListNode) ID(id ID) ListNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the list, made by package [on]. They take events
-// on the gaps between items too, such as the wheel.
+// On adds mouse handlers to the list. Make them with package [on]. They also
+// take events on the gaps between items, for example from the wheel.
 func (n ListNode) On(handlers ...on.Handler) ListNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the list, made by package [key]. [Root.Key] gives
-// them keys while the list or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A list that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the list. Make them with package [key].
+// [Root.Key] gives them keys while the list or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the list can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n ListNode) Keys(handlers ...key.Handler) ListNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the list one that [Focus] can move to.
+// Focusable lets [Focus] move to the list.
 func (n ListNode) Focusable() ListNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the list by dragging over
-// it, as a terminal selects text, but kept inside the list. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the list by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the list. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
 //
-// A selection is kept in the items it starts and ends in, by their index, so
-// it stays as they scroll out of sight and back, and reaches the items
-// between them, which the list does not build: dragging past the list's edge,
-// when its [on.Scroll] handler moves its offset, takes the items that scroll
-// into sight. The text selected is that of every item it covers, built or
-// not. When the list's items change, the selection keeps to the same indexes,
-// and ends when an index it is in is past the count, or the list leaves the
-// frame. A rectangle selected with alt held is of the cells in sight: nothing
-// is selected while a corner of it is scrolled away.
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
+//
+// A selection is kept by the indexes of the items it starts and ends in. It
+// stays on those items as they scroll out of sight and back, and includes the
+// items between them, even ones the list does not build. Dragging past the
+// list's edge also selects the items that scroll into sight, when the list's
+// [on.Scroll] handler moves its offset. The text selected is that of every
+// item covered, built or not.
+//
+// When the list's items change, the selection keeps to the same indexes. It
+// ends when one of its indexes is past the count, or when the list leaves the
+// frame.
+//
+// A rectangle selected with alt held covers only cells in sight. Nothing is
+// selected while a corner of it is scrolled away.
 func (n ListNode) Selectable() ListNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the list a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the list no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the list a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the list once the pointer has rested
+// on the list, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the list no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n ListNode) Tooltip(text string, opts ...TipOption) ListNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the list that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the list or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the list from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the list or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n ListNode) NoTooltip() ListNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the list's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a list without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the list's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a list without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n ListNode) TooltipOpen(open bool) ListNode {
 	n.tipOpen = open
 	return n
 }
 
 // ID sets the ID that focus, [Frame.Rect], [Frame.Viewport], and
-// [ScrollbarOf] refer to the viewport by.
+// [ScrollbarOf] use to find the viewport.
 func (n ViewportNode) ID(id ID) ViewportNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the viewport, made by package [on].
+// On adds mouse handlers to the viewport. Make them with package [on].
 func (n ViewportNode) On(handlers ...on.Handler) ViewportNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the viewport, made by package [key]. [Root.Key]
-// gives them keys while the viewport or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A viewport that
-// can't take focus, and isn't inside a node that can, takes keys wherever the
-// focus is.
+// Keys adds key handlers to the viewport. Make them with package [key].
+// [Root.Key] gives them keys while the viewport or a node inside it has
+// focus, starting with the innermost node. [Root.Bindings] lists their
+// bindings.
+//
+// If the viewport can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n ViewportNode) Keys(handlers ...key.Handler) ViewportNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the viewport one that [Focus] can move to.
+// Focusable lets [Focus] move to the viewport.
 func (n ViewportNode) Focusable() ViewportNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the viewport by dragging
-// over it, as a terminal selects text, but kept inside the viewport. Holding
-// alt as the drag starts selects a rectangle of cells instead, and a triple
-// click selects the whole line, on all the rows it wraps to. See
-// [Root.Selection] for the text selected, which takes the lines scrolled out
-// of sight as well, with the rows of a wrapped line joined again, and without
-// the gutters.
+// Selectable lets the user select text in the viewport by dragging over it
+// with the left button. It works as in a terminal, but the selection is kept
+// inside the viewport. Holding alt as the drag starts selects a rectangle of
+// cells instead. A triple click selects the whole line, on all the rows it
+// wraps to.
 //
-// The selection is kept on the buffer's text, rather than on the rows drawn,
-// so that it stays on the same text as the viewport scrolls and wraps its
-// lines differently, and as lines are appended, and the buffer is edited,
-// such as to take out the first lines of a capped log. Setting the buffer's
-// content again, as [Buffer.SetContent] does, clears it.
+// See [Root.Selection] for the text selected. It includes the lines scrolled
+// out of sight, joins the rows of a wrapped line again, and leaves out the
+// gutters.
+//
+// The selection is kept on the buffer's text, rather than on the rows drawn.
+// It stays on the same text as the viewport scrolls or wraps its lines
+// differently, as lines are appended, and as the buffer is edited, for
+// example to remove the first lines of a capped log. Setting the buffer's
+// content again, for example with [Buffer.SetContent], clears it.
 func (n ViewportNode) Selectable() ViewportNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the viewport a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// viewport no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the viewport a tooltip showing text. A [Root] with tooltips
+// on (see [WithTooltips]) draws it beside the viewport once the pointer has
+// rested on the viewport, or once a key press has moved the focus onto it.
+// With tooltips off, it does nothing. Empty text gives the viewport no
+// tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n ViewportNode) Tooltip(text string, opts ...TipOption) ViewportNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the viewport that are
-// cut to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the viewport or
-// to a node inside it, still shows, and so does the full text of a node
-// pinned open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the viewport from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the viewport or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n ViewportNode) NoTooltip() ViewportNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the viewport's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a viewport without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the viewport's tooltip open while open is true. Use it,
+// for example, to show the full text of a row the app has selected, which
+// bloom does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a viewport without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n ViewportNode) TooltipOpen(open bool) ViewportNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the marquee by.
+// ID sets the ID that focus and [Frame.Rect] use to find the marquee.
 func (n MarqueeNode) ID(id ID) MarqueeNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the marquee, made by package [on].
+// On adds mouse handlers to the marquee. Make them with package [on].
 func (n MarqueeNode) On(handlers ...on.Handler) MarqueeNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the marquee, made by package [key]. [Root.Key]
-// gives them keys while the marquee or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A marquee that
-// can't take focus, and isn't inside a node that can, takes keys wherever the
-// focus is.
+// Keys adds key handlers to the marquee. Make them with package [key].
+// [Root.Key] gives them keys while the marquee or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the marquee can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n MarqueeNode) Keys(handlers ...key.Handler) MarqueeNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the marquee one that [Focus] can move to.
+// Focusable lets [Focus] move to the marquee.
 func (n MarqueeNode) Focusable() MarqueeNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the marquee by dragging over
-// it, as a terminal selects text, but kept inside the marquee. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the marquee by dragging over it
+// with the left button. It works as in a terminal, but the selection is kept
+// inside the marquee. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n MarqueeNode) Selectable() MarqueeNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the marquee a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// marquee no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the marquee a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the marquee once the pointer has
+// rested on the marquee, or once a key press has moved the focus onto it.
+// With tooltips off, it does nothing. Empty text gives the marquee no
+// tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n MarqueeNode) Tooltip(text string, opts ...TipOption) MarqueeNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the marquee that are
-// cut to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the marquee or to
-// a node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the marquee from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the marquee or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n MarqueeNode) NoTooltip() MarqueeNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the marquee's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a marquee without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the marquee's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a marquee without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n MarqueeNode) TooltipOpen(open bool) MarqueeNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the skeleton by.
+// ID sets the ID that focus and [Frame.Rect] use to find the skeleton.
 func (n SkeletonNode) ID(id ID) SkeletonNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the skeleton, made by package [on].
+// On adds mouse handlers to the skeleton. Make them with package [on].
 func (n SkeletonNode) On(handlers ...on.Handler) SkeletonNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the skeleton, made by package [key]. [Root.Key]
-// gives them keys while the skeleton or a node inside it has focus, the
-// innermost first, and [Root.Bindings] lists their bindings. A skeleton that
-// can't take focus, and isn't inside a node that can, takes keys wherever the
-// focus is.
+// Keys adds key handlers to the skeleton. Make them with package [key].
+// [Root.Key] gives them keys while the skeleton or a node inside it has
+// focus, starting with the innermost node. [Root.Bindings] lists their
+// bindings.
+//
+// If the skeleton can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n SkeletonNode) Keys(handlers ...key.Handler) SkeletonNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the skeleton one that [Focus] can move to.
+// Focusable lets [Focus] move to the skeleton.
 func (n SkeletonNode) Focusable() SkeletonNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the skeleton by dragging
-// over it, as a terminal selects text, but kept inside the skeleton. Holding
-// alt as the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the skeleton by dragging over it
+// with the left button. It works as in a terminal, but the selection is kept
+// inside the skeleton. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n SkeletonNode) Selectable() SkeletonNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the skeleton a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// skeleton no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the skeleton a tooltip showing text. A [Root] with tooltips
+// on (see [WithTooltips]) draws it beside the skeleton once the pointer has
+// rested on the skeleton, or once a key press has moved the focus onto it.
+// With tooltips off, it does nothing. Empty text gives the skeleton no
+// tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n SkeletonNode) Tooltip(text string, opts ...TipOption) SkeletonNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the skeleton that are
-// cut to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the skeleton or
-// to a node inside it, still shows, and so does the full text of a node
-// pinned open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the skeleton from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the skeleton or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n SkeletonNode) NoTooltip() SkeletonNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the skeleton's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a skeleton without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the skeleton's tooltip open while open is true. Use it,
+// for example, to show the full text of a row the app has selected, which
+// bloom does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a skeleton without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n SkeletonNode) TooltipOpen(open bool) SkeletonNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the node by.
+// ID sets the ID that focus and [Frame.Rect] use to find the node.
 func (n MinSizeNode) ID(id ID) MinSizeNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the node, made by package [on].
+// On adds mouse handlers to the node. Make them with package [on].
 func (n MinSizeNode) On(handlers ...on.Handler) MinSizeNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the node, made by package [key]. [Root.Key] gives
-// them keys while the node or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A node that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the node. Make them with package [key].
+// [Root.Key] gives them keys while the node or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the node can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n MinSizeNode) Keys(handlers ...key.Handler) MinSizeNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the node one that [Focus] can move to.
+// Focusable lets [Focus] move to the node.
 func (n MinSizeNode) Focusable() MinSizeNode {
 	n.focusable = true
 	return n
 }
 
-// Selectable lets the left button select text in the node by dragging over
-// it, as a terminal selects text, but kept inside the node. Holding alt as
-// the drag starts selects a rectangle of cells instead. The innermost
-// selectable node under the pointer takes the drag, unless a node inside it
-// has an [on.Drag] handler. See [Root.Selection] for the text selected.
+// Selectable lets the user select text in the node by dragging over it with
+// the left button. It works as in a terminal, but the selection is kept
+// inside the node. Holding alt as the drag starts selects a rectangle of
+// cells instead. See [Root.Selection] for the text selected.
+//
+// The innermost selectable node under the pointer takes the drag, unless a
+// node inside it has an [on.Drag] handler.
 func (n MinSizeNode) Selectable() MinSizeNode {
 	n.selectable = true
 	return n
 }
 
-// Tooltip gives the node a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the node no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the node a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the node once the pointer has rested
+// on the node, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the node no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n MinSizeNode) Tooltip(text string, opts ...TipOption) MinSizeNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the node that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the node or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the node from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the node or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n MinSizeNode) NoTooltip() MinSizeNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the node's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a node without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the node's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a node without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n MinSizeNode) TooltipOpen(open bool) MinSizeNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the scrollbar by. It is
-// in the frame only while it is drawn.
+// ID sets the ID that focus and [Frame.Rect] use to find the scrollbar. The
+// scrollbar is in the frame only while it is drawn.
 func (n ScrollbarNode) ID(id ID) ScrollbarNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the scrollbar, made by package [on], beside the
-// one of [ScrollbarNode.OnScroll]. They take events only while it is drawn.
+// On adds mouse handlers to the scrollbar. Make them with package [on]. They
+// run alongside the handler of [ScrollbarNode.OnScroll], and take events only
+// while the scrollbar is drawn.
 func (n ScrollbarNode) On(handlers ...on.Handler) ScrollbarNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the scrollbar, made by package [key], which work
-// only while it is drawn. See [Root.Key].
+// Keys adds key handlers to the scrollbar. Make them with package [key]. They
+// work only while the scrollbar is drawn. See [Root.Key].
 func (n ScrollbarNode) Keys(handlers ...key.Handler) ScrollbarNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the scrollbar one that [Focus] can move to while it is
-// drawn.
+// Focusable lets [Focus] move to the scrollbar while it is drawn.
 func (n ScrollbarNode) Focusable() ScrollbarNode {
 	n.focusable = true
 	return n
 }
 
-// Tooltip gives the scrollbar a tooltip showing text, which a [Root] with
-// tooltips on (see [WithTooltips]) draws beside it once the pointer has
-// rested on it, or once a key press has moved the focus onto it. Without them
-// it does nothing. A node without a tooltip of its own shows that of the
-// nearest node it is inside that has one. On a [TextNode.Truncate] node, it
-// shows in place of the full text the node was cut from. Empty text gives the
-// scrollbar no tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the scrollbar a tooltip showing text. A [Root] with tooltips
+// on (see [WithTooltips]) draws it beside the scrollbar once the pointer has
+// rested on the scrollbar, or once a key press has moved the focus onto it.
+// With tooltips off, it does nothing. Empty text gives the scrollbar no
+// tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n ScrollbarNode) Tooltip(text string, opts ...TipOption) ScrollbarNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the scrollbar that are
-// cut to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the scrollbar or
-// to a node inside it, still shows, and so does the full text of a node
-// pinned open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the scrollbar from
+// showing their full text as a tooltip when they are cut to fit. Use it, for
+// example, where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the scrollbar or on a node
+// inside it. So does the full text of a node pinned open with TooltipOpen.
 func (n ScrollbarNode) NoTooltip() ScrollbarNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the scrollbar's tooltip open while open is true: a [Root]
-// with tooltips on (see [WithTooltips]) shows it at once, without the pointer
-// or the focus, and keys and the pointer do not close it. Several can be
-// pinned at once, each placed where it covers none of the others or their
-// nodes, and one that fits nowhere is left out of the frame. It shows the
-// tooltip given with Tooltip, or for a [TextNode.Truncate] node cut to fit,
-// its full text, even inside a node with NoTooltip, as the app asked for it.
-// Text that fits, and a scrollbar without a tooltip, show nothing. Use it to
-// show the full text of a row the app has selected, which bloom does not know
-// of.
+// TooltipOpen pins the scrollbar's tooltip open while open is true. Use it,
+// for example, to show the full text of a row the app has selected, which
+// bloom does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a scrollbar without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n ScrollbarNode) TooltipOpen(open bool) ScrollbarNode {
 	n.tipOpen = open
 	return n
 }
 
-// ID sets the ID that focus and [Frame.Rect] refer to the sink by.
+// ID sets the ID that focus and [Frame.Rect] use to find the sink.
 func (n TooltipSinkNode) ID(id ID) TooltipSinkNode {
 	n.id = id
 	return n
 }
 
-// On adds mouse handlers to the sink, made by package [on].
+// On adds mouse handlers to the sink. Make them with package [on].
 func (n TooltipSinkNode) On(handlers ...on.Handler) TooltipSinkNode {
 	n.handlers = with(n.handlers, handlers)
 	return n
 }
 
-// Keys adds key handlers to the sink, made by package [key]. [Root.Key] gives
-// them keys while the sink or a node inside it has focus, the innermost
-// first, and [Root.Bindings] lists their bindings. A sink that can't take
-// focus, and isn't inside a node that can, takes keys wherever the focus is.
+// Keys adds key handlers to the sink. Make them with package [key].
+// [Root.Key] gives them keys while the sink or a node inside it has focus,
+// starting with the innermost node. [Root.Bindings] lists their bindings.
+//
+// If the sink can't take focus, and isn't inside a node that can, its
+// handlers take keys wherever the focus is.
 func (n TooltipSinkNode) Keys(handlers ...key.Handler) TooltipSinkNode {
 	n.keys = with(n.keys, handlers)
 	return n
 }
 
-// Focusable makes the sink one that [Focus] can move to.
+// Focusable lets [Focus] move to the sink.
 func (n TooltipSinkNode) Focusable() TooltipSinkNode {
 	n.focusable = true
 	return n
 }
 
-// Tooltip gives the sink a tooltip showing text, which a [Root] with tooltips
-// on (see [WithTooltips]) draws beside it once the pointer has rested on it,
-// or once a key press has moved the focus onto it. Without them it does
-// nothing. A node without a tooltip of its own shows that of the nearest node
-// it is inside that has one. On a [TextNode.Truncate] node, it shows in place
-// of the full text the node was cut from. Empty text gives the sink no
-// tooltip. The text is drawn without the escape sequences that
-// [TextNode.Trusted] keeps.
+// Tooltip gives the sink a tooltip showing text. A [Root] with tooltips on
+// (see [WithTooltips]) draws it beside the sink once the pointer has rested
+// on the sink, or once a key press has moved the focus onto it. With tooltips
+// off, it does nothing. Empty text gives the sink no tooltip.
+//
+// A node without a tooltip of its own shows that of the nearest node it is
+// inside that has one. On a [TextNode.Truncate] node, the tooltip shows in
+// place of the full text the node was cut from. The text is drawn without the
+// escape sequences that [TextNode.Trusted] keeps.
 func (n TooltipSinkNode) Tooltip(text string, opts ...TipOption) TooltipSinkNode {
 	n.tip = newTooltip(text, opts)
 	return n
 }
 
-// NoTooltip keeps the [TextNode.Truncate] nodes inside the sink that are cut
-// to fit from showing their full text as a tooltip, such as where the app
-// shows it some other way. A tooltip given with Tooltip, to the sink or to a
-// node inside it, still shows, and so does the full text of a node pinned
-// open with TooltipOpen.
+// NoTooltip stops the [TextNode.Truncate] nodes inside the sink from showing
+// their full text as a tooltip when they are cut to fit. Use it, for example,
+// where the app shows the full text some other way.
+//
+// A tooltip given with Tooltip still shows, on the sink or on a node inside
+// it. So does the full text of a node pinned open with TooltipOpen.
 func (n TooltipSinkNode) NoTooltip() TooltipSinkNode {
 	n.noTip = true
 	return n
 }
 
-// TooltipOpen pins the sink's tooltip open while open is true: a [Root] with
-// tooltips on (see [WithTooltips]) shows it at once, without the pointer or
-// the focus, and keys and the pointer do not close it. Several can be pinned
-// at once, each placed where it covers none of the others or their nodes, and
-// one that fits nowhere is left out of the frame. It shows the tooltip given
-// with Tooltip, or for a [TextNode.Truncate] node cut to fit, its full text,
-// even inside a node with NoTooltip, as the app asked for it. Text that fits,
-// and a sink without a tooltip, show nothing. Use it to show the full text of
-// a row the app has selected, which bloom does not know of.
+// TooltipOpen pins the sink's tooltip open while open is true. Use it, for
+// example, to show the full text of a row the app has selected, which bloom
+// does not know about.
+//
+// A [Root] with tooltips on (see [WithTooltips]) shows the tooltip at once,
+// without the pointer or the focus. Keys and the pointer do not close it. It
+// is the tooltip given with Tooltip, or without one, the full text of a
+// [TextNode.Truncate] node that was cut to fit. The full text shows even
+// inside a node with NoTooltip, because the app asked for it. Text that fits,
+// and a sink without a tooltip, show nothing.
+//
+// Several tooltips can be pinned at once. Each is placed where it covers none
+// of the others or their nodes, and one that fits nowhere is left out of the
+// frame.
 func (n TooltipSinkNode) TooltipOpen(open bool) TooltipSinkNode {
 	n.tipOpen = open
 	return n

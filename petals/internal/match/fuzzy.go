@@ -11,10 +11,11 @@ import (
 	"unicode/utf8"
 )
 
-// The scores of a match, after fzf's: each letter matched scores, a gap
-// between letters costs, and a letter at a word's start, after a capital's
-// lowercase, or right after the one before scores more. The first letter's
-// bonus counts twice, so where a match starts weighs most.
+// The scores of a match, modeled on fzf's. Each matched letter adds to the
+// score, and a gap between letters subtracts from it. A letter scores more
+// at the start of a word, as a capital after a lowercase letter, or right
+// after the previous match. The first letter's bonus counts twice, so where
+// a match starts weighs most.
 const (
 	scoreMatch        = 16
 	scoreGapStart     = -3
@@ -28,22 +29,23 @@ const (
 	bonusFirstLetter   = 2
 )
 
-// Fuzzy matches text that has the letters of each word of query in order,
-// ignoring case unless the query has capitals, as fzf does: matches at the
-// start of words, and runs of letters together, score best, so "cfg" finds
-// "config/cfg.go" before "config/fig.go".
+// Fuzzy matches text that has the letters of each word of query in order, as
+// fzf does. It ignores case unless the query has capitals. Matches at the
+// start of words and runs of adjacent letters score best, so "cfg" ranks
+// "config/cfg.go" above "config/fig.go".
 func Fuzzy(query string) Func { return compile(query).match }
 
 // pattern is a fuzzy query, ready to match texts against.
 type pattern struct {
 	terms [][]rune
-	// fold matches without regard to case: the query has no capitals.
+	// fold ignores case when matching. It is set when the query has
+	// no capitals.
 	fold bool
 }
 
-// compile returns the pattern for query: its words, split by spaces, each
-// of which must be found in a text, its letters in order. A query without
-// capitals ignores case, and one with them doesn't, as smart case does.
+// compile returns the pattern for query. It splits the query into words at
+// spaces, and a text must have the letters of every word, in order. A query
+// without capitals ignores case, and one with capitals doesn't (smart case).
 func compile(query string) pattern {
 	p := pattern{fold: true}
 	for w := range strings.FieldsSeq(query) {
@@ -56,9 +58,9 @@ func compile(query string) pattern {
 }
 
 // match reports whether text matches the pattern, and how well: a higher
-// score is a better match. It appends where each letter matched to pos, as
-// byte offsets into text, in order, and returns it. An empty pattern
-// matches any text with a score of zero.
+// score is a better match. It appends the byte offset in text of each
+// matched letter to pos, in order, and returns pos. An empty pattern matches
+// any text with a score of zero.
 func (p pattern) match(text string, pos []int) (score int, _ []int, ok bool) {
 	start := len(pos)
 	for _, term := range p.terms {
@@ -69,20 +71,20 @@ func (p pattern) match(text string, pos []int) (score int, _ []int, ok bool) {
 		score, pos = score+s, out
 	}
 	if len(p.terms) > 1 {
-		// Words can match out of order, or the same letters.
+		// Words can match out of order, or match the same letters.
 		slices.Sort(pos[start:])
 		pos = append(pos[:start], slices.Compact(pos[start:])...)
 	}
 	return score, pos, true
 }
 
-// maxTries is how many places a word's match is tried from, so a long text
-// full of its first letter costs no more than a few.
+// maxTries is how many starting places are tried when matching a word. It
+// limits the cost of a long text that repeats the word's first letter.
 const maxTries = 16
 
-// term finds term in text, trying the match from each place its first
-// letter is, up to [maxTries], and keeps the best: "cfg" in "config/cfg.go"
-// is the file's name rather than letters of "config".
+// term finds term in text. It tries a match from each place its first letter
+// appears, up to [maxTries], and keeps the best. "cfg" in "config/cfg.go"
+// therefore matches the file's name rather than letters of "config".
 func (p pattern) term(text string, term []rune, pos []int) (score int, _ []int, found bool) {
 	start := len(pos)
 	best, bestAt, lastBegin, tries := 0, -1, -1, 0
@@ -96,7 +98,7 @@ func (p pattern) term(text string, term []rune, pos []int) (score int, _ []int, 
 		}
 		begin, end, ok := p.span(text, term, i)
 		if !ok {
-			break // no match from here, so none from later
+			break // no match from here, so none from later places
 		}
 		if begin == lastBegin {
 			continue
@@ -111,7 +113,8 @@ func (p pattern) term(text string, term []rune, pos []int) (score int, _ []int, 
 	if !found {
 		return 0, pos[:start], false
 	}
-	// Score the best again, for its positions, unless it was the last.
+	// If the best match wasn't the last one scored, score it again to get
+	// its positions.
 	if bestAt != lastBegin {
 		begin, end, _ := p.span(text, term, bestAt)
 		_, pos = p.score(text, term, begin, end, pos[:start])
@@ -119,18 +122,19 @@ func (p pattern) term(text string, term []rune, pos []int) (score int, _ []int, 
 	return best, pos, true
 }
 
-// span finds term in text from byte from: the first place it ends, then
-// from there back, the latest place it starts, so the match is as short as
-// it can be.
+// span finds term in text[from:]. It finds the first place a match ends,
+// then searches back from there for the latest place it can start, so the
+// match is as short as it can be.
 func (p pattern) span(text string, term []rune, from int) (begin, end int, ok bool) {
-	// Forward, to where the first match ends.
+	// Search forward for where the first match ends.
 	ti := 0
 	end = -1
 	for i, r := range text[from:] {
 		if p.eq(r, term[ti]) {
 			ti++
 			if ti == len(term) {
-				// The bytes it took: an invalid one decodes as a rune of three.
+				// Use the bytes read from text, because an invalid byte
+				// decodes as a rune that encodes to three.
 				_, size := utf8.DecodeRuneInString(text[from+i:])
 				end = from + i + size
 				break
@@ -140,7 +144,7 @@ func (p pattern) span(text string, term []rune, from int) (begin, end int, ok bo
 	if end < 0 {
 		return 0, 0, false
 	}
-	// Back, to where the shortest match ending there starts.
+	// Search back for where the shortest match ending there starts.
 	ti, begin = len(term)-1, end
 	for begin > from {
 		r, size := utf8.DecodeLastRuneInString(text[:begin])
@@ -155,8 +159,8 @@ func (p pattern) span(text string, term []rune, from int) (begin, end int, ok bo
 	return begin, end, true
 }
 
-// score scores the match of term in text[begin:end], appending where its
-// letters are to pos.
+// score returns the score of the match of term in text[begin:end], and
+// appends the byte offsets of its letters to pos.
 func (p pattern) score(text string, term []rune, begin, end int, pos []int) (score int, _ []int) {
 	ti, gap, run, first := 0, false, 0, 0
 	prev := classOf(lastRune(text[:begin]))
@@ -169,7 +173,7 @@ func (p pattern) score(text string, term []rune, begin, end int, pos []int) (sco
 			case run == 0:
 				first = b
 			case b >= bonusBoundary && b > first:
-				// A new word starts a run of its own.
+				// The start of a new word begins a new run.
 				first = b
 			default:
 				b = max(b, first, bonusConsecutive)
@@ -207,7 +211,7 @@ func lastRune(s string) rune {
 	return r
 }
 
-// class is what kind of character a rune is, for where words start.
+// class is the kind of character a rune is, used to find where words start.
 type class uint8
 
 const (
@@ -238,7 +242,8 @@ func classOf(r rune) class {
 	return classNonWord
 }
 
-// bonusOf is the bonus for a letter of class c after one of class prev.
+// bonusOf returns the bonus for a letter of class c that follows one of
+// class prev.
 func bonusOf(prev, c class) int {
 	if c > classNonWord {
 		switch prev {

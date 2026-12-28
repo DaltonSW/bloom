@@ -23,31 +23,38 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// drawing is what each row of a checklist is drawn with, as it's laid out.
+// drawing holds what the rows of a checklist share while it's laid out.
 type drawing struct {
 	st      ChecklistStyles
 	level   anim.MotionLevel
 	now     time.Time
-	markW   int // the widest of the marks and the spin
+	markW   int // the width of the widest mark or spin
 	indentW int
 	focused bool
 	cur     int
-	lasts   time.Duration // until what's drawn changes, or 0 for not on its own
+	lasts   time.Duration // time until what's drawn changes, or 0 if it won't on its own
 }
 
-// changesIn notes that what's drawn changes in d.
+// changesIn notes that some of what's drawn changes after lasts. The
+// shortest time noted is kept, and 0 is ignored.
 func (d *drawing) changesIn(lasts time.Duration) {
 	if lasts > 0 && (d.lasts == 0 || lasts < d.lasts) {
 		d.lasts = lasts
 	}
 }
 
-// Layout implements [bloom.Child]: the title, if it has one, and where the
-// whole of it stands, then a row for each step that shows, under it what it
-// printed, and its sub-steps, each a line cut with "…" where it doesn't
-// fit, its whole text in its tooltip; in a box, for one with a box's
-// styles. It's as tall as its rows, and as wide as it's given. It changes
-// no step; the handlers it makes do, when they run.
+// Layout implements [bloom.Child]. The checklist is as wide as it's given
+// and as tall as its rows, from top to bottom:
+//
+//   - The title and the state of the whole checklist, if it has a title.
+//     With styles that have a box, these are on the box's border instead.
+//   - A row for each step that shows.
+//   - Under each step, what it printed, then its sub-steps.
+//
+// Each step and each line of output takes one row, cut with "…" if it
+// doesn't fit, with its full text in a tooltip. An expanded step's output
+// wraps instead. Layout doesn't change any step. Only the handlers it makes
+// do, when they run.
 func (c *Checklist) Layout(ctx bloom.Context) bloom.Child {
 	st := c.styles.In(ctx)
 	d := drawing{
@@ -64,7 +71,7 @@ func (c *Checklist) Layout(ctx bloom.Context) bloom.Child {
 	if d.focused {
 		d.cur = c.cur()
 	}
-	// For the keys that scroll what a step printed, from where it shows.
+	// The page keys scroll a step's output from its position in this frame.
 	c.frame = ctx.Frame
 
 	rows := make([]bloom.Child, 0, len(c.steps)+2)
@@ -101,21 +108,27 @@ func (c *Checklist) Layout(ctx bloom.Context) bloom.Child {
 	if c.focus != nil {
 		node = node.Focusable()
 	}
-	// As tall as its rows, however much room it's given.
+	// An auto slot in a column keeps the node as tall as its rows, even if
+	// it's given more room.
 	return bloom.Column(bloom.Auto(node))
 }
 
-// summary is where the whole checklist stands, such as "running".
+// summary returns the state of the whole checklist as text, such as
+// "running".
 func (c *Checklist) summary(st *ChecklistStyles) bloom.TextNode {
 	s := c.Status()
 	return bloom.Text(st.summary(s).Render(s.String())).NoWrap()
 }
 
-// guideParts returns the lines in the indent of the step at i, a part for
-// each level of its depth, each as wide as the indent: those of the steps
-// it's under, which go on past it where they have more sub-steps after it,
-// and its own, a tee or an elbow. For under, they're the lines under its
-// row instead, where its own goes on only where it has sub-steps after it.
+// guideParts returns the guide lines in the indent of the step at i. There's
+// a part for each level of its depth, each as wide as the indent. The last
+// part is the step's own: an elbow if it's the last of its siblings, or a
+// tee. Each part before it belongs to a step above this one, and is a pipe
+// if that step has siblings after it, or blank.
+//
+// If under is set, it returns the lines for the rows under the step's own
+// row instead. The last part is then a pipe if the step has siblings after
+// it, or blank.
 func (c *Checklist) guideParts(d *drawing, i int, under bool) []string {
 	s := &c.steps[i]
 	if s.depth == 0 {
@@ -140,10 +153,11 @@ func (c *Checklist) guideParts(d *drawing, i int, under bool) []string {
 	return parts
 }
 
-// underParts returns what goes before each line under the label of the step
-// at i, a part for each level of its indent, then one as wide as its mark
-// and the gap after it, under which the line to its sub-steps goes on, if
-// it has any: the lines of [Checklist.guideParts] under its row.
+// underParts returns what goes before each line under the label of the
+// step at i. That's the parts of [Checklist.guideParts] for the rows under
+// the step, then one more part as wide as its mark and the gap after it.
+// The extra part holds the start of the line down to its sub-steps, if it
+// has any.
 func (c *Checklist) underParts(d *drawing, i int) []string {
 	parts := c.guideParts(d, i, true)
 	var sb strings.Builder
@@ -154,8 +168,9 @@ func (c *Checklist) underParts(d *drawing, i int) []string {
 	return append(parts, sb.String())
 }
 
-// fill returns the fill of the step at i: the cursor's, while the
-// checklist has focus, or the pointer's.
+// fill returns the fill of the row of the step at i. It's the cursor's fill
+// if the cursor is on the step and the checklist has focus, the hover fill
+// if the pointer is over it, or none.
 func (c *Checklist) fill(d *drawing, i int) lipgloss.Style {
 	switch i {
 	case d.cur:
@@ -166,9 +181,11 @@ func (c *Checklist) fill(d *drawing, i int) lipgloss.Style {
 	return lipgloss.NewStyle()
 }
 
-// row is the step at i: its guides, its mark, its label, and its time.
-// Each of its cells is drawn on its fill, as a fill of reverse video, with
-// no colors, as with 16, can't paint the cells under it that are blank.
+// row lays out the row of the step at i: its guides, mark, label and time.
+//
+// Each cell of the row, blanks included, is drawn with the fill itself,
+// instead of drawing the fill under the text. With 16 colors or none, the
+// fill is reverse video, which wouldn't show in the blank cells.
 func (c *Checklist) row(d *drawing, i int) bloom.Child {
 	s := &c.steps[i]
 	st := &d.st
@@ -206,8 +223,9 @@ func (c *Checklist) row(d *drawing, i int) bloom.Child {
 	return bloom.Fixed(1, bloom.Row(parts...).ID(c.id.Sub(i)).On(c.events(i)...))
 }
 
-// mark is the mark of a step in state, padded to the widest of them, each
-// drawn on its fill by on: a spinner, while it's running.
+// mark draws the mark of a step in state, padded to the width of the widest
+// mark. A running step's mark is a spinner. onFill adds the row's fill to
+// each style.
 func (c *Checklist) mark(d *drawing, state StepState, onFill func(lipgloss.Style) lipgloss.Style) string {
 	st := &d.st
 	pad := func(g string) string {
@@ -220,9 +238,9 @@ func (c *Checklist) mark(d *drawing, state StepState, onFill func(lipgloss.Style
 		m := st.mark(state)
 		return pad(onFill(m.Style).Render(m.Glyph))
 	}
-	// Its frames turn on the clock, rather than from when the step
-	// started, so the spinners of all the steps running turn together, a
-	// step and its sub-step alike.
+	// The frame is chosen from the clock, not from when the step started.
+	// The spinners of all running steps therefore turn together, including
+	// those of a step and its sub-steps.
 	el := time.Duration(d.now.UnixNano())
 	if p := spinPace(&st.Spinner, d.level); p > 0 {
 		into := el % p
@@ -234,10 +252,10 @@ func (c *Checklist) mark(d *drawing, state StepState, onFill func(lipgloss.Style
 	return pad(spinGlyph(&sp, Running, true, d.level, el, sp.Spin.Width(), nil))
 }
 
-// spinPace is how often a spinner's glyph changes, without a label: with
-// each frame of its spin, while it turns, or 15 times a second, while only
-// its gradient flows, or while it breathes, with motion reduced. It's 0
-// where it holds still.
+// spinPace returns how often the glyph of a spinner without a label changes,
+// or 0 if it holds still. A spin that turns changes with each of its frames.
+// If only its gradient flows, or if it breathes because motion is reduced,
+// it changes 15 times a second.
 func spinPace(st *SpinnerStyles, level anim.MotionLevel) time.Duration {
 	switch {
 	case level == anim.Full && st.Spin.Len() > 1 && st.Spin.Every > 0:
@@ -248,10 +266,10 @@ func spinPace(st *SpinnerStyles, level anim.MotionLevel) time.Duration {
 	return 0
 }
 
-// stepTime writes how long a step took, el: to a tenth of a second below
-// ten, once it's finished, such as "0.6s", and as the time spent is written
-// otherwise, such as "14s" or "1m04s". A running step's counts whole
-// seconds, so it changes once a second.
+// stepTime formats el, how long a step took. A finished step that took under
+// ten seconds is shown to a tenth of a second, such as "0.6s". Any other
+// time is formatted by [formatElapsed], such as "14s" or "1m04s". A running
+// step therefore counts in whole seconds, and changes once a second.
 func stepTime(el time.Duration, running bool) string {
 	if running || el >= 10*time.Second {
 		return formatElapsed(el)
@@ -260,11 +278,13 @@ func stepTime(el time.Duration, running bool) string {
 	return strconv.Itoa(tenths/10) + "." + strconv.Itoa(tenths%10) + "s"
 }
 
-// output appends to rows what's under the label of the step at i, each
-// line after the gutter: the last lines it printed, as many as show for
-// where it stands, or, expanded, all of it, in a viewport, or what
-// [Checklist.Detail] shows in its place; then why it failed, or what it
-// warned of.
+// output appends to rows what goes under the label of the step at i, with
+// the gutter before each line, and returns rows.
+//
+// An expanded step shows everything it printed in a viewport, or what
+// [Checklist.Detail] returns in place of the viewport. Any other step shows
+// its last lines, as many as its state allows. After either comes why the
+// step failed or what it warned of.
 func (c *Checklist) output(d *drawing, i int, rows []bloom.Child) []bloom.Child {
 	s := &c.steps[i]
 	st := &d.st
@@ -303,13 +323,14 @@ func (c *Checklist) output(d *drawing, i int, rows []bloom.Child) []bloom.Child 
 	return rows
 }
 
-// outID is the ID of the viewport of what the step at i printed.
+// outID returns the ID of the viewport of what the step at i printed.
 func (c *Checklist) outID(i int) bloom.ID { return c.id.Sub(i).Sub("out") }
 
-// expanded is what shows under the step at i, expanded: what
-// [Checklist.Detail] makes, beside the guides, or else what it printed, in
-// a viewport after lead, the guides and the gutter, drawn in text, or nil
-// for nothing.
+// expanded returns what shows under the step at i when it's expanded, or nil
+// for nothing. If [Checklist.Detail] returns something for the step, that
+// shows beside the guides. Otherwise it's a viewport of what the step
+// printed, drawn in text, with lead before each line. lead is the guides and
+// the gutter.
 func (c *Checklist) expanded(d *drawing, i int, lead string, text lipgloss.Style) bloom.Child {
 	s := &c.steps[i]
 	st := &d.st
@@ -333,8 +354,8 @@ func (c *Checklist) expanded(d *drawing, i int, lead string, text lipgloss.Style
 			}
 			return nil
 		})
-	// As tall as its lines, wrapped, up to Open rows, its scrollbar drawn
-	// while there's more than shows.
+	// The viewport is as tall as its wrapped lines, up to Open rows. Its
+	// scrollbar is drawn only while some lines are out of sight.
 	slot := bloom.Auto(bloom.Row(bloom.Fill(v),
 		bloom.Fixed(1, bloom.ScrollbarOf(id).Style(st.Scrollbar).HoverStyle(st.ScrollbarHover))))
 	if n := cmp.Or(c.outRows, st.Open); n > 0 {
@@ -343,9 +364,11 @@ func (c *Checklist) expanded(d *drawing, i int, lead string, text lipgloss.Style
 	return bloom.Column(slot)
 }
 
-// besideGuide draws part of the guides beside child, the whole of its
-// height: its line, a character drawn down its left side in guide's
-// foreground, after the blanks before it, or blanks, as wide as part.
+// besideGuide draws part, one level of the guides, at the left of child,
+// down its whole height. If part holds a single line character, the
+// character is drawn as the left border of a box, in guide's foreground,
+// with the blanks on either side of it kept. Otherwise, child is only
+// indented by the width of part.
 func besideGuide(part string, guide lipgloss.Style, child bloom.Child) bloom.Child {
 	w := ansi.StringWidth(part)
 	line := strings.TrimLeft(part, " ")
@@ -360,8 +383,9 @@ func besideGuide(part string, guide lipgloss.Style, child bloom.Child) bloom.Chi
 	return bloom.Box(edge, child)
 }
 
-// events gives the step at i's row its click, which puts the cursor on it,
-// and shows or hides what's under it, and its pointer.
+// events returns the handlers of the row of the step at i. A click puts the
+// cursor on the step, and shows or hides what's under it. Hovering tracks
+// the step under the pointer.
 func (c *Checklist) events(i int) []on.Handler {
 	return []on.Handler{
 		on.Click(func() tea.Cmd {

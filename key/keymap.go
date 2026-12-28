@@ -14,28 +14,32 @@ import (
 	"sync"
 )
 
-// registry is the bindings given to [Register], by ID, and the IDs of each
-// keymap given to it, which is one scope.
+// registry holds the bindings given to [Register], by ID. scopes holds the
+// IDs of each keymap given to it, because each keymap is one scope.
 var registry struct {
 	mu     sync.RWMutex
 	byID   map[string]Binding
 	scopes [][]string
 }
 
-// Register records the bindings of km by ID, as their defaults, so a [Map]
-// knows them and help and docs can list them with [Registered], and returns
-// km. km is a [Binding], a slice of them, or a struct of them and of structs
-// of them, such as a widget's DefaultKeyMap(). Widgets register theirs as
-// their package is set up, and an app registers its own:
+// Register records the bindings of km by ID, with their keys as the
+// defaults, and returns km. A [Map] then knows the IDs, and help and docs
+// can list the bindings with [Registered].
+//
+// km is a keymap in any form that [All] accepts, for example the result of a
+// widget's DefaultKeyMap(). Widgets register their keymaps when their
+// package is initialized. An app registers its own:
 //
 //	var _ = key.Register(DefaultKeyMap())
 //
-// The bindings of one keymap are one scope, as a widget's are: a [Map] that
-// binds a key twice in one reports it (see [Map.Conflicts]). Register each
-// scope's keymap on its own. Bindings that share an ID mean the same thing;
-// the first registered is kept. Register panics on a binding without an ID, or on a key that isn't
-// [Valid], as those are mistakes in the program rather than in the user's
-// config.
+// The bindings of one keymap form one scope, because they belong to one
+// widget. A [Map] that binds a key twice within a scope reports it (see
+// [Map.Conflicts]). Register the keymap of each scope on its own.
+//
+// Bindings that share an ID mean the same thing, and the first one
+// registered is kept. Register panics on a binding without an ID, and on a
+// key that isn't [Valid]. Those are mistakes in the program rather than in
+// the user's config.
 func Register[K any](km K) K {
 	bs := All(km)
 	registry.mu.Lock()
@@ -66,8 +70,8 @@ func Register[K any](km K) K {
 	return km
 }
 
-// Registered returns every binding given to [Register], by ID, with its
-// default keys, such as for docs or a settings screen.
+// Registered returns every binding given to [Register], sorted by ID and
+// with its default keys. Use it, for example, for docs or a settings screen.
 func Registered() []Binding {
 	registry.mu.RLock()
 	defer registry.mu.RUnlock()
@@ -79,8 +83,8 @@ func Registered() []Binding {
 	return out
 }
 
-// Default returns the binding registered with id, with its default keys,
-// and whether there is one.
+// Default returns the binding registered with id, with its default keys. It
+// returns false if there is none.
 func Default(id string) (Binding, bool) {
 	registry.mu.RLock()
 	defer registry.mu.RUnlock()
@@ -88,49 +92,57 @@ func Default(id string) (Binding, bool) {
 	return b, ok
 }
 
-// Lookup is how an app has bindings, such as with the user's keys, by ID.
-// A [Map] is one. bloom's Root takes one to resolve every binding it
-// routes, and a widget given one with [Keys] takes its keys from it, so a
-// rebinding reaches widgets built before it.
+// Lookup resolves bindings by ID to the ones an app uses, for example with
+// the user's keys. A [Map] is a Lookup. Give one to bloom's Root to resolve
+// every binding it routes. A widget that uses [Keys] can follow one too, so
+// that a rebinding also reaches widgets that were built before it.
 type Lookup interface {
-	// Resolve returns b as the app has it.
+	// Resolve returns b as the app uses it.
 	Resolve(b Binding) Binding
-	// Version changes whenever Resolve's answers might, so widgets look
-	// their bindings up again only then, not on each key press.
+	// Version changes whenever the results of Resolve might. A widget
+	// resolves its bindings again only then, rather than on each key press.
 	Version() uint64
 }
 
-// Map is the user's keys, by binding ID, over the defaults. It is a
-// [Lookup]. Give it to bloom's Root with WithKeymap, and every binding
-// with an ID it has is rebound, wherever it is used. Make one with
-// [NewMap]; the zero value has no overrides and is ready to use. A Map is
-// not safe to change from several goroutines at once, as a model isn't.
+// Map holds the user's keys by binding ID, in place of the default keys. It
+// is a [Lookup]. Give it to bloom's Root with WithKeymap. Every binding
+// whose ID is in the Map is then rebound, wherever the binding is used.
+//
+// Make one with [NewMap]. The zero value has no overrides and is ready to
+// use. A Map must not be changed from several goroutines at once.
 type Map struct {
 	overrides map[string][]string
 	version   uint64
 }
 
-// NewMap returns a keymap with overrides of the bindings registered (see
-// [Register]), keyed by binding ID, such as from a config file:
+// NewMap returns a keymap that overrides the keys of registered bindings
+// (see [Register]). overrides holds the new keys by binding ID, for example
+// from a config file:
 //
 //	km, err := key.NewMap(map[string][]string{
 //		"listbox.down": {"down", "ctrl+n"},
 //		"app.quit":     {"ctrl+q"},
 //	})
 //
-// An empty list of keys turns a binding off. An unknown ID or a key that
-// isn't [Valid] is an error, so typos are caught; the other overrides still
-// apply. So is an override that binds a key another binding of its scope
-// has (see [Map.Conflicts]), which applies too, as which of the two to move
-// is the user's choice.
+// An empty list of keys turns a binding off.
+//
+// NewMap always returns a usable Map, along with an error that describes
+// every problem in overrides:
+//
+//   - An unknown ID or a key that isn't [Valid] is an error, so that typos
+//     are caught. That override is skipped, and the others still apply.
+//   - A key that another binding of the same scope already has is an error
+//     too (see [Map.Conflicts]). That override still applies, because the
+//     user must choose which of the two bindings to change.
 func NewMap(overrides map[string][]string) (*Map, error) {
 	m := &Map{}
 	err := m.Set(overrides)
 	return m, err
 }
 
-// Set replaces every override, as [NewMap] takes them. Everything holding m
-// sees the change, so settings can change while the app runs.
+// Set replaces every override, and reports errors as [NewMap] does.
+// Everything that holds m sees the change, so settings can change while the
+// app runs.
 func (m *Map) Set(overrides map[string][]string) error {
 	next := make(map[string][]string, len(overrides))
 	var errs []error
@@ -148,9 +160,10 @@ func (m *Map) Set(overrides map[string][]string) error {
 	return errors.Join(errs...)
 }
 
-// Bind sets the keys of the binding with id, such as from a rebinding
-// screen. No keys turns it off. Keys another binding of its scope has are
-// set too, and reported as an error.
+// Bind sets the keys of the binding with id, for example from a rebinding
+// screen. Giving no keys turns the binding off. A key that another binding
+// of the same scope has is still set, and is reported as an error. An
+// unknown ID or an invalid key is an error too, and changes nothing.
 func (m *Map) Bind(id string, keys ...string) error {
 	if err := check(id, keys); err != nil {
 		return err
@@ -163,14 +176,16 @@ func (m *Map) Bind(id string, keys ...string) error {
 	return conflictErr(m.conflicts(func(other string) bool { return other == id }))
 }
 
-// Conflicts returns the keys that more than one binding of a scope is on,
-// as m has them: the bindings of a keymap given to [Register] together. A
-// rebinding screen warns of them. A sequence and a binding on its start, as
-// "g g" and "g", both work, so they aren't listed here; see [Conflicts].
+// Conflicts returns the keys that more than one binding of a scope has,
+// after the overrides in m. A scope is the bindings of one keymap given to
+// [Register]. Use it to warn about conflicts in a rebinding screen.
+//
+// A sequence and a binding on the start of it, such as "g g" and "g", both
+// work, so they aren't listed. The [Conflicts] function does list them.
 func (m *Map) Conflicts() []Conflict { return m.conflicts(nil) }
 
-// conflicts returns the conflicts of m, those of a binding only reports
-// when it isn't nil.
+// conflicts returns the conflicts of m. If of isn't nil, only conflicts with
+// a binding whose ID it reports true for are returned.
 func (m *Map) conflicts(of func(id string) bool) []Conflict {
 	registry.mu.RLock()
 	scopes := make([][]Binding, len(registry.scopes))
@@ -201,7 +216,7 @@ func (m *Map) conflicts(of func(id string) bool) []Conflict {
 	return out
 }
 
-// conflictErr is an error listing cs, or nil when there are none.
+// conflictErr returns an error that lists cs, or nil if cs is empty.
 func conflictErr(cs []Conflict) error {
 	errs := make([]error, 0, len(cs))
 	for _, c := range cs {
@@ -210,7 +225,7 @@ func conflictErr(cs []Conflict) error {
 	return errors.Join(errs...)
 }
 
-// conflictIDs returns the IDs of the bindings of c.
+// conflictIDs returns the IDs of the bindings in c.
 func conflictIDs(c Conflict) []string {
 	ids := make([]string, len(c.Bindings))
 	for i, b := range c.Bindings {
@@ -219,8 +234,8 @@ func conflictIDs(c Conflict) []string {
 	return ids
 }
 
-// Reset takes the override of the binding with id away, back to its
-// default keys.
+// Reset removes the override of the binding with id, which gives the binding
+// its default keys again.
 func (m *Map) Reset(id string) {
 	if _, ok := m.overrides[id]; ok {
 		delete(m.overrides, id)
@@ -228,8 +243,8 @@ func (m *Map) Reset(id string) {
 	}
 }
 
-// Overrides returns the overrides, keyed by binding ID, such as to save
-// them to a config file.
+// Overrides returns the overrides, keyed by binding ID. Use it, for example,
+// to save them to a config file.
 func (m *Map) Overrides() map[string][]string {
 	out := make(map[string][]string, len(m.overrides))
 	for id, keys := range m.overrides {
@@ -238,9 +253,10 @@ func (m *Map) Overrides() map[string][]string {
 	return out
 }
 
-// Resolve returns b with the user's keys, if they rebound it. Help then
-// shows the first of those, as [Binding.Help] chosen for the defaults may
-// not fit them. A binding that was turned off stays off.
+// Resolve returns b with the user's keys, if the user rebound it. Its
+// [Binding.Help] is then cleared, because it was written for the default
+// keys, so help shows the first of the new keys. A disabled binding
+// stays disabled.
 func (m *Map) Resolve(b Binding) Binding {
 	if m != nil {
 		if k, ok := m.overrides[b.ID]; ok {
@@ -258,7 +274,7 @@ func (m *Map) Version() uint64 {
 	return m.version
 }
 
-// check reports whether keys can be the keys of the binding with id.
+// check returns an error unless id is registered and all of keys are valid.
 func check(id string, keys []string) error {
 	if _, ok := Default(id); !ok {
 		return fmt.Errorf("key: unknown binding %q", id)
@@ -272,40 +288,48 @@ func check(id string, keys []string) error {
 	return errors.Join(errs...)
 }
 
-// Keys is a widget's keymap K, a struct of bindings and of structs of them,
-// with an app's [Lookup] over it, for a widget that matches its keys in its
-// Update rather than with [Handler]s on its nodes.
+// Keys holds a widget's keymap K with an app's [Lookup] applied to it. Use
+// it in a widget that matches keys in its Update rather than with [Handler]s
+// on its nodes. K is a struct of bindings, which may contain more
+// such structs.
 //
-// A widget's binding is settled in this order: the widget's default; the
-// changes of the site that built it, such as other keys or Disabled; the
-// app's Lookup, which replaces its keys by ID, so the user's keys win over
-// the site's; and what the widget does to it as it runs. Disabled holds
-// through every step: rebinding a binding a site turned off doesn't turn it
-// on.
+// A widget's binding is settled in these steps, each able to change the
+// result of the one before:
+//
+//  1. The widget sets the defaults.
+//  2. The code that builds the widget makes its changes, such as other keys
+//     or Disabled.
+//  3. The app's Lookup replaces the keys by ID, so the user's keys win over
+//     those of step 2.
+//  4. The widget makes its own changes as it runs.
+//
+// Disabled holds through every step. If the code that builds the widget
+// disables a binding, rebinding that binding doesn't enable it.
 type Keys[K any] struct {
 	own, cur K
 	lk       Lookup
 	ver      uint64
 }
 
-// NewKeys returns keys of own, with no lookup over it yet.
+// NewKeys returns a Keys for the keymap own, without a lookup.
 func NewKeys[K any](own K) Keys[K] { return Keys[K]{own: own, cur: own} }
 
-// Set sets the widget's own keymap: its defaults with the site's changes.
+// Set sets the widget's own keymap, which is its defaults with the changes
+// of the code that builds the widget.
 func (k *Keys[K]) Set(own K) {
 	k.own = own
 	k.resolve()
 }
 
-// Use has k follow lk, or only its own keymap when lk is nil.
+// Use makes k follow lk. If lk is nil, k uses only its own keymap.
 func (k *Keys[K]) Use(lk Lookup) {
 	k.lk = lk
 	k.resolve()
 }
 
-// Sync looks k's bindings up again if the lookup changed since, and reports
-// whether it did, for a widget that hands parts of its keymap on, as to a
-// list of its own.
+// Sync resolves k's bindings again if the lookup has changed since the last
+// time, and reports whether it did. Use it in a widget that passes parts of
+// its keymap on, for example to a list inside it.
 func (k *Keys[K]) Sync() bool {
 	if k.lk == nil || k.lk.Version() == k.ver {
 		return false
@@ -314,7 +338,7 @@ func (k *Keys[K]) Sync() bool {
 	return true
 }
 
-// Get returns the keymap in effect.
+// Get returns the keymap in effect, after calling [Keys.Sync].
 func (k *Keys[K]) Get() *K {
 	k.Sync()
 	return &k.cur
@@ -328,9 +352,10 @@ func (k *Keys[K]) resolve() {
 	}
 }
 
-// All returns the bindings of keymap km, in field order: a [Binding], a
-// slice or array of them, or a struct of them, of structs of them, and of
-// slices and arrays of either, or a pointer to one of those.
+// All returns the bindings of the keymap km, in field order. km is a
+// [Binding], a slice or array of bindings or structs, or a struct whose
+// fields are any of these. It can also be a pointer to one of them.
+// Unexported fields are skipped. All panics if km isn't a keymap.
 func All(km any) []Binding {
 	v := reflect.ValueOf(km)
 	for v.Kind() == reflect.Pointer {
@@ -346,14 +371,15 @@ func All(km any) []Binding {
 	return out
 }
 
-// Each calls fn with each binding of the keymap km points to, as [All]
-// walks them, for fn to change it in place, such as to hide every binding
-// of a widget's keymap from help:
+// Each calls fn with a pointer to each binding of a keymap, so that fn can
+// change the binding in place. km is a pointer to the keymap, and its
+// bindings are visited as by [All]. For example, this hides every binding of
+// a widget's keymap from help:
 //
 //	key.Each(&km.Edit, func(b *key.Binding) { *b = b.WithHidden() })
 //
-// Slices of bindings are copied first, so a keymap km was copied from
-// keeps its own.
+// Slices of bindings are copied first. If the keymap was copied from
+// another, the other one keeps its bindings.
 func Each(km any, fn func(*Binding)) {
 	v := reflect.ValueOf(km)
 	if v.Kind() != reflect.Pointer || v.IsNil() || !isKeymap(v.Elem().Type()) {
@@ -364,7 +390,7 @@ func Each(km any, fn func(*Binding)) {
 
 var bindingType = reflect.TypeFor[Binding]()
 
-// isKeymap reports whether t holds bindings, as [All] walks them.
+// isKeymap reports whether t is a type that [All] can find bindings in.
 func isKeymap(t reflect.Type) bool {
 	switch t.Kind() { //nolint:exhaustive // nothing else holds bindings.
 	case reflect.Struct:
@@ -375,9 +401,9 @@ func isKeymap(t reflect.Type) bool {
 	return false
 }
 
-// each calls fn with each binding in v, an addressable keymap. With own, it
-// copies each slice before fn can change it, so the keymap v was copied from
-// keeps its bindings.
+// each calls fn with each binding in v, an addressable keymap. If own is
+// set, it copies each slice before fn can change it, so that a keymap that v
+// was copied from keeps its bindings.
 func each(v reflect.Value, own bool, fn func(*Binding)) {
 	switch v.Kind() { //nolint:exhaustive // nothing else holds bindings.
 	case reflect.Struct:

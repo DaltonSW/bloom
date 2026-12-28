@@ -12,12 +12,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Notepad is the notes app: the text of a file, which the wheel scrolls.
+// Notepad is the notes app. It shows the text of a file, which the wheel
+// scrolls.
 type Notepad struct {
 	st   theme.Styles
-	id   bloom.ID // the viewport's, made for each window's notes
+	id   bloom.ID // the viewport's ID, different for each notes window
 	text *bloom.Buffer
-	at   bloom.ViewportPos // where it is scrolled to
+	at   bloom.ViewportPos // where the viewport is scrolled to
 }
 
 // NewNotepad returns the notes app, showing file.
@@ -25,8 +26,8 @@ func NewNotepad(file string) *Notepad {
 	return &Notepad{id: bloom.NewID("notes"), text: bloom.NewBuffer(strings.Join(files[file], "\n"))}
 }
 
-// SetStyles sets the styles the notes app is drawn with. It keeps a copy of
-// its own, which a [theme.ChangeMsg] in Update replaces.
+// SetStyles sets the styles the notes app is drawn with. The app keeps its
+// own copy, which a [theme.ChangeMsg] in Update replaces.
 func (n *Notepad) SetStyles(st theme.Styles) *Notepad {
 	n.st = st
 	return n
@@ -40,8 +41,8 @@ func (n *Notepad) Update(msg tea.Msg) tea.Cmd {
 	return nil
 }
 
-// ScrollID returns the ID of the notes' viewport, for the scrollbar on the
-// edge of their window.
+// ScrollID returns the ID of the notes' viewport. The window uses it to draw
+// a scrollbar for the viewport on its edge.
 func (n *Notepad) ScrollID() bloom.ID { return n.id }
 
 func (n *Notepad) Layout(bloom.Context) bloom.Child {

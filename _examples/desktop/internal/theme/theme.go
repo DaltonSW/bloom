@@ -2,11 +2,11 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package theme has the desktop's styles, all made by NewStyles from one
-// bloom/style theme, which is made from a bubbletint tint. The model and
-// each component keep a copy of their own. To change the theme, [Change]
-// sends a [ChangeMsg] with the new styles, which the model and every
-// component take in Update.
+// Package theme has the desktop's styles, and the message that changes them.
+// [NewStyles] makes them all from one bloom/style theme, which is made from a
+// bubbletint tint. The model and each component keep their own copy of the
+// styles. To change the theme, [Change] sends a [ChangeMsg] with the new
+// styles, which the model and every component take in Update.
 package theme
 
 import (
@@ -19,8 +19,8 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// Tints are the tints the settings app offers: old screens and the neon of
-// the eighties. The first is the one the desktop starts with.
+// Tints are the tints the settings app offers, in the style of old screens
+// and of eighties neon. The desktop starts with the first.
 var Tints = []*tint.Tint{
 	tint.TintRosePineMoon, tint.TintAmberCrtRetro, tint.TintGreenPhosphorCrt, tint.TintIbm5153Cga,
 	tint.TintVacuumTube, tint.TintTerminalGreen1999, tint.TintOutrunElectric, tint.TintCursedVhs,
@@ -38,8 +38,8 @@ type Styles struct {
 	IconHover lipgloss.Style
 	IconOn    lipgloss.Style
 
-	// A window: its frame and title bar, which are brighter on the window
-	// in front, and the controls on its title bar.
+	// A window: its frame, its title bar, and the controls on the title bar.
+	// The frame and title bar are brighter on the window in front.
 	Frame   lipgloss.Style
 	FrameOn lipgloss.Style
 	Title   lipgloss.Style
@@ -54,7 +54,7 @@ type Styles struct {
 	// The outline of where a dragged window would snap to.
 	Outline lipgloss.Style
 
-	// What the apps show inside their windows: text, and rows to pick from.
+	// The contents of the apps' windows: text, and rows to pick from.
 	Body     lipgloss.Style
 	Faint    lipgloss.Style
 	Row      lipgloss.Style
@@ -69,8 +69,8 @@ type Styles struct {
 	KeyEq      lipgloss.Style
 	KeyEqHover lipgloss.Style
 
-	// The start menu: an item, as wide as the menu, the item under the
-	// pointer, the rule above logging out, and the banner beside them.
+	// The start menu: an item, which is as wide as the menu; the item under
+	// the pointer; the rule above logging out; and the banner beside them.
 	MenuItem   lipgloss.Style
 	MenuHover  lipgloss.Style
 	MenuRule   lipgloss.Style
@@ -89,18 +89,20 @@ type Styles struct {
 	Status   lipgloss.Style
 	Clock    lipgloss.Style
 
-	// The splash: the logo, the progress bar under it, a thin line, and the
-	// word under that.
+	// The splash: the logo, the progress bar under it, which is a thin line,
+	// and the word under that.
 	SplashLogo lipgloss.Style
 	SplashBar  feedback.ProgressStyles
 	SplashWord lipgloss.Style
 }
 
-// NewStyles makes the desktop's styles from the theme of tint t. Every
-// style asks the theme for a role, never a color, so the desktop reads on
-// any tint, even one of a single hue. A window and the taskbar are drawn on
-// a surface, the calculator's keys and the taskbar's buttons are raised off
-// it, and the start menu is an overlay.
+// NewStyles makes the desktop's styles from the theme of tint t. Every style
+// asks the theme for a role, and never for a color, so the desktop reads well
+// with any tint, even one of a single hue.
+//
+// Windows and the taskbar are drawn on the surface layer. The calculator's
+// keys and the taskbar's buttons are raised above it, and the start menu is
+// an overlay.
 func NewStyles(t *tint.Tint) Styles {
 	th := shared.New(t, colorprofile.TrueColor)
 	win := th.On(style.Surface) // a window, and the taskbar
@@ -108,8 +110,9 @@ func NewStyles(t *tint.Tint) Styles {
 	menu := th.On(style.Overlay)
 	selected := th.On(style.SelectedRow)
 
-	// A window is a frame, whose line shows at any depth, as its title bar
-	// is drawn on it. The window in front has the focus, which colors it.
+	// A window is drawn as a frame because its title bar sits on the frame's
+	// line, which a frame shows at any color depth. The window in front has
+	// the focus, which colors its line.
 	frame := win.Frame(style.Neutral, style.Idle).Padding(0, 1)
 	icon := func(s lipgloss.Style) lipgloss.Style { return s.Width(12).Align(lipgloss.Center).Padding(0, 1) }
 	rowOn := style.Onto(selected.Text(), win.Row(style.Selected|style.Focus)).Bold(true)
@@ -137,7 +140,8 @@ func NewStyles(t *tint.Tint) Styles {
 		CtlShut: win.Tone(style.Danger, style.Solid, style.Hover),
 		Corner:  win.ToneText(style.Primary),
 
-		// An outline sets its line's color, for the frame to draw.
+		// The outline variant sets the line's color, and Border sets how the
+		// line is drawn.
 		Outline: th.Tone(style.Primary, style.Outline, style.Idle).Border(lipgloss.DoubleBorder()),
 
 		Body:     win.Fill(),
@@ -175,26 +179,25 @@ func NewStyles(t *tint.Tint) Styles {
 	}
 }
 
-// MenuWidth is how wide the start menu's items are.
+// MenuWidth is the width of the start menu's items, in cells.
 const MenuWidth = 18
 
-// splashBar is the splash's progress bar, on sc: a thin line, in the
-// primary tone, on a subtle one. It follows the power as it's drawn,
-// rather than springing after it.
+// splashBar returns the styles of the splash's progress bar, for drawing on
+// sc. It is a thin line in the primary tone, over a subtle one. A frequency
+// of 0 makes it show the power exactly, instead of springing after it.
 func splashBar(sc style.Scope) feedback.ProgressStyles {
 	st := feedback.ProgressStylesFor(sc, feedback.LineBar, style.Primary)
 	st.Track, st.Frequency = sc.Subtle(), 0
 	return st
 }
 
-// SplashWidth is how wide the splash's logo and progress bar are.
+// SplashWidth is the width of the splash's logo and progress bar, in cells.
 const SplashWidth = 24
 
-// ChangeMsg changes the desktop's theme to the one Styles are made from. The
-// model takes it first, and then gives it to each of its components, which
-// pass it on to theirs. Each copies the styles: they are held by pointer so
-// that the message stays small, as every component checks every message for
-// it.
+// ChangeMsg changes the desktop's theme to the one that Styles are made from.
+// The model takes it first, and then gives it to each of its components,
+// which pass it on to theirs. Each of them copies the styles. Every component
+// checks every message for a ChangeMsg, so it holds a pointer to stay small.
 type ChangeMsg struct{ Styles *Styles }
 
 // Change returns the command that changes the theme to tint t.

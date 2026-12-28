@@ -19,7 +19,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// msgs runs cmd and the commands it batches, returning their messages.
+// msgs runs cmd and any commands it batches, and returns their messages.
 func msgs(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
@@ -76,7 +76,7 @@ func press(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-// ui is a list on screen in a Root, which routes its keys.
+// ui is a list drawn on screen in a Root, which routes its keys.
 type ui struct {
 	t    *testing.T
 	root *bloom.Root
@@ -92,8 +92,8 @@ func newUI(t *testing.T, m *Model, opts ...bloom.Option) *ui {
 
 func (u *ui) draw() string { return u.root.Render(40, 10, u.m) }
 
-// keys presses each key in turn, through the Root, drawing the list after
-// each, and returns the messages of what they ran.
+// keys presses each key in turn through the Root, and draws the list after
+// each. It returns the messages that result.
 func (u *ui) keys(ks ...string) []tea.Msg {
 	u.t.Helper()
 	var out []tea.Msg
@@ -130,8 +130,8 @@ func TestFilterTyping(t *testing.T) {
 	if got := cursorKey(u.m); got != "gw" {
 		t.Fatalf("starts on %q, want the first item, past the heading", got)
 	}
-	// / opens the filter, which then types the keys the rows bind, such as
-	// j, and space, while the arrows still move the cursor.
+	// / opens the filter. Keys that type text then go to it, even those the
+	// rows bind, such as j and space. The arrows still move the cursor.
 	u.keys("/", "a", "p", "j")
 	if !u.m.Filtering() || u.m.Query() != "apj" {
 		t.Fatalf("filtering %v, query %q", u.m.Filtering(), u.m.Query())
@@ -148,7 +148,8 @@ func TestFilterTyping(t *testing.T) {
 		t.Fatalf("down: cursor on %q, query %q", got, u.m.Query())
 	}
 
-	// Enter applies the filter: it stays, and the keys move the rows again.
+	// Enter applies the filter. The filter stays, and the keys move through
+	// the rows again.
 	if ms := u.keys("enter"); len(ms) != 0 || u.m.Filtering() || u.m.Query() != "ap" {
 		t.Fatalf("enter: filtering %v, query %q, sent %v", u.m.Filtering(), u.m.Query(), ms)
 	}
@@ -174,7 +175,7 @@ func TestFilterEscWhileTyping(t *testing.T) {
 	if u.m.Filtering() || u.m.Query() != "" {
 		t.Fatalf("esc while typing: filtering %v, query %q", u.m.Filtering(), u.m.Query())
 	}
-	// Home goes to the caret while typing, and to the rows after.
+	// Home moves the caret while typing, and the cursor afterwards.
 	u.keys("down", "down")
 	u.keys("/", "home")
 	if got := cursorKey(u.m); got != "ledger" {
@@ -190,7 +191,7 @@ func TestFilterKeepsGroups(t *testing.T) {
 	for j := range m.Len() {
 		got = append(got, m.Collection().Row(j).Key)
 	}
-	// The best matches first in each group, under its heading.
+	// The best matches go first in each group, under its heading.
 	if !slices.Contains(got, "Deployed") || !slices.Contains(got, "Staging") || slices.Contains(got, "") {
 		t.Fatalf("shown %v, want both headings, and no separator", got)
 	}
@@ -229,7 +230,7 @@ func TestSelection(t *testing.T) {
 	if got := m.sh.Count(); got != "2 selected" {
 		t.Fatalf("count %q", got)
 	}
-	// Marks stay through a filter, and the count with them.
+	// Marks and their count stay while there's a filter.
 	u.keys("/", "l", "e", "enter")
 	if got := m.sh.Count(); got != "2 selected" || !m.IsSelected("gw") {
 		t.Fatalf("count %q, filtered", got)
@@ -238,7 +239,7 @@ func TestSelection(t *testing.T) {
 	if got := m.sh.Count(); got != "1 selected" {
 		t.Fatalf("count %q, once router is gone", got)
 	}
-	// What's counted is the new source's.
+	// The counts are of the new source.
 	if shown, total := m.Matched(); shown != 0 || total != 1 {
 		t.Fatalf("matched %d of %d, filtered, in the new source", shown, total)
 	}
@@ -289,8 +290,9 @@ func TestEvents(t *testing.T) {
 func TestSharedFocus(t *testing.T) {
 	t.Parallel()
 
-	// The list is drawn as one with its own focus is, focused or blurred,
-	// as the model's focus reaches it, with no word from the program.
+	// With the model's focus, the list must look like a list that keeps its
+	// own focus. It looks focused or blurred as the model's focus reaches
+	// it, without the program doing anything.
 	like := func(focused, filtering bool) string {
 		ref := New(services())
 		if filtering {
@@ -329,8 +331,9 @@ func TestSharedFocus(t *testing.T) {
 		t.Fatal("no caret in the open filter")
 	}
 
-	// The open filter, and the rows, follow the focus as it leaves, and
-	// the caret goes; a paste no longer goes to the filter.
+	// When the focus leaves, the open filter and the rows stop looking
+	// focused, and the caret goes away. Pasted text no longer goes to the
+	// filter.
 	focus.Clear()
 	if u.draw() != like(false, true) {
 		t.Fatal("the filter or the rows look focused once the list lost it")
@@ -350,7 +353,7 @@ func TestSharedFocus(t *testing.T) {
 func TestOwnRouting(t *testing.T) {
 	t.Parallel()
 
-	// A program that routes keys itself gives them to Update.
+	// A program that routes keys itself gives them to HandleKey.
 	m := New(services())
 	for _, k := range []string{"/", "l", "e", "enter", "enter"} {
 		m.HandleKey(press(k), nil)
@@ -389,8 +392,8 @@ func TestRebind(t *testing.T) {
 		t.Fatalf("f n: filtering %v, query %q", m.Filtering(), m.Query())
 	}
 
-	// A keymap changed later, such as from a settings screen, rebinds the
-	// rows too.
+	// A keymap that's changed later, for example from a settings screen,
+	// rebinds the rows' keys too.
 	u.keys("esc")
 	if err := km.Set(map[string][]string{"list.filter": {"f"}, "collection.down": {"m"}}); err != nil {
 		t.Fatal(err)
@@ -449,15 +452,17 @@ func TestScrollbarOnBorder(t *testing.T) {
 		}
 		return out.String()
 	}
-	// Boxed, the thumb is on the right border.
+	// In a box, the thumb is on the right border.
 	if got := lastCol(New(many).Styles(DefaultStyles(sc)).Boxed(true)); !strings.HasPrefix(got, "╮┃") || !strings.HasSuffix(got, "│╯") {
 		t.Fatalf("the border, down: %q", got)
 	}
-	// With the filter open, it's beside the items, below the filter's line.
+	// With the filter open, the thumb is beside the items, below the
+	// filter's line.
 	if got := lastCol(New(many).Styles(DefaultStyles(sc)).Boxed(true).OpenFilter()); !strings.HasPrefix(got, "╮│┃") {
 		t.Fatalf("the border by the filter, down: %q", got)
 	}
-	// Without a box, it's in the last column, and hidden, in neither.
+	// Without a box, the thumb is in the last column. When hidden, it is in
+	// neither place.
 	if got := lastCol(New(many).Styles(DefaultStyles(sc))); !strings.HasPrefix(got, "┃") {
 		t.Fatalf("the last column, down: %q", got)
 	}
@@ -469,8 +474,8 @@ func TestScrollbarOnBorder(t *testing.T) {
 func TestOwnFocusInPane(t *testing.T) {
 	t.Parallel()
 
-	// A list that keeps its own focus, its frame and its rows, looks
-	// focused only while the pane it's in has the model's.
+	// A list that keeps its own focus looks focused only while the pane it's
+	// in has the model's focus. That goes for both its frame and its rows.
 	sc := style.Default().Scope
 	inPane := func(m *Model, focused bool) string {
 		var f bloom.Focus

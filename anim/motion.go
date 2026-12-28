@@ -13,17 +13,17 @@ import (
 type MotionLevel uint8
 
 const (
-	// Full is all motion, the default.
+	// Full allows all motion. It is the default.
 	Full MotionLevel = iota
-	// Reduced is motion without movement, for those who find it
-	// uncomfortable: values still animate, so things still fade, but
-	// layout snaps rather than gliding, and effects that move cells, such
-	// as [fx.Fly] and [fx.Slide], fade instead.
+	// Reduced allows animation but not movement, for people who find movement
+	// uncomfortable. Values still animate, so things still fade. Layout snaps
+	// to its place rather than gliding, and a fade replaces effects that move
+	// cells, such as [fx.Fly] and [fx.Slide].
 	//
 	// [fx.Fly]: https://pkg.go.dev/bloomfx.dev/bloom/fx#Fly
 	// [fx.Slide]: https://pkg.go.dev/bloomfx.dev/bloom/fx#Slide
 	Reduced
-	// Off is no motion: animations jump to where they are going.
+	// Off allows no motion. Animations jump to where they are going.
 	Off
 )
 
@@ -39,18 +39,21 @@ func (l MotionLevel) String() string {
 
 var level atomic.Uint32 // a MotionLevel
 
-// SetMotion sets how much the whole program animates. It is [Full] by
-// default. With it [Off], animations jump to where they are going. A
-// [Sequence] still waits out its [Hold] steps when played, as those are
-// about time rather than motion, but a looping one settles where its steps
-// end and stops.
+// SetMotion sets how much the whole program animates. The default is [Full].
 //
-// Animations already running follow it from their next frame. A loop stopped
-// by turning motion off stays stopped until [Sequence.Loop] is called again.
+// At [Off], animations jump to where they are going. A [Sequence] that is
+// played still waits out its [Hold] steps, because those are about time
+// rather than motion. A looping sequence instead settles where its steps end,
+// and stops.
+//
+// Animations already running follow a new level from their next frame. A loop
+// stopped by turning motion off stays stopped until [Sequence.Loop] is
+// called again.
 func SetMotion(l MotionLevel) { level.Store(uint32(min(l, Off))) }
 
 // Motion reports how much the program animates. See [SetMotion].
 func Motion() MotionLevel { return MotionLevel(level.Load()) } //nolint:gosec // only SetMotion stores it.
 
-// Animates reports whether animations run, at any level but [Off].
+// Animates reports whether animations run, which they do at any level
+// but [Off].
 func Animates() bool { return Motion() != Off }

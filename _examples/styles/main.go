@@ -2,16 +2,21 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command styles is a tour of bloom/style, the style contract widgets are
-// drawn with. Every part asks for a role, never a color: a tone, a variant
-// and a state, on a layer. So switching the palette, from the terminal's own
-// 16 colors to a dark or a light tint, restyles every part at once, and so
-// does fitting it to fewer colors: shades give way to lines, and colors to
-// bold, underline and reverse, so nothing is told by color alone.
+// Command styles is a tour of bloom/style, the shared set of styles that
+// widgets are drawn with.
 //
-// Keys: p changes the palette, d the color depth, l the layer it's all
-// drawn on, t the tone of the states table, q quits. The pointer shows each
-// part's hover state.
+// Every part asks for a role, never a color. A role is a tone, a variant,
+// and a state, on a layer. Switching the palette therefore restyles every
+// part at once, whether to the terminal's own 16 colors or to a dark or
+// light tint.
+//
+// Reducing the number of colors restyles every part too. Shades give way to
+// lines, and colors to bold, underline, and reverse, so nothing is shown by
+// color alone.
+//
+// Keys: p changes the palette, d the color depth, l the layer everything is
+// drawn on, t the tone of the states table, q quits. Each part shows its
+// hover state under the pointer.
 package main
 
 import (
@@ -30,11 +35,11 @@ import (
 	tint "github.com/lrstanley/bubbletint/v2"
 )
 
-// palette is a source of colors for the theme: the terminal's own, or a
-// tint's roles.
+// palette is a source of colors for the theme: the terminal's own colors, or
+// the roles of a tint.
 type palette struct {
 	name string
-	tint *tint.Tint // nil for the terminal's own
+	tint *tint.Tint // nil for the terminal's own colors
 }
 
 var palettes = []palette{
@@ -44,7 +49,7 @@ var palettes = []palette{
 	{name: "Gruvbox Dark", tint: tint.TintGruvboxDark},
 }
 
-// profiles are the color profiles the theme is fitted to, from the most
+// profiles are the color profiles the theme can be fitted to, from the most
 // colors to none.
 var profiles = []colorprofile.Profile{colorprofile.TrueColor, colorprofile.ANSI256, colorprofile.ANSI, colorprofile.ASCII}
 
@@ -53,7 +58,7 @@ var layers = []style.Layer{style.Background, style.Surface, style.Raised, style.
 type model struct {
 	ui   *bloom.Root
 	keys keys
-	bar  *help.Bar // the keys, made from the bindings
+	bar  *help.Bar // lists the keys, from the bindings
 
 	pal, depth, layer int
 	tone              style.Tone
@@ -70,16 +75,16 @@ func newModel() *model {
 }
 
 // retheme makes the theme for the current palette and depth, and has the
-// root draw with it. A theme is immutable: a change makes a new one.
+// root draw with it. A theme is immutable, so each change needs a new one.
 func (m *model) retheme() {
 	prof := profiles[m.depth]
 	pal := palettes[m.pal]
 	if pal.tint == nil {
-		// The terminal's own colors, as it reported them, which only Derive
-		// knows how to shade.
+		// Use the terminal's own colors, as it reported them. Derive works
+		// out the shades between them.
 		m.theme = style.New(style.Derive(style.Colors{Bg: m.termBg, Fg: m.termFg}, style.DepthOf(prof)))
 	} else {
-		// A tint's roles fill the palette by its role tags.
+		// Fill the palette from the tint's roles.
 		m.theme = theme.New(pal.tint, prof)
 	}
 	m.ui.SetTheme(m.theme)
@@ -100,7 +105,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
-// handlers are the tour's key handlers, for the outermost node.
+// handlers returns the handlers of the app's bindings, for the
+// outermost node.
 func (m *model) handlers() []key.Handler {
 	return []key.Handler{
 		key.Do(m.keys.Palette, func() tea.Cmd { m.pal = (m.pal + 1) % len(palettes); m.retheme(); return nil }),
@@ -129,8 +135,8 @@ func main() {
 	}
 }
 
-// layout is a header saying what's shown, the scene on the chosen layer, and
-// the keys.
+// layout places a header with the current settings, the scene on the chosen
+// layer, and the keys.
 func (m *model) layout() bloom.Child {
 	t := m.theme
 	on := t.On(layers[m.layer])
@@ -170,8 +176,9 @@ const (
 	cellW  = 12
 )
 
-// cell is label in tone tn, variant v and state st, showing its hover state
-// under the pointer. An outline draws its line on the sides.
+// cell returns label in tone tn, variant v, and state st. The cell shows its
+// hover state under the pointer. An outline draws its line only on the left
+// and right.
 func cell(on style.Scope, tn style.Tone, v style.Variant, st style.State, label string) bloom.Child {
 	rest, hover := on.Tone(tn, v, st), on.Tone(tn, v, st|style.Hover)
 	text := " " + label + " "
@@ -184,7 +191,8 @@ func cell(on style.Scope, tn style.Tone, v style.Variant, st style.State, label 
 	return bloom.Fixed(cellW, bloom.Row(bloom.Text(text).Style(rest).HoverStyle(hover)))
 }
 
-// tonesGrid is every tone, a row each, in every variant at rest.
+// tonesGrid returns a grid with a row for each tone and a column for each
+// variant, all idle.
 func (m *model) tonesGrid(on style.Scope) bloom.Child {
 	head := []bloom.Child{bloom.Fixed(labelW, nil)}
 	for _, v := range style.Variants() {
@@ -214,8 +222,8 @@ var shownStates = []struct {
 	{"invalid", style.Invalid},
 }
 
-// statesGrid is the chosen tone in every variant, a row each, in every
-// state.
+// statesGrid returns a grid of the chosen tone, with a row for each variant
+// and a column for each state.
 func (m *model) statesGrid(on style.Scope) bloom.Child {
 	head := []bloom.Child{bloom.Fixed(labelW, nil)}
 	for _, s := range shownStates {
@@ -232,8 +240,8 @@ func (m *model) statesGrid(on style.Scope) bloom.Child {
 	return bloom.Column(rows...)
 }
 
-// parts is text in each role, a field in a few states, and the rows of a
-// list.
+// parts returns text in each role, a field in a few states, and the rows of
+// a list.
 func (m *model) parts(on style.Scope) bloom.Child {
 	text := bloom.Column(
 		bloom.Text("Body text").Style(on.Text()),
@@ -246,8 +254,8 @@ func (m *model) parts(on style.Scope) bloom.Child {
 	field := func(label string, st style.State, value string) bloom.Child {
 		return bloom.Row(
 			bloom.Fixed(10, bloom.Text(label).Style(on.Muted())),
-			// The text takes the field's style too: with no color, the
-			// field is its text underlined.
+			// The text takes the field's style too. Without color, a field
+			// is shown by underlining its text.
 			bloom.Fixed(18, bloom.Box(on.Field(st).Padding(0, 1), bloom.Text(value).Style(on.Field(st)))),
 		)
 	}
@@ -263,8 +271,8 @@ func (m *model) parts(on style.Scope) bloom.Child {
 		if st.Has(style.Selected) && st.Has(style.Focus) {
 			text, muted = sel.Text().Bold(true), sel.Muted()
 		}
-		// The text takes the row's attributes too, which stand in for its
-		// fill below 256 colors.
+		// The text takes the row's attributes too. Below 256 colors, they
+		// take the place of the row's fill.
 		fill := on.Row(st)
 		text, muted = text.Inherit(fill), muted.Inherit(fill)
 		return bloom.Fixed(1, bloom.Box(fill, bloom.Row(

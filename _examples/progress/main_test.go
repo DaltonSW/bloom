@@ -13,24 +13,24 @@ import (
 	"getsteep.dev/steep"
 )
 
-// The tour's bars move with the clock, so it waits on what they say rather
-// than comparing whole frames.
+// TestProgress plays the tour. The bars move with the clock, so the test
+// waits for text to appear rather than comparing whole frames.
 func TestProgress(t *testing.T) {
 	h := steep.NewHarness(t, newModel(), demo.Options("progress", 80, 24)...)
 	t.Cleanup(func() { anim.SetMotion(anim.Full) })
 	beat := func(ms int) { h.Sleep(demo.Hold(time.Duration(ms) * time.Millisecond)) }
 
-	// The download finds its rate, and the deploy its steps, while the
-	// total of the packages isn't known, then is.
+	// The download shows its rate, and the deploy counts its steps. The
+	// total of the packages isn't known at first, then is.
 	h.Wait("MB/s").Wait("eta ")
 	h.Wait("3/10")
 	h.Wait("/140")
 	h.Wait("100%")
 	beat(1500)
 
-	// With motion reduced, the bars jump to each value; with it off, the
-	// sweep is still. The bars move only on the work's ticks then, so the
-	// recording's frames slow down: the captions say why.
+	// With motion reduced, the bars jump to each value. With it off, the
+	// sweep is still. The bars then move only on the work's ticks, so the
+	// recording has fewer frames and looks slow. The captions explain why.
 	h.Key("r").Wait("0/10")
 	h.Key("m").Wait("motion: reduced")
 	h.Caption("Motion reduced: bars jump, the sweep breathes")

@@ -12,13 +12,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// loadMsg asks for the options of request seq, once typing has paused.
+// loadMsg says that the wait for typing to pause is over, so request seq can
+// load its options.
 type loadMsg struct {
 	id  bloom.ID
 	seq int
 }
 
-// loadedMsg is the options loaded for request seq, for query.
+// loadedMsg holds the options that request seq loaded for query, or
+// its error.
 type loadedMsg[T comparable] struct {
 	id    bloom.ID
 	seq   int
@@ -27,9 +29,9 @@ type loadedMsg[T comparable] struct {
 	err   error
 }
 
-// request asks for the options of the query, after the load delay, and
-// starts the spinner that says they're on their way. The request on its
-// way, if any, is canceled: its answer would be dropped.
+// request starts a request for the options of the query, after the load
+// delay, and the spinner that shows while they load. It cancels the request
+// in progress, if any, because that request's answer would be dropped.
 func (m *Combo[T]) request() tea.Cmd {
 	m.cancel()
 	m.seq++
@@ -45,9 +47,9 @@ func (m *Combo[T]) request() tea.Cmd {
 	return tea.Batch(spin, tea.Tick(m.loadDelay, func(time.Time) tea.Msg { return loadMsg{id: id, seq: seq} }))
 }
 
-// fetch loads the options of the query, in a command.
+// fetch returns a command that loads the options of the query.
 func (m *Combo[T]) fetch() tea.Cmd {
-	ctx, stop := context.WithCancel(context.Background()) //nolint:gosec // cancel calls it, as the next request goes out or this one comes back.
+	ctx, stop := context.WithCancel(context.Background()) //nolint:gosec // cancel calls it when the next request goes out or this one comes back.
 	m.stop = stop
 	id, seq, q, load := m.ID(), m.seq, m.query(), m.load
 	return func() tea.Msg {
@@ -56,8 +58,9 @@ func (m *Combo[T]) fetch() tea.Cmd {
 	}
 }
 
-// cancel cancels the request on its way, if any, and forgets it, so its
-// context isn't held, and a second call does nothing.
+// cancel cancels the request in progress, if any. It also forgets the
+// request, so that its context isn't held and calling cancel again
+// does nothing.
 func (m *Combo[T]) cancel() {
 	if m.stop != nil {
 		m.stop()

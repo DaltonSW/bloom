@@ -2,23 +2,27 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Command table is a tour of the table petal: services, their columns
-// declared once each, header and cells together. The name is pinned while
-// the columns scroll sideways, the status is drawn in its tone, the CPU is a
-// bar with its average under it, and the memory adds up in the footer. A
-// click on a title sorts by it, again the other way, and a drag of its edge
-// resizes it. Rows are marked with space, a click or a drag, and filtered as
-// / is typed into; with a cell cursor, the owner is edited in place. Each
-// service opens to show more of it under its row. Grouped by region, the
-// groups fold, and while the services reload, a shine sweeps across the
-// skeleton in their place. A right click, or shift+f10, says what a menu
-// would be for.
+// Command table is a tour of the table petal, with a table of services whose
+// columns each declare their header, cells, and footer in one place.
 //
-// Keys: the arrows (or j and k) move, left and right (h and l) move along
-// the cells or scroll the columns, s sorts and S reverses, space marks, /
-// filters, o opens a service, e edits the owner, c switches between a row
-// and a cell cursor, v changes the look, g groups by region, z folds a group
-// and Z them all, r reloads, and q quits.
+//   - The name is pinned while the other columns scroll sideways. The status
+//     is drawn in its tone. The CPU is a bar, with the average in the
+//     footer, and the footer adds up the memory.
+//   - A click on a title sorts by it, and another click reverses the order.
+//     Dragging a title's edge resizes its column.
+//   - Space, a click, or a drag marks rows. Typing after / filters them.
+//     With a cell cursor, the owner is edited in place.
+//   - Each service opens to show details under its row.
+//   - Services can be grouped by region, and the groups fold.
+//   - While the services reload, a skeleton takes their place, with a shine
+//     sweeping across it.
+//   - A right click, or shift+f10, shows what a menu would be for.
+//
+// Keys: the arrows (or j and k) move, and left and right (h and l) move
+// along the cells or scroll the columns. s sorts and S reverses, space
+// marks, / filters, o opens a service, and e edits the owner. c switches
+// between a row and a cell cursor, v changes the look, g groups by region, z
+// folds a group and Z folds them all, r reloads, and q quits.
 package main
 
 import (
@@ -68,7 +72,7 @@ type service struct {
 	updated                     time.Duration
 }
 
-// The statuses a service can be in, and the regions it runs in.
+// The statuses a service can have, and the regions it can run in.
 const (
 	running   = "running"
 	degraded  = "degraded"
@@ -96,7 +100,7 @@ func services() []*service {
 	}
 }
 
-// looks are the table's looks, which v goes through.
+// looks are the table's looks. v cycles through them.
 var looks = []struct {
 	name                     string
 	zebra, ruled, borderless bool
@@ -178,14 +182,14 @@ func newModel() *model {
 	return m
 }
 
-// details is what a service opens to show, under its row.
+// details returns what service s shows under its row when it is open.
 func (m *model) details(s *service) bloom.Child {
 	sc := m.theme.On(style.Surface)
 	by := "deployed " + ago(s.updated) + " by " + cmp.Or(s.owner, "nobody")
 	return bloom.Text(sc.Text().Render(by) + "\n" + sc.Muted().Render("registry.internal/"+s.name+" · "+s.region))
 }
 
-// menuFor says what a menu opened for msg would be for.
+// menuFor returns a description of what a menu opened for msg would act on.
 func menuFor(cols []table.Column[*service], msg table.ContextMsg[*service]) string {
 	column := func() string {
 		if msg.Column < 0 {
@@ -209,8 +213,8 @@ func menuFor(cols []table.Column[*service], msg table.ContextMsg[*service]) stri
 	return "the table"
 }
 
-// cpuBar draws the CPU as a bar of how much is used, and its percent, in a
-// tone that warms as it rises.
+// cpuBar draws the CPU use as a bar followed by its percent. The tone goes
+// from success to warning to danger as the use rises.
 func (m *model) cpuBar(c table.Cell[*service]) bloom.Child {
 	pct := c.Value
 	sc := m.theme.On(style.Surface)
@@ -304,7 +308,7 @@ func ago(d time.Duration) string {
 	return strconv.Itoa(int(d.Hours()/24)) + "d ago"
 }
 
-// loadedMsg is the services read again.
+// loadedMsg says that the services have been read again.
 type loadedMsg struct{}
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
@@ -317,15 +321,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.table.SetRows(services())
 		m.last = "reloaded"
 	}
-	// Text the terminal pastes goes to the open filter, or the cell edited,
-	// and the skeleton's shine moves on.
+	// Pass every message to the table too, for text pasted into the open
+	// filter or the edited cell, and for the skeleton's shine.
 	if tcmd, used := m.table.Update(msg, m.ui.Frame()); used {
 		cmd = tea.Batch(cmd, tcmd)
 	}
 	return m, cmd
 }
 
-// setLook draws the table in the look at i.
+// setLook draws the table in look i.
 func (m *model) setLook(i int) {
 	m.look = i
 	l := looks[i]

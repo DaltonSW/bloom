@@ -6,7 +6,7 @@ package main
 
 import "strings"
 
-// note is a note of the app: its name, and its text.
+// note is a note in the app, with its name and text.
 type note struct{ name, text string }
 
 func (n note) lines() []string { return strings.Split(strings.TrimSpace(n.text), "\n") }
@@ -77,7 +77,7 @@ as the cursor rests on it.`},
 - [ ] reduced motion check`},
 }
 
-// names are the notes' names.
+// names returns the names of the notes.
 func names() []string {
 	out := make([]string, len(notes))
 	for i, n := range notes {
@@ -86,7 +86,8 @@ func names() []string {
 	return out
 }
 
-// noteOf returns the note named name, or the first.
+// noteOf returns the note with the given name, or the first note if there
+// is none.
 func noteOf(name string) note {
 	for _, n := range notes {
 		if n.name == name {

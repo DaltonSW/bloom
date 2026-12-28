@@ -17,8 +17,9 @@ import (
 	"getsteep.dev/steep/reel/effects"
 )
 
-// TestMain loads testdata's module as a program of its own, apart from any
-// workspace the repository is in, which wouldn't list it.
+// TestMain turns off Go workspaces, so that testdata's module loads on its
+// own. If the repository is in a workspace, the workspace doesn't list that
+// module.
 func TestMain(m *testing.M) {
 	if err := os.Setenv("GOWORK", "off"); err != nil {
 		panic(err)
@@ -51,7 +52,8 @@ func TestAnalyze(t *testing.T) {
 	if got := names(iface.calls); got != "Text.Render JSON.Render" && got != "JSON.Render Text.Render" {
 		t.Errorf("Renderer.Render calls %q", got)
 	}
-	// Callees are in the order they first appear, with their call sites.
+	// Callees are listed in the order they first appear, with their call
+	// sites.
 	add := find("main.add")
 	if got, want := names(add.calls), "Join New Store.Add tagsIn Println Store.Save"; got != want {
 		t.Errorf("add calls %q, want %q", got, want)
@@ -61,8 +63,9 @@ func TestAnalyze(t *testing.T) {
 	if line := add.src[s.line]; line[s.col:s.col+s.n] != "tagsIn" {
 		t.Errorf("site of tagsIn is %q", line[s.col:s.col+s.n])
 	}
-	// The shortest path to wrap is from main, through the functions that
-	// call it, each an index into the calls of the one before.
+	// The shortest path to wrap starts at main and goes through the functions
+	// that lead to it. After the first index, which is a root, each one is an
+	// index into the calls of the function before it.
 	path := prog.pathTo(find("render.wrap"))
 	var route []string
 	var at *fn
@@ -79,9 +82,9 @@ func TestAnalyze(t *testing.T) {
 	}
 }
 
-// TestAnalyzeUntrusted loads source with a line directive, which moves
-// reported lines away from the file's own, and control characters, which
-// must not reach the terminal.
+// TestAnalyzeUntrusted checks two kinds of source that could mislead golens.
+// A line directive changes the line numbers the parser reports, but lines
+// must be the file's own. Control characters must not reach the terminal.
 func TestAnalyzeUntrusted(t *testing.T) {
 	t.Parallel()
 
@@ -122,7 +125,7 @@ func TestGoLens(t *testing.T) {
 	h.Wait("example.com/notes").Wait("run").Sleep(demo.Hold(900 * time.Millisecond))
 	step := func(key string) { h.Key(key).Sleep(demo.Hold(280 * time.Millisecond)) }
 
-	// Into run, whose callees open beside it, and down to add.
+	// Walk into run, whose callees open beside it, and down to add.
 	step("right")
 	step("down")
 	step("right")
@@ -144,8 +147,8 @@ func TestGoLens(t *testing.T) {
 	step("left")
 	h.Wait("add saves a note")
 
-	// The code view, with each call of the selected callee marked, and a
-	// walk into one of them and back out.
+	// Open the code view, which marks each call of the selected callee, then
+	// walk into a callee and back out.
 	h.Key("enter").Wait("Called by").Sleep(demo.Hold(700 * time.Millisecond))
 	for range 3 {
 		step("down")
@@ -155,8 +158,8 @@ func TestGoLens(t *testing.T) {
 	step("tab")
 	h.Key("esc").WaitNot("Called by").Sleep(demo.Hold(600 * time.Millisecond))
 
-	// Search jumps anywhere, by the shortest path from main, finding a
-	// function by its name, or with its package.
+	// Search jumps to any function by the shortest path from main. The query
+	// can be a function's name alone, or include its package.
 	h.Key("/").Sleep(demo.Hold(300 * time.Millisecond))
 	h.Type("render.wrap", reel.Delay(120*time.Millisecond)).Wait("example.com/notes/render").Sleep(demo.Hold(500 * time.Millisecond))
 	h.Key("enter").Wait("wrap breaks s").Sleep(1200 * time.Millisecond)

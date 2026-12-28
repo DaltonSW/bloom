@@ -11,56 +11,59 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// parkFor is the longest a beat waits for a spinner to be drawn, or to
-// change, before it comes anyway, so spinners that finished, or that are
-// hidden, let it go.
+// parkFor is the longest a beat waits for a spinner to be drawn or to
+// change. After that it comes anyway, so that spinners that finished or are
+// hidden don't hold it forever.
 const parkFor = 5 * time.Second
 
 // blurGap is the least time between beats while the terminal isn't focused.
 const blurGap = time.Second / 5
 
-// Metronome gives spinners one beat at a time to share, so a page of them
-// is drawn as often as one is, rather than once for each of them. A
-// [Progress] bar moves on beats too, as it sweeps, or shows a time, and
-// shares them as a spinner does.
+// Metronome sets when spinners and progress bars are drawn again. Everything
+// on a metronome shares its beats, so a page of spinners is drawn as often
+// as one spinner is, rather than once for each. A [Progress] bar uses beats
+// too, for example while it sweeps or shows a time.
 //
-// Spinners don't need one given: those in a program share beats on their
-// own. Each starts with a metronome of its own, and as it's passed another
-// spinner's beat, which only spinners in the same program are, it joins
-// that spinner's, leaving its own, which then beats no more. Give spinners
-// one with
-// [Spinner.Metronome] to set how often it beats, or to keep a group of them
-// apart from the rest.
+// You don't usually need to make one, because the spinners in a program
+// share beats on their own. Give spinners a metronome with
+// [Spinner.Metronome] to set how often they're drawn, or to keep a group of
+// them apart from the rest.
 //
-// It beats only as what a spinner on it draws changes: as a spinner is
-// laid out, it says how long what it drew stays as it is, such as until
-// its spin's next frame, and the beat comes then. Spinners of the same
-// pace change together, as their frames turn on the clock, so they share
-// each beat. A spinner that isn't laid out, such as in a tab that isn't
-// shown, asks for no beats at all, and as it's drawn again, it moves on.
+// A metronome beats only when something on it changes. When a spinner is
+// laid out, it reports how long its drawing stays the same, for example
+// until the next frame of its spin. The next beat comes then. Spinners with
+// the same pace change at the same moments, because their frames follow the
+// clock, so they share each beat. A spinner that isn't laid out, such as one
+// in a hidden tab, asks for no beats. It moves again once it's laid out.
 //
-// However often its spinners change, it beats at most 20 times a second,
-// or as [Metronome.FPS] sets, and 5 times a second while the terminal isn't
-// focused, which it learns of from the [tea.FocusMsg] and [tea.BlurMsg] its
-// spinners are passed. It stops once none of them is spinning, and starts
-// again with the first that is.
+// There are at most 20 beats a second, or as many as [Metronome.FPS] sets,
+// and at most 5 a second while the terminal isn't focused. The metronome
+// learns of the terminal's focus from the [tea.FocusMsg] and [tea.BlurMsg]
+// passed to its spinners. It stops once none of its spinners is spinning,
+// and starts again when one starts.
+//
+// Each spinner starts with a metronome of its own. When it's passed a beat
+// from another spinner's own metronome, it joins that metronome and stops
+// using its own. Only spinners in the same program are passed each other's
+// beats, so only those join.
 type Metronome struct {
-	gap     time.Duration // the least time between beats, focused
+	gap     time.Duration // the least time between beats while the terminal is focused
 	blurred bool
 
-	// A spinner's own metronome, which others join, counts the spinners on
-	// it. Once none are, it's quit, and the beat on its way is dropped.
+	// own is set for a metronome that a spinner made for itself, which other
+	// spinners can join. members counts the spinners on it. When none are
+	// left, quit is closed, which drops the beat on its way.
 	own     bool
 	members int
 	quit    chan struct{}
 
-	gen     uint64        // the beat asked for last
-	armedAt time.Time     // when it was asked for, while it's on its way
-	due     atomic.Int64  // when it comes, in Unix nanoseconds, as spinners drawn ask
-	poke    chan struct{} // tells it to look at due again
+	gen     uint64        // the number of the last beat asked for
+	armedAt time.Time     // when that beat was asked for, or zero if none is on its way
+	due     atomic.Int64  // when it comes, in Unix nanoseconds, moved earlier as spinners are laid out
+	poke    chan struct{} // tells the waiting beat to read due again
 }
 
-// beatMsg is a beat of a [Metronome].
+// beatMsg is beat number gen of the [Metronome] m.
 type beatMsg struct {
 	m   *Metronome
 	gen uint64
@@ -71,30 +74,34 @@ func NewMetronome() *Metronome {
 	return &Metronome{gap: time.Second / 20, quit: make(chan struct{}), poke: make(chan struct{}, 1)}
 }
 
-// ownMetronome returns a metronome for a spinner of its own, which others
-// may join.
+// ownMetronome returns a metronome that a spinner makes for itself, which
+// other spinners can join.
 func ownMetronome() *Metronome {
 	m := NewMetronome()
 	m.own, m.members = true, 1
 	return m
 }
 
-// joins reports whether a spinner on c, of its own, moves to o, as it's
-// passed o's beat: o's another spinner's own, and not yet quit, as a beat
-// of it may come after its spinners left it. As messages come one at a
-// time, the first beat passed to them all gathers them on one.
+// joins reports whether a spinner on c moves to o when it's passed o's beat.
+// It does if both are metronomes that spinners made for themselves, and o
+// still has spinners on it. A beat of o can arrive after all of its spinners
+// left it.
+//
+// Messages come one at a time, so the first beat passed to all of a
+// program's spinners gathers them on one metronome.
 func (c *Metronome) joins(o *Metronome) bool {
 	return c.own && o.own && o != c && o.members > 0
 }
 
-// join moves a spinner from c to o, returning o.
+// join moves a spinner from c to o, and returns o.
 func (c *Metronome) join(o *Metronome) *Metronome {
 	c.leave()
 	o.members++
 	return o
 }
 
-// leave takes a spinner off the metronome, quitting it once none is left.
+// leave takes a spinner off the metronome, and closes quit once none
+// is left.
 func (c *Metronome) leave() {
 	c.members--
 	if c.members == 0 {
@@ -102,25 +109,29 @@ func (c *Metronome) leave() {
 	}
 }
 
-// FPS sets the most beats a second the metronome gives while the terminal
-// is focused, such as 30. The spins of the package change at most 17 times
-// a second, and spinners of the same pace change together, so it matters
-// only for many spinners of different paces.
+// FPS sets the most beats a second while the terminal is focused, such as
+// 30. The default is 20.
+//
+// It matters only for many spinners of different paces. The package's
+// spins change at most 17 times a second, and spinners of the same pace
+// change together.
 func (c *Metronome) FPS(n int) *Metronome {
 	c.gap = time.Second / time.Duration(max(n, 1))
 	return c
 }
 
-// armed reports whether a beat is on its way. One asked for longer ago
-// than it can take has come, and gone to no spinner on the metronome, such
-// as one that's no longer passed messages: it's gone for good.
+// armed reports whether a beat is on its way. A beat asked for longer ago
+// than it can take to arrive is taken to be lost. That happens if it went to
+// no spinner on the metronome, for example because its spinner is no longer
+// passed messages.
 func (c *Metronome) armed() bool {
 	return !c.armedAt.IsZero() && time.Since(c.armedAt) < parkFor+time.Second
 }
 
-// want asks for the next beat, unless one is on its way already. It comes
-// once a spinner on it, laid out, asks for it, or at the latest, after
-// parkFor, and never sooner than the least time between beats.
+// want returns a command for the next beat, or nil if one is already on its
+// way. The beat comes when a spinner that's been laid out needs it, or
+// after parkFor at the latest. It never comes sooner than the least time
+// between beats.
 func (c *Metronome) want() tea.Cmd {
 	if c.armed() {
 		return nil
@@ -135,9 +146,9 @@ func (c *Metronome) want() tea.Cmd {
 	earliest := now.Add(gap)
 	c.armedAt = now
 	c.due.Store(now.Add(parkFor).UnixNano())
-	// Commands run on their own goroutines, so it can wait for as long as
-	// it takes, and the spinners laid out meanwhile, on the program's, can
-	// bring it sooner.
+	// A command runs on its own goroutine, so it can wait for as long as it
+	// needs to. Meanwhile, spinners laid out on the program's goroutine can
+	// make it finish sooner.
 	return func() tea.Msg {
 		t := time.NewTimer(parkFor)
 		defer t.Stop()
@@ -152,16 +163,17 @@ func (c *Metronome) want() tea.Cmd {
 				return msg
 			case <-c.poke:
 			case <-c.quit:
-				// Its spinners joined another: nothing comes.
+				// Its spinners left for another metronome, so no beat comes.
 				return nil
 			}
 		}
 	}
 }
 
-// laidOut notes that a spinner on it is laid out, to be drawn, and that what
-// it draws changes in d, or for 0, not until something else changes, such
-// as its label: the beat on its way comes by then.
+// laidOut notes that a spinner on the metronome was laid out, and that what
+// it draws changes after d. The beat on its way then comes by that time. If
+// d is 0, the drawing doesn't change until something else does, such as the
+// spinner's label, and laidOut does nothing.
 func (c *Metronome) laidOut(d time.Duration) {
 	if !c.armed() || d <= 0 {
 		return
@@ -177,9 +189,10 @@ func (c *Metronome) laidOut(d time.Duration) {
 	}
 }
 
-// note notes msg, reporting whether it's one of the metronome's beats: the
-// first spinner to see the one asked for last finds none on its way any
-// more, so it, or the next to want one, asks for the next.
+// note handles msg, and reports whether it's one of the metronome's beats.
+// When the last beat asked for arrives, note records that no beat is on its
+// way. The spinner that got it, or the next one to call want, can then ask
+// for another.
 func (c *Metronome) note(msg tea.Msg) bool {
 	switch m := msg.(type) {
 	case tea.FocusMsg:
@@ -198,13 +211,13 @@ func (c *Metronome) note(msg tea.Msg) bool {
 	return false
 }
 
-// beats is the place on a [Metronome] of what moves on one, a spinner or a
-// progress bar: the one it was given, or else its own, or that of those it
-// joined.
+// beats holds the [Metronome] that a spinner, progress bar or checklist
+// moves on. That's the one the program gave it, the one it made for itself,
+// or another's that it joined.
 type beats struct{ m *Metronome }
 
-// metronome returns the metronome it moves on, making its own the first
-// time.
+// metronome returns the metronome in use, and makes one the first time if
+// none was given.
 func (b *beats) metronome() *Metronome {
 	if b.m == nil {
 		b.m = ownMetronome()
@@ -212,8 +225,8 @@ func (b *beats) metronome() *Metronome {
 	return b.m
 }
 
-// setMetronome moves it to m, leaving its own, or nil to go back to
-// sharing the program's beats.
+// setMetronome switches to m, leaving the metronome made or joined so far.
+// Nil goes back to sharing the program's beats.
 func (b *beats) setMetronome(m *Metronome) {
 	if b.m != nil && b.m.own {
 		b.m.leave()
@@ -221,9 +234,9 @@ func (b *beats) setMetronome(m *Metronome) {
 	b.m = m
 }
 
-// beat notes msg, reporting whether it's a beat of its metronome. Passed
-// the beat of another's own metronome, in the same program, it joins that
-// one, so they share beats from then on.
+// beat handles msg, and reports whether it's a beat of the metronome in use.
+// If msg is a beat of a metronome that another spinner made for itself, beat
+// joins that metronome, so the two share beats from then on.
 func (b *beats) beat(msg tea.Msg) bool {
 	m := b.metronome()
 	if bm, ok := msg.(beatMsg); ok && m.joins(bm.m) {

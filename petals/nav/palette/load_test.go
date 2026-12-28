@@ -15,15 +15,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// search is a mode whose page loads a command for each line of lines
-// that has the query, a line at a time, noting the queries it was asked
+// search is a mode's page that loads a command for each of lines that
+// contains the query, one at a time. It records the queries it was asked
 // for.
 type search struct {
 	mu    sync.Mutex
 	lines []string
 	fail  error
 	asked []string
-	ctxs  []context.Context // of each load
+	ctxs  []context.Context // the context of each load
 }
 
 func (s *search) page() Page {
@@ -54,8 +54,8 @@ func searchRig() (*rig, *search) {
 	return r, s
 }
 
-// What a page loads streams in, the spinner on the query's row until it's
-// all there.
+// TestLoadStreams checks that the commands a page loads show when they
+// arrive, with the spinner on the query's row until they are all there.
 func TestLoadStreams(t *testing.T) {
 	t.Parallel()
 
@@ -80,8 +80,8 @@ func TestLoadStreams(t *testing.T) {
 	requireScreen(t, r, []string{"Nothing found"})
 }
 
-// Only the last load counts: what one asked before it sends is dropped,
-// and its context canceled.
+// TestLoadStale checks that only the last load counts. Commands from an
+// earlier load are dropped, and its context is canceled.
 func TestLoadStale(t *testing.T) {
 	t.Parallel()
 
@@ -92,8 +92,8 @@ func TestLoadStale(t *testing.T) {
 		t.Fatalf("held %d", len(r.held))
 	}
 	r.release()
-	// The first load's line is dropped; the last's waited for next, and
-	// streamed in.
+	// The command from the first load is dropped. The last load's first
+	// command was held, and the rest stream in after it.
 	requireScreen(t, r, []string{"alpha one", "beta two"}, "gamma three")
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -102,7 +102,8 @@ func TestLoadStale(t *testing.T) {
 	}
 }
 
-// A load that fails says why, after the commands.
+// TestLoadFails checks that when a load fails, a row after the commands
+// says why.
 func TestLoadFails(t *testing.T) {
 	t.Parallel()
 
@@ -115,7 +116,7 @@ func TestLoadFails(t *testing.T) {
 	}
 }
 
-// Closing stops a load on its way.
+// TestLoadClose checks that closing the palette stops a load in progress.
 func TestLoadClose(t *testing.T) {
 	t.Parallel()
 
@@ -132,8 +133,9 @@ func TestLoadClose(t *testing.T) {
 	}
 }
 
-// tried is a page that loads a command of each name, which previews with a
-// command of its own, noting it in shown once that runs.
+// tried returns a page that loads a command for each name, with the query
+// added to the name. Each command's preview returns a command that sets
+// shown to that name.
 func tried(shown *string, page func() Page, names ...string) Page {
 	return Page{Title: "Tried", Load: func(_ context.Context, q string, send func(...Command)) error {
 		for _, n := range names {
@@ -147,7 +149,8 @@ func tried(shown *string, page func() Page, names ...string) Page {
 	}}
 }
 
-// Going back to a page that loads asks again, in place of what it had.
+// TestLoadBack checks that going back to a page that loads asks again, and
+// that the new commands replace the ones it had.
 func TestLoadBack(t *testing.T) {
 	t.Parallel()
 
@@ -166,8 +169,9 @@ func TestLoadBack(t *testing.T) {
 	}
 }
 
-// Each command the cursor comes to is previewed, one loaded in the place
-// of another too, and the command a preview returns runs.
+// TestLoadPreviews checks that each command the cursor comes to is
+// previewed, including one loaded into another's row, and that the command a
+// preview returns is run.
 func TestLoadPreviews(t *testing.T) {
 	t.Parallel()
 
@@ -191,8 +195,9 @@ func TestLoadPreviews(t *testing.T) {
 	}
 }
 
-// Tab leaves a command loaded for the query as it is, under the cursor, as
-// typing its title would load others.
+// TestLoadComplete checks that tab doesn't type the title of a command
+// loaded for the query, because that would load others. The cursor stays on
+// the command.
 func TestLoadComplete(t *testing.T) {
 	t.Parallel()
 
@@ -205,7 +210,8 @@ func TestLoadComplete(t *testing.T) {
 	}
 }
 
-// Moved by the wheel while commands stream in, the cursor stays.
+// TestLoadMoved checks that the cursor stays put when commands stream in
+// after the wheel moved it.
 func TestLoadMoved(t *testing.T) {
 	t.Parallel()
 

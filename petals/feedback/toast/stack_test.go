@@ -17,19 +17,19 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// clock is a stack's time, which a test moves on.
+// clock is the time a stack reads, which a test moves on.
 type clock struct{ t time.Time }
 
 func (c *clock) now() time.Time      { return c.t }
 func (c *clock) add(d time.Duration) { c.t = c.t.Add(d) }
 
-// still returns the theme of the tests: 16 colors, or none, with motion
-// off, so toasts come and go at once.
+// still returns a theme for the tests at the given color depth. Its motion
+// is off, so toasts come and go at once.
 func still(depth style.Depth) *style.Theme {
 	return style.New(style.Derive(style.Colors{}, depth), style.WithMotion(anim.Off))
 }
 
-// newStack returns a stack drawn as v, on a clock of the test's.
+// newStack returns a stack drawn as v, and the clock it reads.
 func newStack(v Variant) (*Stack, *clock) {
 	c := &clock{t: time.Unix(1_700_000_000, 0)}
 	s := New(bloom.New()).Styles(StylesFor(still(style.Depth16), v))
@@ -37,7 +37,7 @@ func newStack(v Variant) (*Stack, *clock) {
 	return s, c
 }
 
-// titles returns the titles of the toasts shown, oldest first.
+// titles returns the titles of the toasts that are shown, oldest first.
 func titles(s *Stack) []string {
 	var out []string
 	for _, it := range s.shown() {
@@ -46,12 +46,13 @@ func titles(s *Stack) []string {
 	return out
 }
 
-// tick gives s the tick it asked for last, as its time comes.
+// tick sends s the last tick it asked for, as when the tick's time comes.
 func tick(s *Stack) {
 	s.Update(tickMsg{s: s, gen: s.gen})
 }
 
-// screen renders the page under s's toasts, w×h, without color.
+// screen returns the page with s's toasts over it, w by h cells,
+// without styles.
 func screen(r *bloom.Root, s *Stack, w, h int) string {
 	return ansi.Strip(r.Render(w, h, s.Attach(bloom.Text("page"))))
 }
@@ -90,11 +91,11 @@ func TestDuplicatesCountUp(t *testing.T) {
 	if out := screen(bloom.New(), s, 50, 8); !strings.Contains(out, "Connection lost ×3") {
 		t.Fatalf("no count:\n%s", out)
 	}
-	// Counting up restarts its time.
+	// Counting a toast up restarts its time.
 	if left := s.items[0].remaining(c.now()); left != s.durations.Error {
 		t.Fatalf("%v left, want %v", left, s.durations.Error)
 	}
-	// What says something else stacks.
+	// A toast that says something else is added.
 	s.Show(Error("Connection lost").Detail("gave up"))
 	if s.Len() != 2 {
 		t.Fatalf("%d toasts, want 2", s.Len())
@@ -132,8 +133,9 @@ func TestMaxDropsTheOldest(t *testing.T) {
 		t.Fatalf("shown %q, want two,three", got)
 	}
 
-	// A promise pushed out, which settles on its way out, comes back as the
-	// newest, and still within the most.
+	// A loading toast was pushed out, and its promise settles while it's on
+	// its way out. The result comes back as the newest toast, and the most
+	// that can be shown still holds.
 	cmd := s.Promise(Loading("Publishing"), func() Toast { return Success("Published") })
 	s.Show(Info("four"))
 	s.Show(Info("five"))
@@ -171,7 +173,7 @@ func TestExpires(t *testing.T) {
 		}
 	}
 
-	// Durations left zero are the default's.
+	// Durations left at zero use Default.
 	s, c = newStack(Card)
 	s.Max(0).Durations(Durations{Default: 2 * time.Second})
 	s.Show(Error("error"))
@@ -241,8 +243,9 @@ func TestPromise(t *testing.T) {
 	}
 }
 
-// keyed renders s over a page with a focusable field, which has the focus,
-// with a Root that routes keys with focus.
+// keyed returns a Root that routes keys with a focus, that focus, and a
+// func that draws s over a page. The page has a focusable field, which has
+// the focus.
 func keyed(s *Stack) (*bloom.Root, *bloom.Focus, func() string) {
 	f := &bloom.Focus{}
 	r := bloom.New(bloom.WithFocus(f))
@@ -265,7 +268,8 @@ func press(r *bloom.Root, k string) tea.Cmd {
 	return cmd
 }
 
-// At the top, the newest is the top toast, so up and down turn around.
+// In a stack at the top, the newest toast is the top one, so the order that
+// up and down follow is reversed.
 func TestFocusKeysAtTheTop(t *testing.T) {
 	t.Parallel()
 
@@ -303,7 +307,7 @@ func TestFocusKeys(t *testing.T) {
 		t.Fatalf("alt+t didn't focus the newest: %q", f.Current())
 	}
 	draw()
-	// The time stands still while the focus is in them.
+	// The toasts' time is paused while the focus is in them.
 	c.add(time.Hour)
 	tick(s)
 	if s.Len() != 3 {
@@ -317,7 +321,7 @@ func TestFocusKeys(t *testing.T) {
 	if out := draw(); !strings.Contains(out, "┃ i two") {
 		t.Fatalf("the focused toast isn't drawn heavy:\n%s", out)
 	}
-	// Dismissing moves the focus to the toast before it.
+	// Dismissing a toast moves the focus to the next older one.
 	press(r, "x")
 	s.Update(nil)
 	draw()
@@ -338,7 +342,7 @@ func TestFocusKeys(t *testing.T) {
 	if s.Focused() || !f.Is("field") {
 		t.Fatalf("esc didn't give the focus back: %q", f.Current())
 	}
-	// The last toast going gives it back too.
+	// The focus also goes back when the last toast goes.
 	press(r, "alt+t")
 	draw()
 	press(r, "x")
@@ -361,7 +365,8 @@ func TestActionKeysWorkAnywhere(t *testing.T) {
 	s.Show(Neutral("Moved b").Action("Undo", undo, func() tea.Cmd { ran = append(ran, "b"); return nil }))
 	draw()
 
-	// The newest's runs, and dismisses it, wherever the focus is.
+	// The newest toast's action runs and dismisses it, wherever the
+	// focus is.
 	cmd := press(r, "u")
 	if strings.Join(ran, ",") != "b" || !f.Is("field") {
 		t.Fatalf("ran %v, focus %q", ran, f.Current())
@@ -388,8 +393,8 @@ func TestActionKeysWorkAnywhere(t *testing.T) {
 	}
 }
 
-// run runs cmd, and the commands of the batches it returns, collecting
-// their messages. Ticks, which wait, are left alone.
+// run runs cmd and the commands in any batch it returns, and collects their
+// messages. A tick among them blocks until its time comes.
 func run(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil
