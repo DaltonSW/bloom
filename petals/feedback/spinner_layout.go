@@ -9,12 +9,11 @@ import (
 	"math"
 	"math/rand/v2"
 	"strings"
-	"sync"
 	"time"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
-	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -249,7 +248,7 @@ func spinGlyph(st *SpinnerStyles, outcome Outcome, spinning bool, level anim.Mot
 	case spinning && level == anim.Reduced && st.Blend:
 		// It breathes in place, from dim to lit and back.
 		lit := breathAt(el, 0.3)
-		c := mix(st.Dim.GetForeground(), st.color(0, 1, el), lit)
+		c := blend.Mix(st.Dim.GetForeground(), st.color(0, 1, el), lit)
 		sb.WriteString(st.Glyph.Foreground(c).Render(st.Still))
 		padRight(&sb, w-ansi.StringWidth(st.Still))
 	default:
@@ -282,7 +281,7 @@ func cells(sb *strings.Builder, st *SpinnerStyles, frame []Cell, el time.Duratio
 			sb.WriteString(st.stepped(c.Lit, x, len(frame), el).Render(c.Glyph))
 			continue
 		}
-		fg := mix(st.Dim.GetForeground(), st.color(x, len(frame), el), c.Lit)
+		fg := blend.Mix(st.Dim.GetForeground(), st.color(x, len(frame), el), c.Lit)
 		sb.WriteString(st.Glyph.Foreground(fg).Render(c.Glyph))
 	}
 }
@@ -328,18 +327,7 @@ func (s *SpinnerStyles) color(x, w int, el time.Duration) color.Color {
 	if pos > float64(n-1) {
 		pos = 2*float64(n-1) - pos
 	}
-	return stopAt(s.Gradient, s.Blend, pos)
-}
-
-// stopAt returns the color at pos along stops, where pos goes from 0 to the
-// last index. It's mixed from the stops on either side of pos, or is the
-// nearest one if blend is false.
-func stopAt(stops []color.Color, blend bool, pos float64) color.Color {
-	if !blend {
-		return stops[int(math.Round(pos))]
-	}
-	i := min(int(pos), len(stops)-2)
-	return mix(stops[i], stops[i+1], pos-float64(i))
+	return blend.At(s.Gradient, s.Blend, pos)
 }
 
 // shimmer draws label in Dull, with a band of light in Shine sweeping across
@@ -371,7 +359,7 @@ func shimmer(st *SpinnerStyles, label string, el time.Duration) string {
 	for g, gw := range graphemes(label) {
 		k := 1 - math.Abs(float64(x)+float64(gw)/2-center)/half
 		x += gw
-		f := smoothstep(k)
+		f := blend.Smoothstep(k)
 		if k <= 0 || !st.Blend && f <= 0.5 {
 			// Outside the band, characters are collected into one run of
 			// dull text.
@@ -385,68 +373,10 @@ func shimmer(st *SpinnerStyles, label string, el time.Duration) string {
 			if f > 0.5 {
 				cs = st.Shine
 			}
-			cs = cs.Foreground(mix(from, to, f))
+			cs = cs.Foreground(blend.Mix(from, to, f))
 		}
 		sb.WriteString(cs.Render(g))
 	}
 	flush()
 	return sb.String()
-}
-
-// smoothstep eases k in and out, after limiting it to between 0 and 1.
-func smoothstep(k float64) float64 {
-	k = min(max(k, 0), 1)
-	return k * k * (3 - 2*k)
-}
-
-// mixSteps is how many colors a ramp from one color to another has.
-const mixSteps = 32
-
-// ramps caches the ramp between each pair of colors mixed so far, so each is
-// computed once. There are few pairs, because the colors come from a theme.
-var ramps struct {
-	mu sync.Mutex
-	m  map[[2]rgba][]color.Color
-}
-
-// rgba is a color's channels, as [color.Color.RGBA] returns them.
-type rgba [4]uint32
-
-func channels(c color.Color) rgba {
-	r, g, b, a := c.RGBA()
-	return rgba{r, g, b, a}
-}
-
-// mix returns the color that's t of the way from a to b. If either has no
-// color, for example where colors aren't drawn, it returns b.
-//
-// It mixes with [lipgloss.Blend1D], which follows how colors are perceived.
-// The colors between two bright colors therefore stay bright, rather than
-// turning a muddy gray.
-func mix(a, b color.Color, t float64) color.Color {
-	if !style.HasColor(a) || !style.HasColor(b) {
-		return b
-	}
-	switch {
-	case t <= 0:
-		return a
-	case t >= 1:
-		return b
-	}
-	key := [2]rgba{channels(a), channels(b)}
-	ramps.mu.Lock()
-	ramp, ok := ramps.m[key]
-	if !ok {
-		if len(ramps.m) >= 1024 {
-			// Colors of themes no longer in use pile up, so start over.
-			clear(ramps.m)
-		}
-		if ramps.m == nil {
-			ramps.m = make(map[[2]rgba][]color.Color)
-		}
-		ramp = lipgloss.Blend1D(mixSteps, a, b)
-		ramps.m[key] = ramp
-	}
-	ramps.mu.Unlock()
-	return ramp[int(math.Round(t*(mixSteps-1)))]
 }

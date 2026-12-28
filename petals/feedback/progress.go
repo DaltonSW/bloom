@@ -12,6 +12,7 @@ import (
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
@@ -138,7 +139,7 @@ func (l *progressLook) styles(sc style.Scope) ProgressStyles {
 	case l.danger > 0:
 		st.Color, st.TintPercent = Thresholds(sc, l.warn, l.danger), true
 	case l.across && len(l.tones) > 1:
-		st.Color = GradientAcross(toneColors(sc, l.tones)...)
+		st.Color = GradientAcross(blend.Tones(sc, l.tones)...)
 	}
 	st.Inside = l.inside
 	if l.glint {

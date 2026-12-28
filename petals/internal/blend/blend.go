@@ -1,0 +1,123 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+// Package blend mixes a theme's colors, for petals that draw gradients and
+// moving light.
+package blend
+
+import (
+	"image/color"
+	"math"
+	"sync"
+
+	"bloomfx.dev/bloom/style"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// Tones returns the text color of each of tones on sc.
+func Tones(sc style.Scope, tones []style.Tone) []color.Color {
+	out := make([]color.Color, len(tones))
+	for i, t := range tones {
+		out[i] = sc.ToneText(t).GetForeground()
+	}
+	return out
+}
+
+// Mixable reports whether every one of cs is a color with a known value, so
+// that it can be mixed with another. The terminal's 16 colors aren't,
+// because the terminal decides what they look like.
+func Mixable(cs ...color.Color) bool {
+	for _, c := range cs {
+		if !style.HasColor(c) {
+			return false
+		}
+		switch c := c.(type) {
+		case ansi.BasicColor:
+			return false
+		case ansi.IndexedColor:
+			if c < 16 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// At returns the color at pos along stops, where pos goes from 0 to the
+// last index. It's mixed from the stops on either side of pos, or is the
+// nearest one if mixed is false.
+func At(stops []color.Color, mixed bool, pos float64) color.Color {
+	if !mixed {
+		return stops[int(math.Round(pos))]
+	}
+	i := min(int(pos), len(stops)-2)
+	return Mix(stops[i], stops[i+1], pos-float64(i))
+}
+
+// Smoothstep eases k in and out, after limiting it to between 0 and 1.
+func Smoothstep(k float64) float64 {
+	k = min(max(k, 0), 1)
+	return k * k * (3 - 2*k)
+}
+
+// mixSteps is how many colors a ramp from one color to another has.
+const mixSteps = 32
+
+// ramps caches the ramp between each pair of colors mixed so far, so each is
+// computed once. There are few pairs, because the colors come from a theme.
+var ramps struct {
+	mu sync.Mutex
+	m  map[[2]rgba][]color.Color
+}
+
+// rgba is a color's channels, as [color.Color.RGBA] returns them.
+type rgba [4]uint32
+
+func channels(c color.Color) rgba {
+	r, g, b, a := c.RGBA()
+	return rgba{r, g, b, a}
+}
+
+// Same reports whether a and b are the same color, or are both nil.
+func Same(a, b color.Color) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return channels(a) == channels(b)
+}
+
+// Mix returns the color that's t of the way from a to b. If either has no
+// color, for example where colors aren't drawn, it returns b.
+//
+// It mixes with [lipgloss.Blend1D], which follows how colors are perceived.
+// The colors between two bright colors therefore stay bright, rather than
+// turning a muddy gray.
+func Mix(a, b color.Color, t float64) color.Color {
+	if !style.HasColor(a) || !style.HasColor(b) {
+		return b
+	}
+	switch {
+	case t <= 0:
+		return a
+	case t >= 1:
+		return b
+	}
+	key := [2]rgba{channels(a), channels(b)}
+	ramps.mu.Lock()
+	ramp, ok := ramps.m[key]
+	if !ok {
+		if len(ramps.m) >= 1024 {
+			// Colors of themes no longer in use pile up, so start over.
+			clear(ramps.m)
+		}
+		if ramps.m == nil {
+			ramps.m = make(map[[2]rgba][]color.Color)
+		}
+		ramp = lipgloss.Blend1D(mixSteps, a, b)
+		ramps.m[key] = ramp
+	}
+	ramps.mu.Unlock()
+	return ramp[int(math.Round(t*(mixSteps-1)))]
+}

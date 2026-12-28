@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -208,15 +209,7 @@ type ink struct {
 }
 
 func (a ink) is(b ink) bool {
-	return a.kind == b.kind && sameColor(a.fg, b.fg) && sameColor(a.bg, b.bg)
-}
-
-// sameColor reports whether a and b are the same color, or are both nil.
-func sameColor(a, b color.Color) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	return channels(a) == channels(b)
+	return a.kind == b.kind && blend.Same(a.fg, b.fg) && blend.Same(a.bg, b.bg)
 }
 
 // painter draws a line of cells. It renders neighboring cells with the same
@@ -298,7 +291,7 @@ func glintAt(st *ProgressStyles, el time.Duration, w int) func(x float64) float6
 	half := float64(max(st.GlintWidth, 1)) / 2
 	ph := float64(el%st.Glint) / float64(st.Glint)
 	center := ph*float64(glintTravel(st, w)) - half
-	return func(x float64) float64 { return smoothstep(1 - math.Abs(x-center)/half) }
+	return func(x float64) float64 { return blend.Smoothstep(1 - math.Abs(x-center)/half) }
 }
 
 // glinted returns color c moved toward Shine by a glint of strength lit,
@@ -315,7 +308,7 @@ func (s *ProgressStyles) glinted(c color.Color, lit float64) color.Color {
 		}
 		return c
 	}
-	return mix(c, shine, lit*glintStrength)
+	return blend.Mix(c, shine, lit*glintStrength)
 }
 
 // drawBar draws a bar w cells wide, filled to the fraction shown. The end of
@@ -370,7 +363,7 @@ func drawBar(pt *painter, st *ProgressStyles, shown float64, w int, text string,
 			// Draw two colors in the cell, one for each half.
 			in := ink{kind: runFill, fg: colorAt(fx + 0.25), bg: colorAt(fx + 0.75)}
 			g := st.Bar.Half
-			if sameColor(in.fg, in.bg) {
+			if blend.Same(in.fg, in.bg) {
 				in.bg, g = nil, st.Bar.Full
 			}
 			pt.put(in, paint(st.Fill, in), g)
@@ -490,7 +483,7 @@ func (p *Progress) drawSweep(pt *painter, st *ProgressStyles, level anim.MotionL
 		g := st.Bar.Full
 		switch {
 		case st.Blend && lit > 0:
-			in = ink{kind: runFill, fg: mix(track, fill, lit), bg: filled}
+			in = ink{kind: runFill, fg: blend.Mix(track, fill, lit), bg: filled}
 		case !st.Blend && lit >= 0.4:
 			in = ink{kind: runFill, fg: fill}
 		case filled != nil:

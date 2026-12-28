@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -334,14 +335,14 @@ func TestGradient(t *testing.T) {
 	if a, b := st.color(0, 1, 0), st.color(0, 1, st.Flow/2); a == b {
 		t.Error("the gradient doesn't flow")
 	}
-	if got := st.color(0, 1, st.Flow/2); !sameColor(got, st.Gradient[1]) {
+	if got := st.color(0, 1, st.Flow/2); !blend.Same(got, st.Gradient[1]) {
 		t.Errorf("halfway through the flow, %v, want the last stop %v", got, st.Gradient[1])
 	}
 
 	st16 := SpinnerStylesFor(style.Default().Scope, Line, style.Primary, style.Secondary)
 	for _, d := range []time.Duration{0, st16.Flow / 5, st16.Flow / 3, st16.Flow / 2} {
 		c := st16.color(0, 1, d)
-		if !sameColor(c, st16.Gradient[0]) && !sameColor(c, st16.Gradient[1]) {
+		if !blend.Same(c, st16.Gradient[0]) && !blend.Same(c, st16.Gradient[1]) {
 			t.Errorf("with 16 colors, a mixed color %v", c)
 		}
 	}
@@ -394,7 +395,7 @@ func TestSpinnerReverse(t *testing.T) {
 	rev := fwd
 	rev.Reverse = true
 	for _, d := range []time.Duration{fwd.Flow / 7, fwd.Flow / 3} {
-		if a, b := fwd.color(0, 6, d), rev.color(0, 6, fwd.Flow-d); !sameColor(a, b) {
+		if a, b := fwd.color(0, 6, d), rev.color(0, 6, fwd.Flow-d); !blend.Same(a, b) {
 			t.Errorf("at %s, reversed isn't the forward flow run back: %v, %v", d, a, b)
 		}
 	}
@@ -485,7 +486,7 @@ func TestScrambleOf(t *testing.T) {
 func TestMixKeepsColor(t *testing.T) {
 	t.Parallel()
 
-	r, g, b, _ := mix(lipgloss.Color("#0000ff"), lipgloss.Color("#ffff00"), 0.5).RGBA()
+	r, g, b, _ := blend.Mix(lipgloss.Color("#0000ff"), lipgloss.Color("#ffff00"), 0.5).RGBA()
 	hi, lo := max(r, g, b)>>8, min(r, g, b)>>8
 	if hi-lo < 40 {
 		t.Errorf("blue to yellow, halfway: %d, %d, %d is gray", r>>8, g>>8, b>>8)

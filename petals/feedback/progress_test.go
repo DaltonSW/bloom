@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -348,7 +349,7 @@ func TestColorFuncs(t *testing.T) {
 		f    float64
 		tone style.Tone
 	}{{0, style.Success}, {0.69, style.Success}, {0.7, style.Warning}, {0.95, style.Danger}, {1, style.Danger}} {
-		if got := th(tc.f, 0.1); !sameColor(got, sc.ToneText(tc.tone).GetForeground()) {
+		if got := th(tc.f, 0.1); !blend.Same(got, sc.ToneText(tc.tone).GetForeground()) {
 			t.Errorf("thresholds at %v, not in %s", tc.f, tc.tone)
 		}
 	}
@@ -357,18 +358,18 @@ func TestColorFuncs(t *testing.T) {
 	// With [Gradient], the last color is at the end of the fill, however
 	// much is done.
 	g := Gradient(a, b)
-	if !sameColor(g(0.4, 0), a) || !sameColor(g(0.4, 0.4), b) || !sameColor(g(0, 0), a) {
+	if !blend.Same(g(0.4, 0), a) || !blend.Same(g(0.4, 0.4), b) || !blend.Same(g(0, 0), a) {
 		t.Error("a gradient across what's done doesn't end at its edge")
 	}
 	// With [GradientAcross], each place keeps its color.
 	across := GradientAcross(a, b)
-	if !sameColor(across(0.4, 0.4), across(0.9, 0.4)) || sameColor(across(0.4, 0.4), b) || !sameColor(across(1, 1), b) {
+	if !blend.Same(across(0.4, 0.4), across(0.9, 0.4)) || blend.Same(across(0.4, 0.4), b) || !blend.Same(across(1, 1), b) {
 		t.Error("a gradient across the bar moves with how much is done")
 	}
 	// Where colors can't be mixed, each place takes the nearest.
 	sc16 := style.New(style.Derive(style.Colors{}, style.Depth16)).Scope
 	a16, b16 := sc16.ToneText(style.Primary).GetForeground(), sc16.ToneText(style.Secondary).GetForeground()
-	if g16 := Gradient(a16, b16); !sameColor(g16(1, 0.3), a16) || !sameColor(g16(1, 0.7), b16) {
+	if g16 := Gradient(a16, b16); !blend.Same(g16(1, 0.3), a16) || !blend.Same(g16(1, 0.7), b16) {
 		t.Error("16 colors are mixed")
 	}
 }

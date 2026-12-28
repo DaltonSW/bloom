@@ -10,8 +10,8 @@ import (
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 )
 
 // OutcomeMark is what a finished [Spinner] shows in place of its spin.
@@ -143,32 +143,12 @@ func SpinnerStylesFor(sc style.Scope, spin Spin, tones ...style.Tone) SpinnerSty
 		Motion:       t.MotionLevel(),
 	}
 	if len(tones) > 1 {
-		s.Gradient = toneColors(sc, tones)
+		s.Gradient = blend.Tones(sc, tones)
 		s.Flow = 1600 * time.Millisecond
 	}
-	s.Blend = t.Depth() <= style.Depth256 && mixable(s.Glyph.GetForeground(), s.Dim.GetForeground(),
-		s.Dull.GetForeground(), s.Shine.GetForeground()) && mixable(s.Gradient...)
+	s.Blend = t.Depth() <= style.Depth256 && blend.Mixable(s.Glyph.GetForeground(), s.Dim.GetForeground(),
+		s.Dull.GetForeground(), s.Shine.GetForeground()) && blend.Mixable(s.Gradient...)
 	return s
-}
-
-// mixable reports whether every one of cs is a color with a known value, so
-// that it can be mixed with another. The terminal's 16 colors aren't,
-// because the terminal decides what they look like.
-func mixable(cs ...color.Color) bool {
-	for _, c := range cs {
-		if !style.HasColor(c) {
-			return false
-		}
-		switch c := c.(type) {
-		case ansi.BasicColor:
-			return false
-		case ansi.IndexedColor:
-			if c < 16 {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // mark returns the mark for outcome o, or an empty one for Running.

@@ -11,6 +11,7 @@ import (
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"charm.land/lipgloss/v2"
 )
 
@@ -97,7 +98,7 @@ func GradientAcross(colors ...color.Color) ColorFunc {
 // is the nearest of colors where they can't be mixed.
 func gradient(colors []color.Color) func(u float64) color.Color {
 	n := len(colors)
-	blend := mixable(colors...)
+	mixed := blend.Mixable(colors...)
 	return func(u float64) color.Color {
 		switch n {
 		case 0:
@@ -105,7 +106,7 @@ func gradient(colors []color.Color) func(u float64) color.Color {
 		case 1:
 			return colors[0]
 		}
-		return stopAt(colors, blend, min(max(u, 0), 1)*float64(n-1))
+		return blend.At(colors, mixed, min(max(u, 0), 1)*float64(n-1))
 	}
 }
 
@@ -245,23 +246,14 @@ func ProgressStylesFor(sc style.Scope, bar Bar, tones ...style.Tone) ProgressSty
 	}
 	// The track's and the shine's colors are mixed with the tones' too, so
 	// all of them have to be mixable.
-	colors := toneColors(sc, tones)
+	colors := blend.Tones(sc, tones)
 	if len(tones) > 1 {
 		s.Color = Gradient(colors...)
 	}
 	colors = append(slices.Clip(colors), s.Track.GetForeground(), s.Shine.GetForeground())
-	s.Blend = t.Depth() <= style.Depth256 && mixable(colors...)
+	s.Blend = t.Depth() <= style.Depth256 && blend.Mixable(colors...)
 	s.TrackFill = s.Blend && bar.Full == BlockBar.Full && bar.Gap <= 0
 	return s
-}
-
-// toneColors returns the text color of each of tones on sc.
-func toneColors(sc style.Scope, tones []style.Tone) []color.Color {
-	out := make([]color.Color, len(tones))
-	for i, t := range tones {
-		out[i] = sc.ToneText(t).GetForeground()
-	}
-	return out
 }
 
 // fillAt returns the color of the fill at a place along the bar, when done
