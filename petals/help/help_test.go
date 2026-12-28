@@ -87,7 +87,7 @@ func TestBarDrops(t *testing.T) {
 			want: "up up · down down · enter open · q quit · ? more",
 		},
 		{
-			name: "bar-false", width: 120,
+			name: "secondary", width: 120,
 			annotate: func(h *Hint) { h.Secondary = strings.HasPrefix(h.ID, "focus.") || h.ID == "files.top" },
 			want:     "up up · down down · enter open · d delete · q quit · / filter · ? help",
 		},
@@ -239,7 +239,7 @@ func TestOverlayEsc(t *testing.T) {
 }
 
 // TestOverlayInactive checks that the overlay lists a binding that doesn't
-// work now, marked as unavailable, and that enter doesn't run it.
+// work now, marked as unavailable, and that enter passes over it.
 func TestOverlayInactive(t *testing.T) {
 	t.Parallel()
 
@@ -251,8 +251,11 @@ func TestOverlayInactive(t *testing.T) {
 	if !strings.Contains(out, "∅ d") {
 		t.Fatalf("overlay doesn't mark delete unavailable:\n%s", out)
 	}
-	if id := a.keys.first(a.keys.groups(a.keys.snap), "d"); id == "files.delete" {
-		t.Fatal("enter would run delete, which doesn't work now")
+	a.run(a.press("d"))
+	a.render(80, 20)
+	a.run(a.press("enter"))
+	if !slices.Equal(a.ran, []string{"files.down"}) {
+		t.Fatalf("ran %v, want files.down, the next match", a.ran)
 	}
 }
 

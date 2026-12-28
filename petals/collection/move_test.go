@@ -5,14 +5,17 @@
 package collection
 
 import (
+	"image/color"
 	"slices"
 	"strings"
 	"testing"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"getsteep.dev/steep"
 	"getsteep.dev/steep/reel"
 	"getsteep.dev/steep/reel/vt"
@@ -210,12 +213,21 @@ func TestMouseMoveNowhere(t *testing.T) {
 	// Dropping an item into itself, or where it already is, isn't a move.
 	// The drag isn't a click either.
 	m := New(tree()).Movable(true).SetExpanded("src", true)
-	h := drive(t, m, 70, 6)
-	moveDrag(h, h.Locate(reel.Contains("src")), h.Locate(reel.Contains("main.go")))
-	moveDrag(h, h.Locate(reel.Contains("docs")), h.Locate(reel.Contains("go.mod")))
-	h.WaitSettle()
-	if got := h.View(); !strings.Contains(got, "on docs | -") {
-		t.Fatalf("a drag to where it is moved:\n%s", got)
+	h := hold(t, m)
+	for _, tt := range []struct{ from, to string }{{"src", "main.go"}, {"docs", "go.mod"}} {
+		to := h.at(tt.to, 0)
+		h.drag(h.at(tt.from, 0), to)
+		_, cmd := h.a.Update(tea.MouseReleaseMsg(to))
+		got := msgs(cmd)
+		_, moved := find[DropMsg](got)
+		_, clicked := find[ActivateMsg](got)
+		_, toggled := find[ExpandMsg](got)
+		if moved || clicked || toggled {
+			t.Errorf("dragging %s onto %s sent %+v", tt.from, tt.to, got)
+		}
+		if row, _ := m.Cursor(); row.Key != tt.from {
+			t.Errorf("dragging %s left the cursor on %q", tt.from, row.Key)
+		}
 	}
 }
 
@@ -223,7 +235,7 @@ func TestMouseMoveMarker(t *testing.T) {
 	t.Parallel()
 
 	// During the drag, a line shows where the item would go, indented to the
-	// depth it would have. A branch it would go into is filled.
+	// depth it would have.
 	m := New(tree()).Movable(true).SetExpanded("src", true)
 	h := drive(t, m, 70, 7)
 	from := h.Locate(reel.Contains("go.mod"))
@@ -318,6 +330,25 @@ func TestMouseMoveDisabled(t *testing.T) {
 	h.drag(h.at("go.mod", 0), to)
 	if msg, ok := h.release(to); ok {
 		t.Errorf("dropped on main.go, in src: got %+v; want no move", msg)
+	}
+}
+
+// A branch the item would go into is filled during the drag, and nothing
+// else is.
+func TestMouseMoveFillsBranch(t *testing.T) {
+	t.Parallel()
+
+	red := color.RGBA{R: 0xff, A: 0xff}
+	st := DefaultStyles(style.Default().Scope)
+	st.DropInto = lipgloss.NewStyle().Background(red)
+	h := hold(t, New(tree()).Movable(true).Styles(st))
+	h.drag(h.at("go.mod", 0), h.at("docs", 0))
+	c := canvas.Parse(h.a.View().Content, ansi.GraphemeWidth)
+	for _, text := range []string{"src", "docs", "go.mod"} {
+		p := h.at(text, 0)
+		if filled := c.CellAt(p.X, p.Y).Style.Bg == color.Color(red); filled != (text == "docs") {
+			t.Errorf("%s filled: %v", text, filled)
+		}
 	}
 }
 

@@ -576,7 +576,7 @@ func TestFilterGroups(t *testing.T) {
 	}
 	// Without headings, the best match goes first across the groups.
 	m.KeepOrder(false).FilterHeadings(false)
-	if got := shown(m); got[0] == "Deployed" || len(got) != 3 {
+	if got := shown(m); !slices.Equal(got, []string{"api-gateway", "api-mock", "web-api"}) {
 		t.Fatalf("shown %v, without headings", got)
 	}
 }

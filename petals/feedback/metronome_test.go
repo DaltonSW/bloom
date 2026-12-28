@@ -6,6 +6,7 @@ package feedback
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"bloomfx.dev/bloom"
@@ -175,6 +176,11 @@ func TestMetronomeStill(t *testing.T) {
 func TestMetronomePace(t *testing.T) {
 	t.Parallel()
 
+	// Beats are due by the real clock, which synctest holds still.
+	synctest.Test(t, testMetronomePace)
+}
+
+func testMetronomePace(t *testing.T) {
 	st := SpinnerStylesFor(truecolor(), Dots)
 	a, tick := clocked("", st)
 	b := NewSpinner("").Styles(st)
@@ -189,13 +195,12 @@ func TestMetronomePace(t *testing.T) {
 	if got := bloom.Render(2, 1, a); got != first {
 		t.Errorf("drawn again within its frame: %q, then %q", first, got)
 	}
-	da := m.dueIn()
-	if da > 30*time.Millisecond || da < 20*time.Millisecond {
-		t.Errorf("the next beat in %s, want as the frame turns, 30ms on", da)
+	if d := m.dueIn(); d != 30*time.Millisecond {
+		t.Errorf("the next beat in %s, want as the frame turns, 30ms on", d)
 	}
 	bloom.Render(2, 1, b)
-	if db := m.dueIn(); da-db > 5*time.Millisecond {
-		t.Errorf("the spinner started later wants the beat %s sooner", da-db)
+	if d := m.dueIn(); d != 30*time.Millisecond {
+		t.Errorf("the next beat in %s once the later spinner is drawn, want 30ms still", d)
 	}
 }
 

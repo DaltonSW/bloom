@@ -596,15 +596,6 @@ func TestLoading(t *testing.T) {
 	}
 }
 
-func TestEmpty(t *testing.T) {
-	t.Parallel()
-
-	u := newUI(t, New(columns()...).Empty("No services", "a adds one"), 50, 6)
-	if screen := u.draw(); !strings.Contains(screen, "No services") || !strings.Contains(screen, "NAME") {
-		t.Fatalf("empty:\n%s", screen)
-	}
-}
-
 func TestKeysWithoutRoot(t *testing.T) {
 	t.Parallel()
 

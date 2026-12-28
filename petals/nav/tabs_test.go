@@ -149,7 +149,7 @@ func TestTabsKeysFocused(t *testing.T) {
 	}
 }
 
-func TestTabsUpdate(t *testing.T) {
+func TestTabsHandleKey(t *testing.T) {
 	t.Parallel()
 
 	// A program that routes keys itself passes them to HandleKey.

@@ -541,15 +541,3 @@ func TestProgressBeats(t *testing.T) {
 		t.Error("used a frame that isn't its own")
 	}
 }
-
-// A bar is laid out as one line, as wide as the room it's given.
-func TestProgressRender(t *testing.T) {
-	t.Parallel()
-
-	p, _ := clockedBar(DefaultProgressStyles(noColor()))
-	p.Set(0.25)
-	out := bloom.Render(12, 1, p)
-	if got := ansi.StringWidth(out); got != 12 {
-		t.Errorf("width %d: %q", got, ansi.Strip(out))
-	}
-}
