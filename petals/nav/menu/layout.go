@@ -121,6 +121,19 @@ func (l *level) columns(st *Styles) columns {
 	return c
 }
 
+// head returns how many lines the title takes, with its margin.
+func (l *level) head(st *Styles) int {
+	if l.title == "" {
+		return 0
+	}
+	return 1 + st.Title.GetVerticalFrameSize()
+}
+
+// height returns how many lines the title and every item take.
+func (l *level) height(st *Styles) int {
+	return l.head(st) + len(l.items) + (len(l.items)-1)*st.Rows.Gap
+}
+
 // body is a level's box, with the submenu open from it.
 type body struct {
 	m *Model
@@ -148,8 +161,12 @@ func (b body) Measure(avail bloom.Size) bloom.Size {
 		}
 		w = max(w, n)
 	}
-	w += ansi.StringWidth(st.Rows.Lead) + 2*st.Rows.Pad + st.Box.GetHorizontalFrameSize()
-	h := min(len(l.items)+(len(l.items)-1)*st.Rows.Gap+st.Box.GetVerticalFrameSize(), avail.H)
+	w += ansi.StringWidth(st.Rows.Lead) + 2*st.Rows.Pad
+	if l.title != "" {
+		w = max(w, ansi.StringWidth(l.title)+st.Title.GetHorizontalFrameSize())
+	}
+	w += st.Box.GetHorizontalFrameSize()
+	h := min(l.height(st)+st.Box.GetVerticalFrameSize(), avail.H)
 	if b.barBeside(h) {
 		w++
 	}
@@ -166,8 +183,8 @@ func (b body) Measure(avail bloom.Size) bloom.Size {
 // in a box h rows tall. It does if the box has no right border and the items
 // don't all fit.
 func (b body) barBeside(h int) bool {
-	st, n := &b.m.drawn, len(b.m.levels[b.i].items)
-	return st.Box.GetBorderRightSize() == 0 && n+(n-1)*st.Rows.Gap > h-st.Box.GetVerticalFrameSize()
+	st, l := &b.m.drawn, b.m.levels[b.i]
+	return st.Box.GetBorderRightSize() == 0 && l.height(st) > h-st.Box.GetVerticalFrameSize()
 }
 
 // seamed reports whether the body is a submenu with the Seam of the styles.
@@ -192,6 +209,12 @@ func (b body) Layout(ctx bloom.Context) bloom.Child {
 	if b.barBeside(ctx.Height()) {
 		rows = bloom.Row(bloom.Fill(l.rows), bloom.Fixed(1, bar()))
 	}
+	if l.title != "" {
+		rows = bloom.Column(
+			bloom.Fixed(l.head(st), bloom.Row(bloom.Auto(bloom.Text(l.title).Style(st.Title).Truncate()))),
+			bloom.Fill(rows),
+		)
+	}
 	box := bloom.Box(st.Box, rows)
 	if st.Box.GetBorderRightSize() > 0 {
 		box = box.Edge(bloom.Right, bloom.Stretch, bar())
@@ -211,7 +234,8 @@ func (b body) Layout(ctx bloom.Context) bloom.Child {
 	// rows are the same nodes when one opens.
 	sub, next := m.none, bloom.Child(nil)
 	if b.i+1 < len(m.levels) {
-		sub, next = m.levels[b.i+1].float, body{m, b.i + 1}
+		below := m.levels[b.i+1]
+		sub, next = below.float, body{m, b.i + 1}
 		// The submenu is placed against the row of its item. Go past the edge
 		// of the box around the row, and line up the submenu's first item
 		// with the row.
@@ -219,7 +243,7 @@ func (b body) Layout(ctx bloom.Context) bloom.Child {
 		if b.barBeside(ctx.Height()) {
 			gap++
 		}
-		sub.Gap(gap).Shift(-st.Box.GetBorderTopSize() - st.Box.GetPaddingTop())
+		sub.Gap(gap).Shift(-st.Box.GetBorderTopSize() - st.Box.GetPaddingTop() - below.head(st))
 	}
 	out = sub.Attach(out, next)
 	if b.i > 0 {
@@ -299,7 +323,7 @@ func (m *Model) row(l *level, r collection.Row) bloom.Child {
 		markStyle = r.Ink.Text
 	}
 	cell(l.cols.mark, mark, markStyle)
-	cell(l.cols.icon, it.Icon, ink(st.Icon))
+	cell(l.cols.icon, it.Icon, ink(pick(it.Danger, st.Rows.Text.Danger, st.Icon)))
 
 	typed := 0 // how much of the label the letters typed cover
 	if lit {

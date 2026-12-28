@@ -7,6 +7,7 @@ package menu
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 
 	"bloomfx.dev/bloom"
@@ -25,18 +26,24 @@ func TestLooks(t *testing.T) {
 			name string
 			st   Styles
 		}{
-			{"bar", StylesFor(sc, Bar, Borderless, false)},
-			{"inverted", StylesFor(sc, Inverted, Borderless, false)},
-			{"arrow", StylesFor(sc, Arrow, Borderless, false)},
-			{"bar-compact", StylesFor(sc, Bar, Borderless, true)},
-			{"bordered", StylesFor(sc, Bar, Bordered, false)},
-			{"bordered-compact", StylesFor(sc, Inverted, Bordered, true)},
+			{"bar", StylesFor(sc, Bar, Borderless, Normal)},
+			{"inverted", StylesFor(sc, Inverted, Borderless, Normal)},
+			{"arrow", StylesFor(sc, Arrow, Borderless, Normal)},
+			{"bar-compact", StylesFor(sc, Bar, Borderless, Compact)},
+			{"spacious", StylesFor(sc, Bar, Borderless, Spacious)},
+			{"spacious-bordered", StylesFor(sc, Inverted, Bordered, Spacious)},
+			{"bordered", StylesFor(sc, Bar, Bordered, Normal)},
+			{"bordered-compact", StylesFor(sc, Inverted, Bordered, Compact)},
 		} {
 			t.Run(name+"-"+tt.name, func(t *testing.T) {
 				t.Parallel()
 				// The highlight is in the submenu, so the item it opened from
 				// is marked more softly.
-				r := newRig(New(fileItems()...).Styles(tt.st), 56, 13)
+				items, w, h := fileItems(), 56, 13
+				if strings.HasPrefix(tt.name, "spacious") {
+					items, w, h = append([]Item{Heading("notes.md")}, items...), 64, 18
+				}
+				r := newRig(New(items...).Styles(tt.st), w, h)
 				r.openAt(1, 0).keys("s", "right", "m")
 				snapshot.RequireEqual(t, r.render(), snapshot.WithSpinners(true))
 			})
@@ -51,9 +58,12 @@ func TestFrames(t *testing.T) {
 	for i := range many {
 		many[i].Label = "Item " + strconv.Itoa(i+1)
 	}
-	borderless := StylesFor(depths()["truecolor"], Bar, Borderless, false)
+	borderless := StylesFor(depths()["truecolor"], Bar, Borderless, Normal)
 	apart := borderless
 	apart.SubGap = 1
+	spacious := StylesFor(depths()["truecolor"], Bar, Borderless, Spacious)
+	titledItems := append([]Item{Heading("Go to")}, many...)
+	titledItems[2].Items = append([]Item{Heading("A title wider than the items")}, many[:2]...)
 	nested := slices.Clone(many)
 	nested[1].Items = many[:3]
 
@@ -81,6 +91,11 @@ func TestFrames(t *testing.T) {
 		{"scrolls-borderless", New(many...).Styles(borderless), 24, 8, 0, 0, []string{"end"}},
 		// The submenu opens past the scrollbar.
 		{"scrolls-submenu", New(nested...).Styles(borderless), 32, 8, 0, 0, []string{"down", "down", "right"}},
+		// The title stays above the items that scroll, and the first item of
+		// the submenu is beside the one it opened from.
+		{"title", New(titledItems...).Styles(spacious), 60, 12, 0, 0, []string{"down", "down", "right"}},
+		{"title-scrolls", New(titledItems...).Styles(spacious), 24, 12, 0, 0, []string{"end"}},
+		{"title-wide", New(Heading("A title wider than the items"), Item{Label: "One"}), 40, 5, 0, 0, nil},
 		// The reason and the longest label are cut.
 		{"narrow", New(
 			Item{Label: "Rename", Status: feedback.Denied, Why: "needs write on this directory"},

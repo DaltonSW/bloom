@@ -1,0 +1,18 @@
+ \x1b[90m╭────────────────────────────────╮\x1b[m                             
+ \x1b[90m│\x1b[m                                \x1b[90m│\x1b[m                             
+ \x1b[90m│\x1b[m   \x1b[1mnotes.md\x1b[m                     \x1b[90m│\x1b[m                             
+ \x1b[90m│\x1b[m                                \x1b[90m│\x1b[m                             
+ \x1b[90m│\x1b[m     Open               \x1b[2menter\x1b[m   \x1b[90m│\x1b[m                             
+ \x1b[90m│\x1b[m     Open in new tab   \x1b[2mctrl+t\x1b[m   \x1b[90m│╭─\x1b[34;1m m \x1b[90;22m──────────────╮\x1b[m         
+ \x1b[90m│\x1b[m     Copy path              \x1b[2my\x1b[m   \x1b[90m││\x1b[m                  \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m     \x1b[4mSort by\x1b[m                \x1b[2;4m▸\x1b[m   \x1b[90m││\x1b[m   \x1b[34m●\x1b[m Name         \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m  \x1b[90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\x1b[m  \x1b[90m││\x1b[m  \x1b[34;7m \x1b[1m○\x1b[22m \x1b[1;4mM\x1b[24modified\x1b[22m   \x1b[m  \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m     \x1b[36m◇ \x1b[90mRename\x1b[3m  read-only\x1b[m   \x1b[90mf2\x1b[m   \x1b[90m││\x1b[m   \x1b[34m○\x1b[m Size         \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m   \x1b[34m✓\x1b[m Show hidden                \x1b[90m││\x1b[m  \x1b[90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌\x1b[m  \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m  \x1b[90m╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\x1b[m  \x1b[90m││\x1b[m     Descending   \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m     \x1b[31mDelete…\x1b[m           \x1b[2mdelete\x1b[m   \x1b[90m││\x1b[m                  \x1b[90m│\x1b[m         
+ \x1b[90m│\x1b[m                                \x1b[90m│╰──────────────────╯\x1b[m         
+ \x1b[90m╰────────────────────────────────╯\x1b[m                             
+                                                                
+                                                                
+                                                                

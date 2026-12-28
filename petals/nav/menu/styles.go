@@ -51,6 +51,30 @@ func (f Frame) String() string {
 	return "frame(" + strconv.Itoa(int(f)) + ")"
 }
 
+// Density is how much space a menu has around its items.
+type Density uint8
+
+const (
+	// Normal leaves a cell on each side of the items.
+	Normal Density = iota
+	// Compact leaves no space around the items, for a narrow menu.
+	Compact
+	// Spacious also leaves space between the items and the edges of the menu.
+	// Separators are dashed, and the menu's title is on a fill of its own, with
+	// a line after it.
+	Spacious
+)
+
+var densityNames = [...]string{"normal", "compact", "spacious"}
+
+// String returns the density's name, such as "spacious".
+func (d Density) String() string {
+	if int(d) < len(densityNames) {
+		return densityNames[d]
+	}
+	return "density(" + strconv.Itoa(int(d)) + ")"
+}
+
 // Styles is how a menu looks. Submenus look the same. Make them from a scope
 // with [DefaultStyles] or [StylesFor].
 type Styles struct {
@@ -68,6 +92,9 @@ type Styles struct {
 	// Rows also has the look of headings and separators, the scrollbar, and
 	// Pad, the space on each side of an item.
 	Rows collection.Styles
+	// Title draws the title of a menu, which is a [Heading] before its other
+	// items. Its bottom margin is the space between the two.
+	Title lipgloss.Style
 	// Gap is the least space between a label and the shortcut after it.
 	Gap int
 
@@ -106,13 +133,13 @@ type Styles struct {
 
 // DefaultStyles returns the styles of a [Borderless] menu over sc in the
 // [Bar] look.
-func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Bar, Borderless, false) }
+func DefaultStyles(sc style.Scope) Styles { return StylesFor(sc, Bar, Borderless, Normal) }
 
 // StylesFor returns the styles of a menu over sc, drawn on the
 // [style.Overlay] layer of its theme. look is how the highlighted item is
-// marked, frame is how the menu is set apart, and compact leaves out the space
-// around the items.
-func StylesFor(sc style.Scope, look Look, frame Frame, compact bool) Styles {
+// marked, frame is how the menu is set apart, and density is how much space it
+// has around the items.
+func StylesFor(sc style.Scope, look Look, frame Frame, density Density) Styles {
 	t := sc.Theme()
 	over := sc.Layer()
 	sc = t.On(style.Overlay)
@@ -152,8 +179,14 @@ func StylesFor(sc style.Scope, look Look, frame Frame, compact bool) Styles {
 		Typed: sc.ToneText(style.Primary).Bold(true),
 		Float: float,
 	}
-	if compact {
+	if density == Compact {
 		s.Rows.Pad, s.Gap = 0, 1
+	}
+	s.Title = rows.Heading.Padding(0, s.Rows.Pad, 0, lipgloss.Width(rows.Lead)+s.Rows.Pad)
+	if density == Spacious {
+		s.Box = s.Box.Padding(1, 2)
+		s.Rows.SeparatorChar = "╌"
+		s.Title = sc.Tone(style.Neutral, style.Soft, style.Idle).Padding(0, 1).MarginBottom(1)
 	}
 	return s
 }

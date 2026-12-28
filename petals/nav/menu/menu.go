@@ -40,7 +40,7 @@ type Model struct {
 	styles  styled.Styles[Styles]
 	look    Look
 	border  Frame
-	compact bool
+	density Density
 	drawn   Styles // the styles of the layout drawn last
 	keys    key.Keys[KeyMap]
 
@@ -67,7 +67,8 @@ type Model struct {
 
 // level is an open menu or submenu.
 type level struct {
-	items []Item
+	title string
+	items []Item  // without the title
 	from  int     // the item of the level before that opened it
 	cols  columns // as of the last layout
 	rows  *collection.Model
@@ -102,7 +103,7 @@ func New(items ...Item) *Model {
 			return tea.Tick(d, func(time.Time) tea.Msg { return msg })
 		},
 	}
-	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.look, m.border, m.compact) })
+	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.look, m.border, m.density) })
 	m.float, m.none = m.newFloat(""), overlay.New(nil, "")
 	return m.SetID(bloom.NewID("menu")).SetItems(items...)
 }
@@ -215,20 +216,20 @@ func (m *Model) Frame(f Frame) *Model {
 	return m
 }
 
-// Compact sets whether the menu leaves out the space around its items, for a
-// narrower menu.
-func (m *Model) Compact(on bool) *Model {
-	m.compact = on
+// Density sets how much space the menu has around its items. The default is
+// [Normal].
+func (m *Model) Density(d Density) *Model {
+	m.density = d
 	m.styles.Reset()
 	return m
 }
 
 // Styles sets how the menu looks, whatever the theme. It replaces the styles
-// of [Model.Look], [Model.Frame] and [Model.Compact].
+// of [Model.Look], [Model.Frame] and [Model.Density].
 func (m *Model) Styles(st Styles) *Model { m.styles.Set(st); return m }
 
 // StylesFunc sets fn to return the menu's styles, in place of those of
-// [Model.Look], [Model.Frame] and [Model.Compact]. The scope passed to fn is
+// [Model.Look], [Model.Frame] and [Model.Density]. The scope passed to fn is
 // for the theme and the layer that the menu is laid out on. fn runs each time
 // the menu is drawn, so if the styles are slow to make, keep them until what
 // they're made from changes.
@@ -373,7 +374,8 @@ func (m *Model) Close() tea.Cmd { return m.float.Close() }
 
 // newLevel returns a level of items, opened by item from of the level before.
 func (m *Model) newLevel(items []Item, from int, float *overlay.Float) *level {
-	l := &level{items: items, from: from, float: float}
+	l := &level{from: from, float: float}
+	l.title, l.items = titled(items)
 	l.rows = collection.New(source{m, l}).SetID(float.ID().Sub("rows")).
 		HideScrollbar(true).Wrap(true).Free(true).Drag(false).
 		KeyMap(collection.KeyMap{}). // the menu handles the keys
@@ -453,7 +455,8 @@ func (m *Model) relevel() tea.Cmd {
 			}
 			items = items[l.from].Items
 		}
-		l.items = items
+		l.title, l.items = titled(items)
+		items = l.items
 		l.rows.SetSource(source{m, l})
 	}
 	return nil

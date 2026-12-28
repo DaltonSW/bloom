@@ -84,7 +84,9 @@ type Item struct {
 // Separator returns a line between items.
 func Separator() Item { return Item{inert: true} }
 
-// Heading returns a title for the items after it. It can't be picked.
+// Heading returns a title for the items after it. It can't be picked. As the
+// first item, it's the title of the whole menu, and stays in sight as the items
+// scroll.
 func Heading(text string) Item { return Item{Label: text, inert: true} }
 
 // usable reports whether the item can be picked, or its submenu opened.
@@ -92,6 +94,15 @@ func (it *Item) usable() bool { return !it.inert && it.Status.Runs() }
 
 // opens reports whether the item opens a submenu.
 func (it *Item) opens() bool { return it.usable() && len(it.Items) > 0 }
+
+// titled returns the title of a menu of items, if it has one, and the items
+// after it.
+func titled(items []Item) (string, []Item) {
+	if len(items) > 0 && items[0].inert && items[0].Label != "" {
+		return items[0].Label, items[1:]
+	}
+	return "", items
+}
 
 // PickMsg is sent when an item without [Item.Run] is picked, unless
 // [Model.OnPick] is set.

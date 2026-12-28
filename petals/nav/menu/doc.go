@@ -87,9 +87,11 @@
 // ([Inverted]) or an [Arrow]. A menu is [Borderless], set apart by its shade,
 // unless [Model.Frame] makes it [Bordered] or the terminal can't show the
 // shade. A submenu touches the menu it opened from, with a thin line between
-// them. SubGap in the [Styles] moves them apart. [Model.Compact] leaves out the
-// space around the items. The columns for marks and icons are there only if an
-// item needs them. For anything else, change the Styles.
+// them. SubGap in the [Styles] moves them apart. [Model.Density] sets the space
+// around the items: [Normal], [Compact], or [Spacious] with room inside the
+// edges too. A [Heading] before the other items is the title of the menu, such
+// as the name of the file it's for. The columns for marks and icons are there
+// only if an item needs them. For anything else, change the Styles.
 //
 // # Mouse
 //

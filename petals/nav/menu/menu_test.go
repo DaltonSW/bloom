@@ -481,6 +481,7 @@ func TestStrings(t *testing.T) {
 	t.Parallel()
 	for v, want := range map[fmt.Stringer]string{
 		Action: "action", Radio: "radio", Radio + 1: "kind(3)",
+		Normal: "normal", Compact: "compact", Spacious: "spacious", Spacious + 1: "density(3)",
 		Borderless: "borderless", Bordered: "bordered", Bordered + 1: "frame(2)",
 	} {
 		if got := v.String(); got != want {

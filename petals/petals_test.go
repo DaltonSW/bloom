@@ -106,10 +106,10 @@ func looks() map[string]look {
 		},
 		"menu": {
 			func() bloom.Child {
-				return openMenu().Look(menu.Inverted).Frame(menu.Bordered).Compact(true).Attach(bloom.Text("page"))
+				return openMenu().Look(menu.Inverted).Frame(menu.Bordered).Density(menu.Spacious).Attach(bloom.Text("page"))
 			},
 			func(sc style.Scope) bloom.Child {
-				return openMenu().Styles(menu.StylesFor(sc, menu.Inverted, menu.Bordered, true)).Attach(bloom.Text("page"))
+				return openMenu().Styles(menu.StylesFor(sc, menu.Inverted, menu.Bordered, menu.Spacious)).Attach(bloom.Text("page"))
 			},
 		},
 		"text": {
