@@ -423,7 +423,7 @@ func TestOwnKeys(t *testing.T) {
 	send := func(k string) tea.Cmd {
 		cmd, used := s.HandleKey(press(k), r.Frame())
 		if !used {
-			t.Fatalf("Update didn't use %s", k)
+			t.Fatalf("HandleKey didn't use %s", k)
 		}
 		draw()
 		return cmd
@@ -432,7 +432,7 @@ func TestOwnKeys(t *testing.T) {
 	send("down")
 	cmd := send("enter")
 	if v, _ := s.Value(); v != "eu-central-1" || s.IsOpen() {
-		t.Fatalf("keys through Update picked %q, open %v", v, s.IsOpen())
+		t.Fatalf("keys through HandleKey picked %q, open %v", v, s.IsOpen())
 	}
 	if msgs := flatten(cmd); !slices.Contains(msgs, tea.Msg(ChangeMsg[string]{ID: s.ID(), Index: 1, Value: "eu-central-1", Text: "Frankfurt"})) {
 		t.Fatalf("pick sent %v", msgs)
@@ -440,10 +440,10 @@ func TestOwnKeys(t *testing.T) {
 	send("enter")
 	send("esc")
 	if s.IsOpen() {
-		t.Fatal("esc through Update didn't close")
+		t.Fatal("esc through HandleKey didn't close")
 	}
 	if _, used := s.HandleKey(press("tab"), r.Frame()); used {
-		t.Fatal("Update used tab")
+		t.Fatal("HandleKey used tab")
 	}
 }
 

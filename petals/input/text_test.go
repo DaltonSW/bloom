@@ -312,7 +312,7 @@ func TestTextKeys(t *testing.T) {
 	}
 	// HandleKey, for a program that routes keys itself, runs them too.
 	if _, used := in.HandleKey(esc, hs.r.Frame()); !used || len(done) != 3 {
-		t.Fatal("Update must give keys to the added handlers")
+		t.Fatal("HandleKey must give keys to the added handlers")
 	}
 	// They run only while the input has focus.
 	in.Blur()

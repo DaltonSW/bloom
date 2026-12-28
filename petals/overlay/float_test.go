@@ -149,9 +149,9 @@ func TestEscapeGivesFocusBack(t *testing.T) {
 	// If keys aren't routed through the root, HandleKey takes esc.
 	s.f.Open()
 	if ucmd, uused := s.f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || s.f.IsOpen() {
-		t.Fatalf("Update with esc: used %v, float open %v", uused, s.f.IsOpen())
+		t.Fatalf("HandleKey with esc: used %v, float open %v", uused, s.f.IsOpen())
 	} else if msg, _ := closed(ucmd); msg.Reason != Escape {
-		t.Errorf("Update with esc sent %+v", msg)
+		t.Errorf("HandleKey with esc sent %+v", msg)
 	}
 
 	// When the owner closes the float, the focus goes back too.
@@ -328,7 +328,7 @@ func TestOnDismiss(t *testing.T) {
 		t.Errorf("focus on %q after esc kept the float open, want it left", got)
 	}
 	if _, uused := s.f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || !s.f.IsOpen() {
-		t.Errorf("Update with esc kept open: used %v, open %v", uused, s.f.IsOpen())
+		t.Errorf("HandleKey with esc kept open: used %v, open %v", uused, s.f.IsOpen())
 	}
 	if _, sent := closed(s.click(1, 0)); sent || !s.f.IsOpen() {
 		t.Errorf("a click outside closed a float kept open")
