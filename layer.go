@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"image"
 	"slices"
+	"strings"
 	"time"
 
 	"bloomfx.dev/bloom/anim"
@@ -316,8 +317,10 @@ func (n LayerNode) Modal() LayerNode { n.modal, n.scope = true, true; return n }
 // its child draws. Without it, the layer covers its whole rectangle. A blank
 // cell holds a space with no background, underline, or reverse video. Use
 // Transparent for text drawn over other content, such as ASCII art or a
-// banner from the petals' package fig. Like a layer with effects, a
-// transparent layer is first drawn into separate cells each frame.
+// banner from the petals' package fig, or for several boxes with gaps between
+// them. A box in the layer that is [BoxNode.Opaque] doesn't let anything show
+// through. Like a layer with effects, a transparent layer is first drawn into
+// separate cells each frame.
 func (n LayerNode) Transparent() LayerNode { n.clear = true; return n }
 
 // Backdrop applies effects to everything drawn beneath the layer. Their
@@ -711,11 +714,16 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 		// Hide the blank cells before the layer's own effects, so that an
 		// effect such as a fade leaves them alone instead of filling them
 		// in. Hide them again after, for cells that an effect drew blank.
+		//
+		// If the layer is inside another transparent one, that one needs the
+		// marks of the opaque boxes too.
+		last := cutout{unmark: r.cutouts == 0}
 		if len(effects) > 0 {
-			effects = slices.Concat([]fx.Effect{cutout{}}, effects, []fx.Effect{cutout{}})
+			effects = slices.Concat([]fx.Effect{cutout{}}, effects, []fx.Effect{last})
 		} else {
-			effects = []fx.Effect{cutout{}}
+			effects = []fx.Effect{last}
 		}
+		r.cutouts++
 	}
 	if len(effects) > 0 {
 		r.paintEffects(r.firstKid(i), b.rect, area, n.t, effects, parent, from)
@@ -724,6 +732,9 @@ func (r *renderer) paintLayer(i int, clip image.Rectangle, parent int) {
 		mark := len(r.moves)
 		r.paint(r.firstKid(i), b.rect.Intersect(area), parent)
 		r.paintMoves(mark)
+	}
+	if n.clear {
+		r.cutouts--
 	}
 	if r.selected(b) {
 		r.paintSelection(i, area)
@@ -811,18 +822,47 @@ func outside(s, r image.Rectangle) [4]image.Rectangle {
 }
 
 // cutout hides the blank cells of a transparent layer, so that what
-// is beneath shows through them. It runs before and after the layer's
-// own effects.
-type cutout struct{}
+// is beneath shows through them. It leaves those that [solid] marked. It runs
+// before and after the layer's own effects.
+type cutout struct {
+	unmark bool // remove the marks of solid, which nothing reads after this
+}
 
 // Apply implements [fx.Effect].
-func (cutout) Apply(s *canvas.Surface, _ float64) {
+func (e cutout) Apply(s *canvas.Surface, _ float64) {
 	r := s.Reach()
 	for y := r.Min.Y; y < r.Max.Y; y++ {
 		for x := r.Min.X; x < r.Max.X; x++ {
-			if c := s.Cell(x, y); c != nil && blankCell(c) {
+			c := s.Cell(x, y)
+			switch {
+			case c == nil:
+			case strings.HasPrefix(c.Link.Params, solidMark):
+				if e.unmark {
+					c.Link.Params = c.Link.Params[len(solidMark):]
+				}
+			case blankCell(c):
 				s.Hide(x, y)
 			}
+		}
+	}
+}
+
+// solid marks the cells of a [BoxNode.Opaque] box in a transparent layer, so
+// that [cutout] doesn't hide those that are blank. The mark is in the cells,
+// rather than kept by where they are, because the box may move on its way to
+// the layer, such as in a [Transition]. It is in their link, because effects
+// carry a cell's link along with it but don't otherwise read it.
+type solid struct{}
+
+// solidMark starts the link params of a cell that [solid] marked. Params that
+// come from a string can't hold a NUL.
+const solidMark = "\x00solid\x00"
+
+// Apply implements [fx.Effect].
+func (solid) Apply(s *canvas.Surface, _ float64) {
+	for _, c := range s.Cells() {
+		if !strings.HasPrefix(c.Link.Params, solidMark) {
+			c.Link.Params = solidMark + c.Link.Params
 		}
 	}
 }

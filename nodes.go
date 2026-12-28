@@ -258,6 +258,7 @@ type BoxNode struct {
 	edges    []boxEdge
 	borderT  float64
 	borderFx []fx.Effect
+	opaque   bool
 }
 
 // boxEdge is a child drawn over one side of a box's border. The child goes
@@ -354,6 +355,18 @@ func (n BoxNode) BorderFx(t float64, effects ...fx.Effect) BoxNode {
 	n.borderT, n.borderFx = t, effects
 	return n
 }
+
+// Opaque makes the box cover what is beneath a layer that is
+// [LayerNode.Transparent], in its blank cells too. The page then shows around
+// and between the boxes in the layer, but not through them, even if they have
+// no background. As in any other layer, a cell without a background keeps the
+// one beneath. The box's margins stay transparent. So do the blank cells of a
+// layer drawn over the box, inside the transparent one, unless that layer is
+// transparent too.
+//
+// Elsewhere it changes nothing, because only a transparent layer shows what
+// is beneath blank cells.
+func (n BoxNode) Opaque() BoxNode { n.opaque = true; return n }
 
 // bordered returns the part of r inside the box's margins, where r is the
 // rectangle the box was given. The outer cells of the result are the box's

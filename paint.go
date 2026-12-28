@@ -107,6 +107,7 @@ type renderer struct {
 	moves    []deferredMove  // slots moving with effects, painted last
 	floats   []deferredFloat // layers that float, waiting for what they are inside to be painted
 	open     int             // how many effect passes have begun and not ended
+	cutouts  int             // how many transparent layers are being painted, one inside another
 	entries  []entry
 	handlers [][]on.Handler  // by entry
 	keys     [][]key.Handler // by entry
@@ -620,8 +621,12 @@ func (r *renderer) paintBox(i int, clip image.Rectangle, parent int) {
 		}
 		// The content comes first, then the children on the edges, over the
 		// border.
+		mark := len(r.moves)
 		for _, k := range r.kidsOf(i) {
 			r.paint(k, vis, parent)
+		}
+		if n.opaque {
+			r.paintSolid(n.bordered(b.rect).Intersect(vis), clip, mark)
 		}
 	case TransitionNode:
 		if len(n.effects) > 0 {
@@ -798,6 +803,21 @@ func (r *renderer) paintView(i int, n ViewNode, vis image.Rectangle) {
 	r.blit(r.viewOf(i), r.boxes[i].rect, vis)
 	if ed, ok := n.v.(Editable); ok && r.parse {
 		r.paintHeld(i, ed, vis)
+	}
+}
+
+// paintSolid marks the cells drawn in rect, those of a [BoxNode.Opaque] box,
+// if it is in a transparent layer. The layer then covers what is beneath
+// them. The slots in the box that move with effects, which are those from mark
+// on in r.moves, are painted first. They would otherwise be drawn over the
+// marked cells.
+func (r *renderer) paintSolid(rect, viewport image.Rectangle, mark int) {
+	if r.cutouts == 0 {
+		return
+	}
+	r.paintMoves(mark)
+	if !rect.Empty() {
+		r.ops = append(r.ops, op{kind: opEffects, rect: rect, viewport: viewport, t: 1, effects: r.snapshot([]fx.Effect{solid{}})})
 	}
 }
 

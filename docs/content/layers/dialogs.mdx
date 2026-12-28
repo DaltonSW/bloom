@@ -142,6 +142,16 @@ bloom.Layer(fig.Text("Deployed!")).Transparent()
 
 A cell an effect hides is shown through too, as on any layer.
 
+A layer can also hold several boxes with gaps between them, such as a stack of toasts. Make each box `Opaque()`, so
+the screen shows around them but not through them, even where the theme has no background color for them:
+
+```go
+bloom.Layer(bloom.Column(
+	bloom.Auto(bloom.Box(card, first).Opaque()),
+	bloom.Auto(bloom.Box(card, second).Opaque()),
+).Gap(1)).Transparent()
+```
+
 ## Size and place a dialog
 
 - `Size(w, h)` sets the layer's size. Zero for either uses the child's natural size on that axis. Text wraps to the

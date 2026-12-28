@@ -783,6 +783,7 @@ func TestTransparentLayer(t *testing.T) {
 	t.Parallel()
 
 	base := Text("abcdef\nghijkl")
+	plain := lipgloss.NewStyle()
 	bg := lipgloss.NewStyle().Background(lipgloss.Color("#202020"))
 	tests := []struct {
 		name  string
@@ -793,6 +794,15 @@ func TestTransparentLayer(t *testing.T) {
 		{"transparent", Layer(Text("X  X\n Y")).Transparent(), "XbcXef\ngYijkl"},
 		{"with effects", Layer(Text("X  X\n Y")).Transparent().Transition(1, fx.Fade{}), "XbcXef\ngYijkl"},
 		{"background is opaque", Layer(Text(" X").Style(bg)).Transparent(), " Xcdef\nghijkl"},
+		{"opaque box", Layer(Row(Text("X ").NoWrap(), Box(plain, Text("  Y\n")).Opaque())).Transparent(), "Xb  Yf\ngh   l"},
+		{"opaque box with effects", Layer(Row(Text("X ").NoWrap(), Transition(1, Box(plain, Text("  Y")).Opaque(), fx.Fade{}))).
+			Transparent().Transition(1, fx.Fade{}), "Xb  Yf\nghijkl"},
+		{"opaque box on its way", Layer(Transition(0.5, Box(plain, Text("Y   ").NoWrap()).Opaque(), fx.Slide{From: fx.Left})).
+			Transparent(), "  cdef\nghijkl"},
+		{"margins of an opaque box", Layer(Box(plain.MarginLeft(1), Text(" Y")).Opaque()).Transparent(), "a Ydef\nghijkl"},
+		{"opaque box in a nested layer", Layer(Overlay(Text("     "),
+			Layer(Box(plain, Text("  Y")).Opaque()).Transparent().Anchor(Start, Start))).Transparent(), "  Ydef\nghijkl"},
+		{"outline", Layer(Box(plain, Text("X  X"))).Transparent(), "XbcXef\nghijkl"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -825,6 +835,27 @@ func TestTransparentLayerInTransition(t *testing.T) {
 	layer := Layer(Text("X  X\n Y")).Transparent().Anchor(Start, Start).Transition(0.7, fx.Fade{})
 	if got := ansi.Strip(Render(6, 2, Overlay(base, layer))); got != "XbcXef\ngYijkl" {
 		t.Errorf("faded: got\n%s", got)
+	}
+}
+
+// Making a box opaque leaves no trace in its cells, and keeps their links.
+func TestOpaqueBoxLinks(t *testing.T) {
+	t.Parallel()
+
+	link := ansi.SetHyperlink("https://example.com", "id=1") + "ab" + ansi.ResetHyperlink()
+	tree := func(opaque bool) Child {
+		box := Box(lipgloss.NewStyle(), Text(link+" "))
+		if opaque {
+			box = box.Opaque()
+		}
+		return Overlay(Space(), Layer(box).Transparent().Anchor(Start, Start))
+	}
+	want := Render(6, 2, tree(false))
+	if !strings.Contains(want, "id=1") {
+		t.Fatalf("no link: %q", want)
+	}
+	if got := Render(6, 2, tree(true)); got != want {
+		t.Fatalf("got\n%q\nwant\n%q", got, want)
 	}
 }
 
