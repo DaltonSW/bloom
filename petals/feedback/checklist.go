@@ -61,11 +61,10 @@ type Step struct {
 	// Steps are its sub-steps, drawn under it. The state of a step with
 	// sub-steps comes from theirs:
 	//
-	//   - Failed once one of them fails, and running while one of them
-	//     is running. If both are true, the first of the two in the
-	//     list decides.
+	//   - Failed once one of them fails, even while others are running.
 	//   - Pending until one of them starts.
-	//   - Running while some are done and others haven't started.
+	//   - Running while one of them is running, or while some are done and
+	//     others haven't started.
 	//   - Done once they have all finished, or warned if one of them warned.
 	//   - Skipped if they were all skipped.
 	//
@@ -578,21 +577,21 @@ func (c *Checklist) stateOf(i int) StepState {
 // index from and ending before index to. The state of a step with sub-steps
 // comes from theirs.
 //
-//   - Failed or running, if any step is. The first such step decides.
-//   - Running, if some are done and others are pending.
+//   - Failed, if any step is.
+//   - Running, if any step is, or if some are done and others are pending.
 //   - Pending, if any is pending and none is done, or if there are no steps.
 //   - Skipped, if all of them are.
 //   - Warned, if they have all finished and one warned.
 //   - Done otherwise.
 func (c *Checklist) combine(from, to int) StepState {
-	var pending, done, warned, skipped, n int
+	var running, pending, done, warned, skipped, n int
 	for j := from; j < to; j = c.steps[j].end {
 		n++
 		switch c.stateOf(j) {
 		case StepFailed:
 			return StepFailed
 		case StepRunning:
-			return StepRunning
+			running++
 		case StepPending:
 			pending++
 		case StepSkipped:
@@ -605,7 +604,7 @@ func (c *Checklist) combine(from, to int) StepState {
 		}
 	}
 	switch {
-	case pending > 0 && done > 0:
+	case running > 0 || (pending > 0 && done > 0):
 		return StepRunning
 	case n == 0 || pending > 0:
 		return StepPending

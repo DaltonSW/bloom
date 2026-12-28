@@ -195,11 +195,30 @@ func TestChecklistFail(t *testing.T) {
 	if got := states(c, "a", "b", "c", "c1", "d"); got != "a=running b=skipped c=failed c1=failed d=skipped" {
 		t.Errorf("got %s", got)
 	}
+	if c.Status() != StepFailed {
+		t.Errorf("status %s with a step running before the one that failed, want failed", c.Status())
+	}
 	// Calls for a step that doesn't exist change nothing.
 	c.Fail("nope", nil).Done("nope").Skip("nope").Print("nope", "x").Expand("nope", true).Toggle("nope")
 	if c.Start("nope") != nil || c.State("nope") != StepPending || c.Elapsed("nope") != 0 || c.Output("nope") != nil ||
 		c.Err("nope") != "" || c.Expanded("nope") {
 		t.Error("a step that doesn't exist changed or stands somewhere")
+	}
+}
+
+// A step fails once one of its sub-steps does, wherever that one is in the
+// list, and even if others beside it are still running.
+func TestChecklistFailBesideRunning(t *testing.T) {
+	t.Parallel()
+
+	for _, failed := range []string{"a", "b"} {
+		c, _ := clockedList(Step{Key: "g", Steps: []Step{{Key: "a"}, {Key: "b"}}})
+		c.Start("a")
+		c.Start("b")
+		c.Fail(failed, nil)
+		if !c.Stopped() || c.State("g") != StepFailed || c.Status() != StepFailed {
+			t.Errorf("%s failed: stopped %v, g %s, status %s", failed, c.Stopped(), c.State("g"), c.Status())
+		}
 	}
 }
 
