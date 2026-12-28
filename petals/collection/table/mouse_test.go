@@ -143,8 +143,6 @@ func TestMouseScrollColumns(t *testing.T) {
 	h.Wait("◂").WaitNot("STATUS")
 	h.Locate(reel.Contains("◂")).LeftClick()
 	h.Wait("STATUS").WaitNot("◂")
-	for range 3 {
-		h.Locate(reel.Contains("▸")).LeftClick()
-	}
+	h.Locate(reel.Contains("▸")).LeftClick()
 	h.Wait("CPU").Wait("NAME").WaitNot("▸")
 }
