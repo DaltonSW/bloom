@@ -142,15 +142,15 @@ func (m *model) handlers() []key.Handler {
 	}
 }
 
-// annotate shows the hint for esc only once a search was made, and labels the
-// query's submit key "find".
+// annotate shows the hint for esc only while there is a search to clear, and
+// labels the query's submit key "find".
 func (m *model) annotate(h *help.Hint) {
 	k := &m.log.keys
 	switch h.ID {
 	case input.DefaultTextKeyMap().Submit.ID:
 		h.Label = "find"
 	case k.Clear.ID:
-		h.Secondary = m.log.term == ""
+		h.Secondary = m.log.re == nil
 	}
 }
 

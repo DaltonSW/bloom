@@ -11,6 +11,8 @@ import (
 
 	"bloomfx.dev/bloom/_examples/internal/clip"
 	"bloomfx.dev/bloom/_examples/internal/demo"
+	"bloomfx.dev/petals/help"
+	tea "charm.land/bubbletea/v2"
 	"getsteep.dev/steep"
 	"getsteep.dev/steep/reel"
 	"getsteep.dev/steep/reel/effects"
@@ -76,6 +78,36 @@ func TestLogs(t *testing.T) {
 
 	if !m.log.pos.AtEnd() || m.log.buf.Len() <= preloaded {
 		t.Fatalf("finished at %+v with %d lines", m.log.pos, m.log.buf.Len())
+	}
+}
+
+// The footer shows the key that clears the search only while there is a
+// search to clear.
+func TestClearHint(t *testing.T) {
+	t.Parallel()
+
+	m := newModel()
+	quiet := func() bool {
+		h := help.Hint{Binding: m.log.keys.Clear}
+		m.annotate(&h)
+		return h.Secondary
+	}
+	if !quiet() {
+		t.Error("the hint shows before any search")
+	}
+	m.log.query.SetValue("timeout")
+	m.log.findQuery()
+	if quiet() {
+		t.Error("the hint doesn't show during a search")
+	}
+	m.Update(tea.WindowSizeMsg{Width: 110, Height: 24})
+	m.View()
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.log.re != nil {
+		t.Fatal("esc didn't clear the search")
+	}
+	if !quiet() {
+		t.Error("the hint still shows after the search was cleared")
 	}
 }
 

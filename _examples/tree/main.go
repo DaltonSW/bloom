@@ -299,16 +299,18 @@ func (n *node) take(ks []string) []*node {
 
 // move moves the nodes with keys ks into the node with key parent, or to the
 // top level if parent is empty. They go before the node with key before, or
-// last if there is no such node.
+// last if there is no such node. If the parent isn't there, nothing moves.
 func (n *node) move(ks []string, parent, before string) {
-	moved := n.take(ks)
 	to := n
 	if parent != "" {
+		// Find the parent before taking the nodes out of the tree. If it
+		// isn't there, they stay where they are.
 		if to = n.find(parent); to == nil {
 			return
 		}
 		to.readDir() // read the directory first, so that its other files aren't lost
 	}
+	moved := n.take(ks)
 	at := len(to.kids)
 	if i := slices.IndexFunc(to.kids, func(c *node) bool { return c.key == before }); i >= 0 {
 		at = i
