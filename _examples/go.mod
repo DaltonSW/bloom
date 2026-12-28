@@ -8,8 +8,8 @@ replace (
 )
 
 require (
-	bloomfx.dev/bloom v0.0.0-alpha.18
-	bloomfx.dev/petals v0.0.0-alpha.18
+	bloomfx.dev/bloom v0.0.0-alpha.19
+	bloomfx.dev/petals v0.0.0-alpha.19
 	charm.land/bubbles/v2 v2.2.2
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1
