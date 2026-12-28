@@ -8,8 +8,8 @@ import (
 	"fmt"
 
 	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/fig/fonts"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/petals/media/fig/fonts"
 	tea "charm.land/bubbletea/v2"
 )
 

@@ -5,15 +5,9 @@
 package main
 
 import (
-	"math"
-	"strings"
-	"time"
-
-	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/anim"
-	"bloomfx.dev/bloom/fig"
-	"bloomfx.dev/bloom/fig/fonts"
-	uv "github.com/charmbracelet/ultraviolet"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/media/fig"
+	"bloomfx.dev/petals/media/fig/fonts"
 )
 
 const heading = "Mission Control"
@@ -21,55 +15,15 @@ const heading = "Mission Control"
 // headerFonts are the fonts the header can use, largest first.
 var headerFonts = []*fig.Font{fonts.ANSICompact(), fonts.Doom(), fonts.Small(), fonts.Mini()}
 
-// header shows the heading in the largest of headerFonts that fits, or in
-// plain text when none fits. Now and then a shine sweeps across its strokes.
-type header struct {
-	st      styles
-	shimmer anim.Sequence // moves the shine across the header, from 0 to 1, then pauses, over and over
-}
-
-// newHeader returns the header. Its shine starts once shimmer is played.
-func newHeader() header {
-	return header{
-		shimmer: anim.NewSequence(0,
-			anim.Jump(0),
-			anim.To(1, anim.Duration(1400*time.Millisecond)),
-			anim.Hold(2*time.Second),
-		).With(anim.Ease(anim.Linear), anim.FPS(60)),
-	}
-}
-
-// setStyles sets the styles the header is drawn with. The header keeps
-// a copy.
-func (hd *header) setStyles(st styles) *header {
-	hd.st = st
-	return hd
-}
-
-func (hd *header) Layout(bloom.Context) bloom.Child {
-	return fig.Text(heading).
+// newHeader returns the heading, in the largest of headerFonts that fits, or
+// in plain text when none does. Once it's started, a shine sweeps across its
+// strokes now and then.
+func newHeader() *fig.Display {
+	return fig.NewDisplay(heading).
 		Font(headerFonts...).
-		Paint(hd.shine(hd.shimmer.Float())).
-		Fallback(bloom.Text(strings.ToUpper(heading)).Style(hd.st.plain).Truncate())
-}
-
-// shine returns the header's paint with a diagonal band of light across it.
-// t is how far the band has moved, from 0 to 1. The band turns the strokes
-// it passes over toward the body text's color.
-func (hd *header) shine(t float64) fig.Paint {
-	if t <= 0 || t >= 1 {
-		return hd.st.headerPaint
-	}
-	return fig.PaintFunc(func(f *fig.Figure, c fig.Cell) uv.Style {
-		st := hd.st.headerPaint.Shade(f, c)
-		w, h := f.Size()
-		const band = 6.0
-		at := -band + t*(float64(w+2*h)+2*band)
-		if d := math.Abs(float64(c.X+2*(h-1-c.Y)) - at); d < band && st.Fg != nil {
-			st.Fg = blend(st.Fg, hd.st.shineTo, 0.85*(1-d/band))
-		}
-		return st
-	})
+		Tone(style.Secondary, style.Primary, style.Info).
+		By(fig.ByDiagonal).
+		Light(fig.Shine)
 }
 
 // headerFont returns the name of the font the header uses in a window w

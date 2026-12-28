@@ -8,8 +8,8 @@ import (
 	"image/color"
 
 	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/media/fig"
 	"charm.land/lipgloss/v2"
 )
 
@@ -45,10 +45,7 @@ func newStyles(t *style.Theme) styles {
 	// border, so they fill in the page's background themselves.
 	onBg := t.Fill()
 
-	// The figures are painted in the tones' text colors. fig blends colors
-	// rather than styles, so take them from the palette.
-	g := t.Palette().Background
-	c := func(tn style.Tone) color.Color { return g.Tone(tn).Text.Color }
+	c := func(tn style.Tone) color.Color { return t.ToneText(tn).GetForeground() }
 
 	muted := t.Filled(t.Muted())
 	return styles{
@@ -62,11 +59,11 @@ func newStyles(t *style.Theme) styles {
 		running: t.Filled(t.ToneText(style.Success)),
 		paused:  t.Filled(t.ToneText(style.Warning)),
 
-		titlePaint: fig.Gradient(c(style.Primary), c(style.Danger), c(style.Info)).By(fig.ByDiagonal),
-		clockPaint: fig.Gradient(c(style.Info), c(style.Success)).By(fig.ByRow),
+		titlePaint: fig.Tones(t.Scope, style.Primary, style.Danger, style.Info).By(fig.ByDiagonal),
+		clockPaint: fig.Tones(t.Scope, style.Info, style.Success).By(fig.ByRow),
 		wordPaint: fig.Palette(c(style.Secondary), c(style.Danger), c(style.Warning),
 			c(style.Success), c(style.Info), c(style.Primary)),
-		lit: g.Text.Color,
+		lit: t.Text().GetForeground(),
 	}
 }
 

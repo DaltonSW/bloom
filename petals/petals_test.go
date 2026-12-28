@@ -21,6 +21,7 @@ import (
 	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/internal/styled"
+	"bloomfx.dev/petals/media/fig"
 	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -129,6 +130,14 @@ func looks() map[string]look {
 			func(sc style.Scope) bloom.Child {
 				return feedback.NewProgress().Set(0.5).
 					Styles(feedback.ProgressStylesFor(sc, feedback.LineBar, style.Primary, style.Info))
+			},
+		},
+		"display": {
+			func() bloom.Child {
+				return fig.NewDisplay("12:48").Look(fig.Segment).Tone(style.Success, style.Neutral)
+			},
+			func(sc style.Scope) bloom.Child {
+				return fig.NewDisplay("12:48").Styles(fig.StylesFor(sc, fig.Segment, style.Success, style.Neutral))
 			},
 		},
 		"checklist": {

@@ -7,8 +7,8 @@ package main
 import (
 	"image/color"
 
-	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/media/fig"
 	"charm.land/lipgloss/v2"
 )
 

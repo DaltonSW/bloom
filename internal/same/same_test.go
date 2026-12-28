@@ -63,11 +63,11 @@ func TestFixed(t *testing.T) {
 		struct{ e any }{e: 1}:  true,
 		struct{ e any }{e: &x}: false,
 	} {
-		if got := Fixed(reflect.ValueOf(v)); got != want {
-			t.Errorf("Fixed(%#v) = %v, want %v", v, got, want)
+		if got := fixed(reflect.ValueOf(v)); got != want {
+			t.Errorf("fixed(%#v) = %v, want %v", v, got, want)
 		}
 	}
-	if !Fixed(reflect.ValueOf(nil)) {
+	if !fixed(reflect.ValueOf(nil)) {
 		t.Error("the zero Value is not fixed")
 	}
 }

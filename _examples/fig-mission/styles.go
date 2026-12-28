@@ -9,9 +9,9 @@ import (
 	"math"
 
 	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/media/fig"
 	"charm.land/lipgloss/v2"
 )
 
@@ -29,7 +29,6 @@ type styles struct {
 	title lipgloss.Style // a card's title
 	text  lipgloss.Style // the names of services and deploys
 	dim   lipgloss.Style // notes, and the keys' descriptions
-	plain lipgloss.Style // the header, when no font fits
 
 	// good, bad, and warn color what is up, down, and slow.
 	good lipgloss.Style
@@ -41,14 +40,12 @@ type styles struct {
 	// counts as slow.
 	meter feedback.ProgressStyles
 
-	// The colors that the figures and the chart blend, which must be colors
-	// rather than styles. shineTo is the body text's color, which the
-	// header's shine turns toward. calm and alarm are the ends of the
-	// chart's range, from the bottom row to the top.
-	shineTo, calm, alarm color.Color
+	// calm and alarm are the ends of the chart's range, from the bottom row
+	// to the top. The chart blends them, so they must be colors rather than
+	// styles.
+	calm, alarm color.Color
 
-	headerPaint fig.Paint
-	toastPaint  fig.Paint
+	toastPaint fig.Paint
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -58,10 +55,6 @@ func newStyles(t *style.Theme) styles {
 	// Everything is drawn on the background's fill, so that the toast's
 	// backdrop has a color to dim.
 	onBg := t.Fill()
-	// The figures are painted in the tones' text colors, from the palette.
-	g := t.Palette().Background
-
-	title := t.Filled(t.ToneText(style.Primary).Bold(true))
 	meter := feedback.DefaultProgressStyles(t.Scope)
 	meter.Bar.Empty, meter.Track, meter.TrackFill = " ", onBg, false
 	meter.Color = feedback.Thresholds(t.Scope, 2.0/3, math.Inf(1)) // a slow service is never colored as down
@@ -69,21 +62,18 @@ func newStyles(t *style.Theme) styles {
 		theme: t,
 		onBg:  onBg,
 		panel: t.Box(style.Idle).Padding(0, 1),
-		title: title,
+		title: t.Filled(t.ToneText(style.Primary).Bold(true)),
 		text:  onBg,
 		dim:   t.Filled(t.Muted()),
-		plain: title.Padding(0, 1),
 		good:  t.Filled(t.ToneText(style.Success)),
 		bad:   t.Filled(t.ToneText(style.Danger)),
 		warn:  t.Filled(t.ToneText(style.Warning)),
 		meter: meter,
 
-		shineTo: g.Text.Color,
-		calm:    g.Success.Text.Color,
-		alarm:   g.Danger.Text.Color,
+		calm:  t.ToneText(style.Success).GetForeground(),
+		alarm: t.ToneText(style.Danger).GetForeground(),
 
-		headerPaint: fig.Gradient(g.Secondary.Text.Color, g.Primary.Text.Color, g.Info.Text.Color).By(fig.ByDiagonal),
-		toastPaint:  fig.Gradient(g.Success.Text.Color, g.Warning.Text.Color).By(fig.ByColumn),
+		toastPaint: fig.Tones(t.Scope, style.Success, style.Warning),
 	}
 }
 

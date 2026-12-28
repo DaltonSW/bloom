@@ -27,6 +27,8 @@
 //     for showing its state in a status bar.
 //   - [bloomfx.dev/petals/nav/palette] is a command palette, which searches
 //     every action from one box.
+//   - [bloomfx.dev/petals/media/fig] shows titles, clocks and metrics in
+//     large letters and digits, and text in FIGlet fonts.
 //   - [bloomfx.dev/petals/help] shows the keys that work now.
 //
 // Every petal is drawn from [bloomfx.dev/bloom/style] roles, never from

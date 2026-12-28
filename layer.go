@@ -316,8 +316,8 @@ func (n LayerNode) Modal() LayerNode { n.modal, n.scope = true, true; return n }
 // its child draws. Without it, the layer covers its whole rectangle. A blank
 // cell holds a space with no background, underline, or reverse video. Use
 // Transparent for text drawn over other content, such as ASCII art or a
-// banner from package fig. Like a layer with effects, a transparent layer is
-// first drawn into separate cells each frame.
+// banner from the petals' package fig. Like a layer with effects, a
+// transparent layer is first drawn into separate cells each frame.
 func (n LayerNode) Transparent() LayerNode { n.clear = true; return n }
 
 // Backdrop applies effects to everything drawn beneath the layer. Their

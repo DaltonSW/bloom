@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"bloomfx.dev/bloom/_examples/internal/demo"
-	"bloomfx.dev/bloom/fig/fonts"
+	"bloomfx.dev/petals/media/fig/fonts"
 	"getsteep.dev/steep"
 )
 

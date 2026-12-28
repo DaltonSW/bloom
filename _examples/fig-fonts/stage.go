@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/petals/media/fig"
 )
 
 // stage shows a line of text in the current font and paint, centered in a

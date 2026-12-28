@@ -5,9 +5,9 @@
 // Command fig-mission shows a dashboard with a FIGlet header that adapts to
 // the window, and a FIGlet toast.
 //
-// The header steps down to smaller fonts as the window narrows, and to plain
-// text when none fits. Now and then a shine sweeps across its strokes, drawn
-// by a [fig.PaintFunc] over a gradient.
+// The header is a [fig.Display]. It steps down to smaller fonts as the window
+// narrows, and to plain text when none fits. Now and then a shine sweeps
+// across its strokes.
 //
 // Deploying shows the toast over the panels, sliding in from the top. Its
 // layer is transparent, so that the panels show through between its strokes.
@@ -25,9 +25,9 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/_examples/internal/theme"
-	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/media/fig"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -41,7 +41,7 @@ type model struct {
 	version int
 	deploys []string
 
-	header header
+	header *fig.Display
 	toast  toast
 	bar    *help.Bar // lists the keys, at the bottom
 }
@@ -61,18 +61,17 @@ func newModel() *model {
 	// because of its low weight.
 	m.bar = help.NewBar(m.ui).Look(help.Chips)
 	m.header = newHeader()
-	m.header.setStyles(m.st)
 	m.toast = newToast()
 	m.toast.setStyles(m.st)
 	return m
 }
 
-func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.header.shimmer.Loop()) }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.header.Start()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	cmds = append(cmds, anim.Update(msg, &m.header.shimmer, &m.toast.presence))
-	return m, tea.Batch(cmds...)
+	cmd := m.ui.Update(msg)
+	hcmd, _ := m.header.Update(msg)
+	return m, tea.Batch(cmd, hcmd, m.toast.presence.Update(msg))
 }
 
 func (m *model) View() tea.View {
@@ -113,7 +112,7 @@ func (m *model) layout() bloom.Child {
 	)
 
 	base := bloom.Column(
-		bloom.Centered(&m.header),
+		bloom.Centered(m.header),
 		bloom.Centered(summary),
 		bloom.Fill(body),
 		footer,

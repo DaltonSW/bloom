@@ -40,16 +40,16 @@ func Effect(a, b fx.Effect) bool {
 		return a == b
 	}
 	va, vb := reflect.ValueOf(a), reflect.ValueOf(b)
-	return va.Type() == vb.Type() && Fixed(va) && a == b
+	return va.Type() == vb.Type() && fixed(va) && a == b
 }
 
-// Fixed reports whether v is comparable and cannot change without v itself
+// fixed reports whether v is comparable and cannot change without v itself
 // changing, so that it can be compared with == or used as a map key. A
 // pointer is not fixed, because the value behind it can change while the
 // pointer stays the same. Neither is a value that wraps one, such as an
 // effect wrapped by [fx.Delay]. The zero Value, which stands for a nil
 // interface, is fixed.
-func Fixed(v reflect.Value) bool {
+func fixed(v reflect.Value) bool {
 	if !v.IsValid() {
 		return true
 	}
@@ -60,16 +60,16 @@ func Fixed(v reflect.Value) bool {
 	case reflect.Pointer, reflect.UnsafePointer, reflect.Chan, reflect.Func, reflect.Map, reflect.Slice:
 		return false
 	case reflect.Interface:
-		return v.IsNil() || Fixed(v.Elem())
+		return v.IsNil() || fixed(v.Elem())
 	case reflect.Struct:
 		for _, f := range v.Fields() {
-			if !Fixed(f) {
+			if !fixed(f) {
 				return false
 			}
 		}
 	case reflect.Array:
 		for i := range v.Len() {
-			if !Fixed(v.Index(i)) {
+			if !fixed(v.Index(i)) {
 				return false
 			}
 		}

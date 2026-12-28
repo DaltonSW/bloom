@@ -9,9 +9,9 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
-	"bloomfx.dev/bloom/fig"
-	"bloomfx.dev/bloom/fig/fonts"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/petals/media/fig"
+	"bloomfx.dev/petals/media/fig/fonts"
 	tea "charm.land/bubbletea/v2"
 )
 
