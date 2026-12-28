@@ -28,7 +28,7 @@
 //
 // The keys are bloom/key bindings. The log's are on its viewport, in
 // logview.go, and the app's are on the outermost node, in keys.go. The help
-// petal draws the keys in the status bar, from those bindings. The query
+// petal draws the keys on the last line, from those bindings. The query
 // takes every key while it is typed, so "q" types a letter there. The styles
 // are made from a bloom/style theme in styles.go.
 package main
@@ -46,6 +46,7 @@ import (
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
+	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -67,8 +68,9 @@ type model struct {
 	keys keys
 
 	log    *logview
-	bar    *help.Bar     // the key hints, on the status bar's last line
-	help   *help.Overlay // lists every key, opened with ?
+	line   *nav.StatusBar // what happened last, and the scroll position
+	bar    *help.Bar      // the key hints, on the last line
+	help   *help.Overlay  // lists every key, opened with ?
 	paused bool
 	status string
 }
@@ -83,6 +85,7 @@ func newModel() *model {
 	m.log = newLogview(m.ui)
 	m.log.setStyles(m.st)
 	m.log.preload(preloaded)
+	m.line = nav.NewStatusBar()
 	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
 		st := help.DefaultBarStyles(sc)
 		st.Bar = st.Bar.Padding(0, 1)
@@ -163,21 +166,13 @@ func preview(s string) string {
 	return s
 }
 
-// layout places the log, and the status bar under it.
+// layout places the log, with the status line and the keys under it.
 func (m *model) layout() bloom.Child {
 	// The help overlay goes over everything, and ? opens it from anywhere.
 	return m.help.Attach(bloom.Column(
 		bloom.Fill(m.log),
-		statusbar{
-			st:        &m.st,
-			status:    m.status,
-			searching: m.log.query.Focused(),
-			query:     m.log.query,
-			view:      m.log.view(),
-			lines:     m.log.buf.Len(),
-			paused:    m.paused,
-			bar:       m.bar,
-		},
+		m.statusLine(),
+		m.bar,
 	).Keys(m.handlers()...))
 }
 

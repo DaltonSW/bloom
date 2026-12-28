@@ -42,6 +42,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -59,7 +60,8 @@ type model struct {
 	tips  bloom.Tooltips
 	sink  bool // whether tooltips go to the status line
 	note  string
-	bar   *help.Bar // lists the keys, on the status line
+	line  *nav.StatusBar
+	hints *help.Bar // lists the keys, on the status line
 }
 
 func newModel() *model {
@@ -77,7 +79,8 @@ func newModel() *model {
 	)
 	m.table = table{st: m.st, keys: defaultTableKeys(), selected: -1}
 	m.tools = newTools(&m.focus, m.press)
-	m.bar = help.NewBar(m.ui).Styles(m.st.keys).Annotate(func(h *help.Hint) {
+	m.line = nav.NewStatusBar()
+	m.hints = help.NewBar(m.ui).Annotate(func(h *help.Hint) {
 		// The hint on the status line already mentions tab, so leave the
 		// focus keys out of the help bar.
 		h.Secondary = h.Secondary || h.ID == m.ui.FocusKeys().Next.ID || h.ID == m.ui.FocusKeys().Press.ID
@@ -101,10 +104,21 @@ func (m *model) View() tea.View {
 			&m.table,
 		)),
 		bloom.Space(),
-		statusline{st: &m.st, bar: m.bar, focusKeys: m.ui.FocusKeys(), sink: m.sink},
+		m.statusLine(),
 	).Keys(m.handlers()...))
 	v.ReportFocus = true
 	return v
+}
+
+// statusLine fills the line at the bottom. Its left side is a TooltipSink
+// while tooltips go there, and otherwise a hint. Its right side lists the
+// keys, from their bindings.
+func (m *model) statusLine() *nav.StatusBar {
+	left := nav.Segment{Text: "hover an icon, or press " + m.ui.FocusKeys().Next.HelpKey(), MinWidth: 10}
+	if m.sink {
+		left = nav.Segment{Child: bloom.TooltipSink(), MinWidth: 10}
+	}
+	return m.line.Left(left).Right(nav.Segment{Child: m.hints, MinWidth: 10, Weight: 1})
 }
 
 // handlers returns the handlers of the app's bindings. The label of the

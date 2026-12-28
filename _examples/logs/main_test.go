@@ -28,10 +28,10 @@ func TestLogs(t *testing.T) {
 	h := steep.NewHarness(t, m, demo.Options("logs", 110, 24, effects.Mouse())...)
 
 	// The log starts at its end, and follows lines as they are added.
-	h.Wait("server.log").Wait("· following").Wait("250001 lines").Wait("250003 lines").Sleep(demo.Hold(600 * time.Millisecond))
+	h.Wait("server.log").Wait("│ following").Wait("250001 lines").Wait("250003 lines").Sleep(demo.Hold(600 * time.Millisecond))
 
 	// Scrolled up, the log stays where it is while lines are added.
-	h.Key("pgup").Key("pgup").WaitNot("· following").Sleep(demo.Hold(800 * time.Millisecond))
+	h.Key("pgup").Key("pgup").WaitNot("│ following").Sleep(demo.Hold(800 * time.Millisecond))
 
 	// With wrapping off, lines are cut off and scroll sideways. The top line
 	// stays at the top.
@@ -72,7 +72,7 @@ func TestLogs(t *testing.T) {
 	at.LeftDrag(at.Offset(30, 1), reel.Delay(30*time.Millisecond)).Wait(`selected "payments: dial tcp`).Sleep(demo.Hold(800 * time.Millisecond))
 	h.Key("ctrl+c").Wait(`copied "payments: dial tcp`).Sleep(demo.Hold(600 * time.Millisecond))
 
-	h.Key("esc").Key("G").Wait("· following").Sleep(demo.Hold(800 * time.Millisecond))
+	h.Key("esc").Key("G").Wait("│ following").Sleep(demo.Hold(800 * time.Millisecond))
 	h.Key("q")
 	h.WaitFinished()
 

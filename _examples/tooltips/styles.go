@@ -6,7 +6,6 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/help"
 	"charm.land/lipgloss/v2"
 )
 
@@ -19,15 +18,12 @@ import (
 type styles struct {
 	theme *style.Theme
 
-	page        lipgloss.Style
-	title       lipgloss.Style
-	text        lipgloss.Style
-	label       lipgloss.Style
-	header      lipgloss.Style
-	marker      lipgloss.Style
-	statusBar   lipgloss.Style
-	statusMuted lipgloss.Style // the status line's hint, while tooltips float
-	keys        help.BarStyles // the status line's keys
+	page   lipgloss.Style
+	title  lipgloss.Style
+	text   lipgloss.Style
+	label  lipgloss.Style
+	header lipgloss.Style
+	marker lipgloss.Style
 
 	healthy  lipgloss.Style
 	degraded lipgloss.Style
@@ -43,25 +39,15 @@ type styles struct {
 // theme for a role, never a color, so the example reads well on any theme,
 // dark or light, and at any color depth.
 func newStyles(t *style.Theme) styles {
-	bar := t.On(style.Surface) // for drawing on the status line
-
-	statusBar := bar.Fill().Padding(0, 1)
-	// The status line's muted text fills in the bar's background itself.
-	statusMuted := bar.Filled(bar.Muted())
-	keys := help.DefaultBarStyles(bar)
-	keys.Bar = bar.Fill().Padding(0, 1, 0, 0)
 	return styles{
 		theme: t,
 
-		page:        lipgloss.NewStyle().Padding(1, 2, 0),
-		title:       t.ToneText(style.Primary).Bold(true),
-		text:        t.Text(),
-		label:       t.Muted(),
-		header:      t.Muted().Bold(true),
-		marker:      t.ToneText(style.Primary).Bold(true),
-		statusBar:   statusBar,
-		statusMuted: statusMuted.Padding(0, 1),
-		keys:        keys,
+		page:   lipgloss.NewStyle().Padding(1, 2, 0),
+		title:  t.ToneText(style.Primary).Bold(true),
+		text:   t.Text(),
+		label:  t.Muted(),
+		header: t.Muted().Bold(true),
+		marker: t.ToneText(style.Primary).Bold(true),
 
 		healthy:  t.ToneText(style.Success),
 		degraded: t.ToneText(style.Warning),

@@ -28,8 +28,8 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/key"
-	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -58,7 +58,8 @@ type model struct {
 	keys keys
 
 	focus bloom.Focus
-	bar   *help.Bar     // the status bar's key hints, made from the bindings
+	bar   *nav.StatusBar
+	hints *help.Bar     // the status bar's key hints, made from the bindings
 	help  *help.Overlay // lists every key, opened with ?
 	frame int
 	drawn time.Duration // time the last frame took to lay out and draw
@@ -86,7 +87,8 @@ func newModel() *model {
 			anim.FPS(120),
 		),
 	}
-	m.bar = help.NewBar(m.ui).StylesFunc(m.barStyles).Annotate(m.annotate)
+	m.bar = nav.NewStatusBar()
+	m.hints = help.NewBar(m.ui).Annotate(m.annotate)
 	m.help = help.NewOverlay(m.ui)
 	m.focus.Set(paneTable)
 	return m
@@ -139,13 +141,6 @@ func (m *model) handlers() []key.Handler {
 	)
 	hs = append(hs, m.toast.handlers()...)
 	return append(hs, key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
-}
-
-// barStyles returns the status bar's styles, for the raised layer it fills.
-func (m *model) barStyles(style.Scope) help.BarStyles {
-	st := help.BarStylesFor(m.st.theme.On(style.Raised), help.Dots)
-	st.Bar = m.st.status
-	return st
 }
 
 // annotate keeps the status bar short. It shows the effects' keys as one
@@ -208,12 +203,17 @@ func (m *model) layout() bloom.Child {
 	base := bloom.Column(
 		bloom.Text(title).Style(m.st.header),
 		bloom.Fill(bloom.Row(sidebar, content).Gap(1)),
-		statusbar{st: &m.st, bar: m.bar, drawn: m.drawn},
+		m.bar.Left(nav.Segment{Child: m.hints, MinWidth: 12}).Right(
+			nav.Segment{Text: fmt.Sprintf("frame %.2fms", ms(m.drawn))},
+			nav.Segment{Text: fmt.Sprintf("%.1f%% of 120fps", 100*ms(m.drawn)/8.33)},
+		),
 	)
 	// The help overlay goes over everything, and ? opens it from anywhere.
 	return m.help.Attach(bloom.Overlay(base, m.toast.Layer(), m.confirm.Layer(services[m.sidebar.selected])).
 		Keys(m.handlers()...))
 }
+
+func ms(d time.Duration) float64 { return float64(d.Microseconds()) / 1000 }
 
 // panel returns the frame style of pane id, which shows whether the pane has
 // focus.

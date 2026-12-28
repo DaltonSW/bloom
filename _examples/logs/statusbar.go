@@ -7,42 +7,24 @@ package main
 import (
 	"fmt"
 
-	"bloomfx.dev/bloom"
-	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/nav"
 )
 
-// statusbar is the two lines under the log. The first shows what happened
-// last, or the query while it is typed, with the log's scroll position on the
-// right. The second shows the keys. The model builds a statusbar for each
-// frame, from its own state and the log's.
-type statusbar struct {
-	st        *styles
-	status    string
-	searching bool               // whether the query is being typed
-	query     bloom.Child        // the input the query is typed into
-	view      bloom.ViewportView // the log's viewport, in the frame on screen
-	lines     int                // how many lines the log has
-	paused    bool
-	bar       *help.Bar // the key hints, on the last line
-}
-
-func (s statusbar) Layout(bloom.Context) bloom.Child {
-	left := bloom.Child(bloom.Text(" " + s.status).Style(s.st.status).Truncate())
-	if s.searching {
-		left = bloom.Row(bloom.Text(" "), bloom.Fill(s.query))
+// statusLine fills the line under the log. It shows what happened last, or
+// the query while it is typed, with the log's scroll position on the right.
+func (m *model) statusLine() *nav.StatusBar {
+	left := nav.Segment{Text: m.status, MinWidth: 20, Weight: 2}
+	if m.log.query.Focused() {
+		left = nav.Segment{Child: m.log.query, MinWidth: 20, Weight: 2}
 	}
-	where := fmt.Sprintf("line %d of %d · %d%% ", s.view.First+1, s.lines, int(s.view.Percent()*100))
-	switch {
-	case s.paused:
-		where += "· paused "
-	case s.view.Pos.AtEnd():
-		where += "· following "
+	view := m.log.view()
+	state := "following"
+	if m.paused {
+		state = "paused"
 	}
-	return bloom.Column(
-		bloom.Row(
-			bloom.Fill(left),
-			bloom.Text(where).Style(s.st.hint),
-		),
-		s.bar,
+	return m.line.Left(left).Right(
+		nav.Segment{Text: fmt.Sprintf("line %d of %d", view.First+1, m.log.buf.Len()), Weight: 1},
+		nav.Segment{Text: fmt.Sprintf("%d%%", int(view.Percent()*100))},
+		nav.Segment{Text: state, Hidden: !m.paused && !view.Pos.AtEnd()},
 	)
 }

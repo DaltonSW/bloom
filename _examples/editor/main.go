@@ -42,7 +42,7 @@
 //
 // Each key is a bloom/key binding with an ID. The text's bindings are in
 // textarea.go, on the text's node, which also captures what is typed. The
-// app's are in keys.go. The help petal draws the keys in the status bar, from
+// app's are in keys.go. The help petal draws the keys on the last line, from
 // those bindings. The styles are made from a bloom/style theme in styles.go.
 package main
 
@@ -60,6 +60,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
 	tint "github.com/lrstanley/bubbletint/v2"
@@ -72,8 +73,9 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	bar  *help.Bar     // the key hints, in the status bar
-	help *help.Overlay // lists every key, opened with f1
+	line *nav.StatusBar // what happened last, and the caret's position
+	bar  *help.Bar      // the key hints, on the last line
+	help *help.Overlay  // lists every key, opened with f1
 
 	text   textarea // the text, in its pane
 	saving bool     // a save is under way, and another can't start until it ends
@@ -89,6 +91,7 @@ func newModel(path string, lines int) (*model, error) {
 	m := &model{st: newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)), keys: defaultKeys()}
 	m.status = "type away; " + m.keys.Quit.HelpKey() + " quits"
 	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithClipboard(clip.Write))
+	m.line = nav.NewStatusBar()
 	m.text = newTextarea()
 	m.text.setStyles(m.st)
 	m.text.say = func(s string) { m.status = s }
@@ -161,10 +164,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	// Show the text, with the status bar under it.
+	// Show the text, with the status line and the keys under it.
 	return m.ui.View(m.help.Attach(bloom.Column(
 		bloom.Fill(&m.text),
-		statusbar{st: &m.st, status: m.status, bar: m.bar, text: &m.text},
+		m.statusLine(),
+		m.bar,
 	).Keys(m.handlers()...)))
 }
 

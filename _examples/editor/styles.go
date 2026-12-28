@@ -22,8 +22,6 @@ type styles struct {
 	panel   lipgloss.Style // the text's frame
 	title   lipgloss.Style // the text's name, on the frame
 	counter lipgloss.Style // how many lines the text has, on the frame
-	status  lipgloss.Style // the status line
-	hint    lipgloss.Style // the caret's position and the state beside it
 	numbers lipgloss.Style // the line numbers
 	current lipgloss.Style // the line the caret is on
 
@@ -42,8 +40,6 @@ func newStyles(t *style.Theme) styles {
 		panel:    t.Box(style.Idle),
 		title:    t.ToneText(style.Primary).Bold(true).Padding(0, 1),
 		counter:  t.Muted().Padding(0, 1),
-		status:   t.Text(),
-		hint:     t.Muted(),
 		numbers:  t.Subtle(),
 		current:  t.On(style.Surface).Fill(),
 		bar:      bloom.ScrollbarStyle{ThumbStyle: t.LineStrong()},

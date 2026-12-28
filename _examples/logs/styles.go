@@ -24,8 +24,6 @@ type styles struct {
 	panel   lipgloss.Style // the log's rounded frame
 	title   lipgloss.Style // the log's name, on the frame
 	counter lipgloss.Style // how many lines the log has, on the frame
-	status  lipgloss.Style // the status line
-	hint    lipgloss.Style // the scroll position and the state beside it
 	numbers lipgloss.Style // the line numbers
 
 	// The scrollbars on the log's frame. barHover is for while the pointer is
@@ -53,8 +51,6 @@ func newStyles(t *style.Theme) styles {
 		panel:    t.Box(style.Idle),
 		title:    t.ToneText(style.Primary).Bold(true).Padding(0, 1),
 		counter:  muted.Padding(0, 1),
-		status:   t.Text(),
-		hint:     muted,
 		numbers:  muted,
 		bar:      bloom.ScrollbarStyle{ThumbStyle: t.LineStrong()},
 		barHover: bloom.ScrollbarStyle{ThumbStyle: t.ToneText(style.Primary)},

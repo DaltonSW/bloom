@@ -28,9 +28,7 @@ type styles struct {
 	spark    lipgloss.Style
 	logText  lipgloss.Style
 
-	// Styles for the raised layer, which the status bar, dialog, and toast
-	// are on.
-	status      lipgloss.Style
+	// Styles for the raised layer, which the dialog and toast are on.
 	dialog      lipgloss.Style
 	dialogTitle lipgloss.Style
 	dialogText  lipgloss.Style
@@ -41,8 +39,7 @@ type styles struct {
 // theme for a role, and never for a color, so the example reads well on any
 // theme, dark or light.
 func newStyles(t *style.Theme) styles {
-	raised := t.On(style.Raised) // for drawing on the status bar, dialog, and toast
-	onRaised := raised.Fill()
+	raised := t.On(style.Raised) // for drawing on the dialog and toast
 
 	return styles{
 		theme: t,
@@ -56,7 +53,6 @@ func newStyles(t *style.Theme) styles {
 		spark:    t.ToneText(style.Success),
 		logText:  t.Text().AlignVertical(lipgloss.Bottom),
 
-		status:      onRaised.Padding(0, 1),
 		dialog:      raised.Frame(style.Warning, style.Idle).Border(lipgloss.ThickBorder()).Padding(1, 2),
 		dialogTitle: raised.Heading(),
 		dialogText:  raised.Muted(),
