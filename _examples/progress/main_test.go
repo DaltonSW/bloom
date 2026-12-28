@@ -25,7 +25,9 @@ func TestProgress(t *testing.T) {
 	h.Wait("MB/s").Wait("eta ")
 	h.Wait("3/10")
 	h.Wait("/140")
-	h.Wait("100%")
+	// The first bar to finish takes 70 ticks, 14 seconds at best, and each is
+	// late on a slow machine.
+	h.Wait("100%", steep.WithTimeout(time.Minute))
 	beat(1500)
 
 	// With motion reduced, the bars jump to each value. With it off, the
