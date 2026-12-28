@@ -19,6 +19,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func down(x, y int) tea.MouseMsg { return tea.MouseClickMsg{X: x, Y: y, Button: tea.MouseLeft} }
@@ -1013,6 +1014,64 @@ func TestLeavingLayerIsNotFocusable(t *testing.T) {
 	focus.Next(f)
 	if id := focus.Current(); id != "base" {
 		t.Fatalf("focused %q, want only base to be focusable", id)
+	}
+}
+
+// TestInertLayerTakesNoInput checks that an inert layer is drawn, while the
+// mouse and the focus go to what is beneath it.
+func TestInertLayerTakesNoInput(t *testing.T) {
+	t.Parallel()
+
+	var l log
+	hover := func(name string) on.Handler {
+		return on.Hover(func(over bool) tea.Cmd {
+			l = append(l, name+" hover "+strconv.FormatBool(over))
+			return nil
+		})
+	}
+	r := New()
+	out := r.Render(4, 1, Overlay(
+		Text("base").ID("base").Focusable().On(on.Click(l.add("base")), hover("base")),
+		Layer(Column(Text("over").ID("over").Focusable().On(on.Click(l.add("over")), hover("over")))).
+			On(on.ClickOutside(l.add("outside"))).Inert(),
+	))
+	if got := ansi.Strip(out); got != "over" {
+		t.Errorf("drew %q, want the inert layer", got)
+	}
+	r.Update(tea.MouseMotionMsg{X: 1, Y: 0})
+	r.ClickAt(1, 0)
+	expect(t, &l, "base hover true", "base")
+
+	var focus Focus
+	focus.Next(r.Frame())
+	focus.Next(r.Frame())
+	if id := focus.Current(); id != "base" {
+		t.Errorf("focused %q, want only base to be focusable", id)
+	}
+}
+
+// TestInertLayerWithPresence checks that a presence that shows a layer
+// doesn't make it take input again, whichever of the two is set first.
+func TestInertLayerWithPresence(t *testing.T) {
+	t.Parallel()
+
+	shown := anim.NewPresence()
+	shown.Show()
+	for name, layer := range map[string]func(LayerNode) LayerNode{
+		"before": func(n LayerNode) LayerNode { return n.Inert().Presence(shown) },
+		"after":  func(n LayerNode) LayerNode { return n.Presence(shown).Inert() },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var l log
+			r := New()
+			r.Render(4, 1, Overlay(
+				Text("base").On(on.Click(l.add("base"))),
+				layer(Layer(Text("over").On(on.Click(l.add("over"))))),
+			))
+			r.ClickAt(1, 0)
+			expect(t, &l, "base")
+		})
 	}
 }
 

@@ -33,7 +33,7 @@ type box struct {
 	meta     meta
 	modal    bool
 	float    bool // a layer placed and drawn against the whole screen; see LayerNode.Float
-	inert    bool // inside something that a presence is animating out; see renderer.addEntry
+	inert    bool // inside something that takes no input, or is animating out; see renderer.addEntry
 	parent   int
 	kidsOff  int
 	kidsLen  int
@@ -273,7 +273,7 @@ func (e *engine) build(c Child, parent, slot int) int {
 			kids = append(kids, layers[i])
 		}
 	case LayerNode:
-		b.modal, b.float, b.inert, kids = n.modal, n.float, n.leaving, []Child{n.child}
+		b.modal, b.float, b.inert, kids = n.modal, n.float, n.leaving || n.inert, []Child{n.child}
 	case ViewportNode:
 		if n.caret != nil {
 			// The caret is set from the mouse, like the range of an

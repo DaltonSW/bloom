@@ -169,6 +169,7 @@ A scrollbar has a `HoverStyle` of its own, which takes a `ScrollbarStyle`.
 | `Float()` | place and draw against the whole screen, past the edges of its overlay and of a dialog it's in |
 | `Transparent()` | let the blank cells of its child show what's beneath, such as for a FIGlet banner over other content |
 | `Modal()` | take every mouse event from what's beneath, and be a focus scope |
+| `Inert()` | draw it without taking input, so the mouse reaches what's beneath, such as for a highlight |
 | `Backdrop(effects...)` | apply effects to everything beneath |
 | `Shadow(x, y, effects...)` | apply effects beneath, offset like a drop shadow |
 | `Presence(p, effects...)` | show while a presence is visible, with effects |

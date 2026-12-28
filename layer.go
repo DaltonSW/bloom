@@ -59,6 +59,7 @@ type LayerNode struct {
 	float     bool
 	absent    bool
 	leaving   bool // drawn by a presence animating out, so it takes no input
+	inert     bool // takes no input; see [LayerNode.Inert]
 	clear     bool
 	backdrop  []fx.Effect
 	shadowX   int
@@ -312,6 +313,16 @@ func (n LayerNode) Float() LayerNode { n.float = true; return n }
 // a dialog when its backdrop is clicked. The layer is also a focus scope,
 // for [Focus.Push].
 func (n LayerNode) Modal() LayerNode { n.modal, n.scope = true, true; return n }
+
+// Inert draws the layer without letting it take input, for a layer that is
+// only there to be seen, such as a highlight or a picture of something being
+// dragged. The mouse reaches what is beneath it. Its handlers and key bindings
+// don't run, and its nodes can't be focused or selected, or show tooltips.
+//
+// A layer takes no input while a [LayerNode.Presence] animates it out either.
+// As then, an inert layer that is [LayerNode.Modal] still keeps mouse events
+// from what is beneath it.
+func (n LayerNode) Inert() LayerNode { n.inert = true; return n }
 
 // Transparent lets what is beneath the layer show through the blank cells
 // its child draws. Without it, the layer covers its whole rectangle. A blank

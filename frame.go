@@ -27,7 +27,7 @@ type entry struct {
 	hoverable               bool // the node has a hover style
 	selectable              bool
 	cut                     bool // a truncated text node that was cut to fit
-	leaving                 bool // animating out of a presence, so it takes no events
+	leaving                 bool // inert, or animating out of a presence, so it takes no events
 	keysOnly                bool // it is an entry only for its key handlers, so the mouse passes through it
 	list                    ListView
 	isList                  bool
@@ -86,8 +86,9 @@ func (r *renderer) addEntry(i int, vis, clip image.Rectangle, parent int) int {
 	}
 	handlers, keys := b.meta.handlers, b.meta.keys
 	if b.inert {
-		// A node animating out keeps its ID and place, and a modal layer
-		// still blocks events (see [Frame.hit]), but it takes no input.
+		// A node animating out, or in an inert layer, keeps its ID and
+		// place, and a modal layer still blocks events (see [Frame.hit]),
+		// but it takes no input.
 		e.focusable, e.hoverable, e.selectable, e.leaving = false, false, false, true
 		handlers, keys = nil, nil
 	}
