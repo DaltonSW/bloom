@@ -70,12 +70,12 @@ import (
 const paneText = "text"
 
 type model struct {
-	ui   *bloom.Root
-	st   styles
-	keys keys
-	line *nav.StatusBar // what happened last, and the caret's position
-	bar  *help.Bar      // the key hints, on the last line
-	help *help.Overlay  // lists every key, opened with f1
+	ui    *bloom.Root
+	st    styles
+	keys  keys
+	line  *nav.StatusBar // what happened last, and the caret's position
+	hints *help.Bar      // the key hints, on the last line
+	help  *help.Overlay  // lists every key, opened with f1
 
 	text   textarea // the text, in its pane
 	saving bool     // a save is under way, and another can't start until it ends
@@ -95,7 +95,7 @@ func newModel(path string, lines int) (*model, error) {
 	m.text = newTextarea()
 	m.text.setStyles(m.st)
 	m.text.say = func(s string) { m.status = s }
-	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
+	m.hints = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
 		st := help.DefaultBarStyles(sc)
 		st.Bar = st.Bar.Padding(0, 1)
 		return st
@@ -168,7 +168,7 @@ func (m *model) View() tea.View {
 	return m.ui.View(m.help.Attach(bloom.Column(
 		bloom.Fill(&m.text),
 		m.statusLine(),
-		m.bar,
+		m.hints,
 	).Keys(m.handlers()...)))
 }
 

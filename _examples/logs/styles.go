@@ -15,9 +15,7 @@ import (
 // styles holds the example's styles. newStyles makes them all from one
 // bloom/style theme, so none of them is a package global.
 //
-// The model keeps the styles, and gives a copy to each component it keeps. A
-// component that is built again for each frame takes a pointer to its
-// builder's styles, which avoids copying them every frame.
+// The model keeps the styles, and gives a copy to each component it keeps.
 type styles struct {
 	theme *style.Theme
 

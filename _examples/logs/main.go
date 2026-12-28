@@ -69,7 +69,7 @@ type model struct {
 
 	log    *logview
 	line   *nav.StatusBar // what happened last, and the scroll position
-	bar    *help.Bar      // the key hints, on the last line
+	hints  *help.Bar      // the key hints, on the last line
 	help   *help.Overlay  // lists every key, opened with ?
 	paused bool
 	status string
@@ -86,7 +86,7 @@ func newModel() *model {
 	m.log.setStyles(m.st)
 	m.log.preload(preloaded)
 	m.line = nav.NewStatusBar()
-	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
+	m.hints = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
 		st := help.DefaultBarStyles(sc)
 		st.Bar = st.Bar.Padding(0, 1)
 		return st
@@ -172,7 +172,7 @@ func (m *model) layout() bloom.Child {
 	return m.help.Attach(bloom.Column(
 		bloom.Fill(m.log),
 		m.statusLine(),
-		m.bar,
+		m.hints,
 	).Keys(m.handlers()...))
 }
 
