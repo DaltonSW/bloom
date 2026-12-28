@@ -59,12 +59,8 @@ func (h *toggleHarness) draw() { h.out = screen(h.r.Render(h.w, h.h, h.view)) }
 func (h *toggleHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		h.r.Update(msg)
-		if k, ok := msg.(tea.KeyPressMsg); ok {
-			h.r.Key(k)
-		} else {
-			for _, tg := range h.toggles {
-				tg.Update(msg)
-			}
+		for _, tg := range h.toggles {
+			tg.Update(msg)
 		}
 		h.draw()
 	}
@@ -131,11 +127,11 @@ func TestToggleKeys(t *testing.T) {
 
 	// A program that routes keys itself passes them to Update.
 	tg.Blur()
-	if _, used := tg.Update(space); used {
+	if _, used := tg.HandleKey(space); used {
 		t.Fatal("used a key without focus")
 	}
 	tg.Focus()
-	if _, used := tg.Update(space); !used {
+	if _, used := tg.HandleKey(space); !used {
 		t.Fatal("didn't use space")
 	}
 	h.want("wrap:unchecked")

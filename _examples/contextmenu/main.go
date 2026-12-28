@@ -44,7 +44,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	menu menu
 
@@ -68,36 +67,19 @@ func newModel() *model {
 		},
 		status: "right click a file, or the empty space below the files",
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.menu = newMenu(m.st, screenID)
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
+	m.menu = newMenu(m.ui, m.st, screenID)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the menu's while it is
-		// open, then the app's.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	return m, cmd
+	return m, m.ui.Update(msg)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // fileMenu is the menu for the file at index i.

@@ -214,58 +214,45 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 	return s
 }
 
-// Zebra returns s with every other row shaded on sc, a step off its layer,
-// where shades show; with 16 colors or none, rows aren't shaded.
-func Zebra(s Styles, sc style.Scope) Styles {
+// shimmerEvery is how long [Model.Shimmer]'s shine takes to sweep across.
+const shimmerEvery = 1600 * time.Millisecond
+
+// finish returns s, for drawing on sc, with what the options change of it.
+func (l *looks) finish(s Styles, sc style.Scope) Styles {
+	if l.zebra {
+		s.Stripe = stripe(sc)
+	}
+	if l.ruled {
+		s.Separator = "│"
+	}
+	if l.borderless {
+		s.Separator, s.Rule, s.RuleCross, s.RuleFoot = "", "", "", ""
+	}
+	if l.boxed {
+		s.Frame, s.FrameFocused = sc.Frame(style.Neutral, style.Idle), sc.Frame(style.Neutral, style.Focus)
+		s.Rows.Scrollbar.ThumbStyle = s.Rows.Scrollbar.ThumbStyle.UnsetForeground()
+	}
+	if l.joined {
+		s.Join = true
+	}
+	if l.shimmer {
+		s.Shimmer = shimmerEvery
+	}
+	return s
+}
+
+// stripe is the fill of every other row on sc, a step off its layer, or no
+// fill where shades don't show, as with 16 colors or none.
+func stripe(sc style.Scope) lipgloss.Style {
 	up := sc.Layer() + 1
 	if up > style.Overlay {
 		up = sc.Layer() - 1
 	}
-	stripe := sc.Theme().On(up).Fill()
-	if bg := stripe.GetBackground(); !style.HasColor(bg) || bg == sc.Fill().GetBackground() {
-		return s
+	bg := sc.Theme().On(up).Fill().GetBackground()
+	if !style.HasColor(bg) || bg == sc.Fill().GetBackground() {
+		return lipgloss.NewStyle()
 	}
-	s.Stripe = lipgloss.NewStyle().Background(stripe.GetBackground())
-	return s
-}
-
-// Ruled returns s with a line between columns, crossing the rule under the
-// header.
-func Ruled(s Styles) Styles {
-	s.Separator = "│"
-	return s
-}
-
-// Borderless returns s with no lines at all: none under the header, over
-// the footer, or between columns.
-func Borderless(s Styles) Styles {
-	s.Separator, s.Rule, s.RuleCross, s.RuleFoot = "", "", "", ""
-	return s
-}
-
-// Joined returns s with the rules and the lines between columns joined to
-// the border of the box they're in, as [Boxed] draws it: ├ and ┤ where a
-// rule meets the sides, ┬ and ┴ where a line between columns meets the top
-// and the bottom, in the border's own weight.
-func Joined(s Styles) Styles {
-	s.Join = true
-	return s
-}
-
-// Shimmering returns s with a shine sweeping across the skeleton that
-// stands in for rows while they're read, as [Model.Loading] draws it.
-func Shimmering(s Styles) Styles {
-	s.Shimmer = 1600 * time.Millisecond
-	return s
-}
-
-// Boxed returns s with the table in a box drawn on sc, its line brighter
-// while the table has focus, its title and count on the box's top border,
-// and its scrollbar on the right one, in the line's color.
-func Boxed(s Styles, sc style.Scope) Styles {
-	s.Frame, s.FrameFocused = sc.Frame(style.Neutral, style.Idle), sc.Frame(style.Neutral, style.Focus)
-	s.Rows.Scrollbar.ThumbStyle = s.Rows.Scrollbar.ThumbStyle.UnsetForeground()
-	return s
+	return lipgloss.NewStyle().Background(bg)
 }
 
 // joins are the glyphs that join the table's light lines to frame's border,

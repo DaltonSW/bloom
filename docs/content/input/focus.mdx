@@ -46,22 +46,7 @@ order. A component that places children it was given can make them focusable the
 
 ## Move focus with tab and clicks
 
-`m.focus.Update(msg, m.ui.Frame())` handles <kbd>tab</kbd> and <kbd>shift+tab</kbd>. It returns a command, and
-reports whether it handled the message:
-
-```go
-	case tea.KeyPressMsg:
-		cmd, ok := m.focus.Update(msg, m.ui.Frame())
-		if !ok {
-			cmd = m.key(msg) // other keys, for whatever has focus
-		}
-		return m, tea.Batch(cmd, m.ui.Update(msg))
-```
-
-`m.ui.Frame()` is the layout of the last frame drawn, which has the nodes that can be focused and their order.
-Focus wraps around from the last node to the first.
-
-To move focus to what's clicked, give the root your focus with [`bloom.WithFocus`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus):
+Give the root your focus with [`bloom.WithFocus`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus):
 
 ```go
 func newModel() *model {
@@ -71,7 +56,10 @@ func newModel() *model {
 }
 ```
 
-A click then focuses the innermost focusable node under the pointer, then runs [mouse handlers](/input/mouse), so
+`m.ui.Update(msg)` then moves the focus for <kbd>tab</kbd> and <kbd>shift+tab</kbd>, in the order of the last frame
+drawn. Focus wraps around from the last node to the first.
+
+A click focuses the innermost focusable node under the pointer, then runs [mouse handlers](/input/mouse), so
 a handler can move focus again, as a "next" button would. The root keeps a pointer to your `Focus`, so keep the
 model behind a pointer too.
 
@@ -80,11 +68,34 @@ node: it can be one that isn't focusable, or is outside the current scope, and `
 report whether they found a node to move to. `Clear` removes the focus but stays in the current
 [scope](#keep-focus-inside-a-dialog).
 
+### Handle the keys the layout didn't use
+
+`m.ui.Update` doesn't say whether it used a key. When your model has keys of its own that the layout may take first,
+give key presses to [`m.ui.Key`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key) in its place. It does the same with them, and reports
+whether it used one:
+
+```go
+	case tea.KeyPressMsg:
+		cmd, used := m.ui.Key(msg)
+		if !used {
+			cmd = tea.Batch(cmd, m.key(msg)) // other keys, for whatever has focus
+		}
+		return m, cmd // not to m.ui.Update too, which would press it again
+```
+
+### Move focus without the root
+
+A model that wants to handle every key itself can leave out `WithFocus` and call
+`m.focus.HandleKey(msg, m.ui.Frame())` with each key press. It handles <kbd>tab</kbd>, <kbd>shift+tab</kbd>, and the
+keys that [press a button](#press-buttons-with-the-keyboard), and reports whether it handled the key. `m.ui.Frame()`
+is the layout of the last frame drawn. Clicks don't move the focus then, and with `WithFocus` each <kbd>tab</kbd>
+would move it twice, so use one or the other.
+
 ## Press buttons with the keyboard
 
 A button made with [`on.Press`](https://pkg.go.dev/bloomfx.dev/bloom/on#Press) runs its handler when
-clicked, and when <kbd>enter</kbd> or <kbd>space</kbd> is pressed while it has focus. `m.focus.Update` runs it for
-the keys, and returns its command with `ok` set:
+clicked, and when <kbd>enter</kbd> or <kbd>space</kbd> is pressed while it has focus. `m.ui.Update` runs it for
+the keys, and returns its command:
 
 ```go
 bloom.Text("save").Style(button).ID(buttonSave).Focusable().On(on.Press(m.save))
@@ -276,11 +287,11 @@ func (n *nameField) edit()         { n.editing = n.focus.Session() } // the fiel
 func (n *nameField) cancel()       { n.editing = bloom.FocusSession{} } // the zero session never holds
 ```
 
-A dropdown's list works the same way; see [Close it when focus leaves](/layers/dropdowns#close-it-when-focus-leaves).
+A dropdown's list works the same way; see [Close it when focus
+leaves](/layers/dropdowns#close-it-when-focus-leaves).
 [`overlay.Float`](https://pkg.go.dev/bloomfx.dev/petals/overlay#Float) closes what floats as focus leaves it, given
-your `Focus`. Call its `Update` after routing the keys, passing `nil` for the message when [`Root.Key`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key)
-routes them. It looks at where focus is as it updates, so focus that has moved back onto the node that opened it,
-or into it, by then keeps it open.
+your `Focus`. Pass its `Update` every message, after `m.ui.Update`. It looks at where focus is as it updates, so
+focus that has moved back onto the node that opened it, or into it, by then keeps it open.
 
 ### Act on the node focus left
 

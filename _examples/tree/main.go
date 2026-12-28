@@ -12,7 +12,7 @@
 // what's typed after /, the ancestors of what matches kept open.
 //
 // Each tree takes the model's focus, so tab and a click move between them,
-// and Root.Key routes keys to the focused one. The line at the bottom says
+// and Root.Update routes keys to the focused one. The line at the bottom says
 // what the trees last did, beside the keys that work now, from the help
 // petal.
 //
@@ -70,7 +70,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	files, marks, servers, api *tree.Model
 	trees                      []*tree.Model
@@ -91,7 +90,7 @@ func newModel() *model {
 		last: "→ opens · r reads again · drag or alt+arrows move",
 	}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{Style: t.On(style.Overlay).Fill().Padding(0, 1)}),
 	)
@@ -128,7 +127,7 @@ func newModel() *model {
 		NoMatch("No files match")
 	m.api.Filter("gen")
 
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) })
+	m.bar = help.NewBar(m.ui)
 	m.files.Focus()
 	return m
 }
@@ -137,14 +136,7 @@ func newModel() *model {
 // takes the model's focus and says what it did.
 func (m *model) newTree(name string, root *node, guides tree.Guides, look tree.Look) *tree.Model {
 	t := tree.New(root.items()).SetID(bloom.ID(name)).FocusFrom(&m.focus).
-		StylesFunc(func() tree.Styles {
-			sc := m.theme.On(style.Surface)
-			density := tree.Compact
-			if m.comfortable {
-				density = tree.Comfortable
-			}
-			return tree.Boxed(tree.StylesFor(sc, guides, look, density), sc)
-		}).
+		Guides(guides).Look(look).Boxed(true).
 		OnActivate(func(e tree.Event) tea.Cmd {
 			m.last = name + ": opened " + e.Item.Text
 			return nil
@@ -164,18 +156,11 @@ func (m *model) read(t *tree.Model, k string) tea.Cmd {
 	return tea.Tick(readDelay, func(time.Time) tea.Msg { return readMsg{tree: t, key: k} })
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case readMsg:
 		try := string(msg.tree.ID()) + ":" + msg.key
 		m.tries[try]++
@@ -199,11 +184,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "tree"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
+}
+
+// toggleDensity packs the rows, or gives them room.
+func (m *model) toggleDensity() tea.Cmd {
+	m.comfortable = !m.comfortable
+	density := tree.Compact
+	if m.comfortable {
+		density = tree.Comfortable
+	}
+	for _, t := range m.trees {
+		t.Density(density)
+	}
+	return nil
 }
 
 func (m *model) layout() bloom.Child {
@@ -212,13 +208,13 @@ func (m *model) layout() bloom.Child {
 	body := bloom.Box(panel.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fill(bloom.Row(bloom.Fill(m.files), bloom.Fill(m.marks)).Gap(2)),
 		bloom.Fill(bloom.Row(bloom.Fill(m.servers), bloom.Fill(m.api)).Gap(2)),
-	).Gap(1))
+	).Gap(1)).Theme(panel)
 	footer := bloom.Row(
 		bloom.Auto(bloom.Text(" "+m.last+" ·").Style(t.Muted().Italic(true))).Min(12),
 		bloom.Fill(m.bar),
 	).Gap(1)
 	return bloom.Box(t.Fill(), bloom.Column(bloom.Fill(body), bloom.Fixed(1, footer))).ID("app").Keys(
-		key.Do(m.keys.Density, func() tea.Cmd { m.comfortable = !m.comfortable; return nil }),
+		key.Do(m.keys.Density, m.toggleDensity),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.keys.Exit, func() tea.Cmd { return tea.Quit }),
 	)

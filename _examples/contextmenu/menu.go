@@ -36,12 +36,12 @@ type menu struct {
 	items []action // the open menu's items
 }
 
-func newMenu(st styles, screen bloom.ID) menu {
+func newMenu(ui *bloom.Root, st styles, screen bloom.ID) menu {
 	// The items are filled with the overlay's shade, which sets the menu
 	// apart from the list, so the float draws no box of its own.
 	fst := overlay.DefaultStyles(st.theme)
 	fst.Box = lipgloss.NewStyle()
-	return menu{st: st, float: overlay.New(screen).Side(bloom.BottomRight, bloom.Start).Styles(fst)}
+	return menu{st: st, float: overlay.New(ui, screen).Side(bloom.BottomRight, bloom.Start).Styles(fst)}
 }
 
 // open opens the menu with items, with its top-left corner at the cell at,

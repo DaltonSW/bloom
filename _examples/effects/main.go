@@ -34,7 +34,6 @@ type model struct {
 	st   styles
 	keys keys
 	bar  *help.Bar // the keys, in the status line
-	w, h int
 
 	gallery []galleryCard // the cards, each with its effects
 	t       anim.Sequence // the gallery's progress, in and out, holding at each end
@@ -52,8 +51,8 @@ func newModel() *model {
 		).With(anim.Duration(1400*time.Millisecond), anim.Ease(anim.InOutCubic)),
 		phase: anim.NewLoop(26 * time.Second),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
+	m.bar = help.NewBar(m.ui)
 	// The effects blend raw colors, so they take them from the theme's
 	// swatches: the page's text, and the primary tone.
 	p := m.st.theme.Palette()
@@ -61,30 +60,14 @@ func newModel() *model {
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return tea.Batch(m.t.Loop(), m.phase.Loop()) }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.t.Loop(), m.phase.Loop()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, here only the app's own.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
-	return m, tea.Batch(append(cmds, anim.Update(msg, &m.t, &m.phase))...)
+	return m, tea.Batch(m.ui.Update(msg), anim.Update(msg, &m.t, &m.phase))
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // pause pauses the gallery, or plays it again.

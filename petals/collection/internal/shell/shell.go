@@ -86,7 +86,7 @@ type Model struct {
 // New returns the shell around rows, focused, with a filter that / opens,
 // drawn in the styles filterStyles gives; suffix says, while there's a
 // query, how many items it matched.
-func New(rows *collection.Model, filterStyles func() input.Styles, suffix func() string) *Model {
+func New(rows *collection.Model, filterStyles func(style.Scope) input.Styles, suffix func() string) *Model {
 	s := &Model{
 		Rows:       rows,
 		rowKeys:    key.NewKeys(collection.DefaultKeyMap()),
@@ -315,22 +315,23 @@ func (s *Model) Handlers(k *Keys, own ...key.Handler) []key.Handler {
 }
 
 // Update handles a message given f, the frame on screen, and reports
-// whether it used it: text the terminal pastes into the open filter, and
-// keys, given in the order [bloom.Root.Key] gives them: to the rows, the
-// filter, and the petal's handlers, which hs gives.
-func (s *Model) Update(msg tea.Msg, f *bloom.Frame, hs func() []key.Handler) (tea.Cmd, bool) {
-	k, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		if s.filtering && s.Focused() {
-			return s.Filter.Update(msg, f)
-		}
-		return nil, false
+// whether it used it: text the terminal pastes into the open filter.
+func (s *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
+	if s.filtering && s.Focused() {
+		return s.Filter.Update(msg, f)
 	}
-	if cmd, used := s.Rows.Update(k, f); used {
+	return nil, false
+}
+
+// HandleKey handles key press k given f, the frame on screen, in the order
+// [bloom.Root.Update] would: the rows, the filter, and the petal's handlers,
+// which hs gives.
+func (s *Model) HandleKey(k tea.KeyPressMsg, f *bloom.Frame, hs func() []key.Handler) (tea.Cmd, bool) {
+	if cmd, used := s.Rows.HandleKey(k, f); used {
 		return cmd, true
 	}
 	if s.filtering {
-		if cmd, used := s.Filter.Update(k, f); used {
+		if cmd, used := s.Filter.HandleKey(k, f); used {
 			return cmd, true
 		}
 	}

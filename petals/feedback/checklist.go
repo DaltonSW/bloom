@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -139,13 +140,14 @@ func (s *step) group(i int) bool { return s.end > i+1 }
 type Checklist struct {
 	beats
 
-	id       bloom.ID
-	title    string
-	steps    []step
-	index    map[string]int
-	styles   ChecklistStyles
-	stylesFn func() ChecklistStyles
-	keys     key.Keys[ChecklistKeyMap]
+	id      bloom.ID
+	title   string
+	steps   []step
+	index   map[string]int
+	styles  styled.Styles[ChecklistStyles]
+	look    ChecklistLook
+	outRows int // 0 for the styles' own
+	keys    key.Keys[ChecklistKeyMap]
 
 	focus   *bloom.Focus
 	focused bool
@@ -163,12 +165,12 @@ type Checklist struct {
 func NewChecklist(steps ...Step) *Checklist {
 	c := &Checklist{
 		id:      bloom.NewID("checklist"),
-		styles:  DefaultChecklistStyles(style.Default().Scope),
 		keys:    key.NewKeys(DefaultChecklistKeyMap()),
 		cursor:  -1,
 		hovered: -1,
 		now:     time.Now,
 	}
+	c.styles = styled.New(func(sc style.Scope) ChecklistStyles { return ChecklistStylesFor(sc, c.look) })
 	return c.SetSteps(steps...)
 }
 
@@ -238,19 +240,26 @@ func (c *Checklist) Detail(fn func(k string, out *bloom.Buffer) bloom.Child) *Ch
 	return c
 }
 
-// Styles sets how the checklist looks, such as from [ChecklistStylesFor].
-func (c *Checklist) Styles(st ChecklistStyles) *Checklist { c.styles = st; return c }
+// Look sets how the checklist is laid out: [ChecklistPlain] unless it's set, a
+// tree, or in a box.
+func (c *Checklist) Look(l ChecklistLook) *Checklist { c.look = l; c.styles.Reset(); return c }
 
-// StylesFunc sets fn to give the styles each time the checklist is drawn,
-// in place of those set with Styles, such as to follow a theme that
-// changes.
-func (c *Checklist) StylesFunc(fn func() ChecklistStyles) *Checklist { c.stylesFn = fn; return c }
+// OutputRows sets how many rows tall what a step printed is, at most, once
+// it's expanded, scrolling through the rest, in place of what its styles say:
+// 12 unless it's set.
+func (c *Checklist) OutputRows(n int) *Checklist { c.outRows = n; return c }
 
-func (c *Checklist) st() ChecklistStyles {
-	if c.stylesFn != nil {
-		return c.stylesFn()
-	}
-	return c.styles
+// Styles sets how the checklist looks, whatever the theme, in place of those
+// of its [Checklist.Look].
+func (c *Checklist) Styles(st ChecklistStyles) *Checklist { c.styles.Set(st); return c }
+
+// StylesFunc sets fn to give the styles each time the checklist is drawn, for
+// the theme and the layer it's drawn on (see [bloom.Context.Theme]), in place
+// of those of its [Checklist.Look]. It runs each time, so styles that are slow
+// to make are best kept until what they're made from changes.
+func (c *Checklist) StylesFunc(fn func(sc style.Scope) ChecklistStyles) *Checklist {
+	c.styles.Func(fn)
+	return c
 }
 
 // KeyMap sets the keys the checklist handles while it has focus.
@@ -710,19 +719,22 @@ func (c *Checklist) toggle(i int) {
 	}
 }
 
-// Update handles the checklist's keys while it has focus, for a program
-// that routes keys itself, and its beats, reporting whether it used msg.
-// Pass it every message. A program that routes keys with
-// [bloom.Root.Key] needn't send it keys: the checklist's node has them.
+// Update handles the checklist's beats, reporting whether it used msg. Pass
+// it every message: it leaves key presses, which reach the checklist's node
+// with [bloom.Root.Update], or [Checklist.HandleKey].
 func (c *Checklist) Update(msg tea.Msg) (tea.Cmd, bool) {
-	if k, ok := msg.(tea.KeyPressMsg); ok {
-		if !c.Focused() {
-			return nil, false
-		}
-		return key.Run(k, c.handlers()...)
-	}
 	if !c.beat(msg) || !c.running() {
 		return nil, false
 	}
 	return c.metronome().want(), true
+}
+
+// HandleKey handles the checklist's keys while it has focus, as [key.Run]
+// does, for a program that routes keys itself rather than with
+// [bloom.Root.Update].
+func (c *Checklist) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !c.Focused() {
+		return nil, false
+	}
+	return key.Run(k, c.handlers()...)
 }

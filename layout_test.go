@@ -185,7 +185,7 @@ func BenchmarkWrapFrame(b *testing.B) {
 	r := New()
 	b.ReportAllocs()
 	for b.Loop() {
-		r.View(benchW, benchH, tree)
+		r.ViewSize(benchW, benchH, tree)
 	}
 }
 
@@ -198,7 +198,7 @@ func BenchmarkGridFrame(b *testing.B) {
 	r := New()
 	b.ReportAllocs()
 	for b.Loop() {
-		r.View(benchW, benchH, tree)
+		r.ViewSize(benchW, benchH, tree)
 	}
 }
 

@@ -182,7 +182,7 @@ when the view sets `ReportFocus`:
 
 ```go
 func (m model) View() tea.View {
-	v := m.ui.View(m.width, m.height, m.layout())
+	v := m.ui.View(m.layout())
 	v.ReportFocus = true
 	return v
 }

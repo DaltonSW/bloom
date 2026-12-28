@@ -75,7 +75,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	log      logpane     // the log, or the requests in its place
 	request  requestPane // the request's fields
@@ -94,7 +93,7 @@ func newModel() *model {
 		status: "drag over any text to select it",
 	}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(m.st.theme)),
+		bloom.WithTheme(m.st.theme),
 		// A background alone keeps the colors of the log's levels. The
 		// dim timestamps, hard to read on it, take the theme's
 		// foreground instead.
@@ -107,22 +106,19 @@ func newModel() *model {
 	m.notes = &reader{lines: notesLines, numStyle: m.st.label}
 	m.note = &input{st: m.st, keys: defaultInputKeys(), id: noteText, text: "refund 1042 retried by hand"}
 	m.dialog = dialog{st: m.st, keys: defaultDialogKeys()}
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 		// The notes wrap to the width they are given, and show as many rows
 		// as fit.
-		if r, ok := bloom.Solve(m.w, m.h, m.layout()).Rect(notesText); ok {
+		if r, ok := bloom.Solve(msg.Width, msg.Height, m.layout()).Rect(notesText); ok {
 			m.notes.w, m.notes.h = r.Dx(), r.Dy()
 			m.notes.scroll(0)
 		}
@@ -139,11 +135,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Err != nil {
 			m.status += " with OSC 52 only: " + msg.Err.Error()
 		}
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the note's while it types,
-		// the dialog's while it is open, and the app's.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case noteEditedMsg:
 		// A range the note made itself is the selection at once.
 		if text, ok := m.ui.Selection(); ok {
@@ -158,12 +149,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // typingStatus is the status line while the note types.

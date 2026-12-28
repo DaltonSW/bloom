@@ -69,17 +69,17 @@
 //
 // # Routing
 //
-// The field's node has the input's keys, for [bloom.Root.Key] to route to it
+// The field's node has the input's keys, for [bloom.Root.Update] to route to it
 // while it has focus, and it captures text, so typing "q" types rather than
 // quits. Give the input the model's focus with [Text.FocusFrom], and tab and
 // a click move the focus to it. Text the terminal pastes is not a key: pass
-// the input the program's other messages, with the frame on screen.
+// the input every message, with the frame on screen.
 //
 //	cmd, _ := m.name.Update(msg, m.ui.Frame())
 //
-// A program that routes keys itself, without Root.Key, can pass them to
-// [Text.Update] too, which handles them as [key.Run] does: the escape hatch,
-// without Root.Key's sequences.
+// A program that routes keys itself, without the Root, gives them to
+// [Text.HandleKey], which handles them as [key.Run] does: the escape hatch,
+// without the Root's sequences.
 //
 // [Text.Keys] adds the owner's handlers to the field's node, after the
 // input's own, such as a key that ends the editing.
@@ -107,12 +107,14 @@
 //
 // # Styles
 //
-// [Styles] is how the inputs look, from a [style.Scope]: [DefaultStyles],
-// or [StylesFor] a [Look]: a filled [Inset] well, [Boxed] in a line with
-// the label on it, an [Underline], or [Inline] with no frame at all. A Text
-// and an Area share them, each using the slots it has parts for.
+// [Text.Look] is how the field is set apart: a filled [Inset] well, [Boxed]
+// in a line with the label on it, an [Underline], or [Inline] with no frame
+// at all. For anything else, give [Text.Styles] or [Text.StylesFunc] a
+// [Styles], made from a [style.Scope] with [DefaultStyles] or [StylesFor] a
+// [Look]. A Text and an Area share them, each using the slots it has parts
+// for.
 //
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 // [bloom.WithWheelStep]: https://pkg.go.dev/bloomfx.dev/bloom#WithWheelStep
 package input

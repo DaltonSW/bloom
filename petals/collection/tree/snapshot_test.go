@@ -19,8 +19,11 @@ import (
 // UPDATE_SNAPSHOTS=true to write them anew.
 
 // draw draws m at w×h in a Root, hovering the row at hoverY, if any.
-func draw(m *Model, w, h, hoverY int) string {
-	r := bloom.New()
+func draw(m *Model, w, h, hoverY int) string { return drawOn(style.Default(), m, w, h, hoverY) }
+
+// drawOn is draw, in theme t.
+func drawOn(t *style.Theme, m *Model, w, h, hoverY int) string {
+	r := bloom.New(bloom.WithTheme(t))
 	r.Render(w, h, m)
 	if hoverY >= 0 {
 		r.Update(tea.MouseMotionMsg{X: w / 2, Y: hoverY})
@@ -83,10 +86,9 @@ func TestStates(t *testing.T) {
 	t.Parallel()
 
 	sc := style.Default().Scope
-	boxed := Boxed(DefaultStyles(sc), sc)
 	t.Run("filtering", func(t *testing.T) {
 		t.Parallel()
-		m := New(files()).Styles(boxed).Title("Files").OpenFilter().Filter("gen")
+		m := New(files()).Boxed(true).Title("Files").OpenFilter().Filter("gen")
 		snapshot.RequireEqual(t, draw(m, 40, 7, -1))
 	})
 	t.Run("marked", func(t *testing.T) {
@@ -103,7 +105,7 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("no-match", func(t *testing.T) {
 		t.Parallel()
-		m := New(files()).Styles(boxed).Title("Files").NoMatch("No files match").Filter("zzq")
+		m := New(files()).Boxed(true).Title("Files").NoMatch("No files match").Filter("zzq")
 		snapshot.RequireEqual(t, draw(m, 40, 6, -1))
 	})
 	t.Run("empty", func(t *testing.T) {
@@ -120,9 +122,9 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("no-color", func(t *testing.T) {
 		t.Parallel()
-		none := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
-		m := project().Styles(Boxed(DefaultStyles(none), none)).Title("Project").Selection(SelectMultiple).
+		none := style.New(style.Derive(style.Colors{}, style.DepthNone))
+		m := project().Boxed(true).Title("Project").Selection(SelectMultiple).
 			SetSelected("stack.go")
-		snapshot.RequireEqual(t, draw(m, 40, 12, -1))
+		snapshot.RequireEqual(t, drawOn(none, m, 40, 12, -1))
 	})
 }

@@ -67,7 +67,7 @@ type Parts[T any] struct {
 // [Parts.Filter] and [Cell.Input]. Lay a table out one way or the other in a
 // frame, not both.
 func (m *Model[T]) Parts(ctx bloom.Context, sz Sizes) *Parts[T] {
-	m.drawn = m.st()
+	m.drawn = m.styles.In(ctx)
 	m.sh.Sync()
 	m.custom = true
 	sz = Sizes{
@@ -413,7 +413,7 @@ func (m *Model[T]) rowID(k string) bloom.ID { return m.sh.ID.Sub("row").Sub(k) }
 
 // rowStyles is the styles the collection draws its rows with: in a view of
 // the program's, nothing of its own.
-func (m *Model[T]) rowStyles() collection.Styles {
+func (m *Model[T]) rowStyles(style.Scope) collection.Styles {
 	if m.custom {
 		return collection.Styles{Gap: m.sizes.RowGap}
 	}

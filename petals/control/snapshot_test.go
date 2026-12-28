@@ -158,7 +158,7 @@ func TestChoiceMidSlide(t *testing.T) {
 // each value, then with the focus, under the pointer, with a status that
 // keeps it from being changed, and disabled; then a detail, and a group.
 func toggles(st ToggleStyles) bloom.Child {
-	tg := func(label string) *Toggle { return newToggle(label, st) }
+	tg := func(label string) *Toggle { return newToggle(label, Brackets).Styles(st) }
 	focused := tg("Focused").SetState(Checked)
 	focused.Focus()
 	bare := tg("").SetState(Checked)
@@ -203,7 +203,7 @@ func TestToggleMidSlide(t *testing.T) {
 				st := ToggleStylesFor(sc, look, style.Primary)
 				st.Slide = style.Transition{Duration: time.Second}
 				at := time.Unix(0, 0)
-				tg := newToggle("Wrap", st)
+				tg := newToggle("Wrap", look).Styles(st)
 				tg.now = func() time.Time { return at }
 				tg.Flip()
 				at = at.Add(time.Second / 2)

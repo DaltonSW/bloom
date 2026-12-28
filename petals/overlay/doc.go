@@ -7,14 +7,14 @@
 // such as a dropdown's list, a menu or submenu, a popover, or completions,
 // and keep it on screen:
 //
-//	pop := overlay.New("deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true).Focus(&m.focus)
+//	pop := overlay.New(m.ui, "deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true).Focus(&m.focus)
 //
 //	button := bloom.Text("deploy").ID("deploy").Focusable().On(on.Press(pop.Toggle))
 //	layout := pop.Attach(button, card) // the button, and the card while open
 //
-// and, at the end of the model's Update, once Root.Key has routed the keys:
+// and, at the end of the model's Update, once the Root has had the message:
 //
-//	cmd, _ := pop.Update(nil, m.ui.Frame()) // closes it as the focus leaves, or its anchor does
+//	cmd, _ := pop.Update(msg, m.ui.Frame()) // closes it as the focus leaves, or its anchor does
 //
 // Placement is bloom's: a float is a layer anchored with
 // [bloom.LayerNode.AnchorTo] that floats with [bloom.LayerNode.Float], so it

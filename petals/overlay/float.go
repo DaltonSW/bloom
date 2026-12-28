@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -86,6 +87,7 @@ type ClosedMsg struct {
 // screen, so it hangs past the edges of a dialog it is in.
 type Float struct {
 	id     bloom.ID
+	root   *bloom.Root // for its theme, or nil
 	anchor bloom.ID
 	cell   image.Rectangle
 	inCell bool
@@ -112,21 +114,21 @@ type Float struct {
 	decorate  func(bloom.LayerNode) bloom.LayerNode
 	onDismiss func(Reason) bool
 
-	styles   Styles
-	stylesFn func() Styles
-	keys     key.Keys[KeyMap]
+	styles styled.Styles[Styles]
+	keys   key.Keys[KeyMap]
 }
 
 // New returns a closed float that hangs below the node with ID anchor,
-// lined up with its start, flush against it, with [DefaultStyles] of
-// [style.Default] and [DefaultKeyMap].
-func New(anchor bloom.ID) *Float {
+// lined up with its start, flush against it, with the [DefaultStyles] of
+// root's theme, or of [style.Default] if it's nil, and the [DefaultKeyMap].
+func New(root *bloom.Root, anchor bloom.ID) *Float {
 	return &Float{
 		id:     bloom.NewID("overlay.float"),
+		root:   root,
 		anchor: anchor,
 		side:   bloom.Bottom,
 		align:  bloom.Start,
-		styles: DefaultStyles(style.Default()),
+		styles: styled.New(func(sc style.Scope) Styles { return DefaultStyles(sc.Theme()) }),
 		keys:   key.NewKeys(DefaultKeyMap()),
 	}
 }
@@ -228,15 +230,18 @@ func (f *Float) Decorate(fn func(bloom.LayerNode) bloom.LayerNode) *Float {
 // where it moved. Without it, the float leaves the focus be.
 func (f *Float) Focus(fc *bloom.Focus) *Float { f.focus = fc; return f }
 
-// Styles sets how the float is drawn.
-func (f *Float) Styles(st Styles) *Float {
-	f.styles, f.stylesFn = st, nil
+// Styles sets how the float looks, whatever the theme, in place of
+// [DefaultStyles].
+func (f *Float) Styles(st Styles) *Float { f.styles.Set(st); return f }
+
+// StylesFunc sets fn to give the styles each time the float is drawn, for the
+// theme it's drawn with, in place of [DefaultStyles]. It runs each time, so
+// styles that are slow to make are best kept until what they're made from
+// changes.
+func (f *Float) StylesFunc(fn func(sc style.Scope) Styles) *Float {
+	f.styles.Func(fn)
 	return f
 }
-
-// StylesFunc sets the float to take its styles from fn each time it is
-// drawn, to follow a theme that changes while the app runs.
-func (f *Float) StylesFunc(fn func() Styles) *Float { f.stylesFn = fn; return f }
 
 // KeyMap sets the float's bindings.
 func (f *Float) KeyMap(km KeyMap) *Float { f.keys.Set(km); return f }
@@ -245,12 +250,13 @@ func (f *Float) KeyMap(km KeyMap) *Float { f.keys.Set(km); return f }
 // replacing them by ID.
 func (f *Float) Rebind(lk key.Lookup) *Float { f.keys.Use(lk); return f }
 
-// st returns the float's styles.
+// st returns the float's styles, for its root's theme, or without a root, the
+// [style.Default] one.
 func (f *Float) st() Styles {
-	if f.stylesFn != nil {
-		return f.stylesFn()
+	if f.root == nil {
+		return f.styles.Get()
 	}
-	return f.styles
+	return f.styles.On(f.root.Theme().Scope)
 }
 
 // km returns the float's bindings, as its app has them.
@@ -356,30 +362,30 @@ func (f *Float) dismiss(reason Reason, frame *bloom.Frame) tea.Cmd {
 	return func() tea.Msg { return ClosedMsg{ID: id, Reason: reason} }
 }
 
-// Update closes the float on its close key, for an app that doesn't route
-// keys through its Root (see [bloom.Root.Key]), once its anchor has left
-// frame, the frame on screen, and, given the model's focus, once the focus
-// has moved out of it, reporting whether it used msg. Pass it every
-// message, after the rest of the app's Update has handled it, such as with
-// [bloom.Root.Key], so it closes as the focus moves before the next frame
-// is drawn. An app that routes keys through its Root, which gives the
-// float's layer its close key, passes nil instead of msg, so a key isn't
-// handled twice. A float whose Update isn't called is only hidden while its
-// anchor is off screen, and shows again with it, and doesn't close as the
-// focus leaves.
+// HandleKey closes the float if k is its close key, given frame, the frame
+// on screen, reporting whether it is. It's for a program that routes keys
+// itself: with [bloom.Root.Update], the float's layer has the key.
+func (f *Float) HandleKey(k tea.KeyPressMsg, frame *bloom.Frame) (tea.Cmd, bool) {
+	if !f.open || !f.km().Close.Matches(k) {
+		return nil, false
+	}
+	return f.dismiss(Escape, frame), true
+}
+
+// Update closes the float once its anchor has left frame, the frame on
+// screen, and, given the model's focus, once the focus has moved out of it.
+// Pass it every message, after [bloom.Root.Update] and the rest of the
+// app's Update have handled it, so it closes as the focus moves before the
+// next frame is drawn. It uses none of them, so it always reports false. A
+// float whose Update isn't called is only hidden while its anchor is off
+// screen, and shows again with it, and doesn't close as the focus leaves.
 //
 // Once a frame drawn since the float opened shows it, a focus on a node no
 // frame has shown yet is outside it, such as a field of a dialog just opened, so a float
 // whose content changes while it is open, with the focus moved onto a node
 // of the new content in the same Update, closes.
-func (f *Float) Update(msg tea.Msg, frame *bloom.Frame) (tea.Cmd, bool) {
-	if !f.open {
-		return nil, false
-	}
-	if k, ok := msg.(tea.KeyPressMsg); ok && f.km().Close.Matches(k) {
-		return f.dismiss(Escape, frame), true
-	}
-	if frame == nil {
+func (f *Float) Update(_ tea.Msg, frame *bloom.Frame) (tea.Cmd, bool) {
+	if !f.open || frame == nil {
 		return nil, false
 	}
 	// A frame from before it opened, with an earlier opening's layer in it,

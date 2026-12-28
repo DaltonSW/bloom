@@ -6,6 +6,7 @@ package feedback
 
 import (
 	"image/color"
+	"slices"
 	"time"
 
 	"bloomfx.dev/bloom/anim"
@@ -201,7 +202,7 @@ func DefaultProgressStyles(sc style.Scope) ProgressStyles {
 // The percent and the count are bold, and the rate and the times muted.
 // Drawn inside the bar, the percent reads on the first tone's solid fill.
 // The fill springs to each value as the theme's [style.Theme.MotionLevel]
-// allows, and doesn't glint: set Glint, such as to 2.4 seconds, for it to.
+// allows, and doesn't glint: see [Progress.Glint].
 func ProgressStylesFor(sc style.Scope, bar Bar, tones ...style.Tone) ProgressStyles {
 	if len(tones) == 0 {
 		tones = []style.Tone{style.Primary}
@@ -225,17 +226,23 @@ func ProgressStylesFor(sc style.Scope, bar Bar, tones ...style.Tone) ProgressSty
 		Motion:      t.MotionLevel(),
 	}
 	// The tones' colors, then the track's and the shine's, which blend too.
-	colors := make([]color.Color, 0, len(tones)+2)
-	for _, tn := range tones {
-		colors = append(colors, sc.ToneText(tn).GetForeground())
-	}
+	colors := toneColors(sc, tones)
 	if len(tones) > 1 {
-		s.Color = Gradient(colors[:len(tones):len(tones)]...)
+		s.Color = Gradient(colors...)
 	}
-	colors = append(colors, s.Track.GetForeground(), s.Shine.GetForeground())
+	colors = append(slices.Clip(colors), s.Track.GetForeground(), s.Shine.GetForeground())
 	s.Blend = t.Depth() <= style.Depth256 && mixable(colors...)
 	s.TrackFill = s.Blend && bar.Full == BlockBar.Full && bar.Gap <= 0
 	return s
+}
+
+// toneColors returns the colors of text in each of tones, on sc.
+func toneColors(sc style.Scope, tones []style.Tone) []color.Color {
+	out := make([]color.Color, len(tones))
+	for i, t := range tones {
+		out[i] = sc.ToneText(t).GetForeground()
+	}
+	return out
 }
 
 // fillAt is the fill's color at, along the bar, done of it: Color's, or

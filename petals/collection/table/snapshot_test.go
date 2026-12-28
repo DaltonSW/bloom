@@ -18,8 +18,11 @@ import (
 // UPDATE_SNAPSHOTS=true to write them anew.
 
 // draw draws m at w×h in a Root, hovering the row at hoverY, if any.
-func draw(m *Model[*svc], w, h, hoverY int) string {
-	r := bloom.New()
+func draw(m *Model[*svc], w, h, hoverY int) string { return drawOn(style.Default(), m, w, h, hoverY) }
+
+// drawOn is draw, in theme t.
+func drawOn(t *style.Theme, m *Model[*svc], w, h, hoverY int) string {
+	r := bloom.New(bloom.WithTheme(t))
 	r.Render(w, h, m)
 	if hoverY >= 0 {
 		r.Update(tea.MouseMotionMsg{X: w / 2, Y: hoverY})
@@ -30,15 +33,14 @@ func draw(m *Model[*svc], w, h, hoverY int) string {
 func TestLooks(t *testing.T) {
 	t.Parallel()
 
-	sc := style.Default().Scope // the terminal's own 16 colors
 	variants := []struct {
 		name string
-		make func(Styles) Styles
+		set  func(*Model[*svc]) *Model[*svc]
 	}{
-		{"plain", func(s Styles) Styles { return s }},
-		{"zebra", func(s Styles) Styles { return Zebra(s, sc) }},
-		{"ruled", Ruled},
-		{"borderless", Borderless},
+		{"plain", func(m *Model[*svc]) *Model[*svc] { return m }},
+		{"zebra", func(m *Model[*svc]) *Model[*svc] { return m.Zebra(true) }},
+		{"ruled", func(m *Model[*svc]) *Model[*svc] { return m.Ruled(true) }},
+		{"borderless", func(m *Model[*svc]) *Model[*svc] { return m.Borderless(true) }},
 	}
 	for _, look := range []struct {
 		name string
@@ -49,7 +51,7 @@ func TestLooks(t *testing.T) {
 				name := fmt.Sprintf("%s-%s-%dx%d", look.name, v.name, size[0], size[1])
 				t.Run(name, func(t *testing.T) {
 					t.Parallel()
-					m := newTable().Styles(v.make(StylesFor(sc, look.look, Compact))).Selection(SelectMultiple).
+					m := v.set(newTable().Look(look.look)).Selection(SelectMultiple).
 						SetSelected("auth-service").Footer(true)
 					m.Collection().Step(1) // onto auth-service, marked
 					snapshot.RequireEqual(t, draw(m, size[0], size[1], 4))
@@ -74,7 +76,7 @@ func TestStates(t *testing.T) {
 		t.Parallel()
 		// The name stays pinned while the cell cursor takes the columns
 		// sideways, and marks say there are more.
-		m := newTable().Styles(Ruled(DefaultStyles(sc))).Cursor(CursorCell).SetCursorColumn(4)
+		m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Cursor(CursorCell).SetCursorColumn(4)
 		snapshot.RequireEqual(t, draw(m, 26, 8, -1))
 	})
 	t.Run("sorted", func(t *testing.T) {
@@ -97,19 +99,19 @@ func TestStates(t *testing.T) {
 		t.Parallel()
 		// The lines join the box, at the head, the footer, and between the
 		// columns, down to the footer.
-		m := newTable().Styles(Joined(Boxed(Zebra(Ruled(DefaultStyles(sc)), sc), sc))).Footer(true)
+		m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Zebra(true).Boxed(true).Joined(true).Footer(true)
 		snapshot.RequireEqual(t, draw(m, 60, 14, -1))
 	})
 	t.Run("joined-titled", func(t *testing.T) {
 		t.Parallel()
 		// The title and the count on the border keep clear of the joins.
-		m := newTable().Styles(Joined(Boxed(Ruled(DefaultStyles(sc)), sc))).Title("Running services").
+		m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Boxed(true).Joined(true).Title("Running services").
 			Selection(SelectMultiple).SetSelected("notifier").Footer(true)
 		snapshot.RequireEqual(t, draw(m, 60, 14, -1))
 	})
 	t.Run("filter", func(t *testing.T) {
 		t.Parallel()
-		m := newTable().Styles(Boxed(DefaultStyles(sc), sc)).Title("Services").Footer(true).OpenFilter().Filter("ri")
+		m := newTable().Styles(DefaultStyles(sc)).Boxed(true).Title("Services").Footer(true).OpenFilter().Filter("ri")
 		snapshot.RequireEqual(t, draw(m, 60, 10, -1))
 	})
 	t.Run("editing", func(t *testing.T) {
@@ -120,7 +122,7 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("loading", func(t *testing.T) {
 		t.Parallel()
-		m := New(columns()...).Styles(Boxed(DefaultStyles(sc), sc)).Title("Services").Footer(true)
+		m := New(columns()...).Styles(DefaultStyles(sc)).Boxed(true).Title("Services").Footer(true)
 		m.Loading(true)
 		snapshot.RequireEqual(t, draw(m, 50, 9, -1))
 	})
@@ -131,9 +133,9 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("no-color", func(t *testing.T) {
 		t.Parallel()
-		none := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
-		m := newTable().Styles(Boxed(Zebra(Ruled(DefaultStyles(none)), none), none)).Title("Services").
+		none := style.New(style.Derive(style.Colors{}, style.DepthNone))
+		m := newTable().Ruled(true).Zebra(true).Boxed(true).Title("Services").
 			Selection(SelectMultiple).SetSelected("api-gateway").Cursor(CursorCell).SetCursorColumn(1).Footer(true)
-		snapshot.RequireEqual(t, draw(m, 60, 12, -1))
+		snapshot.RequireEqual(t, drawOn(none, m, 60, 12, -1))
 	})
 }

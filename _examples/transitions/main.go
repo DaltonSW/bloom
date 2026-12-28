@@ -26,6 +26,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
@@ -39,7 +40,6 @@ type model struct {
 	keys   keys
 	dkey   dialogKeys
 	keyBar *help.Bar // the keys beside the buttons, but the buttons' own
-	w, h   int
 
 	t      anim.Sequence // the gallery's progress, in and out
 	iris   anim.Presence
@@ -60,18 +60,18 @@ func newModel() *model {
 		iris:   anim.NewPresence(open...),
 		unfold: anim.NewPresence(open...),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	// One dialog opens at once: the other's button waits until it's gone,
 	// as it closes.
 	button := func(label string, kb key.Binding, press func() tea.Cmd) *control.Button {
-		return control.NewButton(label).Key(kb).Styles(m.st.button).When(m.closed).OnPress(press)
+		return control.NewButton(label).Key(kb).Tone(style.Primary).When(m.closed).OnPress(press)
 	}
 	m.irisButton = button("Iris dialog", m.keys.Iris, func() tea.Cmd {
 		m.irisAt = center(m.ui.Frame(), m.irisButton.ID())
 		return m.iris.Show()
 	})
 	m.unfoldButton = button("Unfold dialog", m.keys.Unfold, m.unfold.Show)
-	m.keyBar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
+	m.keyBar = help.NewBar(m.ui)
 	return m
 }
 
@@ -89,33 +89,14 @@ func progress(start float64, paused bool) anim.Sequence {
 		With(anim.Duration(1600*time.Millisecond), anim.Ease(anim.InOutCubic))
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.t.Loop() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.t.Loop()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: an open dialog's, or the
-		// app's.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
-
-	cmds = append(cmds, anim.Update(msg, &m.t, &m.iris, &m.unfold))
-	return m, tea.Batch(cmds...)
+	return m, tea.Batch(m.ui.Update(msg), anim.Update(msg, &m.t, &m.iris, &m.unfold))
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) pause() tea.Cmd {

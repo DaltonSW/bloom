@@ -26,7 +26,7 @@ func TestCursorHiddenByEffects(t *testing.T) {
 	tree := Transition(0, Text("abc").Cursor(tea.NewCursor(0, 0)), fx.Wipe{From: fx.Left})
 	r := New()
 	for range 2 { // the second frame is not composited again
-		if v := r.View(5, 1, tree); v.Cursor != nil {
+		if v := r.ViewSize(5, 1, tree); v.Cursor != nil {
 			t.Fatalf("cursor on a cell an effect hid: %+v", v.Cursor)
 		}
 	}

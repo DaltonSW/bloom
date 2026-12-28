@@ -53,7 +53,7 @@ func TestVariants(t *testing.T) {
 					t.Run(name, func(t *testing.T) {
 						t.Parallel()
 						c := &clock{t: time.Unix(1_700_000_000, 0)}
-						s := New().Styles(StylesFor(still(depth), v))
+						s := New(bloom.New()).Styles(StylesFor(still(depth), v))
 						s.now = c.now
 						r := gallery(s, c, focused)
 						snapshot.RequireEqual(t, r.Render(w, 30, s.Attach(bloom.Text("page"))))

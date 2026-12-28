@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -17,7 +18,7 @@ import (
 // topbar is the path to the selected function, and the project.
 func (m *model) topbar() bloom.Child {
 	right := m.st.muted.Render(m.prog.module) + "  " + m.st.accent.Render("Go Lens")
-	room := m.w - lipgloss.Width(right) - 3
+	room := m.ui.Size().W - lipgloss.Width(right) - 3
 	sep := m.st.faint.Render(" › ")
 
 	var parts []string
@@ -44,8 +45,8 @@ func (m *model) topbar() bloom.Child {
 }
 
 // barStyles are the footers' styles: hints split by faint dots.
-func (m *model) barStyles() help.BarStyles {
-	st := help.DefaultBarStyles(m.st.theme.Scope)
+func (m *model) barStyles(sc style.Scope) help.BarStyles {
+	st := help.DefaultBarStyles(sc)
 	st.Bar, st.Sep = st.Bar.PaddingLeft(1), "  ·  "
 	return st
 }

@@ -61,7 +61,7 @@ func ExampleSelect_OnPreview() {
 	layout := bloom.Column(bloom.Fixed(1, region), bloom.Fill(nil))
 	region.Open()
 	ui.Render(30, 7, layout)
-	region.Update(tea.KeyPressMsg{Code: tea.KeyDown}, ui.Frame())
+	region.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown}, ui.Frame())
 
 	fmt.Println(show(ui.Render(30, 7, layout)))
 	fmt.Println("page:", page)
@@ -100,11 +100,11 @@ func still() style.Scope {
 // typeInto types s into c, a key at a time, as a program that routes keys
 // itself passes them on.
 func typeInto(c interface {
-	Update(tea.Msg, *bloom.Frame) (tea.Cmd, bool)
+	HandleKey(tea.KeyPressMsg, *bloom.Frame) (tea.Cmd, bool)
 }, s string,
 ) {
 	for _, r := range s {
-		c.Update(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
+		c.HandleKey(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
 	}
 }
 
@@ -122,7 +122,7 @@ func ExampleCombo() {
 	typeInto(service, "kbn")
 	fmt.Println(show(bloom.Render(30, 6, layout)))
 
-	service.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, nil)
+	service.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, nil)
 	v, _ := service.Value()
 	fmt.Println("picked:", v)
 	// Output:
@@ -145,10 +145,10 @@ func ExampleCombo_GhostOnly() {
 	).Styles(dropdown.ComboStylesFor(still(), dropdown.Inline)).GhostOnly(true)
 
 	typeInto(branch, "fe")
-	branch.Update(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
+	branch.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
 	fmt.Println(show(bloom.Render(30, 1, branch)))
 
-	branch.Update(tea.KeyPressMsg{Code: tea.KeyTab}, nil)
+	branch.HandleKey(tea.KeyPressMsg{Code: tea.KeyTab}, nil)
 	fmt.Println(show(bloom.Render(30, 1, branch)))
 	// Output:
 	// feat/combo               [tab]

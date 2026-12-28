@@ -59,8 +59,7 @@ type model struct {
 	keys   keys
 	themes []*style.Theme // the theme of each of tints
 	bar    *help.Bar      // the keys under the panes
-	w, h   int
-	tint   int // the tint in use, an index of tints.
+	tint   int            // the tint in use, an index of tints.
 
 	order   []bloom.ID // the panes right of the sidebar, left to right.
 	zoomed  bloom.ID   // the pane taking the full width, if any.
@@ -98,7 +97,7 @@ func newModel() *model {
 		m.themes = append(m.themes, theme.New(t, colorprofile.TrueColor))
 	}
 	m.st = newStyles(tints[0], m.themes[0], m.themes)
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	m.activity = activity{st: m.st, bars: anim.NewLoop(6 * time.Second)}
 	m.services = serviceList{st: m.st}
 	m.toast = toast{st: m.st, shown: anim.NewPresence(anim.Spring(9, 0.6)), text: effect(700 * time.Millisecond)}
@@ -107,29 +106,16 @@ func newModel() *model {
 		shown: anim.NewPresence(anim.Duration(250 * time.Millisecond)), text: effect(800 * time.Millisecond),
 	}
 	// The keys under the panes come from the bindings, in the tint in use.
-	m.bar = help.NewBar(m.ui).
-		StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.st.theme.Scope) })
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's colors are used instead.
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.activity.bars.Loop(), m.wave.Play(0, 1))
+	return tea.Batch(m.ui.Init(), m.activity.bars.Loop(), m.wave.Play(0, 1))
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, all on its outermost node.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
-	cmds = append(cmds, m.updateComponents(msg), anim.Update(msg, &m.wave))
-	return m, tea.Batch(cmds...)
+	return m, tea.Batch(m.ui.Update(msg), m.updateComponents(msg), anim.Update(msg, &m.wave))
 }
 
 // updateComponents gives msg to each component: its animations move along,
@@ -140,11 +126,7 @@ func (m *model) updateComponents(msg tea.Msg) tea.Cmd {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's background too, around and beneath the
-	// layout, where terminals let programs set it.
-	_, v.BackgroundColor = theme.Colors(m.st.theme)
+	v := m.ui.View(m.layout())
 	// The bars slow down while the terminal is not focused.
 	v.ReportFocus = true
 	return v
@@ -173,7 +155,7 @@ func (m *model) switchTint(i int) tea.Cmd {
 	// The view paints the screen with the theme's background, and the root
 	// is told the theme's colors, for effects such as the tour's spotlight
 	// that blend toward them.
-	m.ui.SetColors(theme.Colors(m.st.theme))
+	m.ui.SetTheme(m.st.theme)
 	return tea.Batch(
 		themed,
 		m.wave.Play(0, 1),

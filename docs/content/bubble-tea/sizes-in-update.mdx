@@ -53,21 +53,18 @@ func (m *model) layout() bloom.Child {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, m.layout())
-	v.AltScreen = true
-	return v
+	return m.ui.View(m.layout())
 }
 ```
 
-Then solve the same layout in `Update`:
+Then solve the same layout in `Update`, at the window's size, which [`m.ui.Size()`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Size) returns:
 
 ```go
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
-		frame := bloom.Solve(m.width, m.height, m.layout())
+		size := m.ui.Size()
+		frame := bloom.Solve(size.W, size.H, m.layout())
 		page := 1
 		if r, ok := frame.Rect(paneReader); ok {
 			page = max(r.Dy()-panel.GetVerticalFrameSize(), 1)

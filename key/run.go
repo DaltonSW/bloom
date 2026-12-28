@@ -13,17 +13,18 @@ import tea "charm.land/bubbletea/v2"
 // and whether one did, along with the commands of [Func] handlers that
 // didn't use it, as Root.Key does.
 //
-// A program that routes keys with Root.Key doesn't need Run: the handlers
-// on a node already take their keys there, with everything Root.Key does.
-// Run is for a component's Update, so that a program that routes keys
-// itself, without Root.Key, can hand them to the component:
+// A program that gives its keys to Root.Update or Root.Key doesn't need Run:
+// the handlers on a node already take their keys there, with everything
+// Root.Key does. Run is for a component's HandleKey, so that a program that
+// routes keys itself, without the Root, can hand them to the component:
 //
-//	func (t *Tabs) Update(msg tea.Msg) (tea.Cmd, bool) {
-//		if msg, ok := msg.(tea.KeyPressMsg); ok {
-//			return key.Run(msg, t.handlers()...)
-//		}
-//		return nil, false
+//	func (t *Tabs) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+//		return key.Run(k, t.handlers()...)
 //	}
+//
+// Leave key presses out of the component's Update, if it has one: a program
+// passes every message to it and to Root.Update, so a key handled in both
+// would count twice.
 //
 // It knows only the one node and the one key, so it does less than
 // Root.Key does:

@@ -9,6 +9,7 @@ import (
 
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/internal/redraw"
+	"bloomfx.dev/petals/internal/styled"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -51,8 +52,10 @@ type Button struct {
 	glyph    string
 	tip      string
 	tipOpts  []bloom.TipOption
-	styles   ButtonStyles
-	stylesFn func() ButtonStyles
+	styles   styled.Styles[ButtonStyles]
+	tone     style.Tone
+	variant  style.Variant
+	boxed    bool
 	keys     key.Keys[ButtonKeyMap]
 	shortcut key.Keys[key.Binding]
 	mnemonic bool
@@ -108,14 +111,21 @@ const (
 // NewButton returns a button labeled label, with the default styles and
 // keys.
 func NewButton(label string) *Button {
-	return &Button{
+	b := &Button{
 		id: bloom.NewID("button"), label: label,
-		styles: DefaultButtonStyles(style.Default().Scope),
+		tone: style.Neutral, variant: style.Solid,
 		keys:   key.NewKeys(DefaultButtonKeyMap()),
 		now:    time.Now,
 		spin:   anim.NewTicker(),
 		frames: anim.NewTicker(anim.FPS(30)),
 	}
+	b.styles = styled.New(func(sc style.Scope) ButtonStyles {
+		if b.boxed {
+			return BoxedButtonStylesFor(sc, b.tone, b.variant)
+		}
+		return ButtonStylesFor(sc, b.tone, b.variant)
+	})
+	return b
 }
 
 // ID returns the button's ID, the ID of its node in the frame, which takes
@@ -140,19 +150,36 @@ func (b *Button) Tooltip(s string, opts ...bloom.TipOption) *Button {
 	return b
 }
 
-// Styles sets how the button looks.
-func (b *Button) Styles(s ButtonStyles) *Button { b.styles = s; return b }
+// Tone sets the button's tone, such as [style.Primary] for the action a
+// dialog is for, or [style.Danger] for one that can't be undone:
+// [style.Neutral] unless it's set.
+func (b *Button) Tone(t style.Tone) *Button { b.tone = t; return b.restyle() }
 
-// StylesFunc sets fn to give the styles each time the button is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (b *Button) StylesFunc(fn func() ButtonStyles) *Button { b.stylesFn = fn; return b }
+// Variant sets how much the button stands out: [style.Solid] unless it's
+// set.
+func (b *Button) Variant(v style.Variant) *Button { b.variant = v; return b.restyle() }
 
-func (b *Button) st() ButtonStyles {
-	if b.stylesFn != nil {
-		return b.stylesFn()
-	}
-	return b.styles
+// Boxed sets whether the button is in a line, three rows tall, as
+// [BoxedButtonStylesFor] draws it.
+func (b *Button) Boxed(enabled bool) *Button { b.boxed = enabled; return b.restyle() }
+
+func (b *Button) restyle() *Button { b.styles.Reset(); return b }
+
+// Styles sets how the button looks, whatever the theme, in place of those of
+// its [Button.Tone], [Button.Variant] and [Button.Boxed].
+func (b *Button) Styles(s ButtonStyles) *Button { b.styles.Set(s); return b }
+
+// StylesFunc sets fn to give the styles each time the button is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Button.Tone], [Button.Variant] and [Button.Boxed]. It runs
+// each time, so styles that are slow to make are best kept until what they're
+// made from changes.
+func (b *Button) StylesFunc(fn func(sc style.Scope) ButtonStyles) *Button {
+	b.styles.Func(fn)
+	return b
 }
+
+func (b *Button) st() ButtonStyles { return b.styles.Get() }
 
 // KeyMap sets the keys the button handles while it has focus.
 func (b *Button) KeyMap(km ButtonKeyMap) *Button { b.keys.Set(km); return b }
@@ -456,24 +483,26 @@ func (b *Button) pressing() bool {
 	return (b.down && !b.held()) || b.now().Before(b.flashTo)
 }
 
+// HandleKey handles the keys of the button's [ButtonKeyMap] while it has
+// focus, and its own key always, as [key.Run] does, leaving the rest to the
+// owner. It's for a program that routes keys itself rather than with
+// [bloom.Root.Update].
+func (b *Button) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if b.disabled {
+		return nil, false
+	}
+	return key.Run(k, b.handlers(b.Focused())...)
+}
+
 // Update handles the button's own messages, and a program's that it
 // needs, reporting whether it used msg: the timers and frames of a
 // [Button.Hold] and of the spinner, and keys coming up. Pass it every
 // message. A button that neither holds nor loads needs none of them: its
-// flash, and why a press can't run, end on their own.
-//
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but key presses, which reach the button's node there. For a program
-// that routes keys itself, it handles the keys of its [ButtonKeyMap] while
-// it has focus, and its own key always, as [key.Run] does, leaving the rest
-// to the owner.
+// flash, and why a press can't run, end on their own. It leaves key
+// presses, which reach the button's node with [bloom.Root.Update], or
+// [Button.HandleKey].
 func (b *Button) Update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		if b.disabled {
-			return nil, false
-		}
-		return key.Run(msg, b.handlers(b.Focused())...)
 	case tea.KeyboardEnhancementsMsg:
 		b.releases = msg.SupportsEventTypes()
 		return nil, false

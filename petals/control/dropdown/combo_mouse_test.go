@@ -34,13 +34,6 @@ func (a *comboTerm) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
-	}
-	// Root.Key gave the combo its keys; it's given every other message.
-	if _, ok := msg.(tea.KeyPressMsg); ok {
-		msg = nil
 	}
 	ccmd, _ := a.c.Update(msg, a.ui.Frame())
 	return a, tea.Batch(cmd, ccmd)
@@ -48,7 +41,7 @@ func (a *comboTerm) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *comboTerm) View() tea.View {
 	v, _ := a.c.Value()
-	return a.ui.View(a.w, a.h, bloom.Column(
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(5, bloom.Text("other").ID("other").Focusable().On(on.Click(func() tea.Cmd { return nil }))))),
 		bloom.Fixed(a.y, nil),
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(2, nil), bloom.Fixed(28, a.c))),

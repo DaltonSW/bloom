@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/collection/internal/shell"
 	"bloomfx.dev/petals/input"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -72,11 +73,11 @@ type Model[T any] struct {
 	detail  func(row T) bloom.Child
 	canOpen func(row T) bool
 
-	styles   Styles
-	stylesFn func() Styles
-	drawn    Styles // the styles of the layout drawn last
-	sizes    Sizes  // the room around the values the columns were placed with
-	laid     plan   // the columns as the layout drawn last placed them
+	styles styled.Styles[Styles]
+	look   looks
+	drawn  Styles // the styles of the layout drawn last
+	sizes  Sizes  // the room around the values the columns were placed with
+	laid   plan   // the columns as the layout drawn last placed them
 	// custom is set when the layout drawn last was the program's own, made of
 	// [Model.Parts], and row is how it draws a row.
 	custom bool
@@ -119,6 +120,14 @@ type Model[T any] struct {
 	onOpen             func(OpenMsg[T]) tea.Cmd
 }
 
+// looks is how a table's options have it look.
+type looks struct {
+	mark    Look
+	density Density
+
+	zebra, ruled, borderless, boxed, joined, shimmer bool
+}
+
 // New returns a table of the columns given, with no rows, focused, with the
 // cursor on rows, nothing selected, and a filter that / opens.
 func New[T any](cols ...Column[T]) *Model[T] {
@@ -126,8 +135,9 @@ func New[T any](cols ...Column[T]) *Model[T] {
 		keys: key.NewKeys(DefaultKeyMap()), sortCol: -1, widths: map[int]int{}, folded: map[string]bool{}, open: map[string]bool{},
 		sample: measured, shimmer: anim.NewTicker(anim.FPS(20)),
 	}
-	m.styles = DefaultStyles(style.Default().Scope)
-	m.drawn = m.styles
+	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.look.mark, m.look.density) }).
+		Finish(m.look.finish)
+	m.drawn = m.st()
 	m.sizes = m.drawn.sizes(m.mode, false)
 	// The table places the rows' scrollbar itself, on its frame's border,
 	// and draws each row's lead and check in its own gutter, so the header
@@ -148,7 +158,7 @@ func New[T any](cols ...Column[T]) *Model[T] {
 			}
 			return nil
 		})
-	m.sh = shell.New(m.rows, func() input.Styles { return m.drawn.Filter }, m.matchSuffix)
+	m.sh = shell.New(m.rows, func(style.Scope) input.Styles { return m.drawn.Filter }, m.matchSuffix)
 	m.sh.Empty, m.sh.NoMatch = "No rows", "No rows match"
 	// Left and right are the table's, which fold a group on its heading.
 	m.sh.AdjustKeys(func(km *collection.KeyMap) {
@@ -293,19 +303,69 @@ func (m *Model[T]) Measure(rows int) *Model[T] {
 // IsLoading reports whether the table is set as loading.
 func (m *Model[T]) IsLoading() bool { return m.loading }
 
-// Styles sets how the table looks.
-func (m *Model[T]) Styles(s Styles) *Model[T] { m.styles, m.drawn = s, s; return m }
+// Look sets how the table marks the row under its cursor: [Bar] unless it's
+// set.
+func (m *Model[T]) Look(l Look) *Model[T] { m.look.mark = l; return m.restyle() }
 
-// StylesFunc sets fn to give the styles each time the table is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Model[T]) StylesFunc(fn func() Styles) *Model[T] { m.stylesFn = fn; return m }
-
-func (m *Model[T]) st() Styles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// Density sets how much room the rows take: [Compact] unless it's set.
+func (m *Model[T]) Density(d Density) *Model[T] {
+	m.look.density = d
+	return m.restyle()
 }
+
+// Zebra sets whether every other row is shaded, a step off the layer the
+// table is on, where shades show: with 16 colors or none, rows aren't.
+func (m *Model[T]) Zebra(enabled bool) *Model[T] { m.look.zebra = enabled; return m.refresh() }
+
+// Ruled sets whether a line goes between columns, crossing the rule under the
+// header.
+func (m *Model[T]) Ruled(enabled bool) *Model[T] { m.look.ruled = enabled; return m.refresh() }
+
+// Borderless sets whether the table has no lines at all: none under the
+// header, over the footer, or between columns.
+func (m *Model[T]) Borderless(enabled bool) *Model[T] {
+	m.look.borderless = enabled
+	return m.refresh()
+}
+
+// Boxed sets whether the table is in a box, its line brighter while the table
+// has the focus, with its title and the count of what's selected on the top
+// border, and its scrollbar on the right one.
+func (m *Model[T]) Boxed(enabled bool) *Model[T] { m.look.boxed = enabled; return m.refresh() }
+
+// Joined sets whether the rules and the lines between columns are joined to
+// the border of a [Model.Boxed] table: ├ and ┤ where a rule meets the sides,
+// ┬ and ┴ where a line between columns meets the top and the bottom, in the
+// border's own weight.
+func (m *Model[T]) Joined(enabled bool) *Model[T] { m.look.joined = enabled; return m.refresh() }
+
+// Shimmer sets whether a shine sweeps across the skeleton that stands in for
+// rows while they're read, as [Model.Loading] draws it.
+func (m *Model[T]) Shimmer(enabled bool) *Model[T] { m.look.shimmer = enabled; return m.refresh() }
+
+func (m *Model[T]) restyle() *Model[T] { m.styles.Reset(); return m }
+
+// refresh is restyle for the options that go for the program's styles too.
+func (m *Model[T]) refresh() *Model[T] { m.styles.Refresh(); return m }
+
+// Styles sets how the table looks, whatever the theme, in place of those of
+// its [Model.Look] and [Model.Density]. The options that only add to a
+// look, such as [Model.Zebra] and [Model.Boxed], still change them.
+func (m *Model[T]) Styles(s Styles) *Model[T] {
+	m.styles.Set(s)
+	return m
+}
+
+// StylesFunc sets fn to give the styles each time the table is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Model.Look] and [Model.Density]. It runs each time, so styles
+// that are slow to make are best kept until what they're made from changes.
+func (m *Model[T]) StylesFunc(fn func(sc style.Scope) Styles) *Model[T] {
+	m.styles.Func(fn)
+	return m
+}
+
+func (m *Model[T]) st() Styles { return m.styles.Get() }
 
 // KeyMap sets the table's own keys: those of its columns, its cells and its
 // filter.
@@ -405,7 +465,7 @@ func (m *Model[T]) HideScrollbar(hide bool) *Model[T] { m.sh.NoScrollbar = hide;
 // the layout it's placed in. It's as tall as it's given room for: beside the
 // rows, it's in step with them. Dragging it takes the cursor along.
 func (m *Model[T]) Scrollbar(ctx bloom.Context) bloom.ScrollbarNode {
-	return m.sh.Scrollbar(ctx, m.st().Rows.Scrollbar)
+	return m.sh.Scrollbar(ctx, m.styles.Beside(ctx).Rows.Scrollbar)
 }
 
 // Scrolled reports where the rows are scrolled to, with f the frame on
@@ -565,10 +625,11 @@ func (m *Model[T]) SetSelected(ks ...string) *Model[T] {
 func (m *Model[T]) Collection() *collection.Model { return m.rows }
 
 // Update handles a message given f, the frame on screen, and reports
-// whether it used it: the frames of the skeleton's shimmer, text the terminal
-// pastes into the open filter or the cell being edited, and for a program
-// that routes keys itself, rather than with [bloom.Root.Key], the table's
-// keys, as [key.Run] does. Pass it every message.
+// whether it used it: the frames of the skeleton's shimmer, and text the
+// terminal pastes into the open filter or the cell being edited. Pass it
+// every message: it leaves key
+// presses, which reach the table's node with [bloom.Root.Update], or
+// [Model.HandleKey].
 func (m *Model[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if !m.skeletal() {
 		m.shimmer.Stop() // the skeleton's gone
@@ -581,7 +642,19 @@ func (m *Model[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 			return cmd, true
 		}
 	}
-	return m.sh.Update(msg, f, func() []key.Handler { return m.handlers(func() *bloom.Frame { return f }) })
+	return m.sh.Update(msg, f)
+}
+
+// HandleKey handles the table's keys, given f, the frame on screen, as
+// [key.Run] does. It's for a program that routes keys itself rather than
+// with [bloom.Root.Update].
+func (m *Model[T]) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
+	if m.edit != nil {
+		if cmd, used := m.edit.in.HandleKey(k, f); used {
+			return cmd, true
+		}
+	}
+	return m.sh.HandleKey(k, f, func() []key.Handler { return m.handlers(func() *bloom.Frame { return f }) })
 }
 
 // matchSuffix is how many rows the filter matched, of how many there are,

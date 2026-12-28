@@ -21,7 +21,7 @@ import (
 // of what's selected, and the scrollbar, in the list's frame.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	// The rows draw with the styles of this layout, built once for it.
-	m.drawn = m.st()
+	m.drawn = m.styles.In(ctx)
 	st, k := m.drawn.shell(), m.keys.Get().shell()
 	return m.sh.Layout(ctx, &st, &k, m.handlers(), shell.Around{})
 }

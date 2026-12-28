@@ -62,7 +62,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	dir      string
 	patterns []string
@@ -110,20 +109,17 @@ func newModel(dir string, patterns ...string) *model {
 		code:     anim.NewPresence(anim.Duration(320*time.Millisecond), anim.Ease(anim.InOutCubic)),
 		search:   anim.NewPresence(anim.Duration(180 * time.Millisecond)),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	for i := range m.bars {
 		m.bars[i] = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(m.barStyles)
 	}
-	m.help = help.NewOverlay(m.ui).
-		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.st.theme.Scope) })
+	m.help = help.NewOverlay(m.ui)
 	return m
 }
 
-// Init loads the project in the background while the skeleton shimmers. It
-// does not return the root's Init, which asks the terminal for its colors:
-// the theme's are used instead.
+// Init loads the project in the background while the skeleton shimmers.
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.shimmer.Loop(), func() tea.Msg {
+	return tea.Batch(m.ui.Init(), m.shimmer.Loop(), func() tea.Msg {
 		prog, err := analyze(m.dir, m.patterns...)
 		return loadedMsg{prog: prog, err: err}
 	})
@@ -133,7 +129,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 		m.follow()
 	case loadedMsg:
 		m.shimmer.Stop()
@@ -143,11 +138,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.follow()
 			cmds = append(cmds, m.intro.Play(0, 1))
 		}
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the open layer's, or the
-		// tree's and the app's.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	case tea.PasteMsg, tea.ClipboardMsg:
 		// Text the terminal pastes goes to the query, while search shows.
 		if m.search.Visible() {
@@ -160,12 +150,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func quit() tea.Cmd { return tea.Quit }
@@ -189,7 +174,7 @@ func (m *model) appHandlers() []key.Handler {
 func (m *model) layout() bloom.Child {
 	switch {
 	case m.err != nil:
-		return bloom.Centered(bloom.Box(m.st.dialog.Width(min(80, m.w-4)), bloom.Column(
+		return bloom.Centered(bloom.Box(m.st.dialog.Width(min(80, m.ui.Size().W-4)), bloom.Column(
 			bloom.Text("couldn't load "+m.dir).Style(m.st.accent),
 			bloom.Fixed(1, nil),
 			bloom.Text(m.err.Error()).Style(m.st.text),
@@ -220,14 +205,14 @@ func (m *model) layout() bloom.Child {
 	return m.help.Attach(bloom.Overlay(base,
 		bloom.Layer(code).
 			ID(codeID).
-			Size(m.w, m.h).
+			Size(m.ui.Size().W, m.ui.Size().H).
 			Modal().
 			Presence(m.code, fx.Iris{From: fx.At(m.selectedAt())}, fx.Fade{}).
 			Keys(m.codeHandlers()...),
 		bloom.Layer(search).
-			Size(min(72, m.w-4), 0).
+			Size(min(72, m.ui.Size().W-4), 0).
 			Anchor(bloom.Center, bloom.Start).
-			Offset(0, max(m.h/6, 1)).
+			Offset(0, max(m.ui.Size().H/6, 1)).
 			Modal().
 			Backdrop(fx.Dim{Amount: 0.5}).
 			Presence(m.search, fx.Fade{}, fx.Slide{From: bloom.Top}).

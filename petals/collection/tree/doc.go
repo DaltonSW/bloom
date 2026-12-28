@@ -18,8 +18,7 @@
 //		}},
 //		{Key: "go.mod", Text: "go.mod"},
 //	}).Title("Files").Selection(tree.SelectMultiple).FocusFrom(&m.focus).
-//		OnLoad(readDir).
-//		StylesFunc(func() tree.Styles { return tree.DefaultStyles(theme.Scope) })
+//		OnLoad(readDir)
 //
 // # Items
 //
@@ -112,22 +111,25 @@
 // before the filter's esc clears the filter, and with [Model.Movable], alt
 // and an arrow to move the item under the cursor.
 //
-// The bindings are on the tree's node, for [bloom.Root.Key] to route to it
+// The bindings are on the tree's node, for [bloom.Root.Update] to route to it
 // while it has focus: give it the model's focus with [Model.FocusFrom].
 // [Model.Update] takes the spinner's frames and text pasted into the open
-// filter, and for a program that routes keys itself, handles them as
-// [key.Run] does. [Model.Keys] adds the program's own bindings.
+// filter. A program that routes keys itself gives them to
+// [Model.HandleKey], which handles them as [key.Run] does. [Model.Keys] adds
+// the program's own bindings.
 //
 // # Styles
 //
-// [Styles] is how the tree looks, from a [style.Scope]: [DefaultStyles], or
-// [StylesFor] its [Guides] ([Square] lines, [Rounded] lines, [ArrowsOnly] or
-// [IndentOnly]), a [Look] (a soft [Bar], [Inverted], or an [Arrow]) and a
-// [Density] ([Compact] or [Comfortable]). [Boxed] puts the tree in a box,
-// with its title and count on the top border, and its scrollbar on the
-// right one.
+// [Model.Guides] draws the indent, with [Square] or [Rounded] lines, as
+// [ArrowsOnly], or [IndentOnly]. [Model.Look] marks the row under the
+// cursor, with a soft [Bar], [Inverted], or with an [Arrow], and
+// [Model.Density] sets how far apart rows are, [Compact] or [Comfortable].
+// [Model.Boxed] puts the tree in a box, with its title and count on the top
+// border, and its scrollbar on the right one. For anything else, give
+// [Model.Styles] or [Model.StylesFunc] a [Styles], from [StylesFor] those
+// over a [style.Scope].
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 package tree

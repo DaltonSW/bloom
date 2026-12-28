@@ -10,7 +10,7 @@
 // of its own, in a box of the app's that has its scrollbars.
 //
 // Each area takes the model's focus, so tab and a click move between them,
-// and Root.Key routes keys to the focused one. What the terminal pastes goes
+// and Root.Update routes keys to the focused one. What the terminal pastes goes
 // to the focused area's Update. The line under the areas says what they
 // last sent, and the help petal's bar the keys that work there. Every key
 // opens on ? or f1: an area types "?", so while one has focus, the bar
@@ -73,7 +73,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	message, notes, hosts *input.Area
 	areas                 []*input.Area
@@ -85,10 +84,10 @@ type model struct {
 func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithFocus(&m.focus))
+	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithFocus(&m.focus))
 
 	area := func(id bloom.ID, look input.Look) *input.Area {
-		return input.NewArea().SetID(id).FocusFrom(&m.focus).Styles(input.StylesFor(t.Scope, look))
+		return input.NewArea().SetID(id).FocusFrom(&m.focus).Look(look)
 	}
 	m.message = area(fieldMessage, input.Boxed).Label("Commit message").Rows(4, 6).
 		Limit(500).Counter(true).Required(true).
@@ -104,27 +103,18 @@ func newModel() *model {
 		LineNumbers(true).Wrap(bloom.WrapNone).SetValue(hosts)
 	m.areas = []*input.Area{m.message, m.notes, m.hosts}
 	m.focus.Set(fieldMessage)
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(t.Scope))
+	m.bar = help.NewBar(m.ui)
 	hk := help.DefaultKeyMap()
 	hk.Toggle = hk.Toggle.WithKeys("?", "f1")
-	m.help = help.NewOverlay(m.ui).KeyMap(hk).Styles(help.DefaultOverlayStyles(t.Scope))
+	m.help = help.NewOverlay(m.ui).KeyMap(hk)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the focused area's, then
-		// the app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case input.ChangeMsg:
 		m.last = fmt.Sprintf("%s: %d lines", msg.ID, strings.Count(msg.Value, "\n")+1)
 	case input.SubmitMsg:
@@ -142,10 +132,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {

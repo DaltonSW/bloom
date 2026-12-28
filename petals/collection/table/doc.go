@@ -18,8 +18,7 @@
 //		table.NewColumn("REGION", func(s *Service) string { return s.Region }).Collapse(1),
 //		table.NewColumn("CPU", cpu).Align(lipgloss.Right).Sort(byCPU).Footer(totalCPU),
 //	).Key(func(s *Service) string { return s.ID }).SetRows(rows).
-//		Title("Services").Footer(true).FocusFrom(&m.focus).
-//		StylesFunc(func() table.Styles { return table.DefaultStyles(theme.Scope) })
+//		Title("Services").Footer(true).FocusFrom(&m.focus)
 //
 // # Columns
 //
@@ -52,7 +51,7 @@
 // [Model.SetRows] sets the rows, any type, and [Model.Key] how each is
 // known: the cursor and the selection follow keys as the rows change.
 // [Model.Loading] draws the rows of a skeleton while there are none yet,
-// and says so in the footer; with styles that are [Shimmering], a shine
+// and says so in the footer; with [Model.Shimmer], a shine
 // sweeps across it, for the program that passes the table its messages.
 //
 // # Groups
@@ -161,20 +160,23 @@
 // select, shift with a move to mark a range, ctrl+a to mark all, and esc to
 // clear the marks.
 //
-// The bindings are on the table's node, for [bloom.Root.Key] to route to it
+// The bindings are on the table's node, for [bloom.Root.Update] to route to it
 // while it has focus: give it the model's focus with [Model.FocusFrom].
-// [Model.Update] takes what's typed into a cell or pasted into the filter,
-// and for a program that routes keys itself, handles them as [key.Run]
-// does. [Model.Keys] adds the program's own bindings.
+// [Model.Update] takes text pasted into a cell or the filter. A program that
+// routes keys itself gives them to [Model.HandleKey], which handles them as
+// [key.Run] does. [Model.Keys] adds the program's own bindings.
 //
 // # Styles
 //
-// [Styles] is how the table looks, from a [style.Scope]: [DefaultStyles],
-// or [StylesFor] a [Look] at a [Density], with a rule under the header.
-// [Zebra] shades every other row, where shades show, [Ruled] draws lines
-// between the columns, [Borderless] draws no lines at all, and [Boxed] puts
-// the table in a box, with its title and count on the top border. [Joined]
-// joins the lines inside the box to it, where they meet its border.
+// The table has a rule under its header. [Model.Look] marks the row under
+// the cursor, and [Model.Density] sets how far apart rows are. [Model.Zebra]
+// shades every other row, where shades show, [Model.Ruled] draws lines
+// between the columns, [Model.Borderless] draws no lines at all, and
+// [Model.Boxed] puts the table in a box, with its title and count on the top
+// border. [Model.Joined] joins the lines inside the box to it, where they
+// meet its border. For anything else, give [Model.Styles] or
+// [Model.StylesFunc] a [Styles], from [StylesFor] a look at a density over a
+// [style.Scope].
 //
 // # Your own look
 //
@@ -204,5 +206,5 @@
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [overlay.Float]: https://pkg.go.dev/bloomfx.dev/petals/overlay#Float
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 package table

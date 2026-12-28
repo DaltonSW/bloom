@@ -21,10 +21,10 @@ import (
 // floating from it while it's open. A button going down on the field opens
 // the menu. It doesn't change the combo; the handlers it makes do, when
 // they run.
-func (m *Combo[T]) Layout(bloom.Context) bloom.Child {
+func (m *Combo[T]) Layout(ctx bloom.Context) bloom.Child {
 	// The menu and the input draw with the styles of this layout, built
 	// once for it.
-	m.drawn = m.st()
+	m.drawn = m.styles.In(ctx)
 	m.in.Intercept(m.handlers()...)
 	// The menu may have closed since the ghost text was set, such as on a
 	// click outside it.

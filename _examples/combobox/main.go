@@ -111,7 +111,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	service, image, branch *dropdown.Combo[string]
 	bar                    *help.Bar
@@ -122,7 +121,7 @@ func newModel() *model {
 	t := theme.New(tint.TintCatppuccinMocha, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "type to narrow"}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{Style: t.On(style.Overlay).Fill().Padding(0, 1)}),
 	)
@@ -142,7 +141,7 @@ func newModel() *model {
 
 	m.branch = m.newCombo("branch", "Branch", branches...).Placeholder("main").Strict(false).GhostOnly(true)
 
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) })
+	m.bar = help.NewBar(m.ui)
 	m.service.Focus()
 	return m
 }
@@ -151,9 +150,7 @@ func newModel() *model {
 // the model's focus and says what it did.
 func (m *model) newCombo(id bloom.ID, label string, opts ...dropdown.Option[string]) *dropdown.Combo[string] {
 	return dropdown.NewCombo(opts...).SetID(id).Label(label).FocusFrom(&m.focus).
-		StylesFunc(func() dropdown.ComboStyles {
-			return dropdown.ComboStylesFor(m.theme.On(style.Surface), dropdown.Boxed)
-		}).
+		Look(dropdown.Boxed).
 		OnChange(func(msg dropdown.ChangeMsg[string]) tea.Cmd {
 			switch {
 			case msg.Text == "":
@@ -167,36 +164,22 @@ func (m *model) newCombo(id bloom.ID, label string, opts ...dropdown.Option[stri
 		})
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	rest := msg
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-		rest = nil
-	}
-	// Root.Key gave the combos their keys. They're given every other
-	// message, or nil for a key, so they see the focus leave, and get the
-	// options they load, and the text the terminal pastes.
+	// The combos see the focus leave, and get the options they load, and the
+	// text the terminal pastes.
 	for _, c := range []*dropdown.Combo[string]{m.service, m.image, m.branch} {
-		cmd, _ := c.Update(rest, m.ui.Frame())
+		cmd, _ := c.Update(msg, m.ui.Frame())
 		cmds = append(cmds, cmd)
 	}
 	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "combobox"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
@@ -212,7 +195,7 @@ func (m *model) layout() bloom.Child {
 		m.image,
 		note("ghost only · tab or → takes it"),
 		m.branch,
-	).Gap(0))
+	).Gap(0)).Theme(panel)
 	footer := bloom.Row(
 		bloom.Auto(bloom.Text(" "+m.last+" ·").Style(t.Muted().Italic(true))).Min(12),
 		bloom.Fill(m.bar),

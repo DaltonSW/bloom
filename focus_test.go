@@ -151,11 +151,11 @@ func TestFocusVisible(t *testing.T) {
 		t.Fatal("a click on nothing hid the focus")
 	}
 
-	// Focus.Update sees keys too.
+	// Focus.HandleKey sees keys too.
 	r.ClickAt(0, 0)
-	f.Update(tea.KeyPressMsg{Code: tea.KeyTab}, r.Frame())
+	f.HandleKey(tea.KeyPressMsg{Code: tea.KeyTab}, r.Frame())
 	if !f.Is("b") || !f.Visible() {
-		t.Fatalf("Focus.Update's tab focused %q, visible %v", f.Current(), f.Visible())
+		t.Fatalf("Focus.HandleKey's tab focused %q, visible %v", f.Current(), f.Visible())
 	}
 }
 
@@ -693,7 +693,7 @@ func TestIDIsZero(t *testing.T) {
 	}
 }
 
-func TestFocusUpdate(t *testing.T) {
+func TestFocusHandleKey(t *testing.T) {
 	t.Parallel()
 	var f Focus
 	pressed := 0
@@ -717,8 +717,13 @@ func TestFocusUpdate(t *testing.T) {
 		{tea.KeyPressMsg{Code: tea.KeyEnter}, true, "b"},
 		{tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, true, "b"},
 	} {
-		r.Update(tt.msg)
-		if _, got := f.Update(tt.msg, r.Frame()); got != tt.handled || !f.Is(tt.want) {
+		got := false
+		if k, press := tt.msg.(tea.KeyPressMsg); press {
+			_, got = f.HandleKey(k, r.Frame())
+		} else {
+			r.Update(tt.msg)
+		}
+		if got != tt.handled || !f.Is(tt.want) {
 			t.Fatalf("%T %v: handled %v, focus %v; want %v, %s", tt.msg, tt.msg, got, f.Current(), tt.handled, tt.want)
 		}
 	}
@@ -726,31 +731,31 @@ func TestFocusUpdate(t *testing.T) {
 		t.Fatalf("enter and space pressed b %d times, want 2", pressed)
 	}
 	f.Push("scope")
-	if _, ok := f.Update(tea.KeyPressMsg{Code: tea.KeyTab}, r.Frame()); !ok || !f.Within(r.Frame(), "scope") {
+	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyTab}, r.Frame()); !ok || !f.Within(r.Frame(), "scope") {
 		t.Fatal("tab escaped scope")
 	}
 	r.ClickAt(0, 0)
 	if !f.Is("b") {
 		t.Fatal("click escaped scope")
 	}
-	if _, ok := f.Update(tea.KeyPressMsg{Code: tea.KeyTab}, nil); !ok {
+	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyTab}, nil); !ok {
 		t.Fatal("tab not handled without frame")
 	}
-	if _, ok := f.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, nil); ok {
+	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, nil); ok {
 		t.Fatal("enter handled without frame")
 	}
 	// Focused, but outside the scope pushed, b can't be pressed.
 	f.Set("b")
 	f.Push("elsewhere")
 	f.Set("b")
-	if _, ok := f.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, r.Frame()); ok || pressed != 2 {
+	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, r.Frame()); ok || pressed != 2 {
 		t.Fatal("enter pressed a node outside the scope")
 	}
 
 	// Nor once it is no longer focusable, as a disabled button would be.
 	f.Pop()
 	r.Render(10, 2, Text("b").ID("b").On(on.Press(func() tea.Cmd { pressed++; return nil })))
-	if _, ok := f.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, r.Frame()); ok || pressed != 2 {
+	if _, ok := f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, r.Frame()); ok || pressed != 2 {
 		t.Fatal("enter pressed a node that can't be focused")
 	}
 }
@@ -771,11 +776,11 @@ func TestFocusPressPasses(t *testing.T) {
 	})))
 	f.Set("save")
 	enter := tea.KeyPressMsg{Code: tea.KeyEnter}
-	if cmd, ok := f.Update(enter, r.Frame()); ok || cmd != nil {
+	if cmd, ok := f.HandleKey(enter, r.Frame()); ok || cmd != nil {
 		t.Fatalf("a passed press was handled (%v), with command %v", ok, cmd != nil)
 	}
 	disabled = false
-	if _, ok := f.Update(enter, r.Frame()); !ok || pressed != 1 {
+	if _, ok := f.HandleKey(enter, r.Frame()); !ok || pressed != 1 {
 		t.Fatalf("handled %v, pressed %d times, want handled once", ok, pressed)
 	}
 }
@@ -854,7 +859,7 @@ func TestFocusPicksCursor(t *testing.T) {
 			if !tt.focus.IsZero() {
 				f.Set(tt.focus)
 			}
-			got := New(WithFocus(&f)).View(10, 2, tt.tree).Cursor
+			got := New(WithFocus(&f)).ViewSize(10, 2, tt.tree).Cursor
 			switch {
 			case tt.want == nil && got != nil:
 				t.Fatalf("cursor shown at %v, want none", got.Position)
@@ -879,15 +884,15 @@ func TestFocusCursorFollowsClick(t *testing.T) {
 	var f Focus
 	f.Set("b")
 	r := New(WithFocus(&f))
-	if c := r.View(10, 2, tree).Cursor; c == nil || c.Y != 1 {
+	if c := r.ViewSize(10, 2, tree).Cursor; c == nil || c.Y != 1 {
 		t.Fatalf("cursor = %+v, want on b", c)
 	}
 	r.ClickAt(0, 0)
-	if c := r.View(10, 2, tree).Cursor; !f.Is("a") || c == nil || c.Y != 0 {
+	if c := r.ViewSize(10, 2, tree).Cursor; !f.Is("a") || c == nil || c.Y != 0 {
 		t.Fatalf("after clicking a, focus %v and cursor %+v, want on a", f.Current(), c)
 	}
 
-	if c := New().View(10, 2, tree).Cursor; c == nil || c.Y != 1 {
+	if c := New().ViewSize(10, 2, tree).Cursor; c == nil || c.Y != 1 {
 		t.Fatalf("without a focus, cursor = %+v, want the last drawn, on b", c)
 	}
 }
@@ -908,7 +913,7 @@ func TestFocusCursorUnderEffects(t *testing.T) {
 	r := New(WithFocus(&f))
 	for _, id := range []ID{"b", "a", "b", "a"} {
 		f.Set(id)
-		got := r.View(10, 1, tree).Cursor
+		got := r.ViewSize(10, 1, tree).Cursor
 		if id == "a" && (got == nil || got.X != 0) {
 			t.Fatalf("focus on a: cursor %+v, want at 0,0", got)
 		}
@@ -929,7 +934,7 @@ func TestFocusCoveredCursorGivesWay(t *testing.T) {
 	)
 	var f Focus
 	f.Set("a")
-	if got := New(WithFocus(&f)).View(10, 1, tree).Cursor; got == nil || got.X != 8 {
+	if got := New(WithFocus(&f)).ViewSize(10, 1, tree).Cursor; got == nil || got.X != 8 {
 		t.Fatalf("cursor %+v, want the layer's, at 8,0", got)
 	}
 }
@@ -947,7 +952,7 @@ func TestFocusLeavingCursor(t *testing.T) {
 	for _, id := range []ID{"ok", "a"} {
 		var f Focus
 		f.Set(id)
-		if got := New(WithFocus(&f)).View(10, 2, tree).Cursor; got != nil {
+		if got := New(WithFocus(&f)).ViewSize(10, 2, tree).Cursor; got != nil {
 			t.Fatalf("focus on %s: cursor of the input animating out shown at %v", id, got.Position)
 		}
 	}
@@ -991,7 +996,7 @@ func TestFocusCursorPickedOnScreen(t *testing.T) {
 			t.Parallel()
 			var f Focus
 			f.Set("a")
-			if got := New(WithFocus(&f)).View(10, 2, tt.tree).Cursor; got == nil || got.X != tt.want {
+			if got := New(WithFocus(&f)).ViewSize(10, 2, tt.tree).Cursor; got == nil || got.X != tt.want {
 				t.Fatalf("cursor = %+v, want at column %d", got, tt.want)
 			}
 		})
@@ -1003,7 +1008,7 @@ func TestFocusCursorPickedOnScreen(t *testing.T) {
 		Column(Text("> a").Cursor(tea.NewCursor(2, 0)), Text("> b").Cursor(tea.NewCursor(2, 0))),
 		Layer(Text("over b")).Anchor(Start, End),
 	)
-	if got := New().View(10, 2, tree).Cursor; got != nil {
+	if got := New().ViewSize(10, 2, tree).Cursor; got != nil {
 		t.Fatalf("without a focus, a cursor drawn before a covered one is shown at %v", got.Position)
 	}
 }

@@ -41,11 +41,6 @@ type openMsg struct{ name string }
 // statusMsg is something to tell the user, in the footer.
 type statusMsg string
 
-// fileStyles are the list's styles, built once per theme.
-var fileStyles = style.Memo(func(t *style.Theme) collection.Styles {
-	return collection.DefaultStyles(t.On(style.Surface))
-})
-
 // fileList is a list of files, filtered by a query, in a panel. Its
 // bindings are on the list's own node, which takes the focus, so they work
 // only while it has it.
@@ -64,7 +59,6 @@ func newFileList(id bloom.ID, lk *look, focus *bloom.Focus, files []string) *fil
 		KeyMap(keys.List).
 		HideScrollbar(true). // on the panel's border instead
 		Empty("no files match").
-		StylesFunc(func() collection.Styles { return fileStyles(lk.theme) }).
 		OnActivate(func(e collection.Event) tea.Cmd {
 			return func() tea.Msg { return openMsg{name: e.Key} }
 		}).
@@ -90,6 +84,6 @@ func (l *fileList) remove() tea.Cmd {
 func (l *fileList) Layout(ctx bloom.Context) bloom.Child {
 	sc := l.look.theme.On(style.Surface)
 	title := bloom.Text("Files").Style(sc.Heading())
-	return bloom.Box(sc.Box(state(l.list.Focused())).Padding(0, 1), bloom.Column(bloom.Fixed(1, title), bloom.Fill(l.list))).
+	return bloom.Box(sc.Box(state(l.list.Focused())).Padding(0, 1), bloom.Column(bloom.Fixed(1, title), bloom.Fill(l.list))).Theme(sc).
 		Edge(bloom.Right, bloom.Stretch, l.list.Scrollbar(ctx))
 }

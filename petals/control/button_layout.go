@@ -26,7 +26,7 @@ import (
 // its own size however much room it's given. It doesn't change the button;
 // the handlers it makes do, when they run.
 func (b *Button) Layout(ctx bloom.Context) bloom.Child {
-	st := b.st()
+	st := b.styles.In(ctx)
 	sk := b.shortcut.Get()
 	m := b.mnemonicAt(sk)
 	k := ""

@@ -90,18 +90,18 @@
 //
 // # Routing
 //
-// The field's node has the select's keys, for [bloom.Root.Key] to route to
-// it while it has focus, and while the menu is open, it captures every
+// The field's node has the select's keys, for [bloom.Root.Update] to route
+// to it while it has focus, and while the menu is open, it captures every
 // key, so the options take the arrows before the nodes around the select
 // do, and letters find options before the program's keys run. Give it the
 // model's focus with [Select.FocusFrom], and tab and a click move the
 // focus to it, and the menu closes as the focus leaves it. Pass the select
-// the program's other messages, with the frame on screen, after Root.Key:
+// every message, with the frame on screen, after the Root has had it:
 //
 //	cmd, _ := m.region.Update(msg, m.ui.Frame())
 //
-// A program that routes keys itself, without Root.Key, passes it keys
-// too, which it handles as [key.Run] does.
+// A program that routes keys itself, without the Root, gives them to
+// [Select.HandleKey], which handles them as [key.Run] does.
 //
 // # Keys
 //
@@ -118,11 +118,12 @@
 //
 // # Styles
 //
-// [SelectStyles] is how the select looks, from a [style.Scope]:
-// [DefaultSelectStyles], or [SelectStylesFor] a [Look] of its field, the
-// looks of a text input, so a select matches one beside it: a filled
-// [Inset] well, [Boxed] in a line with the label on it, an [Underline], or
-// [Inline] with no frame at all. The menu, in [MenuStyles], is on the
+// [Select.Look] is how its field is set apart, one of the looks of a text
+// input, so a select matches one beside it: a filled [Inset] well, [Boxed]
+// in a line with the label on it, an [Underline], or [Inline] with no frame
+// at all. For anything else, give [Select.Styles] or [Select.StylesFunc] a
+// [SelectStyles], from [SelectStylesFor] a look. The menu, in [MenuStyles],
+// is on the
 // [style.Overlay] layer, set apart by its shade, or in a line where the
 // shade can't show, as with 16 colors or none, and its options are a
 // [bloomfx.dev/petals/collection/list]'s, in its [list.Styles]. It fades in
@@ -176,7 +177,7 @@
 // matched to what's typed; they show as given once they arrive, and an
 // error on that row in their place. Only the answer to the last request
 // counts, and the context of those before it is canceled. Pass the combo
-// every message, with the frame on screen, after Root.Key, as a select
+// every message, with the frame on screen, after the Root, as a select
 // is, which it needs for those it loads too:
 //
 //	cmd, _ := m.service.Update(msg, m.ui.Frame())
@@ -192,13 +193,12 @@
 //	combo.accept     tab, right, end  pick the option whose ghost text shows
 //	combo.close      esc              close the menu
 //
-// [ComboStyles] is how a combo looks: [DefaultComboStyles], or
-// [ComboStylesFor] a [Look]: its input's styles, the menu's, as a
+// A combo has the same looks, with [Combo.Look]. [ComboStyles], from
+// [ComboStylesFor] a [Look], is its input's styles, the menu's, as a
 // select's, and the rows of the menu that aren't options.
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
-// [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [style.Overlay]: https://pkg.go.dev/bloomfx.dev/bloom/style#Overlay
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 // [input.DefaultTextKeyMap]: https://pkg.go.dev/bloomfx.dev/petals/input#DefaultTextKeyMap
 package dropdown

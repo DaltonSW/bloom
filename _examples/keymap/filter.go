@@ -32,7 +32,7 @@ type filterDoneMsg struct{}
 // handled, so what it filters is drawn with it. The input captures text, so
 // typing "q" types it rather than reaching the app's "q", while chords,
 // such as the app's priority ctrl+c, still go around it.
-func newFilter(id bloom.ID, lk *look, focus *bloom.Focus, onChange func(query string)) *input.Text {
+func newFilter(id bloom.ID, focus *bloom.Focus, onChange func(query string)) *input.Text {
 	// ctrl+u clears it, while it holds a query; enter and esc are done's.
 	km := input.DefaultTextKeyMap()
 	km.Clear = km.Clear.WithKeys("ctrl+u")
@@ -40,7 +40,6 @@ func newFilter(id bloom.ID, lk *look, focus *bloom.Focus, onChange func(query st
 	done := defaultFilterKeys().Done
 	return input.NewText().SetID(id).FocusFrom(focus).KeyMap(km).
 		Prefix("/").Placeholder("filter").Clearable(true).
-		StylesFunc(func() input.Styles { return input.DefaultStyles(lk.theme.Scope) }).
 		OnChange(func(msg input.ChangeMsg) tea.Cmd { onChange(msg.Value); return nil }).
 		Keys(key.Do(done, func() tea.Cmd { return func() tea.Msg { return filterDoneMsg{} } }))
 }

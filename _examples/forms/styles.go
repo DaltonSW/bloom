@@ -7,7 +7,6 @@ package main
 import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
 )
 
@@ -27,11 +26,6 @@ type styles struct {
 	danger      lipgloss.Style
 	statusBar   lipgloss.Style
 	backdrop    fx.Recolor
-
-	// button is a plain button, such as cancel, buttonMain the one that does
-	// what the form or dialog is for, and buttonDanger the one that
-	// overwrites.
-	button, buttonMain, buttonDanger control.ButtonStyles
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -53,9 +47,5 @@ func newStyles(t *style.Theme) styles {
 		danger:      t.Frame(style.Danger, style.Idle).Border(thick).Padding(1, 3),
 		statusBar:   t.Muted(),
 		backdrop:    fx.Recolor{Fg: p.Line.Color, Bg: p.Inset.Color},
-
-		button:       control.DefaultButtonStyles(t.Scope),
-		buttonMain:   control.ButtonStylesFor(t.Scope, style.Primary, style.Solid),
-		buttonDanger: control.ButtonStylesFor(t.Scope, style.Danger, style.Solid),
 	}
 }

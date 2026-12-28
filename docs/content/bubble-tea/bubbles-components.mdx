@@ -51,8 +51,7 @@ func (m *model) layout() bloom.Child {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		if r, ok := bloom.Solve(m.width, m.height, m.layout()).Rect(paneLog); ok {
+		if r, ok := bloom.Solve(msg.Width, msg.Height, m.layout()).Rect(paneLog); ok {
 			m.log.SetWidth(r.Dx() - panel.GetHorizontalFrameSize())
 			m.log.SetHeight(r.Dy() - panel.GetVerticalFrameSize())
 		}
@@ -63,8 +62,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 The slot's rectangle includes the box's border, so subtract the style's frame size to get the space inside.
 
-If your layout also changes for other reasons, such as a panel being toggled or collapsing, run the same code
-after those changes too. Putting it in one method that you call from each place keeps it in sync.
+If your layout also changes for other reasons, such as a panel being toggled or collapsing, run the same code after
+those changes too, with the size from `m.ui.Size()`. Putting it in one method that you call from each place keeps it
+in sync.
 
 ## Show the terminal cursor
 
@@ -132,11 +132,10 @@ var panel = lipgloss.NewStyle().
 	BorderForeground(lipgloss.Color("#6e6a86"))
 
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	log           viewport.Model
-	input         textinput.Model
-	lines         []string
+	ui    *bloom.Root
+	log   viewport.Model
+	input textinput.Model
+	lines []string
 }
 
 func newModel() *model {
@@ -161,9 +160,10 @@ func (m *model) layout() bloom.Child {
 	)
 }
 
-// resize gives the components the size their slots will have, inside the border.
-func (m *model) resize() {
-	frame := bloom.Solve(m.width, m.height, m.layout())
+// resize gives the components the size their slots will have in a w×h window,
+// inside the border.
+func (m *model) resize(w, h int) {
+	frame := bloom.Solve(w, h, m.layout())
 	if r, ok := frame.Rect(paneLog); ok {
 		m.log.SetWidth(r.Dx() - panel.GetHorizontalFrameSize())
 		m.log.SetHeight(r.Dy() - panel.GetVerticalFrameSize())
@@ -179,8 +179,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
-		m.resize()
+		m.resize(msg.Width, msg.Height)
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "ctrl+c":
@@ -203,9 +202,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, m.layout())
-	v.AltScreen = true
-	return v
+	return m.ui.View(m.layout())
 }
 
 func main() {

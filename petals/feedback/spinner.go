@@ -11,6 +11,7 @@ import (
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -63,9 +64,9 @@ func breathAt(el time.Duration, floor float64) float64 {
 type Spinner struct {
 	beats
 
-	label    string
-	styles   SpinnerStyles
-	stylesFn func() SpinnerStyles
+	label  string
+	styles styled.Styles[SpinnerStyles]
+	look   spinnerLook
 
 	delay     time.Duration
 	after     time.Duration // shows the time spent once past it, from 0; or never, below
@@ -81,12 +82,31 @@ type Spinner struct {
 // NewSpinner returns a spinner labeled label, or of its glyph alone for
 // "", with the default styles. It doesn't spin until it's started.
 func NewSpinner(label string) *Spinner {
-	return &Spinner{
-		label:  label,
-		styles: DefaultSpinnerStyles(style.Default().Scope),
-		now:    time.Now,
-		after:  -1,
+	s := &Spinner{label: label, now: time.Now, after: -1}
+	s.look.spin = Dots
+	s.styles = styled.New(s.look.styles)
+	return s
+}
+
+// shimmerEvery is how long [Spinner.Shimmer]'s band takes to sweep across.
+const shimmerEvery = 1600 * time.Millisecond
+
+// spinnerLook is what a spinner's options say of how it looks.
+type spinnerLook struct {
+	spin                       Spin
+	tones                      []style.Tone
+	shimmer, ellipsis, reverse bool
+	entrance                   time.Duration
+}
+
+// styles returns the look's styles, for drawing on sc.
+func (l *spinnerLook) styles(sc style.Scope) SpinnerStyles {
+	st := SpinnerStylesFor(sc, l.spin, l.tones...)
+	if l.shimmer {
+		st.Shimmer = shimmerEvery
 	}
+	st.Ellipsis, st.Reverse, st.Entrance = l.ellipsis, l.reverse, l.entrance
+	return st
 }
 
 // Label sets the label, such as what's being done now, or "" for none.
@@ -95,19 +115,47 @@ func (s *Spinner) Label(label string) *Spinner { s.label = label; return s }
 // Text returns the label.
 func (s *Spinner) Text() string { return s.label }
 
-// Styles sets the spinner's styles.
-func (s *Spinner) Styles(st SpinnerStyles) *Spinner { s.styles = st; return s }
+// Spin sets the frames the spinner turns through, such as [Braille], or
+// [Scanner](6): [Dots] unless it's set.
+func (s *Spinner) Spin(sp Spin) *Spinner { s.look.spin = sp; return s.restyle() }
 
-// StylesFunc sets fn to give the styles each time the spinner is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (s *Spinner) StylesFunc(fn func() SpinnerStyles) *Spinner { s.stylesFn = fn; return s }
+// Tone sets the tone the spin is in, or with more than one, the tones of a
+// gradient that flows across it: [style.Primary] unless it's set.
+func (s *Spinner) Tone(tones ...style.Tone) *Spinner { s.look.tones = tones; return s.restyle() }
 
-func (s *Spinner) st() SpinnerStyles {
-	if s.stylesFn != nil {
-		return s.stylesFn()
-	}
-	return s.styles
+// Shimmer sets whether a band of light sweeps across the label while it
+// spins.
+func (s *Spinner) Shimmer(enabled bool) *Spinner { s.look.shimmer = enabled; return s.restyle() }
+
+// Ellipsis sets whether dots that count up follow the label while it spins.
+func (s *Spinner) Ellipsis(enabled bool) *Spinner { s.look.ellipsis = enabled; return s.restyle() }
+
+// Reverse sets whether it all runs backwards: the spin, the gradient's flow
+// and the shimmer.
+func (s *Spinner) Reverse(enabled bool) *Spinner { s.look.reverse = enabled; return s.restyle() }
+
+// Entrance has the spinner come in over d once it shows, a cell and a
+// character at a time, at random, as if tuned in. Zero, the default, shows it
+// all at once.
+func (s *Spinner) Entrance(d time.Duration) *Spinner { s.look.entrance = d; return s.restyle() }
+
+func (s *Spinner) restyle() *Spinner { s.styles.Reset(); return s }
+
+// Styles sets how the spinner looks, whatever the theme, in place of those its
+// other options make, such as [Spinner.Spin] and [Spinner.Tone].
+func (s *Spinner) Styles(st SpinnerStyles) *Spinner { s.styles.Set(st); return s }
+
+// StylesFunc sets fn to give the styles each time the spinner is drawn, for
+// the theme and the layer it's drawn on (see [bloom.Context.Theme]), in place
+// of those its other options make, such as [Spinner.Spin] and [Spinner.Tone].
+// It runs each time, so styles that are slow to make are best kept until what
+// they're made from changes.
+func (s *Spinner) StylesFunc(fn func(sc style.Scope) SpinnerStyles) *Spinner {
+	s.styles.Func(fn)
+	return s
 }
+
+func (s *Spinner) st() SpinnerStyles { return s.styles.Get() }
 
 // Delay keeps the spinner hidden for d after it starts, so work that's
 // done sooner doesn't flash it. Once it's finished, it shows, whether or

@@ -15,6 +15,7 @@ import (
 	"bloomfx.dev/petals/collection/list"
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/internal/redraw"
+	"bloomfx.dev/petals/internal/styled"
 	"bloomfx.dev/petals/internal/typeahead"
 	"bloomfx.dev/petals/overlay"
 
@@ -121,11 +122,11 @@ type Select[T comparable] struct {
 	status             feedback.Status
 	why                string
 
-	styles   SelectStyles
-	stylesFn func() SelectStyles
-	drawn    SelectStyles // the styles of the layout drawn last
-	keys     key.Keys[SelectKeyMap]
-	rowKeys  key.Keys[collection.KeyMap]
+	styles  styled.Styles[SelectStyles]
+	look    Look
+	drawn   SelectStyles // the styles of the layout drawn last
+	keys    key.Keys[SelectKeyMap]
+	rowKeys key.Keys[collection.KeyMap]
 
 	list        *list.Model
 	menu        *overlay.Float
@@ -156,22 +157,22 @@ func New[T comparable](opts ...Option[T]) *Select[T] {
 		chosen: -1, sent: -1,
 		placeholder: "Choose…",
 		typeahead:   true, focused: true,
-		styles:  DefaultSelectStyles(style.Default().Scope),
 		keys:    key.NewKeys(DefaultSelectKeyMap()),
 		rowKeys: key.NewKeys(DefaultRowKeyMap()),
 		now:     time.Now,
 		after:   redraw.After,
 	}
-	m.drawn = m.styles
+	m.styles = styled.New(func(sc style.Scope) SelectStyles { return SelectStylesFor(sc, m.look) })
+	m.drawn = m.st()
 	m.list = list.New(nil).Filterable(false).HideScrollbar(true).Selection(list.SelectSingle).
 		Render(m.row).
-		StylesFunc(func() list.Styles { return m.drawn.List }).
+		StylesFunc(func(style.Scope) list.Styles { return m.drawn.List }).
 		OnMove(func(list.Event) tea.Cmd { m.moved = true; return m.sync() }).
 		OnActivate(func(e list.Event) tea.Cmd { return m.pick(index(e.Key)) }).
 		OnSelect(func(list.SelectMsg) tea.Cmd { return nil })
 	m.list.RowKeyMap(*m.rowKeys.Get())
-	m.menu = overlay.New("").Side(bloom.Bottom, bloom.Stretch).
-		StylesFunc(func() overlay.Styles { return m.drawn.Float }).
+	m.menu = overlay.New(nil, "").Side(bloom.Bottom, bloom.Stretch).
+		StylesFunc(func(style.Scope) overlay.Styles { return m.drawn.Float }).
 		KeyMap(overlay.KeyMap{Close: m.keys.Get().Close})
 	m.SetID(bloom.NewID("select"))
 	return m.SetOptions(opts...)
@@ -332,19 +333,30 @@ func (m *Select[T]) Status(s feedback.Status, why string) *Select[T] {
 // opens reports whether the menu can open.
 func (m *Select[T]) opens() bool { return !m.disabled && m.status.Runs() }
 
-// Styles sets how the select looks, such as from [SelectStylesFor].
-func (m *Select[T]) Styles(s SelectStyles) *Select[T] { m.styles, m.drawn = s, s; return m }
-
-// StylesFunc sets fn to give the styles each time the select is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Select[T]) StylesFunc(fn func() SelectStyles) *Select[T] { m.stylesFn = fn; return m }
-
-func (m *Select[T]) st() SelectStyles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// Look sets how the select's field is framed: [Inset] unless it's set.
+func (m *Select[T]) Look(l Look) *Select[T] {
+	m.look = l
+	m.styles.Reset()
+	return m
 }
+
+// Styles sets how the select looks, whatever the theme, in place of those of
+// its [Select.Look].
+func (m *Select[T]) Styles(s SelectStyles) *Select[T] {
+	m.styles.Set(s)
+	return m
+}
+
+// StylesFunc sets fn to give the styles each time the select is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Select.Look]. It runs each time, so styles that are slow to
+// make are best kept until what they're made from changes.
+func (m *Select[T]) StylesFunc(fn func(sc style.Scope) SelectStyles) *Select[T] {
+	m.styles.Func(fn)
+	return m
+}
+
+func (m *Select[T]) st() SelectStyles { return m.styles.Get() }
 
 // KeyMap sets the select's own keys.
 func (m *Select[T]) KeyMap(km SelectKeyMap) *Select[T] {
@@ -682,40 +694,39 @@ func (m *Select[T]) handlers() []key.Handler {
 	}
 }
 
+// HandleKey handles the keys of the field and of the open menu while the
+// select has focus, given f, the frame on screen, as [key.Run] does. It's
+// for a program that routes keys itself rather than with
+// [bloom.Root.Update].
+func (m *Select[T]) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
+	if !m.Focused() && !m.menu.IsOpen() {
+		return nil, false
+	}
+	if cmd, used := key.Run(k, m.handlers()...); used {
+		return cmd, true
+	}
+	if !m.menu.IsOpen() {
+		return nil, false
+	}
+	if cmd, used := m.list.HandleKey(k, f); used {
+		return cmd, true
+	}
+	return m.menu.HandleKey(k, f)
+}
+
 // Update handles the select's own messages, given f, the frame on screen,
 // reporting whether it used msg: its menu closing, which puts back the
 // value it previewed, and, given the model's focus, closing its menu once
 // the focus has moved out of it, or its field has left the screen.
 //
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but key presses, which reach the select's nodes there, after Root.Key
-// has routed them, so the menu closes as the focus moves before the next
-// frame is drawn. For a program that routes keys itself, it handles the
-// keys of the field and of the open menu while the select has focus, as
-// [key.Run] does.
+// Pass it every message, after [bloom.Root.Update] has had it, so the menu
+// closes as the focus moves before the next frame is drawn. It leaves key
+// presses, which reach the select's nodes there, or [Select.HandleKey].
 func (m *Select[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case overlay.ClosedMsg:
-		if msg.ID != m.menu.ID() {
-			break
-		}
+	if msg, ok := msg.(overlay.ClosedMsg); ok && msg.ID == m.menu.ID() {
 		return m.sync(), true
-	case tea.KeyPressMsg:
-		if !m.Focused() && !m.menu.IsOpen() {
-			return nil, false
-		}
-		if cmd, used := key.Run(msg, m.handlers()...); used {
-			return cmd, true
-		}
-		if !m.menu.IsOpen() {
-			return nil, false
-		}
-		if cmd, used := m.list.Update(msg, f); used {
-			return cmd, true
-		}
-		return m.menu.Update(msg, f)
 	}
-	cmd, _ := m.menu.Update(nil, f)
+	cmd, _ := m.menu.Update(msg, f)
 	if !m.menu.IsOpen() {
 		// Closed some other way than Close, such as by Blur, the menu
 		// puts back the value it previewed now.

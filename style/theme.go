@@ -136,12 +136,17 @@ func (t *Theme) Border() lipgloss.Border { return t.set.border }
 func (t *Theme) On(l Layer) Scope { return Scope{t: t, l: l} }
 
 // Memo returns build, run once per theme: called with the theme it last
-// ran with, it returns what it returned then. Widgets build their styles
-// with it, so following a theme costs nothing until it changes:
+// ran with, it returns what it returned then. Build styles with it where
+// they're made each time something is drawn, such as in a petal's StylesFunc,
+// so following a theme costs nothing until it changes:
 //
-//	var listStyles = style.Memo(list.DefaultStyles)
+//	var listStyles = style.Memo(func(t *style.Theme) list.Styles {
+//		st := list.DefaultStyles(t.Scope)
+//		st.Rows.Gap = 1
+//		return st
+//	})
 //
-//	l := list.New().StylesFunc(func() list.Styles { return listStyles(m.theme) })
+//	l := list.New(files).StylesFunc(func(sc style.Scope) list.Styles { return listStyles(sc.Theme()) })
 //
 // It's safe to call from more than one goroutine.
 func Memo[T any](build func(*Theme) T) func(*Theme) T {

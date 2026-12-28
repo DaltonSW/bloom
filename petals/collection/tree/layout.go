@@ -21,7 +21,7 @@ import (
 // of what's selected, and the scrollbar, in the tree's frame.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	// The rows draw with the styles of this layout, built once for it.
-	m.drawn = m.st()
+	m.drawn = m.styles.In(ctx)
 	st, k := m.drawn.shell(), m.keys.Get().shell()
 	return m.sh.Layout(ctx, &st, &k, m.handlers(), shell.Around{})
 }
@@ -31,7 +31,7 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 // a box of the program's around it; ctx is the context of the layout it's
 // placed in. Dragging it takes the cursor along, unless [Model.Free].
 func (m *Model) Scrollbar(ctx bloom.Context) bloom.ScrollbarNode {
-	return m.sh.Scrollbar(ctx, m.st().Rows.Scrollbar)
+	return m.sh.Scrollbar(ctx, m.styles.Beside(ctx).Rows.Scrollbar)
 }
 
 // Row is a row of a tree as it's drawn, for [Model.Render]: its item, and

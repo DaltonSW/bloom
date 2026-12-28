@@ -13,6 +13,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	tea "charm.land/bubbletea/v2"
 )
@@ -47,8 +48,8 @@ type confirm struct {
 // newConfirm returns the dialog, whose buttons take focus from focus, and
 // which closes with done.
 func newConfirm(st styles, focus *bloom.Focus, done func(restart bool) tea.Cmd) confirm {
-	button := func(label string, s control.ButtonStyles, restart bool) *control.Button {
-		return control.NewButton(label).Styles(s).FocusFrom(focus).
+	button := func(label string, tone style.Tone, restart bool) *control.Button {
+		return control.NewButton(label).Tone(tone).FocusFrom(focus).
 			OnPress(func() tea.Cmd { return done(restart) })
 	}
 	keys := defaultConfirmKeys()
@@ -56,8 +57,8 @@ func newConfirm(st styles, focus *bloom.Focus, done func(restart bool) tea.Cmd) 
 		st:      st,
 		keys:    keys,
 		shown:   anim.NewPresence(anim.Duration(220*time.Millisecond), anim.FPS(120)),
-		restart: button("restart", st.restart, true),
-		cancel:  button("cancel", st.cancel, false).Key(keys.Cancel),
+		restart: button("restart", style.Warning, true),
+		cancel:  button("cancel", style.Neutral, false).Key(keys.Cancel),
 		close:   done,
 	}
 }
@@ -89,7 +90,7 @@ func (c *confirm) Layer(service string) bloom.LayerNode {
 		bloom.Row(c.restart, c.cancel).Gap(2).Justify(flex.End),
 	)
 
-	return bloom.Layer(bloom.Box(c.st.dialog, body)).
+	return bloom.Layer(bloom.Box(c.st.dialog, body).Theme(c.st.theme.On(style.Raised))).
 		ID(paneDialog).
 		Modal().
 		Keys(c.handlers()...).

@@ -6,6 +6,7 @@ package input
 
 import (
 	"bloomfx.dev/petals/input/textedit"
+	"bloomfx.dev/petals/internal/styled"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -40,12 +41,13 @@ type Area struct {
 // 10, its lines wrapping at words, with the default styles and keys.
 func NewArea() *Area {
 	m := &Area{
-		field:   newField("area", textedit.New().Multiline(true), DefaultStyles(style.Default().Scope)),
+		field:   newField("area", textedit.New().Multiline(true)),
 		keys:    key.NewKeys(DefaultAreaKeyMap()),
 		minRows: defaultMinRows,
 		maxRows: defaultMaxRows,
 		wrap:    bloom.WrapWords,
 	}
+	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.look) })
 	m.ed.KeyMap(m.keys.Get().Edit)
 	return m
 }
@@ -54,12 +56,18 @@ func NewArea() *Area {
 // to focus, in place of the one [NewArea] made.
 func (m *Area) SetID(id bloom.ID) *Area { m.id = id; return m }
 
-// Styles sets how the area looks.
-func (m *Area) Styles(s Styles) *Area { m.styles = s; return m }
+// Look sets how the area's field is framed: [Inset] unless it's set.
+func (m *Area) Look(l Look) *Area { m.look = l; m.styles.Reset(); return m }
 
-// StylesFunc sets fn to give the styles each time the area is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Area) StylesFunc(fn func() Styles) *Area { m.stylesFn = fn; return m }
+// Styles sets how the area looks, whatever the theme, in place of those of its
+// [Area.Look].
+func (m *Area) Styles(s Styles) *Area { m.styles.Set(s); return m }
+
+// StylesFunc sets fn to give the styles each time the area is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Area.Look]. It runs each time, so styles that are slow to make
+// are best kept until what they're made from changes.
+func (m *Area) StylesFunc(fn func(sc style.Scope) Styles) *Area { m.styles.Func(fn); return m }
 
 // KeyMap sets the keys the area handles.
 func (m *Area) KeyMap(km AreaKeyMap) *Area {
@@ -235,29 +243,30 @@ func (m *Area) FocusFrom(f *bloom.Focus) *Area { m.focus = f; return m }
 // Update handles a message while the area has focus, given f, the frame on
 // screen, which tells how the area was drawn: text pasted by the terminal,
 // and from the clipboard the paste key asked for. It reports whether it
-// used msg.
-//
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but keys, which reach the area's node there. For a program that routes
-// keys itself, it handles the keys of the [AreaKeyMap] and typing as
-// [key.Run] does, leaving those it doesn't use, such as tab, to the owner.
+// used msg. Pass it every message: it leaves key presses, which reach the
+// area's node with [bloom.Root.Update], or [Area.HandleKey].
 func (m *Area) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if !m.Focused() {
 		return nil, false
 	}
-	frame := func() *bloom.Frame { return f }
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		return key.Run(msg, m.handlers(frame)...)
-	case tea.PasteMsg, tea.ClipboardMsg:
-		before := m.ed.Version()
-		cmd, used := m.ed.Update(msg)
-		if !used {
-			return nil, false
-		}
-		return tea.Batch(cmd, m.after(frame)(m.ed.Version() != before)), true
+	before := m.ed.Version()
+	cmd, used := m.ed.Update(msg)
+	if !used {
+		return nil, false
 	}
-	return nil, false
+	return tea.Batch(cmd, m.after(func() *bloom.Frame { return f })(m.ed.Version() != before)), true
+}
+
+// HandleKey handles key press k while the area has focus, given f, the
+// frame on screen, for a program that routes keys itself rather than with
+// [bloom.Root.Update]. It has the keys of the [AreaKeyMap] and typing, as
+// [key.Run] does, and leaves those it doesn't use, such as tab,
+// to the owner. A binding rebound to a sequence works only through the Root.
+func (m *Area) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
+	if !m.Focused() {
+		return nil, false
+	}
+	return key.Run(k, m.handlers(func() *bloom.Frame { return f })...)
 }
 
 // handlers are the area's bindings, for its field's node, moving the caret

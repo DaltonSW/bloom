@@ -63,8 +63,8 @@
 //	textedit.paste                 ctrl+v
 //
 // [Model.Handlers] are the bindings for a petal's node, for bloom's
-// Root.Key to route to, and [Model.Update] handles them for a program that
-// routes keys itself.
+// Root.Update to route to, and [Model.HandleKey] handles them for a program
+// that routes keys itself.
 //
 // [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
 package textedit

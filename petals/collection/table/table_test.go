@@ -606,7 +606,7 @@ func TestKeysWithoutRoot(t *testing.T) {
 	r := bloom.New()
 	r.Render(60, 10, m)
 	for _, k := range []string{"down", "right", "s"} {
-		if _, used := m.Update(press(k), r.Frame()); !used {
+		if _, used := m.HandleKey(press(k), r.Frame()); !used {
 			t.Fatalf("%s unused", k)
 		}
 		r.Render(60, 10, m)
@@ -617,7 +617,7 @@ func TestKeysWithoutRoot(t *testing.T) {
 	if c, _ := m.Sorted(); c != 1 {
 		t.Fatalf("sorted by %d, want the status", c)
 	}
-	if _, used := m.Update(press("x"), r.Frame()); used {
+	if _, used := m.HandleKey(press("x"), r.Frame()); used {
 		t.Fatal("x used")
 	}
 }

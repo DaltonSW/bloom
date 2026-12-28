@@ -6,7 +6,6 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/help"
 	"charm.land/lipgloss/v2"
 )
 
@@ -27,7 +26,6 @@ type styles struct {
 	success lipgloss.Style
 	tour    lipgloss.Style
 	status  lipgloss.Style // the state, beside the keys
-	keys    help.BarStyles // the line of keys at the bottom
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -47,6 +45,5 @@ func newStyles(t *style.Theme) styles {
 		// The tour's note is a box in the primary tone, in a heavier line.
 		tour:   t.Box(style.Focus).Border(lipgloss.ThickBorder()).Padding(0, 2),
 		status: t.Muted(),
-		keys:   help.DefaultBarStyles(t.Scope),
 	}
 }

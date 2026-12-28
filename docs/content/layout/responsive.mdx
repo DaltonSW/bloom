@@ -122,7 +122,7 @@ one line in its place, centered, and faded toward the terminal's background:
 
 ```go
 func (m *model) View() tea.View {
-	return m.ui.View(m.width, m.height, bloom.MinSize(80, 24, m.layout()))
+	return m.ui.View(bloom.MinSize(80, 24, m.layout()))
 }
 ```
 
@@ -139,7 +139,7 @@ layout no one can see:
 
 ```go
 case tea.KeyPressMsg:
-	if m.width < 80 || m.height < 24 {
+	if size := m.ui.Size(); size.W < 80 || size.H < 24 {
 		break
 	}
 ```

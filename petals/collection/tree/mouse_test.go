@@ -44,9 +44,6 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	case ActivateMsg:
 		a.last = "activated " + msg.Key
 	case ExpandMsg:
@@ -76,7 +73,7 @@ func (a *term) View() tea.View {
 		last = a.last
 	}
 	status := bloom.Text(fmt.Sprintf("on %s | %s | loads %d", cursorKey(a.tree), last, a.tries))
-	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.tree), bloom.Fixed(1, status)))
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.tree), bloom.Fixed(1, status)))
 }
 
 // drive runs m, of src, with the model's focus on it, in a w×h terminal, h

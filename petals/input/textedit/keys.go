@@ -189,13 +189,9 @@ func (m *Model) Handlers(after func(changed bool) tea.Cmd) []key.Handler {
 }
 
 // Update handles pasted text, and the clipboard's text the paste key asked
-// for, whoever routes keys. It reports whether it used msg; [Model.Version]
-// tells whether it changed the text.
-//
-// It handles the keys of the [KeyMap] and typing too, for a program that
-// routes keys itself, as [key.Run] does. With bloom's Root.Key, keys reach
-// the [Model.Handlers] on the petal's node, so give Update the other
-// messages alone.
+// for. It reports whether it used msg; [Model.Version] tells whether it
+// changed the text. Pass it every message: it leaves key presses, which
+// reach the [Model.Handlers] on the petal's node, or [Model.HandleKey].
 func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
@@ -210,8 +206,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Cmd, bool) {
 		m.pasting = false
 		m.Insert(msg.Content)
 		return nil, true
-	case tea.KeyPressMsg:
-		return key.Run(msg, m.Handlers(nil)...)
 	}
 	return nil, false
+}
+
+// HandleKey handles the keys of the [KeyMap] and typing, as [key.Run] does,
+// for a program that routes keys itself.
+func (m *Model) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	return key.Run(k, m.Handlers(nil)...)
 }

@@ -53,9 +53,10 @@ func (h *harness) draw() { h.out = screen(h.r.Render(h.w, h.h, h.tabs)) }
 func (h *harness) send(msgs ...tea.Msg) bool {
 	used := false
 	for _, msg := range msgs {
-		h.r.Update(msg)
 		if k, ok := msg.(tea.KeyPressMsg); ok {
 			_, used = h.r.Key(k)
+		} else {
+			h.r.Update(msg)
 		}
 		h.draw()
 	}
@@ -155,17 +156,17 @@ func TestTabsUpdate(t *testing.T) {
 	tabs := NewTabs(sample()...)
 	var got []string
 	tabs.OnChange(func(m TabMsg[string]) tea.Cmd { got = append(got, m.Value); return nil })
-	if _, used := tabs.Update(arrowRight); used {
+	if _, used := tabs.HandleKey(arrowRight); used {
 		t.Fatal("used right without focus")
 	}
-	if _, used := tabs.Update(letter(']')); !used {
+	if _, used := tabs.HandleKey(letter(']')); !used {
 		t.Fatal("didn't use ]")
 	}
 	tabs.Focus()
-	if _, used := tabs.Update(arrowRight); !used {
+	if _, used := tabs.HandleKey(arrowRight); !used {
 		t.Fatal("didn't use right with focus")
 	}
-	if _, used := tabs.Update(letter('x')); used {
+	if _, used := tabs.HandleKey(letter('x')); used {
 		t.Fatal("used a key it has no binding for")
 	}
 	if !slices.Equal(got, []string{"deploys", "logs"}) {

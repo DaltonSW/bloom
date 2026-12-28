@@ -40,7 +40,7 @@ type scene struct {
 func newScene(x, y int, content bloom.Child) *scene {
 	s := &scene{x: x, y: y, content: content}
 	s.ui = bloom.New(bloom.WithFocus(&s.focus))
-	s.f = New("btn").Styles(still()).Focus(&s.focus)
+	s.f = New(nil, "btn").Styles(still()).Focus(&s.focus)
 	return s
 }
 
@@ -147,7 +147,7 @@ func TestEscapeGivesFocusBack(t *testing.T) {
 
 	// Without routing keys through the root, Update takes esc.
 	s.f.Open()
-	if ucmd, uused := s.f.Update(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || s.f.IsOpen() {
+	if ucmd, uused := s.f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || s.f.IsOpen() {
 		t.Fatalf("Update with esc: used %v, float open %v", uused, s.f.IsOpen())
 	} else if msg, _ := closed(ucmd); msg.Reason != Escape {
 		t.Errorf("Update with esc sent %+v", msg)
@@ -270,7 +270,7 @@ func TestAnchorGone(t *testing.T) {
 	t.Parallel()
 
 	ui := bloom.New()
-	f := New("line-2").Styles(still()).Side(bloom.Right, bloom.Start)
+	f := New(nil, "line-2").Styles(still()).Side(bloom.Right, bloom.Start)
 	lines := make([]bloom.Child, 6)
 	for i := range lines {
 		lines[i] = bloom.Text(fmt.Sprintf("line %d", i)).ID(bloom.ID(fmt.Sprintf("line-%d", i)))
@@ -324,7 +324,7 @@ func TestOnDismiss(t *testing.T) {
 	if got := s.focus.Current(); got != "item-two" {
 		t.Errorf("focus on %q after esc kept the float open, want it left", got)
 	}
-	if _, uused := s.f.Update(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || !s.f.IsOpen() {
+	if _, uused := s.f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame()); !uused || !s.f.IsOpen() {
 		t.Errorf("Update with esc kept open: used %v, open %v", uused, s.f.IsOpen())
 	}
 	if _, sent := closed(s.click(1, 0)); sent || !s.f.IsOpen() {
@@ -344,7 +344,7 @@ func TestOnDismiss(t *testing.T) {
 	keep = false
 	s.f.Open()
 	s.render(30, 10)
-	ecmd, _ := s.f.Update(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame())
+	ecmd, _ := s.f.HandleKey(tea.KeyPressMsg{Code: tea.KeyEscape}, s.ui.Frame())
 	if msg, ok := closed(ecmd); !ok || msg.Reason != Escape || s.f.IsOpen() {
 		t.Errorf("esc let go: sent %+v (%v), open %v", msg, ok, s.f.IsOpen())
 	}
@@ -354,7 +354,7 @@ func TestOnDismissAnchorGone(t *testing.T) {
 	t.Parallel()
 
 	ui := bloom.New()
-	f := New("line-0").Styles(still()).Side(bloom.Right, bloom.Start).
+	f := New(nil, "line-0").Styles(still()).Side(bloom.Right, bloom.Start).
 		OnDismiss(func(Reason) bool { return false })
 	lines := make([]bloom.Child, 6)
 	for i := range lines {
@@ -401,7 +401,7 @@ func TestAnchorGoneGivesFocusBack(t *testing.T) {
 
 	var fc bloom.Focus
 	ui := bloom.New(bloom.WithFocus(&fc))
-	f := New("line-2").Styles(still()).Side(bloom.Right, bloom.Start).Focus(&fc)
+	f := New(nil, "line-2").Styles(still()).Side(bloom.Right, bloom.Start).Focus(&fc)
 	lines := make([]bloom.Child, 6)
 	for i := range lines {
 		lines[i] = bloom.Text(fmt.Sprintf("line %d", i)).ID(bloom.ID(fmt.Sprintf("line-%d", i))).Focusable()

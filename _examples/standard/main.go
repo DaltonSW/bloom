@@ -34,7 +34,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	sidebar sidebar
 	reader  reader
@@ -43,25 +42,17 @@ type model struct {
 
 func newModel() *model {
 	m := &model{st: newStyles(theme.New(tint.TintEverforestDarkMed, colorprofile.TrueColor)), keys: defaultKeys()}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	m.sidebar = sidebar{st: m.st}
 	m.status = statusbar{st: m.st, msg: "click a page, or " + m.keys.Quit.HelpKey() + " to quit"}
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, here only the app's own.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case openMsg:
 		m.sidebar.selected, m.reader.page = int(msg), int(msg)
 		m.status.msg = "opened " + pages[msg]
@@ -72,7 +63,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) View() tea.View {
 	// The layout is simple enough to build here. A screen with more to it
 	// builds its layout in a method of its own, as most of the examples do.
-	v := m.ui.View(m.w, m.h, bloom.Column(
+	return m.ui.View(bloom.Column(
 		bloom.Fill(bloom.Row(
 			// The sidebar is placed by pointer, so that the tree doesn't copy it,
 			// and its styles, every frame.
@@ -81,11 +72,6 @@ func (m *model) View() tea.View {
 		)),
 		m.status,
 	).Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit })))
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
 }
 
 func main() {

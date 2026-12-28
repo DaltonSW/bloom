@@ -26,8 +26,8 @@ const minBar = 4
 // or as wide as [Progress.Width] sets, then the readouts, on one line. A
 // segmented bar of a whole total is no wider than its segments. As room
 // runs short, the rate and the times give way first.
-func (p *Progress) Layout(bloom.Context) bloom.Child {
-	st := p.st()
+func (p *Progress) Layout(ctx bloom.Context) bloom.Child {
+	st := p.styles.In(ctx)
 	level := motion(st.Motion)
 	el := p.Elapsed()
 

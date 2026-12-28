@@ -43,6 +43,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/control/dropdown"
 	"bloomfx.dev/petals/feedback"
@@ -69,7 +70,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	region  *dropdown.Select[string]
 	theme   *dropdown.Select[*tint.Tint]
@@ -92,11 +92,11 @@ func newModel() *model {
 	}
 	m.st = newStyles(theme.New(tint.TintCatppuccinMacchiato, colorprofile.TrueColor))
 	// Clicks move the focus, before the handler of what was clicked runs,
-	// and Root.Key moves it with tab, after the layout's bindings. With
+	// and tab moves it, after the layout's bindings. With
 	// tooltips on, a select says why it won't open, and shows what's cut
 	// short.
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(m.st.theme)),
+		bloom.WithTheme(m.st.theme),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{}),
 	)
@@ -172,31 +172,26 @@ func newModel() *model {
 		return nil
 	})
 
-	button := func(label string, st func() control.ButtonStyles, press func() tea.Cmd) *control.Button {
-		return control.NewButton(label).StylesFunc(st).FocusFrom(&m.focus).OnPress(press)
+	button := func(label string, press func() tea.Cmd) *control.Button {
+		return control.NewButton(label).FocusFrom(&m.focus).OnPress(press)
 	}
-	m.buttons.settings = button("settings", func() control.ButtonStyles { return m.st.button }, m.openSettings).
+	m.buttons.settings = button("settings", m.openSettings).
 		Key(m.keys.Settings).Mnemonic(true)
-	m.buttons.cancel = button("cancel", func() control.ButtonStyles { return m.st.button },
-		func() tea.Cmd { return m.closeSettings(false) }).Key(m.keys.Close)
-	m.buttons.save = button("save", func() control.ButtonStyles { return m.st.buttonMain },
-		func() tea.Cmd { return m.closeSettings(true) })
+	m.buttons.cancel = button("cancel", func() tea.Cmd { return m.closeSettings(false) }).Key(m.keys.Close)
+	m.buttons.save = button("save", func() tea.Cmd { return m.closeSettings(true) }).Tone(style.Primary)
 	m.buttons.settings.Focus()
 	return m
 }
 
-// newSelect makes a select of opts, drawn in the model's styles as they
-// change, with the model's focus.
+// newSelect makes a select of opts, with the model's focus.
 func newSelect[T comparable](m *model, opts ...dropdown.Option[T]) *dropdown.Select[T] {
-	return dropdown.New(opts...).
-		StylesFunc(func() dropdown.SelectStyles { return m.st.dropdown }).
-		FocusFrom(&m.focus)
+	return dropdown.New(opts...).FocusFrom(&m.focus)
 }
 
 // setTheme draws everything in tint t from the next frame.
 func (m *model) setTheme(t *tint.Tint) {
 	m.st = newStyles(theme.New(t, colorprofile.TrueColor))
-	m.ui.SetColors(theme.Colors(m.st.theme))
+	m.ui.SetTheme(m.st.theme)
 }
 
 // updater is a select of any type of value, for passing it messages.
@@ -209,42 +204,22 @@ func (m *model) selects() []updater {
 	return []updater{m.region, m.theme, m.font, m.backups, m.profile}
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg), anim.Update(msg, &m.dialog)}
-	// The selects are given every message but keys, which Root.Key gives
-	// their nodes.
-	rest := msg
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, from the focused node out,
-		// and then move the focus, or press what is focused.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-		rest = nil
-	}
 	// Each select's menu closes once the focus has left it, which the keys
 	// above, a click, or opening the settings may have moved, putting back
 	// what it previewed.
 	for _, s := range m.selects() {
-		cmd, _ := s.Update(rest, m.ui.Frame())
+		cmd, _ := s.Update(msg, m.ui.Frame())
 		cmds = append(cmds, cmd)
 	}
 	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // value is the value s has picked.

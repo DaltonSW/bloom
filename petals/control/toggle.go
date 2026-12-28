@@ -10,6 +10,7 @@ import (
 
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/internal/redraw"
+	"bloomfx.dev/petals/internal/styled"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/anim"
@@ -57,13 +58,14 @@ type ToggleMsg struct {
 // switch, as its styles' [ToggleLook] draws it. Make one with
 // [NewCheckbox] or [NewSwitch].
 type Toggle struct {
-	id       bloom.ID
-	label    string
-	detail   string
-	state    CheckState
-	styles   ToggleStyles
-	stylesFn func() ToggleStyles
-	keys     key.Keys[ToggleKeyMap]
+	id     bloom.ID
+	label  string
+	detail string
+	state  CheckState
+	styles styled.Styles[ToggleStyles]
+	look   ToggleLook
+	tone   style.Tone
+	keys   key.Keys[ToggleKeyMap]
 
 	disabled bool
 	status   feedback.Status
@@ -90,25 +92,28 @@ type Toggle struct {
 // NewCheckbox returns a checkbox labeled label, unchecked, with the
 // default styles and keys.
 func NewCheckbox(label string) *Toggle {
-	return newToggle(label, DefaultCheckboxStyles(style.Default().Scope))
+	return newToggle(label, Brackets)
 }
 
 // NewSwitch returns a switch labeled label, off, with the default styles
 // and keys: a toggle that looks like a switch, for a setting that takes
 // effect at once.
 func NewSwitch(label string) *Toggle {
-	return newToggle(label, DefaultSwitchStyles(style.Default().Scope))
+	return newToggle(label, Rail)
 }
 
-func newToggle(label string, st ToggleStyles) *Toggle {
-	return &Toggle{
+func newToggle(label string, look ToggleLook) *Toggle {
+	t := &Toggle{
 		id:     bloom.NewID("toggle"),
 		label:  label,
-		styles: st,
+		look:   look,
+		tone:   style.Primary,
 		keys:   key.NewKeys(DefaultToggleKeyMap()),
 		now:    time.Now,
 		frames: anim.NewTicker(anim.FPS(60)),
 	}
+	t.styles = styled.New(func(sc style.Scope) ToggleStyles { return ToggleStylesFor(sc, t.look, t.tone) })
+	return t
 }
 
 // ID returns the toggle's ID, the ID of its node in the frame, which takes
@@ -129,19 +134,30 @@ func (t *Toggle) Label(s string) *Toggle { t.label = s; return t }
 // is. Empty is none.
 func (t *Toggle) Detail(s string) *Toggle { t.detail = s; return t }
 
-// Styles sets how the toggle looks, such as from [ToggleStylesFor].
-func (t *Toggle) Styles(s ToggleStyles) *Toggle { t.styles = s; return t }
+// Look sets how the toggle shows its value: [Brackets] for a checkbox, and
+// [Rail] for a switch, unless it's set.
+func (t *Toggle) Look(l ToggleLook) *Toggle { t.look = l; return t.restyle() }
 
-// StylesFunc sets fn to give the styles each time the toggle is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (t *Toggle) StylesFunc(fn func() ToggleStyles) *Toggle { t.stylesFn = fn; return t }
+// Tone sets the tone the toggle is in while it's on: [style.Primary] unless
+// it's set.
+func (t *Toggle) Tone(tone style.Tone) *Toggle { t.tone = tone; return t.restyle() }
 
-func (t *Toggle) st() ToggleStyles {
-	if t.stylesFn != nil {
-		return t.stylesFn()
-	}
-	return t.styles
+func (t *Toggle) restyle() *Toggle { t.styles.Reset(); return t }
+
+// Styles sets how the toggle looks, whatever the theme, in place of those of
+// its [Toggle.Look] and [Toggle.Tone].
+func (t *Toggle) Styles(s ToggleStyles) *Toggle { t.styles.Set(s); return t }
+
+// StylesFunc sets fn to give the styles each time the toggle is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Toggle.Look] and [Toggle.Tone]. It runs each time, so styles
+// that are slow to make are best kept until what they're made from changes.
+func (t *Toggle) StylesFunc(fn func(sc style.Scope) ToggleStyles) *Toggle {
+	t.styles.Func(fn)
+	return t
 }
+
+func (t *Toggle) st() ToggleStyles { return t.styles.Get() }
 
 // KeyMap sets the keys the toggle handles while it has focus.
 func (t *Toggle) KeyMap(km ToggleKeyMap) *Toggle { t.keys.Set(km); return t }
@@ -307,20 +323,21 @@ func (t *Toggle) blocked() tea.Cmd {
 // press.
 func (t *Toggle) pinned() bool { return t.now().Before(t.pinTo) }
 
-// Update handles the toggle's own messages, reporting whether it used msg:
-// the frames of a switch's knob as it slides. Pass it every message.
-//
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but key presses, which reach the toggle's node there. For a program that
-// routes keys itself, it handles the keys of its [ToggleKeyMap] while it
-// has focus, as [key.Run] does, leaving the rest to the owner.
-func (t *Toggle) Update(msg tea.Msg) (tea.Cmd, bool) {
-	if msg, ok := msg.(tea.KeyPressMsg); ok {
-		if !t.Focused() {
-			return nil, false
-		}
-		return key.Run(msg, t.handlers()...)
+// HandleKey handles the keys of the toggle's [ToggleKeyMap] while it has
+// focus, as [key.Run] does, leaving the rest to the owner. It's for a
+// program that routes keys itself rather than with [bloom.Root.Update].
+func (t *Toggle) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !t.Focused() {
+		return nil, false
 	}
+	return key.Run(k, t.handlers()...)
+}
+
+// Update handles the toggle's own messages, reporting whether it used msg:
+// the frames of a switch's knob as it slides. Pass it every message: it
+// leaves key presses, which reach the toggle's node with
+// [bloom.Root.Update], or [Toggle.HandleKey].
+func (t *Toggle) Update(msg tea.Msg) (tea.Cmd, bool) {
 	if !t.frames.Animating() {
 		return nil, false
 	}

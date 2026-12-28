@@ -23,6 +23,7 @@ import (
 	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/internal/match"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -67,13 +68,13 @@ type level struct {
 // it's open. An action it runs, it runs once it has closed, in the frame
 // drawn without it, with [bloom.Root.RunNext].
 type Model struct {
-	id       bloom.ID
-	root     *bloom.Root
-	styles   Styles
-	stylesFn func() Styles
-	drawn    Styles // the styles of the layout drawn last
-	keys     key.Keys[KeyMap]
-	own      map[string]bool // the IDs of keys
+	id     bloom.ID
+	root   *bloom.Root
+	styles styled.Styles[Styles]
+	shape  Shape
+	drawn  Styles // the styles of the layout drawn last
+	keys   key.Keys[KeyMap]
+	own    map[string]bool // the IDs of keys
 
 	cmds     []Command // the program's own, on the first page
 	acts     []Command // the keymap's actions, as the palette opened
@@ -111,30 +112,30 @@ type Model struct {
 func New(root *bloom.Root) *Model {
 	m := &Model{
 		root:    root,
-		styles:  DefaultStyles(style.Default().Scope),
 		keys:    key.NewKeys(DefaultKeyMap()),
 		keymap:  true,
 		matcher: collection.Fuzzy,
 	}
-	m.drawn = m.styles
+	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.shape) })
+	m.drawn = m.st()
 	m.in = input.NewText().Clearable(true).
-		StylesFunc(func() input.Styles { return m.drawn.Input }).
+		StylesFunc(func(style.Scope) input.Styles { return m.drawn.Input }).
 		OnChange(m.edited)
 	m.list = list.New(nil).Filterable(false).HideScrollbar(true).
 		Selection(list.SelectNone).
 		Render(m.row).
-		StylesFunc(func() list.Styles { return m.drawn.List }).
+		StylesFunc(func(style.Scope) list.Styles { return m.drawn.List }).
 		OnMove(func(list.Event) tea.Cmd { m.moved = true; return m.syncPreview() }).
 		OnActivate(func(e list.Event) tea.Cmd { return m.activate(e.Key) }).
 		Empty("", "")
 	// The query takes the keys; the list takes the mouse.
 	m.list.RowKeyMap(collection.KeyMap{})
 	m.bar = help.NewBar(root).More("").
-		StylesFunc(func() help.BarStyles { return m.drawn.Bar }).
+		StylesFunc(func(style.Scope) help.BarStyles { return m.drawn.Bar }).
 		Annotate(m.barHint)
 	m.loadDelay = loadDelayDefault
 	m.spinner = feedback.NewSpinner("Searching…").
-		StylesFunc(func() feedback.SpinnerStyles { return m.drawn.Loading })
+		StylesFunc(func(style.Scope) feedback.SpinnerStyles { return m.drawn.Loading })
 	m.spin = m.spinner.Start
 	m.syncInput()
 	return m.SetID(bloom.NewID("palette"))
@@ -153,22 +154,30 @@ func (m *Model) SetID(id bloom.ID) *Model {
 	return m
 }
 
-// Styles sets how the palette looks, and where it goes, such as from
-// [StylesFor].
-func (m *Model) Styles(s Styles) *Model { m.styles, m.drawn = s, s; return m }
-
-// StylesFunc sets fn to give the styles each time the palette is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-// fn runs on every frame, and [StylesFor] is slow for one, so build the
-// styles as what they're made from changes, and return those.
-func (m *Model) StylesFunc(fn func() Styles) *Model { m.stylesFn = fn; return m }
-
-func (m *Model) st() Styles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// Shape sets where the palette goes: a [Dialog] unless it's set.
+func (m *Model) Shape(s Shape) *Model {
+	m.shape = s
+	m.styles.Reset()
+	return m
 }
+
+// Styles sets how the palette looks, whatever the theme, in place of those of
+// its [Model.Shape].
+func (m *Model) Styles(s Styles) *Model {
+	m.styles.Set(s)
+	return m
+}
+
+// StylesFunc sets fn to give the styles each time the palette is drawn, for
+// the theme it's drawn with, in place of those of its [Model.Shape]. It runs
+// each time, so styles that are slow to make are best kept until what they're
+// made from changes.
+func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
+	m.styles.Func(fn)
+	return m
+}
+
+func (m *Model) st() Styles { return m.styles.On(m.root.Theme().Scope) }
 
 // KeyMap sets the palette's keys.
 func (m *Model) KeyMap(km KeyMap) *Model {
@@ -670,11 +679,8 @@ func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if cmd, ok := m.updateLoad(msg); ok {
 		return cmd, true
 	}
-	switch msg.(type) {
-	case tea.PasteMsg, tea.ClipboardMsg:
-		if m.IsOpen() {
-			return m.in.Update(msg, f)
-		}
+	if m.IsOpen() {
+		return m.in.Update(msg, f)
 	}
 	return nil, false
 }

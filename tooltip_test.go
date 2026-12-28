@@ -560,15 +560,13 @@ func newFocusTips(t *testing.T) *focusTips {
 	return m
 }
 
-// press sends key s to the root and then has the model handle it, as a
-// model that passes every message to the root first does, and draws.
+// press sends key s to the root, which moves the focus, and draws.
 func (m *focusTips) press(s string) {
 	key := tea.KeyPressMsg{Code: rune(s[0]), Text: s}
 	if s == "tab" {
 		key = tea.KeyPressMsg{Code: tea.KeyTab}
 	}
 	m.g.r.Update(key)
-	m.f.Update(key, m.g.r.Frame())
 	m.g.draw()
 }
 
@@ -610,10 +608,10 @@ func TestTooltipFocus(t *testing.T) {
 	g.wait(time.Second)
 	g.want("")
 
-	// A model that moves the focus before passing the key to the root.
+	// A model that moves the focus with a key of its own, before passing it to
+	// the root.
 	m.f.Next(g.r.Frame())
-	g.r.Update(tea.KeyPressMsg{Code: tea.KeyTab})
-	g.draw()
+	m.press("n")
 	g.wait(defaultTipDelay)
 	g.want("tip one")
 
@@ -890,7 +888,7 @@ func TestTooltipAndCursor(t *testing.T) {
 	if x, y := g.at(" tip a "); x != 0 || y != 2 {
 		t.Fatalf("tooltip at %d,%d, want 0,2:\n%s", x, y, ansi.Strip(g.out))
 	}
-	if v := g.r.View(30, 3, tree); v.Cursor == nil {
+	if v := g.r.ViewSize(30, 3, tree); v.Cursor == nil {
 		t.Fatal("the cursor is hidden")
 	}
 
@@ -900,11 +898,11 @@ func TestTooltipAndCursor(t *testing.T) {
 	g.move(1, 0)
 	g.wait(defaultTipDelay)
 	g.want("> abcdefgh")
-	if v := g.r.View(30, 2, tree); v.Cursor != nil {
+	if v := g.r.ViewSize(30, 2, tree); v.Cursor != nil {
 		t.Fatalf("cursor at %d,%d shown under the tooltip", v.Cursor.X, v.Cursor.Y)
 	}
 	g.key("x")
-	if v := g.r.View(30, 2, tree); v.Cursor == nil {
+	if v := g.r.ViewSize(30, 2, tree); v.Cursor == nil {
 		t.Fatal("no cursor after the tooltip closed")
 	}
 
@@ -920,7 +918,7 @@ func TestTooltipAndCursor(t *testing.T) {
 	g.move(1, 0)
 	g.wait(defaultTipDelay)
 	g.want("> abcdefgh")
-	if v := g.r.View(30, 2, tree); v.Cursor == nil || v.Cursor.Y != 1 {
+	if v := g.r.ViewSize(30, 2, tree); v.Cursor == nil || v.Cursor.Y != 1 {
 		t.Fatalf("cursor %+v, want the one in sight, on row 1", v.Cursor)
 	}
 }
@@ -1023,7 +1021,7 @@ func TestTruncatedNotRecorded(t *testing.T) {
 	}
 	for name, opts := range tests {
 		r := New(opts...)
-		v := r.View(30, 1, tree())
+		v := r.ViewSize(30, 1, tree())
 		f := r.Frame()
 		if len(f.entries) != 1 || len(f.tips) != 0 {
 			t.Errorf("%s: %d entries and %d tooltips, want the ID's entry alone", name, len(f.entries), len(f.tips))
@@ -1039,7 +1037,7 @@ func TestTruncatedNotRecorded(t *testing.T) {
 	// Turned on, and off again, at runtime.
 	r := New()
 	r.EnableTooltips(true)
-	if v := r.View(30, 1, tree()); len(r.Frame().tips) != 2 || v.MouseMode != tea.MouseModeAllMotion {
+	if v := r.ViewSize(30, 1, tree()); len(r.Frame().tips) != 2 || v.MouseMode != tea.MouseModeAllMotion {
 		t.Fatalf("turned on: %d tooltips, mouse mode %v", len(r.Frame().tips), v.MouseMode)
 	}
 	r.SetTooltips(Tooltips{Truncated: TipOff})
@@ -1394,9 +1392,7 @@ func TestUnfoldOnFocus(t *testing.T) {
 		return Column(Text(" "), Row(Fixed(6, Text(full).Truncate().ID("cut").Focusable()), Fill(Text(" "))))
 	}
 	g := newTipRig(t, 30, 2, tree, WithFocus(&f))
-	key := tea.KeyPressMsg{Code: tea.KeyTab}
-	g.r.Update(key)
-	f.Update(key, g.r.Frame())
+	g.r.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	g.draw()
 	g.wait(defaultTipDelay)
 	g.want(full)
@@ -1419,7 +1415,7 @@ func (g *tipRig) chips() []image.Rectangle {
 }
 
 // mouseMode returns the mouse mode of the view of the tree, drawn again.
-func (g *tipRig) mouseMode() tea.MouseMode { return g.r.View(g.w, g.h, g.tree()).MouseMode }
+func (g *tipRig) mouseMode() tea.MouseMode { return g.r.ViewSize(g.w, g.h, g.tree()).MouseMode }
 
 // noOverlaps fails if any two of rects overlap, or one of them covers one of
 // targets that is not the one at the same index.

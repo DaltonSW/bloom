@@ -45,9 +45,10 @@
 // # Widgets
 //
 // Each widget has a Styles struct of named slots, such as Item, ItemSelected
-// and Border, built from a theme by its DefaultStyles function. Its
-// Styles method sets them, and StylesFunc follows a theme that changes while
-// the app runs; [Memo] builds them once per theme. A widget's motion comes
+// and Border, built from a theme by its DefaultStyles function, and draws in
+// those of the theme the bloom.Root has. Its Styles method sets others, and
+// StylesFunc makes others from the theme each time it's drawn; [Memo] builds
+// them once per theme. A widget's motion comes
 // from its styles too, as a [Transition] from [Theme.Motion], so one setting
 // reduces or turns off all of it.
 package style

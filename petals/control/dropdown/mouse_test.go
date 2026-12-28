@@ -37,17 +37,10 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	case PreviewMsg[string]:
 		a.page = msg.Value
 	case ChangeMsg[string]:
 		a.page = msg.Value
-	}
-	// Root.Key gave the select its keys; it's given every other message.
-	if _, ok := msg.(tea.KeyPressMsg); ok {
-		msg = nil
 	}
 	scmd, _ := a.s.Update(msg, a.ui.Frame())
 	return a, tea.Batch(cmd, scmd)
@@ -55,7 +48,7 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (a *term) View() tea.View {
 	v, _ := a.s.Value()
-	return a.ui.View(a.w, a.h, bloom.Column(
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(5, bloom.Text("other").ID("other").Focusable().On(on.Click(func() tea.Cmd { return nil }))))),
 		bloom.Fixed(a.y, nil),
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(2, nil), bloom.Fixed(24, a.s))),

@@ -9,24 +9,22 @@
 // or in a [Group] under a select-all:
 //
 //	save := control.NewButton("Save").Key(keys.Save).FocusFrom(&m.focus).
-//		Styles(control.ButtonStylesFor(sc, style.Primary, style.Solid)).
-//		OnPress(m.save)
+//		Tone(style.Primary).OnPress(m.save)
 //
 //	plan := control.NewChoice(
 //		control.Option[string]{Value: "free", Label: "Free", Detail: "1 seat"},
 //		control.Option[string]{Value: "team", Label: "Team", Detail: "10 seats"},
-//	).FocusFrom(&m.focus).Styles(control.ChoiceStylesFor(sc, control.Cards, style.Primary))
+//	).FocusFrom(&m.focus).Look(control.Cards)
 //
-//	wrap := control.NewSwitch("Wrap lines").FocusFrom(&m.focus).
-//		Styles(control.ToggleStylesFor(sc, control.Rail, style.Primary)).
-//		OnChange(m.setWrap)
+//	wrap := control.NewSwitch("Wrap lines").FocusFrom(&m.focus).OnChange(m.setWrap)
 //
 // # Button looks
 //
-// [ButtonStylesFor] draws a button in any [style.Tone] and
+// [Button.Tone] and [Button.Variant] draw a button in any [style.Tone] and
 // [style.Variant], one row tall, as [style.Scope.Tone] draws them: solid,
-// soft, an outline in brackets, a ghost, or a link. [BoxedButtonStylesFor]
-// frames it in a line, three rows tall. [Button.Glyph] goes before the label.
+// soft, an outline in brackets, a ghost, or a link. It's neutral and solid
+// unless they're set. [Button.Boxed] frames it in a line, three rows tall.
+// [Button.Glyph] goes before the label.
 //
 //	solid  soft  outline   ghost  link   boxed
 //	 Save   Save  [ Save ]  Save  Save   ╭──────╮
@@ -82,29 +80,29 @@
 //
 // # Routing a button
 //
-// The button's node has its keys, for [bloom.Root.Key] to route to it, and
+// The button's node has its keys, for [bloom.Root.Update] to route to it, and
 // its own key on a node around it. Give it the model's focus with
 // [Button.FocusFrom], and tab and a click move the focus to it. Pass a
-// button that's held or loads the program's other messages, for its hold
-// and its spinner:
+// button that's held or loads every message, for its hold and its spinner:
 //
 //	cmd, _ := m.save.Update(msg)
 //
-// A program that routes keys itself, without Root.Key, passes it keys too,
-// which it handles as [key.Run] does.
+// A program that routes keys itself, without the Root, gives them to
+// [Button.HandleKey], which handles them as [key.Run] does.
 //
 // # Button styles
 //
-// [ButtonStyles] is how the button looks in each state, from a
-// [style.Scope]: [DefaultButtonStyles], a neutral solid button,
-// [ButtonStylesFor] a tone and a variant, or [BoxedButtonStylesFor]. Its
+// [ButtonStyles] is how the button looks in each state, for looks its tone
+// and variant don't give, set with [Button.Styles] or [Button.StylesFunc].
+// Start from a [style.Scope]'s: [DefaultButtonStyles], [ButtonStylesFor] a
+// tone and a variant, or [BoxedButtonStylesFor]. Its
 // marks are [feedback.Styles], and its flash is the theme's motion, so
 // motion turned off turns it off, and the spinner stands still.
 //
 // # Choice looks
 //
-// [ChoiceStylesFor] lays a choice's options out as one of four
-// [ChoiceLook]s, in a [style.Tone]. [Radios] and [Cards] are laid out down,
+// [Choice.Look] lays a choice's options out as one of four [ChoiceLook]s,
+// and [Choice.Tone] sets its [style.Tone]. [Radios] and [Cards] are laid out down,
 // or across with [Choice.Across], where they wrap onto more rows when
 // there's no room for them; [Segments] and [Cycle] are always across.
 // Each option's [Option.Detail] is under its label, for radios and cards.
@@ -167,14 +165,14 @@
 //
 // Help shows the arrows the choice is laid out by, and lists each option's
 // key by its label, as [key.Binding.Secondary], as the option shows it.
-// Route keys to the choice as to a button, and pass it the program's other
-// messages, for the frames of the thumb as it slides:
+// Pass the choice every message, for the frames of the thumb as it slides:
 //
 //	cmd, _ := m.plan.Update(msg)
 //
 // # Choice styles
 //
-// [ChoiceStyles] is how each option looks in each state, the marks of
+// [ChoiceStyles], from [ChoiceStylesFor] a look and a tone, and set with
+// [Choice.Styles] or [Choice.StylesFunc], is how each option looks in each state, the marks of
 // radios, the ends of the bar of segments or the arrows of a cycle, the
 // error, and how the thumb slides. The marks, ends and arrows are strings,
 // for any characters, such as "[x]" and "[ ]" for radios. Where
@@ -184,10 +182,12 @@
 //
 // # Toggle looks
 //
-// [ToggleStylesFor] draws a toggle as one of eight [ToggleLook]s, in a
-// [style.Tone]: two checkboxes, and six switches, for settings that take
-// effect at once. Make one with [NewCheckbox] or [NewSwitch], which differ
-// only in their default styles: [Brackets] and [Rail].
+// [Toggle.Look] draws a toggle as one of eight [ToggleLook]s, two
+// checkboxes, and six switches, for settings that take effect at once, and
+// [Toggle.Tone] sets its [style.Tone]. Make one with [NewCheckbox] or
+// [NewSwitch], which differ only in the look they start with: [Brackets] and
+// [Rail]. For anything else, give [Toggle.Styles] or [Toggle.StylesFunc] a
+// [ToggleStyles], from [ToggleStylesFor] a look and a tone.
 //
 //	             checked   unchecked   mixed
 //	brackets     [x]       [ ]         [-]
@@ -233,8 +233,7 @@
 //	toggle.flip  space  check or uncheck it, or turn it on or off
 //
 // Enter is left to the nodes around it, such as a form that submits on
-// it. Route keys to the toggle as to a button, and pass it the program's
-// other messages, for the frames of a switch's knob as it slides:
+// it. Pass the toggle every message, for the frames of a switch's knob as it slides:
 //
 //	cmd, _ := m.wrap.Update(msg)
 //
@@ -260,7 +259,7 @@
 // [style.MotionChange]: https://pkg.go.dev/bloomfx.dev/bloom/style#MotionChange
 // [style.Variant]: https://pkg.go.dev/bloomfx.dev/bloom/style#Variant
 // [style.Scope.Tone]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope.Tone
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 // [bloom.Root.Bindings]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Bindings
 // [bloom.Focus.Visible]: https://pkg.go.dev/bloomfx.dev/bloom#Focus.Visible
 package control

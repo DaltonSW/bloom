@@ -15,6 +15,7 @@ import (
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/internal/match"
+	"bloomfx.dev/petals/internal/styled"
 	"bloomfx.dev/petals/overlay"
 
 	"bloomfx.dev/bloom"
@@ -88,10 +89,10 @@ type Combo[T comparable] struct {
 	spinner   *feedback.Spinner
 	spin      func() tea.Cmd // the spinner's Start, or its beats left out in tests
 
-	styles   ComboStyles
-	stylesFn func() ComboStyles
-	drawn    ComboStyles // the styles of the layout drawn last
-	keys     key.Keys[ComboKeyMap]
+	styles styled.Styles[ComboStyles]
+	look   Look
+	drawn  ComboStyles // the styles of the layout drawn last
+	keys   key.Keys[ComboKeyMap]
 
 	had bool // the combo had focus at its last Update
 
@@ -108,25 +109,25 @@ func NewCombo[T comparable](opts ...Option[T]) *Combo[T] {
 		matcher:   collection.Fuzzy,
 		empty:     "No matches",
 		loadDelay: 120 * time.Millisecond,
-		styles:    DefaultComboStyles(style.Default().Scope),
 		keys:      key.NewKeys(DefaultComboKeyMap()),
 	}
-	m.drawn = m.styles
-	m.in.StylesFunc(func() input.Styles { return m.drawn.Input }).OnChange(m.edited)
+	m.styles = styled.New(func(sc style.Scope) ComboStyles { return ComboStylesFor(sc, m.look) })
+	m.drawn = m.st()
+	m.in.StylesFunc(func(style.Scope) input.Styles { return m.drawn.Input }).OnChange(m.edited)
 	m.list = list.New(nil).Filterable(false).HideScrollbar(true).SkipDisabled(true).
 		Selection(list.SelectSingle).
 		Render(m.row).
-		StylesFunc(func() list.Styles { return m.drawn.List }).
+		StylesFunc(func(style.Scope) list.Styles { return m.drawn.List }).
 		OnMove(func(list.Event) tea.Cmd { m.ghost(); return nil }).
 		OnActivate(func(e list.Event) tea.Cmd { return m.activate(e.Key) }).
 		OnSelect(func(list.SelectMsg) tea.Cmd { return nil })
 	// The field takes the keys; the list in the menu takes the mouse.
 	m.list.RowKeyMap(collection.KeyMap{})
-	m.menu = overlay.New("").Side(bloom.Bottom, bloom.Stretch).
-		StylesFunc(func() overlay.Styles { return m.drawn.Float }).
+	m.menu = overlay.New(nil, "").Side(bloom.Bottom, bloom.Stretch).
+		StylesFunc(func(style.Scope) overlay.Styles { return m.drawn.Float }).
 		KeyMap(overlay.KeyMap{Close: m.keys.Get().Close})
 	m.spinner = feedback.NewSpinner("Searching…").
-		StylesFunc(func() feedback.SpinnerStyles { return m.drawn.Loading })
+		StylesFunc(func(style.Scope) feedback.SpinnerStyles { return m.drawn.Loading })
 	m.spin = m.spinner.Start
 	m.SetID(bloom.NewID("combo"))
 	return m.SetOptions(opts...)
@@ -336,19 +337,30 @@ func (m *Combo[T]) LoadDelay(d time.Duration) *Combo[T] { m.loadDelay = max(d, 0
 // default.
 func (m *Combo[T]) LoadingText(s string) *Combo[T] { m.spinner.Label(s); return m }
 
-// Styles sets how the combo looks, such as from [ComboStylesFor].
-func (m *Combo[T]) Styles(s ComboStyles) *Combo[T] { m.styles, m.drawn = s, s; return m }
-
-// StylesFunc sets fn to give the styles each time the combo is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Combo[T]) StylesFunc(fn func() ComboStyles) *Combo[T] { m.stylesFn = fn; return m }
-
-func (m *Combo[T]) st() ComboStyles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// Look sets how the combo's field is framed: [Inset] unless it's set.
+func (m *Combo[T]) Look(l Look) *Combo[T] {
+	m.look = l
+	m.styles.Reset()
+	return m
 }
+
+// Styles sets how the combo looks, whatever the theme, in place of those of
+// its [Combo.Look].
+func (m *Combo[T]) Styles(s ComboStyles) *Combo[T] {
+	m.styles.Set(s)
+	return m
+}
+
+// StylesFunc sets fn to give the styles each time the combo is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Combo.Look]. It runs each time, so styles that are slow to
+// make are best kept until what they're made from changes.
+func (m *Combo[T]) StylesFunc(fn func(sc style.Scope) ComboStyles) *Combo[T] {
+	m.styles.Func(fn)
+	return m
+}
+
+func (m *Combo[T]) st() ComboStyles { return m.styles.Get() }
 
 // KeyMap sets the combo's own keys. Those of its input are set with
 // [Combo.Input].
@@ -531,15 +543,23 @@ func (m *Combo[T]) edited(input.ChangeMsg) tea.Cmd {
 	return tea.Batch(load, m.show())
 }
 
+// HandleKey handles key press k while the combo has focus, given f, the
+// frame on screen, as [key.Run] does. It's for a program that routes keys
+// itself rather than with [bloom.Root.Update].
+func (m *Combo[T]) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
+	m.in.Intercept(m.handlers()...)
+	cmd, used := m.in.HandleKey(k, f)
+	return tea.Batch(cmd, m.leave()), used
+}
+
 // Update handles the combo's own messages, given f, the frame on screen,
 // reporting whether it used msg: the options it loads, text the terminal
 // pastes, and given the model's focus, closing its menu, and taking what's
 // typed, once the focus has moved out of it.
 //
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but key presses, which reach the combo's field there, or nil in their
-// place, so it sees the focus move. For a program that routes keys itself,
-// it handles them as [key.Run] does, while the combo has focus.
+// Pass it every message, after [bloom.Root.Update] has had it, so it sees
+// the focus move. It leaves key presses, which reach the combo's field
+// there, or [Combo.HandleKey].
 func (m *Combo[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	var cmds []tea.Cmd
 	used := false
@@ -571,25 +591,25 @@ func (m *Combo[T]) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 				cmds = append(cmds, m.show())
 			}
 		}
-	case tea.KeyPressMsg, tea.PasteMsg, tea.ClipboardMsg:
-		m.in.Intercept(m.handlers()...)
+	case tea.PasteMsg, tea.ClipboardMsg:
 		cmd, ok := m.in.Update(msg, f)
 		cmds, used = append(cmds, cmd), ok
 	}
 	if cmd, ok := m.spinner.Update(msg); ok {
 		cmds, used = append(cmds, cmd), true
 	}
-	if _, pressed := msg.(tea.KeyPressMsg); !pressed {
-		cmd, _ := m.menu.Update(nil, f)
-		cmds = append(cmds, cmd)
+	cmd, _ := m.menu.Update(msg, f)
+	return tea.Batch(append(cmds, cmd, m.leave())...), used
+}
+
+// leave takes what's typed, as the menu closes, once the focus has left.
+func (m *Combo[T]) leave() tea.Cmd {
+	left := m.had && !m.Focused()
+	m.had = m.Focused()
+	if !left {
+		return nil
 	}
-	focused := m.Focused()
-	if m.had && !focused {
-		// The focus left: what's typed is taken, as the menu closes.
-		cmds = append(cmds, m.menu.Close(), m.commit())
-	}
-	m.had = focused
-	return tea.Batch(cmds...), used
+	return tea.Batch(m.menu.Close(), m.commit())
 }
 
 // handlers are the combo's bindings, which go on its field before its

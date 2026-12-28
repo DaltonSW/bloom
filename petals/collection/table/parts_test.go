@@ -149,9 +149,6 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	}
 	return a, cmd
 }
@@ -159,7 +156,7 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (a *term) View() tea.View {
 	_, k, _ := a.v.CursorRow()
 	status := bloom.Text(fmt.Sprintf("on %s:%d w%d %s.", k, a.v.CursorColumn(), a.v.Width(0), a.last))
-	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.v), bloom.Fixed(1, status)))
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.v), bloom.Fixed(1, status)))
 }
 
 func drive(t *testing.T, v cards) *steep.Harness {

@@ -103,7 +103,7 @@
 //
 // # Shapes
 //
-// The palette's [Shape], set by its styles, is where it goes: a [Dialog]
+// [Model.Shape] is where the palette goes: a [Dialog]
 // near the top of the screen, over a dimmed backdrop, with a title, and
 // its keys along the bottom, a [Sheet] across the
 // top, or [Inline] across the bottom, its query on the last line, as vim's
@@ -139,8 +139,9 @@
 //
 // # Styles
 //
-// [Styles] is how the palette looks, and where it goes, from a
-// [style.Scope]: [DefaultStyles], a [Dialog], or [StylesFor] a [Shape].
+// [Styles] is how the palette looks, for more than its shape: from
+// [StylesFor] a [Shape] over a [style.Scope], given with [Model.Styles] or
+// [Model.StylesFunc].
 // It's drawn on the scope's [style.Overlay] layer, its commands a
 // [bloomfx.dev/petals/collection/list]'s rows, in its [list.Styles], its
 // keys and marks as the [bloomfx.dev/petals/feedback] petal draws them,

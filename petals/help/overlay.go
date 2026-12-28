@@ -16,6 +16,7 @@ import (
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/internal/match"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -37,8 +38,7 @@ import (
 type Overlay struct {
 	id       bloom.ID
 	root     *bloom.Root
-	styles   OverlayStyles
-	stylesFn func() OverlayStyles
+	styles   styled.Styles[OverlayStyles]
 	keys     key.Keys[KeyMap]
 	annotate func(*Hint)
 	name     func(bloom.KeyScope) string
@@ -54,13 +54,13 @@ type Overlay struct {
 // closed, with the default styles and keys.
 func NewOverlay(root *bloom.Root) *Overlay {
 	m := &Overlay{
-		id:     bloom.NewID("help"),
-		root:   root,
-		styles: DefaultOverlayStyles(style.Default().Scope),
-		keys:   key.NewKeys(DefaultKeyMap()),
+		id:   bloom.NewID("help"),
+		root: root,
+		keys: key.NewKeys(DefaultKeyMap()),
 	}
+	m.styles = styled.New(DefaultOverlayStyles)
 	m.filter = input.NewText().SetID(m.id.Sub("filter")).Clearable(true).
-		StylesFunc(func() input.Styles { return m.st().Filter }).
+		StylesFunc(func(style.Scope) input.Styles { return m.st().Filter }).
 		OnChange(func(input.ChangeMsg) tea.Cmd { m.offset = 0; return nil })
 	m.syncFilter()
 	return m
@@ -77,19 +77,20 @@ func (m *Overlay) SetID(id bloom.ID) *Overlay {
 	return m
 }
 
-// Styles sets how the overlay looks.
-func (m *Overlay) Styles(s OverlayStyles) *Overlay { m.styles = s; return m }
+// Styles sets how the overlay looks, whatever the theme, in place of
+// [DefaultOverlayStyles].
+func (m *Overlay) Styles(s OverlayStyles) *Overlay { m.styles.Set(s); return m }
 
-// StylesFunc sets fn to give the styles each time the overlay is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Overlay) StylesFunc(fn func() OverlayStyles) *Overlay { m.stylesFn = fn; return m }
-
-func (m *Overlay) st() OverlayStyles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// StylesFunc sets fn to give the styles each time the overlay is drawn, for
+// the theme it's drawn with, in place of [DefaultOverlayStyles]. It runs each
+// time, so styles that are slow to make are best kept until what they're made
+// from changes.
+func (m *Overlay) StylesFunc(fn func(sc style.Scope) OverlayStyles) *Overlay {
+	m.styles.Func(fn)
+	return m
 }
+
+func (m *Overlay) st() OverlayStyles { return m.styles.On(m.root.Theme().Scope) }
 
 // KeyMap sets the overlay's keys.
 func (m *Overlay) KeyMap(km KeyMap) *Overlay {
@@ -268,11 +269,8 @@ func (m *Overlay) Attach(page bloom.Child) bloom.Child {
 // frame on screen, while it's open, and reports whether it used msg. Pass
 // it every message for pasting to work; nothing else needs it.
 func (m *Overlay) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
-	switch msg.(type) {
-	case tea.PasteMsg, tea.ClipboardMsg:
-		if m.open {
-			return m.filter.Update(msg, f)
-		}
+	if m.open {
+		return m.filter.Update(msg, f)
 	}
 	return nil, false
 }

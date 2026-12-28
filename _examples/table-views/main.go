@@ -86,7 +86,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	table *table.Model[*service]
 	bar   *help.Bar
@@ -96,7 +95,7 @@ type model struct {
 func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys()}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithFocus(&m.focus))
+	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithFocus(&m.focus))
 	m.table = table.New(
 		table.NewColumn("NAME", func(s *service) string { return s.name }).Sortable().Grow(1),
 		table.NewColumn("STATUS", func(s *service) string { return s.status }).Sortable().Tone(statusTone),
@@ -108,7 +107,7 @@ func newModel() *model {
 		Detail(m.details).Open(services[0].name, true).
 		OnActivate(func(e table.Event[*service]) tea.Cmd { return m.table.ToggleOpen(e.Key) })
 	m.table.Focus()
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(t.Scope) })
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
@@ -234,33 +233,22 @@ func (m *model) ink(r table.Row[*service], c int) lipgloss.Style {
 
 func (m *model) scope() style.Scope { return m.theme.On(style.Surface) }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
 	tcmd, _ := m.table.Update(msg, m.ui.Frame()) // text pasted into the filter
 	return m, tea.Batch(cmd, tcmd)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "table-views"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
 func (m *model) layout() bloom.Child {
-	body := bloom.Box(m.scope().Fill().Padding(1, 2), bloom.LayoutFunc(m.view))
+	body := bloom.Box(m.scope().Fill().Padding(1, 2), bloom.LayoutFunc(m.view)).Theme(m.scope())
 	return bloom.Box(m.theme.Fill(), bloom.Column(bloom.Fill(body), bloom.Fixed(1, m.bar))).ID("app").Keys(
 		key.Do(m.keys.View, func() tea.Cmd { m.cards = !m.cards; return nil }),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),

@@ -54,7 +54,6 @@ type model struct {
 	ui   *bloom.Root
 	keys keys
 	bar  *help.Bar // the keys, made from the bindings
-	w, h int
 
 	pal, depth, layer int
 	tone              style.Tone
@@ -66,12 +65,12 @@ type model struct {
 func newModel() *model {
 	m := &model{ui: bloom.New(), keys: defaultKeys(), tone: style.Primary}
 	m.retheme()
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) })
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// retheme makes the theme for the current palette and depth. A theme is
-// immutable: a change makes a new one.
+// retheme makes the theme for the current palette and depth, and has the
+// root draw with it. A theme is immutable: a change makes a new one.
 func (m *model) retheme() {
 	prof := profiles[m.depth]
 	pal := palettes[m.pal]
@@ -79,10 +78,11 @@ func (m *model) retheme() {
 		// The terminal's own colors, as it reported them, which only Derive
 		// knows how to shade.
 		m.theme = style.New(style.Derive(style.Colors{Bg: m.termBg, Fg: m.termFg}, style.DepthOf(prof)))
-		return
+	} else {
+		// A tint's roles fill the palette by its role tags.
+		m.theme = theme.New(pal.tint, prof)
 	}
-	// A tint's roles fill the palette by its role tags.
-	m.theme = theme.New(pal.tint, prof)
+	m.ui.SetTheme(m.theme)
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
@@ -90,17 +90,12 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
 		m.termBg = msg.Color
 		m.retheme()
 	case tea.ForegroundColorMsg:
 		m.termFg = msg.Color
 		m.retheme()
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
 }
@@ -121,13 +116,9 @@ func (m *model) handlers() []key.Handler {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.MouseMode = tea.MouseModeAllMotion
 	v.WindowTitle = "bloom/style"
-	// A painted palette paints the whole screen; the terminal's own leaves
-	// it be.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 

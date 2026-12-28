@@ -22,7 +22,6 @@ package main
 
 import (
 	"fmt"
-	"image/color"
 	"math"
 	"os"
 	"time"
@@ -84,7 +83,6 @@ type model struct {
 	ui    *bloom.Root
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	download, gradient, heat, inside, deploy, line, resolve *feedback.Progress
 	disks                                                   []*feedback.Progress
@@ -99,46 +97,35 @@ type model struct {
 func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys()}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithTooltips(bloom.Tooltips{}))
-	sc := t.Scope
+	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithTooltips(bloom.Tooltips{}))
 
-	glint := feedback.DefaultProgressStyles(sc)
-	glint.Glint = 2400 * time.Millisecond
-	m.download = m.add(glint).Total(downloadSize).Unit(feedback.Bytes).
+	m.download = m.add().Glint(true).Total(downloadSize).Unit(feedback.Bytes).
 		Readouts(feedback.Percent | feedback.Rate | feedback.ETA)
-	m.gradient = m.add(feedback.ProgressStylesFor(sc, feedback.BlockBar, style.Primary, style.Secondary))
-	heat := feedback.DefaultProgressStyles(sc)
-	tone := func(t style.Tone) color.Color { return sc.ToneText(t).GetForeground() }
-	heat.Color = feedback.GradientAcross(tone(style.Success), tone(style.Warning), tone(style.Danger))
-	m.heat = m.add(heat)
-	inside := feedback.DefaultProgressStyles(sc)
-	inside.Inside = true
-	m.inside = m.add(inside).Readouts(feedback.Percent | feedback.Elapsed)
-	m.deploy = m.add(feedback.ProgressStylesFor(sc, feedback.SegmentBar, style.Success)).
+	m.gradient = m.add().Tone(style.Primary, style.Secondary)
+	m.heat = m.add().Tone(style.Success, style.Warning, style.Danger).Across(true)
+	m.inside = m.add().Inside(true).Readouts(feedback.Percent | feedback.Elapsed)
+	m.deploy = m.add().Bar(feedback.SegmentBar).Tone(style.Success).
 		Total(deploySteps).Readouts(feedback.Count)
-	m.line = m.add(feedback.ProgressStylesFor(sc, feedback.LineBar, style.Info))
-	m.resolve = m.add(feedback.ProgressStylesFor(sc, feedback.BlockBar, style.Secondary, style.Primary)).
+	m.line = m.add().Bar(feedback.LineBar).Tone(style.Info)
+	m.resolve = m.add().Tone(style.Secondary, style.Primary).
 		Readouts(feedback.Count | feedback.Elapsed)
-	threshold := feedback.DefaultProgressStyles(sc)
-	threshold.Color, threshold.TintPercent = feedback.Thresholds(sc, 0.7, 0.9), true
 	for range disks {
-		m.disks = append(m.disks, m.add(threshold))
+		m.disks = append(m.disks, m.add().Thresholds(0.7, 0.9))
 	}
 
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// add returns a progress bar in st that m updates.
-func (m *model) add(st feedback.ProgressStyles) *feedback.Progress {
-	p := feedback.NewProgress().Styles(st)
+// add returns a progress bar that m updates.
+func (m *model) add() *feedback.Progress {
+	p := feedback.NewProgress()
 	m.all = append(m.all, p)
 	return p
 }
 
-// Init starts the work. It doesn't return the root's Init, which asks the
-// terminal for its colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.restart() }
+// Init starts the work.
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.restart()) }
 
 // restart runs the work again from the start.
 func (m *model) restart() tea.Cmd {
@@ -202,18 +189,14 @@ func (m *model) step() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case tickMsg:
 		if msg.run != m.run {
 			return m, cmd
 		}
 		return m, tea.Batch(cmd, m.step())
 	}
-	// The rest go to the bars: the frames of their springs, and their beats.
+	// The rest go to the bars, for the frames of their springs, and their
+	// beats.
 	for _, p := range m.all {
 		if pcmd, used := p.Update(msg); used {
 			cmd = tea.Batch(cmd, pcmd)
@@ -231,10 +214,7 @@ func (m *model) cycleMotion() tea.Cmd {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {

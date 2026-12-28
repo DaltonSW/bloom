@@ -58,9 +58,9 @@ func ExampleModel_Filter() {
 		{Title: "apricot"},
 		{Title: "cherry"},
 	})
-	fruits.Update(tea.KeyPressMsg{Code: '/', Text: "/"}, nil)
-	fruits.Update(tea.KeyPressMsg{Code: 'a', Text: "a"}, nil)
-	fruits.Update(tea.KeyPressMsg{Code: 'p', Text: "p"}, nil)
+	fruits.HandleKey(tea.KeyPressMsg{Code: '/', Text: "/"}, nil)
+	fruits.HandleKey(tea.KeyPressMsg{Code: 'a', Text: "a"}, nil)
+	fruits.HandleKey(tea.KeyPressMsg{Code: 'p', Text: "p"}, nil)
 	fmt.Println(fruits.Matched())
 	fmt.Println(show(fruits, 24, 5))
 	// Output:
@@ -76,9 +76,9 @@ func ExampleModel_Filter() {
 func ExampleModel_Selection() {
 	m := list.New(list.Strings("alpha", "bravo", "charlie")).Title("Pick some").
 		Selection(list.SelectMultiple)
-	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
-	m.Update(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
-	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
+	m.HandleKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
+	m.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
+	m.HandleKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
 	fmt.Println(m.Selected())
 	fmt.Println(show(m, 30, 4))
 	// Output:

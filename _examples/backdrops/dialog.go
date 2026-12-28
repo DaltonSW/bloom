@@ -44,11 +44,9 @@ type dialog struct {
 // the next backdrop.
 func newDialog(st styles, next func() tea.Cmd) *dialog {
 	d := &dialog{st: st, presence: anim.NewPresence(anim.Duration(350 * time.Millisecond))}
-	keys, raised := defaultDialogKeys(), st.theme.On(style.Raised)
-	d.next = control.NewButton("next backdrop").Key(keys.Next).OnPress(next).
-		Styles(control.ButtonStylesFor(raised, style.Primary, style.Soft))
-	d.close = control.NewButton("close").Key(keys.Close).OnPress(d.presence.Hide).
-		Styles(control.ButtonStylesFor(raised, style.Neutral, style.Soft))
+	keys := defaultDialogKeys()
+	d.next = control.NewButton("next backdrop").Key(keys.Next).OnPress(next).Tone(style.Primary).Variant(style.Soft)
+	d.close = control.NewButton("close").Key(keys.Close).OnPress(d.presence.Hide).Variant(style.Soft)
 	return d
 }
 
@@ -62,7 +60,7 @@ func (d *dialog) Layer(b backdrop, effects ...fx.Effect) bloom.LayerNode {
 		bloom.Text(b.about).Style(d.st.dialogText),
 		bloom.Text(" ").Style(d.st.dialogText),
 		bloom.Row(d.next, d.close).Gap(2),
-	))).Modal().
+	)).Theme(d.st.theme.On(style.Raised))).Modal().
 		Anchor(bloom.Center, bloom.End).
 		Margin(2).
 		Backdrop(effects...).

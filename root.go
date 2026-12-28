@@ -19,14 +19,72 @@ import (
 	"bloomfx.dev/bloom/internal/textsel"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
 // Root renders a layout as a model's [tea.View], keeping what it can between
-// frames. Keep one in the root model, by pointer, and pass it the model's
-// layout from View. Pass every message to [Root.Update] and return its command.
+// frames. Keep one in the root model, by pointer, and hand it the model's
+// Init, Update and View:
+//
+//	type model struct {
+//		ui    *bloom.Root // bloom.New()
+//		count int
+//	}
+//
+//	func (m *model) Init() tea.Cmd { return m.ui.Init() }
+//
+//	func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+//		switch msg := msg.(type) {
+//		case savedMsg: // the model's own messages, as ever
+//			m.count = msg.count
+//		}
+//		return m, m.ui.Update(msg)
+//	}
+//
+//	func (m *model) View() tea.View { return m.ui.View(m.layout()) }
+//
+// # Doing it yourself
+//
+// [Root.Update] and [Root.View] only put together what the Root has methods
+// for: Update remembers the window's size and gives key presses to
+// [Root.Key], and View fills that size with [Root.ViewSize], in the alternate
+// screen. A model that wants to decide any of it, such as which keys bloom
+// gets to see, or how much of the window it has, calls those itself, and
+// needs nothing else in their place:
+//
+//	func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+//		switch msg := msg.(type) {
+//		case tea.WindowSizeMsg:
+//			m.width, m.height = msg.Width, msg.Height
+//		case tea.KeyPressMsg:
+//			if msg.String() == "ctrl+z" {
+//				return m, tea.Suspend // bloom never sees this key
+//			}
+//			cmd, used := m.ui.Key(msg) // in place of Update, not as well as it
+//			if !used && msg.String() == "q" {
+//				return m, tea.Batch(cmd, tea.Quit) // nothing in the layout took it
+//			}
+//			return m, cmd
+//		}
+//		return m, m.ui.Update(msg) // the mouse, tooltips, and animations
+//	}
+//
+//	func (m *model) View() tea.View {
+//		v := m.ui.ViewSize(m.width, m.height-1, m.layout()) // all but the last row
+//		v.SetContent(v.Content + "\n" + m.footer())
+//		v.AltScreen = true
+//		return v
+//	}
+//
+// Of the messages left, a model can keep its own from Update too. bloom needs
+// the mouse's, the terminal's (its focus and its colors), and those the
+// commands of the Root send, which have no exported types, so leave out the
+// messages you know rather than passing on the ones you know of. A layout
+// animation that a message kept from Update sets off starts moving with the
+// next one that isn't.
 type Root struct {
 	r         *renderer
 	interval  time.Duration
@@ -56,8 +114,11 @@ type Root struct {
 	clickDelay bool
 	clipboard  func(text string) error
 
+	size Size // the window's, as Update last had it
+
 	// The colors of a cell without its own: those the model set with
-	// SetColors, and those the terminal reported, for those it did not.
+	// SetColors, those the theme paints, and those the terminal reported,
+	// for those neither did.
 	fg, bg         color.Color
 	termFg, termBg color.Color
 	// after returns a command sending what fn returns after d, as tea.Tick
@@ -72,6 +133,7 @@ type layoutFrameMsg struct{ root *Root }
 type Option func(*config)
 
 type config struct {
+	theme        *style.Theme
 	method       ansi.Method
 	fg, bg       color.Color
 	fps          int
@@ -138,6 +200,9 @@ func WithClock(now func() time.Time) Option { return func(c *config) { c.now = n
 // it is, as a field of a model used by pointer does.
 func WithFocus(f *Focus) Option { return func(c *config) { c.focus = f } }
 
+// WithTheme sets the theme components draw with, as [Root.SetTheme] does.
+func WithTheme(t *style.Theme) Option { return func(c *config) { c.theme = t } }
+
 // New returns a Root.
 func New(opts ...Option) *Root {
 	c := config{method: ansi.GraphemeWidth, fps: 60, unfocusedFPS: 20, now: time.Now, keyTimeout: time.Second}
@@ -175,6 +240,7 @@ func New(opts ...Option) *Root {
 		r.r.words.Chars = *c.wordChars
 	}
 	r.SetColors(c.fg, c.bg)
+	r.SetTheme(c.theme)
 	r.tip.configure(c.tips)
 	if c.tipsOn {
 		r.EnableTooltips(true)
@@ -183,21 +249,58 @@ func New(opts ...Option) *Root {
 }
 
 // Init asks the terminal for its default colors, which effects that blend
-// colors use where [Root.SetColors] set none. Return it from the model's
-// Init. Pass every message to [Root.Update] and return its command from the
-// model's Update.
+// colors use, unless they were set already, with [WithTheme] or [WithColors].
+// Return it from the model's Init.
 func (r *Root) Init() tea.Cmd {
+	fg, bg := r.painted()
+	if cmp.Or(r.fg, fg) != nil && cmp.Or(r.bg, bg) != nil {
+		return nil
+	}
 	return tea.Batch(tea.RequestBackgroundColor, tea.RequestForegroundColor)
 }
 
+// Theme returns the theme components draw with, [style.Default] until one is
+// set.
+func (r *Root) Theme() *style.Theme { return r.r.theme.Theme() }
+
+// SetTheme sets the theme components draw with, from the next frame on, as
+// [Context.Theme] returns it to them. Every petal takes its styles from it,
+// unless it's given others with its Styles or StylesFunc. Nil is
+// [style.Default], the terminal's own 16 colors.
+//
+// A theme that paints its background sets the colors effects blend with,
+// where [Root.SetColors] sets none, and those of the view from [Root.View].
+func (r *Root) SetTheme(t *style.Theme) {
+	if t == nil {
+		t = style.Default()
+	}
+	r.r.theme = t.Scope
+}
+
+// painted returns the colors the theme paints the screen with, or nil for
+// those it leaves to the terminal.
+func (r *Root) painted() (fg, bg color.Color) {
+	g := r.Theme().Palette().Background
+	if !style.HasColor(g.Fill.Color) {
+		return nil, nil
+	}
+	return g.Text.Color, g.Fill.Color
+}
+
+// Size returns the size of the window, as [Root.Update] last had it, or zero
+// before then.
+func (r *Root) Size() Size { return r.size }
+
 // SetColors sets the colors a cell without its own shows, which effects that
 // blend colors need for it: a dimmed backdrop, a fade, the mouse selection,
-// and a tooltip's background. A model that paints the screen, such as with
-// the BackgroundColor and ForegroundColor of its [tea.View], sets them to
-// the colors it paints, and again when they change.
+// and a tooltip's background. A theme that paints the screen gives them (see
+// [Root.SetTheme]); a model that paints it in others, such as with the
+// BackgroundColor and ForegroundColor of its [tea.View], sets them to the
+// colors it paints, and again when they change.
 //
-// A nil color is the terminal's own, as it reports it to [Root.Update]; until
-// it does, or if it never does, light gray on black is used. A report never
+// A nil color is the theme's, or where it has none, the terminal's own, as it
+// reports it to [Root.Update]; until it does, or if it never does, light gray
+// on black is used. A report never
 // replaces a color set here, but it is kept, for when the color is set back
 // to nil. While the screen is painted, the terminal reports the colors it is
 // painted with, so a model that stops painting can ask it again, with
@@ -206,11 +309,16 @@ func (r *Root) SetColors(fg, bg color.Color) {
 	r.fg, r.bg = fg, bg
 }
 
-// Update notes what the terminal reports about itself: its default colors
-// (see [Root.SetColors]) and focus. Pass every message to Update and return its
-// command: it schedules frames while layout animations run, fewer while the
-// terminal is not focused (see [WithUnfocusedFPS]), and returns the commands
-// of mouse handlers it runs. It runs them for mouse events that the OnMouse
+// Update takes what the layout has to do with a message. Pass every message to
+// it and return its command. To handle the window's size or the keys
+// yourself, see [Root].
+//
+// It gives a key press to the key handlers of the layout, as [Root.Key] does,
+// notes the window's size, for [Root.View], and what the terminal reports
+// about itself: its default colors (see [Root.SetColors]) and focus. It
+// schedules frames while layout animations run, fewer while the terminal is
+// not focused (see [WithUnfocusedFPS]), and returns the commands of mouse
+// handlers it runs. It runs them for mouse events that the OnMouse
 // handler of [Root.View] did not see, such as when the view is built some
 // other way, and runs [on.Hover] handlers as nodes move under the pointer or
 // the window loses focus. It also ends the wait for the next key of a
@@ -218,6 +326,11 @@ func (r *Root) SetColors(fg, bg color.Color) {
 // for.
 func (r *Root) Update(msg tea.Msg) tea.Cmd {
 	switch msg := msg.(type) {
+	case tea.KeyPressMsg:
+		cmd, _ := r.Key(msg)
+		return cmd
+	case tea.WindowSizeMsg:
+		r.size = Size{W: msg.Width, H: msg.Height}
 	case tea.BackgroundColorMsg:
 		r.termBg = msg.Color
 	case tea.ForegroundColorMsg:
@@ -227,6 +340,12 @@ func (r *Root) Update(msg tea.Msg) tea.Cmd {
 	case tea.BlurMsg:
 		r.blurred = true
 	}
+	return r.update(msg)
+}
+
+// update does for msg what doesn't depend on what the message is, once Update
+// or Key did the rest.
+func (r *Root) update(msg tea.Msg) tea.Cmd {
 	r.checkHeld()
 	r.keyHint(msg)
 	return tea.Batch(
@@ -312,8 +431,9 @@ func (r *Root) draw(w, h int, c Child) string {
 		}
 	}
 	r.r.sel, r.r.dragged, r.r.selLost = *shown, r.mouse.drag, false
-	r.r.env.Fg = cmp.Or(r.fg, r.termFg, canvas.DefaultEnv.Fg)
-	r.r.env.Bg = cmp.Or(r.bg, r.termBg, canvas.DefaultEnv.Bg)
+	fg, bg := r.painted()
+	r.r.env.Fg = cmp.Or(r.fg, fg, r.termFg, canvas.DefaultEnv.Fg)
+	r.r.env.Bg = cmp.Or(r.bg, bg, r.termBg, canvas.DefaultEnv.Bg)
 	r.noteFocus()
 	// A layer can start entering or exiting only on a frame another follows.
 	r.r.presence.follow = r.pending
@@ -340,7 +460,31 @@ func (r *Root) draw(w, h int, c Child) string {
 	return out
 }
 
-// View lays out and draws c in a w×h frame, and returns a view showing it,
+// View lays out and draws c to fill the window, whose size [Root.Update]
+// noted, in the alternate screen, painted in the theme's colors, where it has
+// some (see [Root.SetTheme]). It's short for this, for a model that wants
+// another size, or less of it:
+//
+//	size := m.ui.Size()
+//	v := m.ui.ViewSize(size.W, size.H, m.layout())
+//	v.AltScreen = true
+//	v.ForegroundColor, v.BackgroundColor = colors // the theme's
+//	return v
+//
+// As with any view, set a field of the one returned to have it another way:
+//
+//	v := m.ui.View(m.layout())
+//	v.AltScreen = false
+//	v.WindowTitle = "inbox"
+//	return v
+func (r *Root) View(c Child) tea.View {
+	v := r.ViewSize(r.size.W, r.size.H, c)
+	v.AltScreen = true
+	v.ForegroundColor, v.BackgroundColor = r.painted()
+	return v
+}
+
+// ViewSize lays out and draws c in a w×h frame, and returns a view showing it,
 // with the cursor of the [TextNode] that placed one, and an OnMouse handler
 // that runs the mouse handlers of the nodes under the pointer in this
 // frame, which is the one on screen when Bubble Tea calls it, or in the
@@ -354,7 +498,7 @@ func (r *Root) draw(w, h int, c Child) string {
 // node takes clicks, the wheel, or drags, is selectable, or can be focused
 // with a click (see [WithFocus]). Tooltips pinned open need nothing. Set the
 // field on the view returned to ask for something else.
-func (r *Root) View(w, h int, c Child) tea.View {
+func (r *Root) ViewSize(w, h int, c Child) tea.View {
 	content := r.Render(w, h, c)
 	f := r.r.frame
 	v := tea.NewView(content)

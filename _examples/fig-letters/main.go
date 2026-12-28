@@ -43,7 +43,6 @@ type model struct {
 	st   styles
 	keys keys
 	bar  *help.Bar // the keys, at the bottom
-	w, h int
 
 	intro   anim.Value // 0 to 1, the title's reveal
 	clock   clock
@@ -56,42 +55,30 @@ func newModel() *model {
 		keys:  defaultKeys(),
 		intro: anim.NewValue(0, anim.Duration(1800*time.Millisecond), anim.Ease(anim.Linear), anim.FPS(60)),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.bar = help.NewBar(m.ui).Styles(help.BarStylesFor(m.st.theme.Scope, help.Chips))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
+	m.bar = help.NewBar(m.ui).Look(help.Chips)
 	m.clock = newClock()
 	m.clock.setStyles(m.st)
 	m.anagram = anagram{st: m.st, hover: -1}
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.intro.Play(0, 1), tick())
+	return tea.Batch(m.ui.Init(), m.intro.Play(0, 1), tick())
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
+	switch msg.(type) {
 	case tickMsg:
 		cmds = append(cmds, tick(), m.clock.advance())
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.intro, &m.clock.morph))
 	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // handlers show the next anagram, replay the title, pause the clock, and

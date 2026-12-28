@@ -33,7 +33,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	version int
 	deploys []string
@@ -53,9 +52,9 @@ func newModel() *model {
 			"v1.4.39 rolled back", "v1.4.40 rolled out", "v1.4.41 rolled out",
 		},
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	// Narrow, the footer leaves out transparency first (see its weight).
-	m.bar = help.NewBar(m.ui).Styles(help.BarStylesFor(m.st.theme.Scope, help.Chips))
+	m.bar = help.NewBar(m.ui).Look(help.Chips)
 	m.header = newHeader()
 	m.header.setStyles(m.st)
 	m.toast = newToast()
@@ -63,31 +62,16 @@ func newModel() *model {
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.header.shimmer.Loop() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.header.shimmer.Loop()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, here only the app's own.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
 	cmds = append(cmds, anim.Update(msg, &m.header.shimmer, &m.toast.presence))
 	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // deploy rolls out the next version, and shows the toast.
@@ -120,7 +104,7 @@ func (m *model) layout() bloom.Child {
 
 	footer := bloom.Row(
 		bloom.Fill(m.bar),
-		bloom.Text(fmt.Sprintf("header: %s · toast: %s", headerFont(m.w), m.toast.kind())).Style(m.st.dim),
+		bloom.Text(fmt.Sprintf("header: %s · toast: %s", headerFont(m.ui.Size().W), m.toast.kind())).Style(m.st.dim),
 	)
 
 	base := bloom.Column(

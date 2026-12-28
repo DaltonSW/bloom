@@ -1,0 +1,297 @@
+// Copyright (c) Liam Stanley <liam@liam.sh>. All rights reserved. Use of
+// this source code is governed by the MIT license that can be found in
+// the LICENSE file.
+
+package petals_test
+
+import (
+	"testing"
+
+	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/collection"
+	"bloomfx.dev/petals/collection/list"
+	"bloomfx.dev/petals/collection/table"
+	"bloomfx.dev/petals/collection/tree"
+	"bloomfx.dev/petals/control"
+	"bloomfx.dev/petals/control/dropdown"
+	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/feedback/toast"
+	"bloomfx.dev/petals/help"
+	"bloomfx.dev/petals/input"
+	"bloomfx.dev/petals/internal/styled"
+	"bloomfx.dev/petals/nav"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+)
+
+func newTheme(bg, fg string) *style.Theme {
+	return style.New(style.Derive(style.Colors{
+		Bg: lipgloss.Color(bg), Fg: lipgloss.Color(fg), Paint: true,
+	}, style.DepthTrue), style.WithMotion(anim.Off))
+}
+
+// look is a petal set to a look by its options, and one like it given the
+// styles that draw it, made for sc.
+type look struct {
+	options func() bloom.Child
+	styles  func(sc style.Scope) bloom.Child
+}
+
+func looks() map[string]look {
+	services := []string{"api", "web"}
+	column := func() table.Column[string] {
+		return table.NewColumn("NAME", func(s string) string { return s })
+	}
+	return map[string]look{
+		"button": {
+			func() bloom.Child { return control.NewButton("Go").Tone(style.Danger).Variant(style.Soft) },
+			func(sc style.Scope) bloom.Child {
+				return control.NewButton("Go").Styles(control.ButtonStylesFor(sc, style.Danger, style.Soft))
+			},
+		},
+		"button boxed": {
+			func() bloom.Child { return control.NewButton("Go").Tone(style.Primary).Boxed(true) },
+			func(sc style.Scope) bloom.Child {
+				return control.NewButton("Go").Styles(control.BoxedButtonStylesFor(sc, style.Primary, style.Solid))
+			},
+		},
+		"checkbox": {
+			func() bloom.Child { return control.NewCheckbox("Wrap").SetChecked(true) },
+			func(sc style.Scope) bloom.Child {
+				return control.NewCheckbox("Wrap").SetChecked(true).Styles(control.DefaultCheckboxStyles(sc))
+			},
+		},
+		"switch": {
+			func() bloom.Child { return control.NewSwitch("Wrap").Look(control.OnOff).Tone(style.Success) },
+			func(sc style.Scope) bloom.Child {
+				return control.NewSwitch("Wrap").Styles(control.ToggleStylesFor(sc, control.OnOff, style.Success))
+			},
+		},
+		"choice": {
+			func() bloom.Child {
+				return control.NewChoice(control.Option[int]{Label: "one"}).Look(control.Cards).Tone(style.Info)
+			},
+			func(sc style.Scope) bloom.Child {
+				return control.NewChoice(control.Option[int]{Label: "one"}).
+					Styles(control.ChoiceStylesFor(sc, control.Cards, style.Info))
+			},
+		},
+		"tabs": {
+			func() bloom.Child {
+				return nav.NewTabs(nav.Tab[int]{Label: "one"}, nav.Tab[int]{Label: "two"}).Look(nav.Pill).Tone(style.Secondary)
+			},
+			func(sc style.Scope) bloom.Child {
+				return nav.NewTabs(nav.Tab[int]{Label: "one"}, nav.Tab[int]{Label: "two"}).Styles(nav.TabsStylesFor(sc, nav.Pill, style.Secondary))
+			},
+		},
+		"text": {
+			func() bloom.Child { return input.NewText().SetValue("hello").Look(input.Boxed) },
+			func(sc style.Scope) bloom.Child {
+				return input.NewText().SetValue("hello").Styles(input.StylesFor(sc, input.Boxed))
+			},
+		},
+		"area": {
+			func() bloom.Child { return input.NewArea().SetValue("hello").Look(input.Underline) },
+			func(sc style.Scope) bloom.Child {
+				return input.NewArea().SetValue("hello").Styles(input.StylesFor(sc, input.Underline))
+			},
+		},
+		"select": {
+			func() bloom.Child { return dropdown.New(dropdown.Option[int]{Label: "one"}).Look(dropdown.Boxed) },
+			func(sc style.Scope) bloom.Child {
+				return dropdown.New(dropdown.Option[int]{Label: "one"}).Styles(dropdown.SelectStylesFor(sc, dropdown.Boxed))
+			},
+		},
+		"combo": {
+			func() bloom.Child {
+				return dropdown.NewCombo(dropdown.Option[int]{Label: "one"}).Placeholder("pick").Look(dropdown.Underline)
+			},
+			func(sc style.Scope) bloom.Child {
+				return dropdown.NewCombo(dropdown.Option[int]{Label: "one"}).Placeholder("pick").
+					Styles(dropdown.ComboStylesFor(sc, dropdown.Underline))
+			},
+		},
+		"progress": {
+			func() bloom.Child {
+				return feedback.NewProgress().Set(0.5).Bar(feedback.LineBar).Tone(style.Primary, style.Info)
+			},
+			func(sc style.Scope) bloom.Child {
+				return feedback.NewProgress().Set(0.5).
+					Styles(feedback.ProgressStylesFor(sc, feedback.LineBar, style.Primary, style.Info))
+			},
+		},
+		"checklist": {
+			func() bloom.Child {
+				return feedback.NewChecklist(feedback.Step{Key: "a", Label: "a"}).Look(feedback.ChecklistBoxed)
+			},
+			func(sc style.Scope) bloom.Child {
+				return feedback.NewChecklist(feedback.Step{Key: "a", Label: "a"}).
+					Styles(feedback.ChecklistStylesFor(sc, feedback.ChecklistBoxed))
+			},
+		},
+		"collection": {
+			func() bloom.Child { return collection.New(collection.Strings(services...)) },
+			func(sc style.Scope) bloom.Child {
+				return collection.New(collection.Strings(services...)).Styles(collection.DefaultStyles(sc))
+			},
+		},
+		"list": {
+			func() bloom.Child {
+				return list.New(list.Strings(services...)).Look(list.Inverted).Density(list.Comfortable)
+			},
+			func(sc style.Scope) bloom.Child {
+				return list.New(list.Strings(services...)).Styles(list.StylesFor(sc, list.Inverted, list.Comfortable))
+			},
+		},
+		"tree": {
+			func() bloom.Child { return tree.New(tree.Strings(services...)).Guides(tree.Rounded).Look(tree.Arrow) },
+			func(sc style.Scope) bloom.Child {
+				return tree.New(tree.Strings(services...)).
+					Styles(tree.StylesFor(sc, tree.Rounded, tree.Arrow, tree.Compact))
+			},
+		},
+		"table": {
+			func() bloom.Child { return table.New(column()).SetRows(services).Look(table.Inverted) },
+			func(sc style.Scope) bloom.Child {
+				return table.New(column()).SetRows(services).Styles(table.StylesFor(sc, table.Inverted, table.Compact))
+			},
+		},
+	}
+}
+
+// A petal's options are its styles' in the theme and on the layer it's drawn
+// on, which it follows as they change, while the styles a program gives it
+// stay as they are.
+func TestLooksFollowTheTheme(t *testing.T) {
+	t.Parallel()
+
+	dark, light := newTheme("#101020", "#e0e0f0"), newTheme("#fafafa", "#202020")
+	for name, l := range looks() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			root := bloom.New(bloom.WithTheme(dark))
+			draw := func(c bloom.Child) string { return root.Render(30, 6, c) }
+			own, fixed := l.options(), l.styles(dark.Scope)
+			inDark := draw(own)
+			if want := draw(fixed); inDark != want {
+				t.Fatalf("its options draw\n%s\nand its styles\n%s", inDark, want)
+			}
+
+			root.SetTheme(light)
+			if got, want := draw(own), draw(l.styles(light.Scope)); got != want {
+				t.Errorf("in a new theme, its options draw\n%s\nand its styles\n%s", got, want)
+			}
+			if draw(own) == inDark {
+				t.Error("it didn't change with the theme")
+			}
+			if draw(fixed) != inDark {
+				t.Error("the styles it was given changed with the theme")
+			}
+
+			panel := dark.On(style.Raised)
+			inPanel := func(c bloom.Child) string { return draw(bloom.Box(lipgloss.NewStyle(), c).Theme(panel)) }
+			if got, want := inPanel(own), draw(bloom.Box(lipgloss.NewStyle(), l.styles(panel))); got != want {
+				t.Errorf("on a panel, its options draw\n%s\nand its styles\n%s", got, want)
+			}
+		})
+	}
+}
+
+// StylesFunc is asked each time the petal is drawn, so it can go by more than
+// the theme, and an option set after it takes over from it.
+func TestStylesFunc(t *testing.T) {
+	t.Parallel()
+
+	root := bloom.New(bloom.WithTheme(newTheme("#101020", "#e0e0f0")))
+	draw := func(c bloom.Child) string { return root.Render(12, 1, c) }
+	tone := style.Success
+	b := control.NewButton("Go").StylesFunc(func(sc style.Scope) control.ButtonStyles {
+		return control.ButtonStylesFor(sc, tone, style.Solid)
+	})
+	for _, tone = range []style.Tone{style.Success, style.Danger} {
+		if got, want := draw(b), draw(control.NewButton("Go").Tone(tone)); got != want {
+			t.Errorf("in %v it draws %q, want %q", tone, got, want)
+		}
+	}
+	if got, want := draw(b.Tone(style.Info)), draw(control.NewButton("Go").Tone(style.Info)); got != want {
+		t.Errorf("after Tone it draws %q, want %q", got, want)
+	}
+}
+
+// Those the root draws follow its theme too.
+func TestRootPetalsFollowTheTheme(t *testing.T) {
+	t.Parallel()
+
+	dark, light := newTheme("#101020", "#e0e0f0"), newTheme("#fafafa", "#202020")
+	for name, draw := range map[string]func(root *bloom.Root) func() string{
+		"toast": func(root *bloom.Root) func() string {
+			s := toast.New(root).Variant(toast.Bar)
+			s.Show(toast.Info("hello").Detail("more"))
+			return func() string { return root.Render(40, 6, s.Attach(bloom.Text("page"))) }
+		},
+		"help": func(root *bloom.Root) func() string {
+			o := help.NewOverlay(root)
+			o.Open()
+			return func() string { return root.Render(40, 12, o.Attach(bloom.Text("page"))) }
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := bloom.New(bloom.WithTheme(dark))
+			show := draw(root)
+			before := show()
+			root.SetTheme(light)
+			if show() == before {
+				t.Error("it didn't change with the theme")
+			}
+		})
+	}
+}
+
+// A program gives the root and every petal every message: a key press is
+// handled once, by the root, or by HandleKey for a program without it.
+func TestEveryMessageToBoth(t *testing.T) {
+	t.Parallel()
+
+	var focus bloom.Focus
+	root := bloom.New(bloom.WithFocus(&focus))
+	in := input.NewText().FocusFrom(&focus)
+	wrap := control.NewCheckbox("Wrap").FocusFrom(&focus)
+	send := func(k tea.KeyPressMsg) {
+		root.Render(20, 4, bloom.Column(in, wrap))
+		root.Update(k)
+		in.Update(k, root.Frame())
+		wrap.Update(k)
+	}
+	in.Focus()
+	send(tea.KeyPressMsg{Code: 'a', Text: "a"})
+	if got := in.Value(); got != "a" {
+		t.Errorf("typed %q, want a", got)
+	}
+	wrap.Focus()
+	send(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	if !wrap.Checked() {
+		t.Error("space didn't check it, or did it twice")
+	}
+
+	in.Focus()
+	if _, used := in.HandleKey(tea.KeyPressMsg{Code: 'b', Text: "b"}, root.Frame()); !used || in.Value() != "ab" {
+		t.Errorf("HandleKey used it: %v, and the value is %q", used, in.Value())
+	}
+}
+
+// TestStylesFollowMotion checks that styles kept while the program's motion is
+// turned down are made again once it's turned back up.
+func TestStylesFollowMotion(t *testing.T) { //nolint:paralleltest // it sets the program's motion.
+	t.Cleanup(func() { anim.SetMotion(anim.Full) })
+	st := styled.New(feedback.DefaultSpinnerStyles)
+	for _, level := range []anim.MotionLevel{anim.Reduced, anim.Full} {
+		anim.SetMotion(level)
+		if got := st.Get().Motion; got != level {
+			t.Errorf("motion %v kept styles made for %v", level, got)
+		}
+	}
+}

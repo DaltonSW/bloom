@@ -100,9 +100,20 @@ func (g *Group) flipAll() tea.Cmd {
 	return tea.Batch(append(cmds, g.follow())...)
 }
 
+// HandleKey gives key press k to the select-all or the item with focus, for
+// a program that routes keys itself, as [Toggle.HandleKey] does.
+func (g *Group) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	for _, t := range append([]*Toggle{g.all}, g.items...) {
+		if cmd, used := t.HandleKey(k); used {
+			return cmd, true
+		}
+	}
+	return nil, false
+}
+
 // Update passes msg to the select-all and every item, for the frames of a
-// switch's knob as it slides, or a key to the one with focus, reporting
-// whether one of them used it.
+// switch's knob as it slides, reporting whether one of them used it. Pass it
+// every message.
 func (g *Group) Update(msg tea.Msg) (tea.Cmd, bool) {
 	cmd, used := g.all.Update(msg)
 	for _, t := range g.items {
@@ -114,8 +125,8 @@ func (g *Group) Update(msg tea.Msg) (tea.Cmd, bool) {
 
 // Layout implements [bloom.Child]: the select-all, with its items under
 // it, indented to its label.
-func (g *Group) Layout(bloom.Context) bloom.Child {
-	st := g.all.st()
+func (g *Group) Layout(ctx bloom.Context) bloom.Child {
+	st := g.all.styles.In(ctx)
 	indent := st.markWidth() + st.Gap
 	rows := make([]bloom.Child, 0, len(g.items)+1)
 	rows = append(rows, g.all)

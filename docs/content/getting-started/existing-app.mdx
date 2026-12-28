@@ -63,7 +63,7 @@ Keep one in the model, return its `Init` from yours, and pass it every message:
 ```go
 type model struct {
 	ui            *bloom.Root
-	width, height int
+	width, height int // for now, for the string view
 	list          list.Model
 	reader        viewport.Model
 }
@@ -100,16 +100,16 @@ hyperlinks (see [Things to watch for](#things-to-watch-for)):
 
 ```go
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, bloom.Text(m.oldView()))
-	v.AltScreen = true
-	return v
+	return m.ui.View(bloom.Text(m.oldView()))
 }
 ```
 
-`m.ui.View` returns a `tea.View`, so the fields you set on it before, such as `AltScreen`, are set the same way. It
-sets `MouseMode` for you, to the least the frame's handlers need. This frame has none yet, so if `Update` still
-handles the mouse itself, keep setting yours after the call until you
-[move that handling onto nodes](#move-mouse-handling-onto-the-nodes).
+`m.ui.View` fills the window, whose size it has from `m.ui.Update`, and uses the alternate screen. It returns a
+`tea.View`, so set the fields you set before, such as `WindowTitle`, on what it returns. To give it a size yourself,
+or to stay out of the alternate screen, see [Do it yourself](/concepts/how-a-program-runs#do-it-yourself). It sets
+`MouseMode` for you, to the least the frame's handlers need. This frame has none yet, so if `Update` still handles
+the mouse itself, keep setting yours after the call until you [move that handling onto
+nodes](#move-mouse-handling-onto-the-nodes).
 
 </Step>
 <Step>
@@ -133,14 +133,13 @@ func (m *model) layout() bloom.Child {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, m.layout())
-	v.AltScreen = true
-	return v
+	return m.ui.View(m.layout())
 }
 ```
 
-The widths and heights you passed to Lip Gloss styles are gone. bloom gives each child its space, and a `Box` draws
-the border around what's left inside, so a thicker border or more padding no longer breaks the math.
+The widths and heights you passed to Lip Gloss styles are gone, and so is the need for `width` and `height` in the
+model. bloom gives each child its space, and a `Box` draws the border around what's left inside, so a thicker border
+or more padding no longer breaks the math.
 
 You can do this a piece at a time. A pane you haven't converted yet can stay a `bloom.Text` of its old string inside
 the new row.
@@ -163,8 +162,7 @@ bloom.Fill(bloom.Box(panel, bloom.View(&m.reader))).ID(paneReader)
 
 ```go
 case tea.WindowSizeMsg:
-	m.width, m.height = msg.Width, msg.Height
-	if r, ok := bloom.Solve(m.width, m.height, m.layout()).Rect(paneReader); ok {
+	if r, ok := bloom.Solve(msg.Width, msg.Height, m.layout()).Rect(paneReader); ok {
 		m.reader.SetWidth(r.Dx() - panel.GetHorizontalFrameSize())
 		m.reader.SetHeight(r.Dy() - panel.GetVerticalFrameSize())
 	}

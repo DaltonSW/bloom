@@ -209,7 +209,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	pipes  []*pipeline
 	run    int // the run, so a tick of an old one is dropped
@@ -222,26 +221,22 @@ func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), look: feedback.ChecklistBoxed}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{Style: t.On(style.Overlay).Fill().Padding(0, 1)}),
 	)
 	m.pipes = []*pipeline{ci(), release()}
 	for _, p := range m.pipes {
-		p.list.FocusFrom(&m.focus).StylesFunc(func() feedback.ChecklistStyles {
-			st := feedback.ChecklistStylesFor(m.theme.Scope, m.look)
-			st.Open = 8 // what a step printed, expanded, scrolls past 8 rows
-			return st
-		})
+		// What a step printed, expanded, scrolls past 8 rows.
+		p.list.FocusFrom(&m.focus).Look(m.look).OutputRows(8)
 	}
 	m.focus.Set(m.pipes[0].list.ID())
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(t.Scope))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init runs the pipelines. It doesn't return the root's Init, which asks
-// the terminal for its colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.restart() }
+// Init runs the pipelines.
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.restart()) }
 
 // restart runs the pipelines again from the start.
 func (m *model) restart() tea.Cmd {
@@ -262,11 +257,6 @@ func (m *model) tick() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case tickMsg:
 		if msg.run != m.run {
 			return m, cmd
@@ -293,6 +283,9 @@ func (m *model) cycleLook() tea.Cmd {
 		feedback.ChecklistTree:  feedback.ChecklistPlain,
 		feedback.ChecklistPlain: feedback.ChecklistBoxed,
 	}[m.look]
+	for _, p := range m.pipes {
+		p.list.Look(m.look)
+	}
 	return nil
 }
 
@@ -305,10 +298,7 @@ func (m *model) cycleMotion() tea.Cmd {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {

@@ -11,6 +11,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -77,12 +78,13 @@ type CloseMsg[T comparable] struct {
 // program, which asks [Tabs.Value] or [Tabs.Index]. Make them with
 // [NewTabs].
 type Tabs[T comparable] struct {
-	id       bloom.ID
-	tabs     []Tab[T]
-	active   int // -1 for none, with no tabs
-	styles   TabsStyles
-	stylesFn func() TabsStyles
-	keys     key.Keys[TabsKeyMap]
+	id     bloom.ID
+	tabs   []Tab[T]
+	active int // -1 for none, with no tabs
+	styles styled.Styles[TabsStyles]
+	look   TabsLook
+	tone   style.Tone
+	keys   key.Keys[TabsKeyMap]
 
 	focus   *bloom.Focus
 	focused bool
@@ -98,12 +100,13 @@ type Tabs[T comparable] struct {
 func NewTabs[T comparable](tabs ...Tab[T]) *Tabs[T] {
 	t := &Tabs[T]{
 		id:           bloom.NewID("tabs"),
-		styles:       DefaultTabsStyles(style.Default().Scope),
+		tone:         style.Primary,
 		keys:         key.NewKeys(DefaultTabsKeyMap()),
 		active:       -1,
 		hovered:      -1,
 		closeHovered: -1,
 	}
+	t.styles = styled.New(func(sc style.Scope) TabsStyles { return TabsStylesFor(sc, t.look, t.tone) })
 	t.SetTabs(tabs...)
 	return t
 }
@@ -162,19 +165,29 @@ func (t *Tabs[T]) Remove(i int) *Tabs[T] {
 	return t
 }
 
-// Styles sets how the tabs look, such as from [TabsStylesFor].
-func (t *Tabs[T]) Styles(s TabsStyles) *Tabs[T] { t.styles = s; return t }
+// Look sets how the active tab is marked, and how the tabs are laid out:
+// [Underline] unless it's set.
+func (t *Tabs[T]) Look(l TabsLook) *Tabs[T] { t.look = l; return t.restyle() }
 
-// StylesFunc sets fn to give the styles each time the tabs are drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (t *Tabs[T]) StylesFunc(fn func() TabsStyles) *Tabs[T] { t.stylesFn = fn; return t }
+// Tone sets the tone of the active tab: [style.Primary] unless it's set.
+func (t *Tabs[T]) Tone(tone style.Tone) *Tabs[T] { t.tone = tone; return t.restyle() }
 
-func (t *Tabs[T]) st() TabsStyles {
-	if t.stylesFn != nil {
-		return t.stylesFn()
-	}
-	return t.styles
+func (t *Tabs[T]) restyle() *Tabs[T] { t.styles.Reset(); return t }
+
+// Styles sets how the tabs look, whatever the theme, in place of those of
+// their [Tabs.Look] and [Tabs.Tone].
+func (t *Tabs[T]) Styles(s TabsStyles) *Tabs[T] { t.styles.Set(s); return t }
+
+// StylesFunc sets fn to give the styles each time the tabs are drawn, for the
+// theme and the layer they're drawn on (see [bloom.Context.Theme]), in place
+// of those of their [Tabs.Look] and [Tabs.Tone]. It runs each time, so styles
+// that are slow to make are best kept until what they're made from changes.
+func (t *Tabs[T]) StylesFunc(fn func(sc style.Scope) TabsStyles) *Tabs[T] {
+	t.styles.Func(fn)
+	return t
 }
+
+func (t *Tabs[T]) st() TabsStyles { return t.styles.Get() }
 
 // KeyMap sets the keys the tabs handle.
 func (t *Tabs[T]) KeyMap(km TabsKeyMap) *Tabs[T] { t.keys.Set(km); return t }
@@ -355,16 +368,11 @@ func (t *Tabs[T]) closable(i int) bool {
 	return i >= 0 && i < len(t.tabs) && t.tabs[i].Closable && !t.tabs[i].Disabled
 }
 
-// Update handles the tabs' keys, for a program that routes keys itself,
-// reporting whether it used msg: those that work wherever the focus is,
-// and the rest while the tabs have focus, as [key.Run] does. A program
-// that routes keys with [bloom.Root.Key] needn't call it: the tabs' nodes
-// have their keys there.
-func (t *Tabs[T]) Update(msg tea.Msg) (tea.Cmd, bool) {
-	k, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return nil, false
-	}
+// HandleKey handles the tabs' keys, reporting whether it used k: those that
+// work wherever the focus is, and the rest while the tabs have focus, as
+// [key.Run] does. It's for a program that routes keys itself: with
+// [bloom.Root.Update], the tabs' nodes have their keys.
+func (t *Tabs[T]) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if t.Focused() {
 		if cmd, used := key.Run(k, t.focusedKeys(t.st().Look == Vertical)...); used {
 			return cmd, true

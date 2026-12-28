@@ -13,7 +13,6 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
-	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 )
@@ -81,7 +80,7 @@ func (s *secrets) newFilters() *nav.Tabs[string] {
 		tabs[i] = nav.Tab[string]{Value: f}
 	}
 	return nav.NewTabs(tabs...).KeyMap(km).
-		Styles(nav.TabsStylesFor(s.st.theme.Scope, nav.OnBorder, style.Primary)).
+		Look(nav.OnBorder).
 		OnChange(func(nav.TabMsg[string]) tea.Cmd {
 			s.showFilter()
 			return nil

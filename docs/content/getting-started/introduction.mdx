@@ -10,7 +10,7 @@ you which node the mouse is over.
 
 ```go
 func (m *model) View() tea.View {
-	return m.ui.View(m.width, m.height, bloom.Overlay(
+	return m.ui.View(bloom.Overlay(
 		bloom.Column(
 			bloom.Fill(bloom.Row(
 				bloom.Fixed(24, m.sidebar).Collapsible(1),

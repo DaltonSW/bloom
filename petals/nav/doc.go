@@ -10,7 +10,7 @@
 //		nav.Tab[page]{Value: pageServices, Label: "Services"},
 //		nav.Tab[page]{Value: pageDeploys, Label: "Deploys", Badge: "3", Tone: style.Warning},
 //		nav.Tab[page]{Value: pageLogs, Label: "Logs"},
-//	).Styles(nav.TabsStylesFor(sc, nav.Underline, style.Primary))
+//	)
 //
 // What each tab shows is up to the program, which asks [Tabs.Value]:
 //
@@ -22,8 +22,8 @@
 //
 // # Tab looks
 //
-// [TabsStylesFor] draws tabs as one of seven [TabsLook]s, in a
-// [style.Tone]:
+// [Tabs.Look] draws tabs as one of seven [TabsLook]s, [Underline] unless
+// it's set, and [Tabs.Tone] sets their [style.Tone]:
 //
 //	underline      Services  Deploys 3  Logs  Settings
 //	               ──────────━━━━━━━━━━━──────────────────
@@ -111,15 +111,17 @@
 //
 //	views.KeyMap(nav.DefaultTabsKeyMap().FocusedOnly())
 //
-// The tabs' nodes have their keys, for [bloom.Root.Key] to route to them. A
-// program that routes keys itself passes them to [Tabs.Update].
+// The tabs' nodes have their keys, for [bloom.Root.Update] to route to them,
+// so they need nothing in the program's Update. A program that routes keys
+// itself gives them to [Tabs.HandleKey].
 //
 // # Tab styles
 //
 // [TabsStyles] is how each tab looks in each state, the marks of a tab, the
 // rule, the indicator, a folder's frame, the bar, and the markers of tabs
-// that don't fit, from a [style.Scope]: [DefaultTabsStyles], underlined in
-// the primary tone, or [TabsStylesFor] a look and a tone. Where colors
+// that don't fit, for looks [Tabs.Look] and [Tabs.Tone] don't give. Make them
+// from a [style.Scope] with [TabsStylesFor] a look and a tone, and set them
+// with [Tabs.Styles] or [Tabs.StylesFunc]. Where colors
 // can't show, the active tab is still set apart: by the indicator, the
 // brackets, a folder's frame, or its fill in reverse video, and the focus
 // by an underline.
@@ -128,6 +130,6 @@
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [style.MotionChange]: https://pkg.go.dev/bloomfx.dev/bloom/style#MotionChange
 // [bloom.Root]: https://pkg.go.dev/bloomfx.dev/bloom#Root
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 // [bloom.BoxNode.Edge]: https://pkg.go.dev/bloomfx.dev/bloom#BoxNode.Edge
 package nav

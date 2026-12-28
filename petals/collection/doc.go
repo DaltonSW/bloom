@@ -10,8 +10,7 @@
 // their own rows with [Model.Render].
 //
 //	files := collection.New(collection.Strings("go.mod", "main.go", "README.md")).
-//		Selection(collection.SelectMultiple).
-//		StylesFunc(func() collection.Styles { return listStyles(theme) })
+//		Selection(collection.SelectMultiple).FocusFrom(&m.focus)
 //
 // # Items
 //
@@ -82,14 +81,15 @@
 //	collection.outdent          alt+left (movable trees)
 //	collection.indent           alt+right (movable trees)
 //
-// They're on the collection's node, for [bloom.Root.Key] to route to it.
-// [Model.Update] handles them as [key.Run] does, for a program that routes
-// keys itself; one that uses Root.Key doesn't need it.
+// They're on the collection's node, for [bloom.Root.Update] to route to it.
+// [Model.HandleKey] handles them as [key.Run] does, for a program that
+// routes keys itself.
 //
 // # Styles
 //
-// [Styles] is how rows look, from a [style.Scope]: [DefaultStyles], or
-// [StylesFor] a [Look] (a soft [Bar], [Inverted], or an [Arrow]) at a
+// [Styles] is how rows look, given with [Model.Styles] or
+// [Model.StylesFunc], from a [style.Scope]: [DefaultStyles], or [StylesFor]
+// a [Look] (a soft [Bar], [Inverted], or an [Arrow]) at a
 // [Density]. A tree draws its lines in the indent with a [Guide], such as
 // [GuideLines] or [GuideRounded].
 //

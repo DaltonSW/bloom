@@ -56,7 +56,6 @@ type model struct {
 	ui   *bloom.Root
 	st   theme.Styles
 	keys keys
-	w, h int
 
 	splash *splash.Splash
 	wm     *wm.Manager
@@ -80,7 +79,7 @@ type windowKey struct {
 
 func newModel() *model {
 	m := &model{st: theme.NewStyles(theme.Tints[0]), keys: defaultKeys()}
-	m.ui = bloom.New(bloom.WithColors(m.st.Colors()))
+	m.ui = bloom.New(bloom.WithTheme(m.st.Theme))
 	m.splash = splash.New().SetStyles(m.st)
 	m.wm = wm.New(m.ui.Frame, m.say).SetStyles(m.st)
 	// The windows take no keys while the desktop shuts down.
@@ -97,24 +96,18 @@ func newModel() *model {
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return tea.Batch(m.start, m.splash.Start(), m.bar.Tick()) }
+func (m *model) Init() tea.Cmd {
+	return tea.Batch(m.ui.Init(), m.start, m.splash.Start(), m.bar.Tick())
+}
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 		// The desktop is the screen above the taskbar.
-		dw, dh := m.w, max(m.h-1, 0)
+		dw, dh := msg.Width, max(msg.Height-1, 0)
 		m.wm.Resize(dw, dh)
 		m.paper = wallpaper(dw, dh)
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the window manager's, on the
-		// window in front, then the desktop's.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	case apps.LaunchMsg:
 		cmds = append(cmds, m.launch(msg.App))
 	case apps.OpenMsg:
@@ -150,12 +143,8 @@ func (m *model) View() tea.View {
 	})
 	// The bindings go on a slot around the screen, the outermost node, so
 	// they work behind the splash too.
-	v := m.ui.View(m.w, m.h, bloom.Fill(screen).Keys(m.handlers()...))
-	v.AltScreen = true
+	v := m.ui.View(bloom.Fill(screen).Keys(m.handlers()...))
 	v.WindowTitle = "desktop"
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = m.st.Colors()
 	return v
 }
 
@@ -209,12 +198,11 @@ func (m *model) open(a apps.App, f string) tea.Cmd {
 }
 
 // setTheme takes the styles of a new theme, which Update then gives each
-// component too, and tells the root the theme's colors, for the effects that
-// blend them.
+// component too, and gives the root the theme.
 func (m *model) setTheme(st theme.Styles) {
 	m.st = st
 	m.say("changed the theme to " + st.Tint.DisplayName)
-	m.ui.SetColors(st.Colors())
+	m.ui.SetTheme(st.Theme)
 }
 
 // logout shuts the desktop down: it shades out to the splash, which runs

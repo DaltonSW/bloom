@@ -18,8 +18,11 @@ import (
 // UPDATE_SNAPSHOTS=true to write them anew.
 
 // draw draws m at w×h in a Root, hovering the row at hoverY, if any.
-func draw(m *Model, w, h, hoverY int) string {
-	r := bloom.New()
+func draw(m *Model, w, h, hoverY int) string { return drawOn(style.Default(), m, w, h, hoverY) }
+
+// drawOn is draw, in theme t.
+func drawOn(t *style.Theme, m *Model, w, h, hoverY int) string {
+	r := bloom.New(bloom.WithTheme(t))
 	r.Render(w, h, m)
 	if hoverY >= 0 {
 		r.Update(tea.MouseMotionMsg{X: w / 2, Y: hoverY})
@@ -60,16 +63,15 @@ func TestStates(t *testing.T) {
 	t.Parallel()
 
 	sc := style.Default().Scope
-	boxed := Boxed(DefaultStyles(sc), sc)
 	t.Run("filtering", func(t *testing.T) {
 		t.Parallel()
-		m := New(services()).Styles(boxed).Title("Services").Selection(SelectMultiple).
+		m := New(services()).Boxed(true).Title("Services").Selection(SelectMultiple).
 			SetSelected("gw", "router").OpenFilter().Filter("ap")
 		snapshot.RequireEqual(t, draw(m, 40, 9, -1))
 	})
 	t.Run("no-match", func(t *testing.T) {
 		t.Parallel()
-		m := New(services()).Styles(boxed).Title("Services").NoMatch("No services match").Filter("zzq")
+		m := New(services()).Boxed(true).Title("Services").NoMatch("No services match").Filter("zzq")
 		snapshot.RequireEqual(t, draw(m, 40, 6, -1))
 	})
 	t.Run("empty", func(t *testing.T) {
@@ -107,9 +109,9 @@ func TestStates(t *testing.T) {
 	})
 	t.Run("no-color", func(t *testing.T) {
 		t.Parallel()
-		none := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
-		m := New(services()).Styles(Boxed(DefaultStyles(none), none)).Title("Services").
+		none := style.New(style.Derive(style.Colors{}, style.DepthNone))
+		m := New(services()).Boxed(true).Title("Services").
 			Selection(SelectMultiple).SetSelected("gw").Filter("a")
-		snapshot.RequireEqual(t, draw(m, 40, 9, -1))
+		snapshot.RequireEqual(t, drawOn(none, m, 40, 9, -1))
 	})
 }

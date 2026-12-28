@@ -29,6 +29,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
@@ -41,7 +42,6 @@ type model struct {
 	st   styles
 	keys keys
 	bar  *help.Bar // the keys, made from the bindings
-	w, h int
 
 	clock   anim.Ticker
 	drops   fx.Drops
@@ -59,26 +59,22 @@ func newModel() *model {
 		keys:  defaultKeys(),
 		clock: anim.NewTicker(),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	tabs := make([]nav.Tab[int], len(screens))
 	for i, s := range screens {
 		tabs[i] = nav.Tab[int]{Value: i, Label: s.name}
 	}
-	m.screens = nav.NewTabs(tabs...).Styles(m.st.screens).KeyMap(screenKeys())
+	m.screens = nav.NewTabs(tabs...).Look(nav.Pill).Tone(style.Secondary).KeyMap(screenKeys())
 	m.dialog = newDialog(m.st, func() tea.Cmd { return m.showDialog((m.backed + 1) % len(dialogs)) })
-	m.bar = help.NewBar(m.ui).Styles(m.st.keys)
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.clock.Start() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.clock.Start()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 	case tea.MouseClickMsg:
 		m.drops.Add(fx.Drop{At: image.Pt(msg.Mouse().X, msg.Mouse().Y), Time: m.clock.Elapsed()})
 	case tea.MouseMotionMsg:
@@ -88,19 +84,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.drops.Add(fx.Drop{At: m.pointer, Time: m.clock.Elapsed(), Size: 0.3})
 			m.trail = m.pointer
 		}
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the dialog's while it is
-		// open, and the app's.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	}
 	return m, tea.Batch(append(cmds, anim.Update(msg, &m.clock, &m.dialog.presence))...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
+	v := m.ui.View(m.layout())
 	// The clock slows while the terminal is not focused.
 	v.ReportFocus = true
 	// The pointer is followed everywhere, not just over hoverable nodes.

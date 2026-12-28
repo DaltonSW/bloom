@@ -109,8 +109,7 @@ func DefaultSpinnerStyles(sc style.Scope) SpinnerStyles {
 // shows ✓, ✗, ! or – in the success, danger, warning or subtle tone. The
 // spinner moves as the theme's [style.Theme.MotionLevel] allows.
 //
-// The label doesn't shimmer: set Shimmer, such as to 1.6 seconds, for it
-// to.
+// The label doesn't shimmer: see [Spinner.Shimmer].
 func SpinnerStylesFor(sc style.Scope, spin Spin, tones ...style.Tone) SpinnerStyles {
 	if len(tones) == 0 {
 		tones = []style.Tone{style.Primary}
@@ -136,10 +135,7 @@ func SpinnerStylesFor(sc style.Scope, spin Spin, tones ...style.Tone) SpinnerSty
 		Motion:       t.MotionLevel(),
 	}
 	if len(tones) > 1 {
-		s.Gradient = make([]color.Color, len(tones))
-		for i, tn := range tones {
-			s.Gradient[i] = sc.ToneText(tn).GetForeground()
-		}
+		s.Gradient = toneColors(sc, tones)
 		s.Flow = 1600 * time.Millisecond
 	}
 	s.Blend = t.Depth() <= style.Depth256 && mixable(s.Glyph.GetForeground(), s.Dim.GetForeground(),

@@ -121,7 +121,7 @@ func newLogview(ui *bloom.Root) *logview {
 // setStyles sets the styles the log is drawn with, of which it keeps a copy.
 func (l *logview) setStyles(st styles) *logview {
 	l.st = st
-	l.query.Styles(input.StylesFor(st.theme.Scope, input.Inline))
+	l.query.Look(input.Inline)
 	return l
 }
 

@@ -46,7 +46,6 @@ type model struct {
 	keys     keys
 	listKeys listKeys
 	bar      *help.Bar // the keys, made from the bindings
-	w, h     int
 
 	selected int
 	paused   bool
@@ -75,40 +74,23 @@ func newModel() *model {
 			anim.To(0, anim.Duration(900*time.Millisecond)),
 		).With(anim.Ease(anim.InOutQuad), anim.FPS(30)),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	m.banner = newBanner()
 	m.banner.setStyles(m.st)
 	m.bar = help.NewBar(m.ui).Styles(m.st.keys)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
 func (m *model) Init() tea.Cmd {
-	return m.play()
+	return tea.Batch(m.ui.Init(), m.play())
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the watchlist's, then the
-		// app's.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
-	cmds = append(cmds, anim.Update(msg, &m.headline, &m.name, &m.pulse, &m.banner.presence))
-	return m, tea.Batch(cmds...)
+	return m, tea.Batch(m.ui.Update(msg), anim.Update(msg, &m.headline, &m.name, &m.pulse, &m.banner.presence))
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
+	v := m.ui.View(m.layout())
 	// The loops slow down while the terminal is not focused.
 	v.ReportFocus = true
 	return v

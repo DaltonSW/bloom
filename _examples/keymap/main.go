@@ -5,7 +5,7 @@
 // Command keymap is a tour of bloom/key. Every key is a binding with an ID,
 // put on the node it belongs to. Each component declares its own, in its
 // own file: the file list (files.go), the filter (filter.go), the confirm
-// dialog (confirm.go), and the app's on the root (here). Root.Key gives a
+// dialog (confirm.go), and the app's on the root (here). Root.Update gives a
 // key press to the focused node, then to the nodes it is inside, so the
 // panel on the right (help.go), made from Root.Bindings, always shows what
 // works now, by scope, and changes as the focus moves.
@@ -24,7 +24,6 @@ import (
 	"os"
 
 	"bloomfx.dev/bloom"
-	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
@@ -97,7 +96,6 @@ type model struct {
 	km    *key.Map
 	look  *look
 	keys  appKeys
-	w, h  int
 
 	keymap, glyphs int
 	status         string
@@ -116,14 +114,14 @@ func newModel() *model {
 		keys:   defaultAppKeys(),
 		status: "tab moves the focus · the panel shows what works now",
 	}
-	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithKeymap(m.km))
+	m.ui = bloom.New(bloom.WithTheme(m.look.theme), bloom.WithFocus(&m.focus), bloom.WithKeymap(m.km))
 	m.files = newFileList(paneFiles, m.look, &m.focus, startFiles)
-	m.filter = newFilter(paneFilter, m.look, &m.focus, m.files.SetQuery)
+	m.filter = newFilter(paneFilter, &m.focus, m.files.SetQuery)
 	m.dialog = newConfirmDialog(dialogOpen, m.look)
 	m.help = &helpPanel{ui: m.ui, look: m.look}
 	// The which-key draws keys as the rest of the app does, in the corner.
-	m.which = help.NewWhichKey(m.ui).StylesFunc(func() help.WhichKeyStyles {
-		st := help.WhichKeyStylesFor(m.look.theme.Scope, help.Popup)
+	m.which = help.NewWhichKey(m.ui).StylesFunc(func(sc style.Scope) help.WhichKeyStyles {
+		st := help.WhichKeyStylesFor(sc, help.Popup)
 		st.Hints.Kbd = m.look.keys(m.look.theme.On(style.Overlay), style.Idle)
 		return st
 	})
@@ -136,19 +134,9 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
+	// Text the terminal pastes goes to the filter, while it has focus.
+	fcmd, _ := m.filter.Update(msg, m.ui.Frame())
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Every key goes through the layout's bindings. A model can take a
-		// key before this, or handle what's left after it.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	case tea.PasteMsg, tea.ClipboardMsg:
-		// Text the terminal pastes goes to the filter, while it has focus.
-		fcmd, _ := m.filter.Update(msg, m.ui.Frame())
-		return m, tea.Batch(cmd, fcmd)
-
 	// What the components tell the app.
 	case filterDoneMsg:
 		m.focus.Set(paneFiles)
@@ -165,14 +153,12 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case statusMsg:
 		m.status = string(msg)
 	}
-	return m, cmd
+	return m, tea.Batch(cmd, fcmd)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "bloom/key"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.look.theme)
 	return v
 }
 

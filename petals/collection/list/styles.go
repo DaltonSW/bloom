@@ -116,10 +116,10 @@ func StylesFor(sc style.Scope, look Look, density Density) Styles {
 	}
 }
 
-// Boxed returns s with the list in a box drawn on sc, its line brighter
+// boxed returns s with the list in a box drawn on sc, its line brighter
 // while the list has focus, its title and count on the box's top border,
 // and its scrollbar on the right one, in the line's color.
-func Boxed(s Styles, sc style.Scope) Styles {
+func boxed(s Styles, sc style.Scope) Styles {
 	s.Frame, s.FrameFocused = sc.Frame(style.Neutral, style.Idle), sc.Frame(style.Neutral, style.Focus)
 	s.Rows.Scrollbar.ThumbStyle = s.Rows.Scrollbar.ThumbStyle.UnsetForeground()
 	return s

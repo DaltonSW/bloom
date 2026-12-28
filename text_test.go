@@ -279,7 +279,7 @@ func BenchmarkMarqueeFrame(b *testing.B) {
 			}
 			items = append(items, Marquee("item with a very long name that has to be cut off or scrolled across the row", phase).Style(st))
 		}
-		r.View(benchW, benchH, Row(Fixed(40, Column(items...))))
+		r.ViewSize(benchW, benchH, Row(Fixed(40, Column(items...))))
 	}
 }
 

@@ -143,9 +143,9 @@ Any type with an `Apply(*canvas.Surface, float64)` method is an effect. See [Cus
 ## Things to know
 
 - Effects listed together run in order with the same `t`.
-- Effects that need the screen's colors (`Dim`, `Shimmer` with no color, `Wave`) work best when the root knows
-  them: set them with `bloom.WithColors` and `m.ui.SetColors` if your program paints the screen, or return
-  `m.ui.Init()` from `Init` and pass messages to `m.ui.Update` to use the terminal's.
+- Effects that need the screen's colors (`Dim`, `Shimmer` with no color, `Wave`) work best when the root knows them:
+  set them with the root's theme, or with `bloom.WithColors` and `m.ui.SetColors`, if your program paints the
+  screen, or return `m.ui.Init()` from `Init` and pass messages to `m.ui.Update` to use the terminal's.
 - Effects that replace glyphs (`Scramble`, `Decode`, `Shade`, `Glitch`) leave wide characters, such as emoji, alone or
   reveal them in one step, so they never draw half a character.
 - Effects are compared with `==` to skip frames that haven't changed, so use plain values, not pointers. `Ease` and

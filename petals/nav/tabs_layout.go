@@ -195,7 +195,7 @@ func (t *Tabs[T]) events(i int) []on.Handler {
 // one, and a marker for those that don't on each side that has more. It
 // doesn't change the tabs; the handlers it makes do, when they run.
 func (t *Tabs[T]) Layout(ctx bloom.Context) bloom.Child {
-	st := t.st()
+	st := t.styles.In(ctx)
 	focused := drawfocus.Visible(ctx, t.Focused(), t.focus)
 
 	var body bloom.Child

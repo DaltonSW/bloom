@@ -37,8 +37,8 @@ func TestLayoutAnimationMotionOff(t *testing.T) {
 	now := time.Unix(1, 0)
 	r := New(WithClock(func() time.Time { return now }))
 	glide := func(x int) Child { return Row(Fixed(x, nil), Fixed(5, Text("x")).ID("x").Animate(linear...)) }
-	r.View(100, 10, glide(0))
-	r.View(100, 10, glide(20))
+	r.ViewSize(100, 10, glide(0))
+	r.ViewSize(100, 10, glide(20))
 	expectRect(t, r.Frame(), "x", image.Rect(20, 0, 25, 10))
 	if r.r.motion.Running() {
 		t.Fatal("glide still running")
@@ -51,8 +51,8 @@ func TestLayoutAnimationMotionOff(t *testing.T) {
 		return Row(Fixed(x, nil), Fixed(5, Text("x")).ID("x").Animate(linear...).MoveWith(fx.Fade{}))
 	}
 	r = New(WithClock(func() time.Time { return now }))
-	r.View(100, 10, moves(0))
-	r.View(100, 10, moves(20))
+	r.ViewSize(100, 10, moves(0))
+	r.ViewSize(100, 10, moves(20))
 	expectRect(t, r.Frame(), "x", image.Rect(20, 0, 25, 10))
 	if r.r.motion.Running() {
 		t.Fatal("move still running")
@@ -65,15 +65,15 @@ func TestLayoutAnimationTween(t *testing.T) {
 	tree := func(offset, width int) Child {
 		return Row(Fixed(offset, nil), Fixed(width, Row(Fill(Text("a")).ID("a"), Fill(Text("b")).ID("b"))).ID("pane").Animate(linear...))
 	}
-	r.View(100, 10, tree(0, 20))
+	r.ViewSize(100, 10, tree(0, 20))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 20, 10))
 	if r.Update("change") == nil {
 		t.Fatal("animated tree did not request a discovery tick")
 	}
-	r.View(100, 10, tree(20, 40))
+	r.ViewSize(100, 10, tree(20, 40))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 20, 10))
 	now = now.Add(500 * time.Millisecond)
-	r.View(100, 10, tree(20, 40))
+	r.ViewSize(100, 10, tree(20, 40))
 	expectRect(t, r.Frame(), "pane", image.Rect(10, 0, 40, 10))
 	expectRect(t, r.Frame(), "a", image.Rect(10, 0, 25, 10))
 	expectRect(t, r.Frame(), "b", image.Rect(25, 0, 40, 10))
@@ -85,13 +85,13 @@ func TestLayoutAnimationTween(t *testing.T) {
 		t.Fatal("hit test used old position")
 	}
 	// Retarget from the last drawn rectangle without a discontinuity.
-	r.View(100, 10, tree(0, 10))
+	r.ViewSize(100, 10, tree(0, 10))
 	expectRect(t, r.Frame(), "pane", image.Rect(10, 0, 40, 10))
 	now = now.Add(500 * time.Millisecond)
-	r.View(100, 10, tree(0, 10))
+	r.ViewSize(100, 10, tree(0, 10))
 	expectRect(t, r.Frame(), "pane", image.Rect(5, 0, 25, 10))
 	now = now.Add(500 * time.Millisecond)
-	r.View(100, 10, tree(0, 10))
+	r.ViewSize(100, 10, tree(0, 10))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 10, 10))
 	if r.r.motion.Running() {
 		t.Fatal("tween never settled")
@@ -110,14 +110,14 @@ func TestLayoutAnimationLifecycle(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := New()
-			r.View(80, 10, tc.tree)
+			r.ViewSize(80, 10, tc.tree)
 			if r.r.motion.Len() != tc.count {
 				t.Fatalf("states = %d", r.r.motion.Len())
 			}
 			if (r.Update("change") != nil) != (tc.count > 0) {
 				t.Fatal("unexpected discovery tick")
 			}
-			r.View(80, 10, nil)
+			r.ViewSize(80, 10, nil)
 			if r.r.motion.Len() != 0 {
 				t.Fatal("removed node retained")
 			}
@@ -131,30 +131,30 @@ func TestLayoutAnimationResizeAndZero(t *testing.T) {
 	tree := func(w int) Child {
 		return Row(Fixed(w, Text("pane")).ID("pane").Animate(anim.Duration(time.Second), anim.Ease(anim.Linear)), Space())
 	}
-	r.View(80, 10, tree(20))
-	r.View(80, 10, tree(0))
+	r.ViewSize(80, 10, tree(20))
+	r.ViewSize(80, 10, tree(0))
 	now = now.Add(500 * time.Millisecond)
-	r.View(80, 10, tree(0))
+	r.ViewSize(80, 10, tree(0))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 10, 10))
 	now = now.Add(500 * time.Millisecond)
-	r.View(80, 10, tree(0))
+	r.ViewSize(80, 10, tree(0))
 	if _, ok := r.Frame().Rect("pane"); ok {
 		t.Fatal("zero size still visible")
 	}
 	if r.r.motion.Len() != 1 {
 		t.Fatal("zero size lost animation state")
 	}
-	r.View(80, 10, tree(30))
-	r.View(90, 10, tree(30))
+	r.ViewSize(80, 10, tree(30))
+	r.ViewSize(90, 10, tree(30))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 30, 10))
 	if r.r.motion.Running() {
 		t.Fatal("resize did not stop animation")
 	}
-	r.View(90, 10, Row(Fixed(30, Text("pane")).ID("pane").Animate().Min(100).Collapsible(1), Fill(Text("other")).Min(80)))
+	r.ViewSize(90, 10, Row(Fixed(30, Text("pane")).ID("pane").Animate().Min(100).Collapsible(1), Fill(Text("other")).Min(80)))
 	if r.r.motion.Len() != 0 {
 		t.Fatal("collapsed slot retained")
 	}
-	r.View(90, 10, tree(15))
+	r.ViewSize(90, 10, tree(15))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 15, 10))
 }
 
@@ -164,22 +164,22 @@ func TestLayoutAnimationSpring(t *testing.T) {
 	tree := func(x int) Child {
 		return Overlay(Text("base"), Layer(Text("spring")).Size(10, 2).Anchor(Start, Start).Offset(x, 0).ID("spring").Animate(anim.Spring(15, 0.8)))
 	}
-	r.View(100, 10, tree(0))
-	r.View(100, 10, tree(40))
+	r.ViewSize(100, 10, tree(0))
+	r.ViewSize(100, 10, tree(40))
 	now = now.Add(100 * time.Millisecond)
-	r.View(100, 10, tree(40))
+	r.ViewSize(100, 10, tree(40))
 	rect, _ := r.Frame().Rect("spring")
 	if rect.Min.X <= 0 || rect.Min.X >= 40 {
 		t.Fatalf("spring did not advance: %v", rect)
 	}
 	velocity := r.r.motion.Values("spring")[0]
-	r.View(100, 10, tree(20))
+	r.ViewSize(100, 10, tree(20))
 	if got := r.r.motion.Values("spring")[0]; got != velocity {
 		t.Fatal("retarget jumped")
 	}
 	for range 200 {
 		now = now.Add(16 * time.Millisecond)
-		r.View(100, 10, tree(20))
+		r.ViewSize(100, 10, tree(20))
 	}
 	expectRect(t, r.Frame(), "spring", image.Rect(20, 0, 30, 2))
 	if r.r.motion.Running() {
@@ -193,7 +193,7 @@ func TestLayoutAnimationTicks(t *testing.T) {
 	tree := func(x int) Child {
 		return Row(Fixed(x, nil), Fixed(5, Text("x")).ID("x").Animate(anim.Duration(time.Second)))
 	}
-	r.View(80, 10, tree(0))
+	r.ViewSize(80, 10, tree(0))
 	cmd := r.Update("change")
 	if cmd == nil {
 		t.Fatal("missing discovery tick")
@@ -201,7 +201,7 @@ func TestLayoutAnimationTicks(t *testing.T) {
 	if r.Update("duplicate") != nil {
 		t.Fatal("duplicate pending tick")
 	}
-	r.View(80, 10, tree(20))
+	r.ViewSize(80, 10, tree(20))
 	msg := cmd()
 	cmd = r.Update(msg)
 	if cmd == nil {
@@ -213,12 +213,12 @@ func TestLayoutAnimationTicks(t *testing.T) {
 		t.Fatal("accepted foreign root tick")
 	}
 	now = now.Add(500 * time.Millisecond)
-	r.View(80, 10, tree(20))
+	r.ViewSize(80, 10, tree(20))
 	if cmd = r.Update(cmd()); cmd == nil {
 		t.Fatal("a foreign root's tick stopped this one's")
 	}
 	now = now.Add(time.Second)
-	r.View(80, 10, tree(20))
+	r.ViewSize(80, 10, tree(20))
 	if r.Update(cmd()) != nil {
 		t.Fatal("settled animation kept ticking")
 	}
@@ -242,10 +242,10 @@ func TestLayoutAnimationAnchoredLayer(t *testing.T) {
 		return Overlay(Row(Fixed(x, nil), Fixed(10, Text("anchor")).ID("anchor")),
 			Layer(Text("follow")).Size(6, 2).AnchorTo("anchor", Bottom).ID("follower").Animate(anim.Duration(time.Second), anim.Ease(anim.Linear)))
 	}
-	r.View(100, 10, tree(0))
-	r.View(100, 10, tree(40))
+	r.ViewSize(100, 10, tree(0))
+	r.ViewSize(100, 10, tree(40))
 	now = now.Add(500 * time.Millisecond)
-	r.View(100, 10, tree(40))
+	r.ViewSize(100, 10, tree(40))
 	expectRect(t, r.Frame(), "follower", image.Rect(20, 8, 26, 10))
 }
 
@@ -255,11 +255,11 @@ func TestLayoutAnimationMovingTarget(t *testing.T) {
 	tree := func(x int) Child {
 		return Row(Fixed(x, nil), Fixed(5, Text("moving")).ID("moving").Animate(anim.Duration(time.Second), anim.Ease(anim.Linear)))
 	}
-	r.View(100, 10, tree(0))
-	r.View(100, 10, tree(20))
+	r.ViewSize(100, 10, tree(0))
+	r.ViewSize(100, 10, tree(20))
 	for i := 1; i <= 5; i++ {
 		now = now.Add(100 * time.Millisecond)
-		r.View(100, 10, tree(20+i))
+		r.ViewSize(100, 10, tree(20+i))
 		got, _ := r.Frame().Rect("moving")
 		if got.Min.X < i {
 			t.Fatalf("changing target stalled: %v", got)
@@ -277,10 +277,10 @@ func TestLayoutAnimationHeight(t *testing.T) {
 			Space(),
 		)
 	}
-	r.View(40, 20, tree(4))
-	r.View(40, 20, tree(12))
+	r.ViewSize(40, 20, tree(4))
+	r.ViewSize(40, 20, tree(12))
 	now = now.Add(500 * time.Millisecond)
-	r.View(40, 20, tree(12))
+	r.ViewSize(40, 20, tree(12))
 	expectRect(t, r.Frame(), "pane", image.Rect(0, 0, 40, 8))
 	expectRect(t, r.Frame(), "top", image.Rect(0, 0, 40, 4))
 	expectRect(t, r.Frame(), "bottom", image.Rect(0, 4, 40, 8))
@@ -289,7 +289,7 @@ func TestLayoutAnimationHeight(t *testing.T) {
 func TestLayoutAnimationIdleClock(t *testing.T) {
 	r := New(WithClock(func() time.Time { t.Fatal("clock called for plain layout"); return time.Time{} }))
 	for range 3 {
-		r.View(40, 10, Row(Fill(Text("plain")).ID("plain"), Space()))
+		r.ViewSize(40, 10, Row(Fill(Text("plain")).ID("plain"), Space()))
 		if r.Update("message") != nil {
 			t.Fatal("plain layout scheduled a tick")
 		}
@@ -305,10 +305,10 @@ func TestLayoutAnimationNestedMovesWithParent(t *testing.T) {
 			Fixed(1, Text("item")).ID("item").Animate(anim.Duration(4*time.Second)),
 		)).ID("pane").Animate(linear...))
 	}
-	r.View(100, 10, tree(0))
-	r.View(100, 10, tree(40))
+	r.ViewSize(100, 10, tree(0))
+	r.ViewSize(100, 10, tree(40))
 	now = now.Add(500 * time.Millisecond)
-	r.View(100, 10, tree(40))
+	r.ViewSize(100, 10, tree(40))
 	// Halfway, the item is where it always is in the pane, rather than an
 	// eighth of the way, by its own slower animation, to where it is going.
 	expectRect(t, r.Frame(), "pane", image.Rect(20, 0, 40, 10))
@@ -322,8 +322,8 @@ func TestLayoutAnimationUnfocusedFPS(t *testing.T) {
 		tree := func(x int) Child {
 			return Row(Fixed(x, nil), Fixed(5, Text("x")).ID("x").Animate(anim.Duration(time.Hour)))
 		}
-		r.View(80, 10, tree(0))
-		r.View(80, 10, tree(20))
+		r.ViewSize(80, 10, tree(0))
+		r.ViewSize(80, 10, tree(20))
 
 		delay := func(cmd tea.Cmd) time.Duration {
 			start := time.Now()
@@ -541,14 +541,14 @@ func TestLayoutAnimationCarriesOn(t *testing.T) {
 		}
 		return Overlay(Text(""), l)
 	}
-	r.View(100, 10, tree(0, true))
-	r.View(100, 10, tree(10, false))
-	r.View(100, 10, tree(20, false))
+	r.ViewSize(100, 10, tree(0, true))
+	r.ViewSize(100, 10, tree(10, false))
+	r.ViewSize(100, 10, tree(20, false))
 	expectRect(t, r.Frame(), "window", image.Rect(20, 0, 26, 2))
-	r.View(100, 10, tree(40, true))
+	r.ViewSize(100, 10, tree(40, true))
 	expectRect(t, r.Frame(), "window", image.Rect(20, 0, 26, 2))
 	now = now.Add(500 * time.Millisecond)
-	r.View(100, 10, tree(40, true))
+	r.ViewSize(100, 10, tree(40, true))
 	expectRect(t, r.Frame(), "window", image.Rect(30, 0, 36, 2))
 
 	// Many starting at once each start from where they were: those after
@@ -564,8 +564,8 @@ func TestLayoutAnimationCarriesOn(t *testing.T) {
 		return Overlay(Text(""), ls...)
 	}
 	r = New(WithClock(func() time.Time { return now }))
-	r.View(100, 10, many(20, false))
-	r.View(100, 10, many(40, true))
+	r.ViewSize(100, 10, many(20, false))
+	r.ViewSize(100, 10, many(40, true))
 	for i := range 10 {
 		expectRect(t, r.Frame(), ID(strconv.Itoa(i)), image.Rect(20, i, 26, i+1))
 	}
@@ -579,8 +579,8 @@ func TestLayoutAnimationCarriesOn(t *testing.T) {
 		return Row(Fixed(x, nil), s)
 	}
 	r = New(WithClock(func() time.Time { return now }))
-	r.View(100, 10, moves(0, false))
-	r.View(100, 10, moves(20, true))
+	r.ViewSize(100, 10, moves(0, false))
+	r.ViewSize(100, 10, moves(20, true))
 	if !r.r.motion.Running() {
 		t.Fatal("did not move from where it was")
 	}

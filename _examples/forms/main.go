@@ -41,6 +41,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/feedback/toast"
 	tea "charm.land/bubbletea/v2"
@@ -75,7 +76,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	form    *form
 	toasts  *toast.Stack
@@ -98,34 +98,23 @@ func newModel() *model {
 		drop:      anim.NewPresence(anim.Spring(9, 0.35)),
 	}
 	// Clicks move the focus, before the handler of what was clicked runs,
-	// and Root.Key moves it with tab, after the layout's bindings.
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	// and tab moves it, after the layout's bindings.
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithFocus(&m.focus))
 	m.form = newForm(m.st, &m.focus, m.askToSave)
 	// Each dialog's button that backs out of it has esc, which shows on it.
-	m.buttons.cancel = newButton(m.st.button, &m.focus, buttonCancel, m.closeTop).Key(m.keys.Close)
-	m.buttons.confirm = newButton(m.st.buttonMain, &m.focus, buttonConfirm, m.confirmSave)
-	m.buttons.back = newButton(m.st.button, &m.focus, buttonBack, m.closeTop).Key(m.keys.Close)
-	m.buttons.overwrite = newButton(m.st.buttonDanger, &m.focus, buttonOverwrite, m.save)
-	m.toasts = toast.New().Styles(toast.DefaultStyles(m.st.theme)).Durations(toast.Durations{Default: 2 * time.Second})
+	m.buttons.cancel = newButton(style.Neutral, &m.focus, buttonCancel, m.closeTop).Key(m.keys.Close)
+	m.buttons.confirm = newButton(style.Primary, &m.focus, buttonConfirm, m.confirmSave)
+	m.buttons.back = newButton(style.Neutral, &m.focus, buttonBack, m.closeTop).Key(m.keys.Close)
+	m.buttons.overwrite = newButton(style.Danger, &m.focus, buttonOverwrite, m.save)
+	m.toasts = toast.New(m.ui).Durations(toast.Durations{Default: 2 * time.Second})
 	m.focus.Set(fieldName)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, from the focused node out,
-		// and then move the focus, or press a focused button.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
 	// Text the terminal pastes goes to the input with focus, and the
 	// language sees the focus leave, which the keys above may have moved.
 	tcmd, _ := m.toasts.Update(msg)
@@ -134,12 +123,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // askToSave opens the dialog that confirms saving.
@@ -248,10 +232,12 @@ func (m *model) layers() []bloom.LayerNode {
 	return []bloom.LayerNode{confirm, overwrite}
 }
 
-// newButton returns a button with ID id, labeled with it, drawn with st,
-// which takes focus from focus and runs press when pressed.
-func newButton(st control.ButtonStyles, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) *control.Button {
-	return control.NewButton(string(id)).SetID(id).Styles(st).FocusFrom(focus).OnPress(press)
+// newButton returns a button with ID id, labeled with it, in tone: neutral,
+// such as cancel, primary for the one that does what the form or dialog is
+// for, or danger for the one that overwrites. It takes focus from focus and
+// runs press when pressed.
+func newButton(tone style.Tone, focus *bloom.Focus, id bloom.ID, press func() tea.Cmd) *control.Button {
+	return control.NewButton(string(id)).SetID(id).Tone(tone).FocusFrom(focus).OnPress(press)
 }
 
 func main() {

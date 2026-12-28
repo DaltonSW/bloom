@@ -755,8 +755,8 @@ func TestReducedMotion(t *testing.T) {
 	now := time.Unix(1, 0)
 	r = New(WithClock(func() time.Time { return now }))
 	glide := func(x int) Child { return Row(Fixed(x, nil), Fixed(5, Text("x")).ID("x").Animate(linear...)) }
-	r.View(100, 10, glide(0))
-	r.View(100, 10, glide(20))
+	r.ViewSize(100, 10, glide(0))
+	r.ViewSize(100, 10, glide(20))
 	expectRect(t, r.Frame(), "x", image.Rect(20, 0, 25, 10))
 }
 

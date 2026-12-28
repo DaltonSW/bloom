@@ -39,7 +39,9 @@ type whichApp struct {
 func newWhichApp(sc style.Scope, shape Shape) *whichApp {
 	a := &whichApp{dirty: true}
 	a.ui = bloom.New(bloom.WithFocus(&a.focus), bloom.WithTooltips(bloom.Tooltips{Delay: time.Millisecond}))
-	a.which = NewWhichKey(a.ui).Styles(WhichKeyStylesFor(sc, shape)).Delay(0).
+	st := WhichKeyStylesFor(sc, shape)
+	st.Open, st.Close = style.Transition{}, style.Transition{} // at once
+	a.which = NewWhichKey(a.ui).Styles(st).Delay(0).
 		Group("space w", "window").
 		Near(a.focus.Current)
 	a.keys = []key.Binding{
@@ -94,8 +96,6 @@ func (a *whichApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
 		}
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	}
 	return a, cmd
 }
@@ -105,7 +105,7 @@ func (a *whichApp) View() tea.View {
 	if len(a.ran) > 0 {
 		ran = "ran: " + strings.Join(a.ran, " ")
 	}
-	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.layout()), bloom.Fixed(1, bloom.Text(ran))))
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.layout()), bloom.Fixed(1, bloom.Text(ran))))
 }
 
 // render draws the app at w by h, and again, as bindings are read as the

@@ -836,7 +836,7 @@ func TestViewportDrawsEditedBuffer(t *testing.T) {
 		at := ViewportPos{Line: rng.IntN(b.Len())}
 		for _, wrap := range []WrapMode{WrapNone, WrapWords} {
 			view := func(buf *Buffer) string {
-				return New(WithColors(color.White, color.Black)).View(40, 12, Viewport(buf).At(at).Wrap(wrap).LineNumbers(lipgloss.NewStyle())).Content
+				return New(WithColors(color.White, color.Black)).ViewSize(40, 12, Viewport(buf).At(at).Wrap(wrap).LineNumbers(lipgloss.NewStyle())).Content
 			}
 			if got, want := view(b), view(&fresh); got != want {
 				t.Fatalf("step %d: drawn wrapped %v from %v:\n%s\nwant:\n%s", i, wrap, at, got, want)
@@ -1143,11 +1143,11 @@ func TestViewportWheelBeforeRedraw(t *testing.T) {
 		return Viewport(b).At(pos).OnScroll(func(p ViewportPos) tea.Cmd { pos = p; return nil })
 	}
 	wheel := tea.MouseWheelMsg{X: 1, Y: 1, Button: tea.MouseWheelDown}
-	flushed := r.View(10, 5, tree())
+	flushed := r.ViewSize(10, 5, tree())
 	for range 4 {
 		flushed.OnMouse(wheel)
 		r.Update(wheel)
-		r.View(10, 5, tree())
+		r.ViewSize(10, 5, tree())
 	}
 	if pos != (ViewportPos{Line: 12}) {
 		t.Fatalf("4 steps before a redraw scrolled to %+v, want line 12", pos)
@@ -1901,7 +1901,7 @@ func TestViewportCaretCursor(t *testing.T) {
 	cur := &tea.Cursor{Shape: tea.CursorBar}
 	cursorOf := func(w, h int, n ViewportNode) *tea.Cursor {
 		t.Helper()
-		return New().View(w, h, n).Cursor
+		return New().ViewSize(w, h, n).Cursor
 	}
 	wantCursor := func(name string, w, h int, n ViewportNode, x, y int) {
 		t.Helper()
@@ -2034,7 +2034,7 @@ func TestViewportCaretEndOfRow(t *testing.T) {
 	wantAt := func(what string, head Pos, eor bool, x, y int) {
 		t.Helper()
 		wantCaret(t, what, sel, head, eor)
-		if c := r.View(6, 4, tree()).Cursor; c == nil || c.X != x || c.Y != y {
+		if c := r.ViewSize(6, 4, tree()).Cursor; c == nil || c.X != x || c.Y != y {
 			t.Errorf("%s: the cursor is at %+v, want %d, %d", what, c, x, y)
 		}
 		v, _ := r.Frame().Viewport("v")
@@ -2646,7 +2646,7 @@ func TestViewportCaretKeptInSightOnResize(t *testing.T) {
 	r := New()
 	top := func(h int) int {
 		t.Helper()
-		r.View(12, h, Column(Fixed(h, vp())))
+		r.ViewSize(12, h, Column(Fixed(h, vp())))
 		v, ok := r.Frame().Viewport("vp")
 		if !ok {
 			t.Fatal("the viewport wasn't laid out")
@@ -2676,11 +2676,11 @@ func TestViewportCaretKeptInSightOnResize(t *testing.T) {
 	// Scrolled by the model, the viewport goes where it's told, even with
 	// the caret out of sight, and stays there as it changes size.
 	pos = ViewportPos{Line: 0}
-	r.View(12, 4, Column(Fixed(4, vp())))
+	r.ViewSize(12, 4, Column(Fixed(4, vp())))
 	if v, _ := r.Frame().Viewport("vp"); v.First != 0 {
 		t.Fatalf("scrolled to line 0, line %d is at the top", v.First)
 	}
-	r.View(12, 3, Column(Fixed(3, vp())))
+	r.ViewSize(12, 3, Column(Fixed(3, vp())))
 	if v, _ := r.Frame().Viewport("vp"); v.First != 0 {
 		t.Fatalf("with the caret out of sight, resizing moved the top to line %d", v.First)
 	}

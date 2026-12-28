@@ -18,6 +18,7 @@ import (
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -53,8 +54,8 @@ const DefaultDelay = 300 * time.Millisecond
 type WhichKey struct {
 	id       bloom.ID
 	root     *bloom.Root
-	styles   WhichKeyStyles
-	stylesFn func() WhichKeyStyles
+	styles   styled.Styles[WhichKeyStyles]
+	shape    Shape
 	annotate func(*Hint)
 	icon     func(Entry) string
 	near     func() bloom.ID
@@ -66,11 +67,9 @@ type WhichKey struct {
 // [bloom.Root.SetKeyHints]), after [DefaultDelay].
 func NewWhichKey(root *bloom.Root) *WhichKey {
 	root.SetKeyHints(DefaultDelay)
-	return &WhichKey{
-		id:     bloom.NewID("whichkey"),
-		root:   root,
-		styles: DefaultWhichKeyStyles(style.Default().Scope),
-	}
+	m := &WhichKey{id: bloom.NewID("whichkey"), root: root}
+	m.styles = styled.New(func(sc style.Scope) WhichKeyStyles { return WhichKeyStylesFor(sc, m.shape) })
+	return m
 }
 
 // ID returns the ID of the which-key's layer.
@@ -80,20 +79,24 @@ func (m *WhichKey) ID() bloom.ID { return m.id }
 // parts are made, in place of the one [NewWhichKey] made.
 func (m *WhichKey) SetID(id bloom.ID) *WhichKey { m.id = id; return m }
 
-// Styles sets how the which-key looks, and where it goes.
-func (m *WhichKey) Styles(s WhichKeyStyles) *WhichKey { m.styles = s; return m }
+// Shape sets where the which-key goes, and how it lays out its keys: [Sheet]
+// unless it's set.
+func (m *WhichKey) Shape(s Shape) *WhichKey { m.shape = s; m.styles.Reset(); return m }
 
-// StylesFunc sets fn to give the styles each time the which-key is drawn,
-// in place of those set with Styles, such as to follow a theme that
-// changes.
-func (m *WhichKey) StylesFunc(fn func() WhichKeyStyles) *WhichKey { m.stylesFn = fn; return m }
+// Styles sets how the which-key looks, whatever the theme, in place of those
+// of its [WhichKey.Shape].
+func (m *WhichKey) Styles(s WhichKeyStyles) *WhichKey { m.styles.Set(s); return m }
 
-func (m *WhichKey) st() WhichKeyStyles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// StylesFunc sets fn to give the styles each time the which-key is drawn, for
+// the theme it's drawn with, in place of those of its [WhichKey.Shape]. It
+// runs each time, so styles that are slow to make are best kept until what
+// they're made from changes.
+func (m *WhichKey) StylesFunc(fn func(sc style.Scope) WhichKeyStyles) *WhichKey {
+	m.styles.Func(fn)
+	return m
 }
+
+func (m *WhichKey) st() WhichKeyStyles { return m.styles.On(m.root.Theme().Scope) }
 
 // Delay sets how long a sequence waits for its next key before the
 // which-key opens, and the sequence then waits for it, past the root's

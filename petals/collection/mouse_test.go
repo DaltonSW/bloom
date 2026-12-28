@@ -39,9 +39,6 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	case ActivateMsg:
 		a.last = "activated " + msg.Key
 	case SelectMsg:
@@ -68,7 +65,7 @@ func (a *term) View() tea.View {
 		last += map[bool]string{true: " | focused", false: " | blurred"}[a.list.Focused()]
 	}
 	status := bloom.Text("on " + at + " | " + last)
-	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
 }
 
 // drive runs m in a w×h terminal, h rows of it and the status line, with

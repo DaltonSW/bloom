@@ -10,9 +10,9 @@ them is a working reference.
 ## Structure the program
 
 - **Keep one root, and give it every message.** Keep a `*bloom.Root` in the model for as long as the program runs,
-  pass every message to `m.ui.Update` and return its command, and keep the size from `tea.WindowSizeMsg` for
-  `m.ui.View`. The root keeps hover, drag, and animation state from one frame to the next, and draws nothing until
-  it knows the size. See [How a bloom program runs](/concepts/how-a-program-runs#what-the-root-keeps-and-what-you-keep).
+  pass every message to `m.ui.Update` and return its command. The root keeps the window's size, and hover, drag, and
+  animation state from one frame to the next, and draws nothing until it knows the size. See [How a bloom program
+  runs](/concepts/how-a-program-runs#what-the-root-keeps-and-what-you-keep).
 - **Use pointer receivers on the model, `View` included.** Handlers are closures made as the layout is built. With
   a value receiver, they change a copy of the model, and the change is lost without an error. See
   [Change state, or send a message](/input/mouse#change-state-or-send-a-message).
@@ -38,15 +38,13 @@ them is a working reference.
 
   ```go
   func (m *model) View() tea.View {
-  	v := m.ui.View(m.w, m.h, bloom.Column(
+  	return m.ui.View(bloom.Column(
   		bloom.Fill(bloom.Row(
   			bloom.Fixed(20, m.sidebar).Collapsible(1),
   			bloom.Fill(bloom.Box(m.st.page, bloom.View(&m.reader))).Min(30),
   		)),
   		m.status,
   	))
-  	v.AltScreen = true
-  	return v
   }
   ```
 
@@ -162,7 +160,7 @@ them is a working reference.
   ```
 
   A component the model keeps but stops passing messages to, such as one whose window was closed, misses the change,
-  so set its styles again when it's put back. Give the root the theme's colors with
+  so set its styles again when it's put back. Give the root the same colors with
   `bloom.WithColors(st.Fit.Color(roles.Fg), st.Fit.Color(roles.Bg))`, and when the theme changes, the new ones with
   `m.ui.SetColors`, for the effects that blend toward them. See [Colors and the terminal](/concepts/rendering#colors-and-the-terminal).
 - **Let a component made each frame borrow the styles.** A small component built in `View` from the model's state,

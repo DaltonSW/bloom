@@ -165,7 +165,7 @@ func TestJoined(t *testing.T) {
 	t.Parallel()
 
 	sc := style.Default().Scope
-	m := newTable().Styles(Joined(Boxed(Ruled(DefaultStyles(sc)), sc))).Footer(true)
+	m := newTable().Styles(DefaultStyles(sc)).Ruled(true).Boxed(true).Joined(true).Footer(true)
 	lines := strings.Split(newUI(t, m, 60, 14).draw(), "\n")
 	top, head, foot := lines[0], lines[2], lines[len(lines)-3]
 	if !strings.Contains(top, "┬") || !strings.HasPrefix(head, "├") || !strings.HasSuffix(head, "┤") ||
@@ -178,7 +178,7 @@ func TestJoined(t *testing.T) {
 	}
 
 	// Without Joined, the box stays as it is.
-	m.Styles(Boxed(Ruled(DefaultStyles(sc)), sc))
+	m.Joined(false)
 	if screen := newUI(t, m, 60, 14).draw(); strings.ContainsAny(screen, "├┤┬") {
 		t.Fatalf("joined without Joined:\n%s", screen)
 	}
@@ -209,7 +209,7 @@ func TestShimmer(t *testing.T) {
 		t.Skip("motion is off")
 	}
 	c := &clock{now: time.Unix(0, 0)}
-	m := New(columns()...).Footer(true).Styles(Shimmering(DefaultStyles(style.Default().Scope)))
+	m := New(columns()...).Footer(true).Styles(DefaultStyles(style.Default().Scope)).Shimmer(true)
 	m.shimmer = anim.NewTicker(anim.FPS(20), anim.Clock(c.Now))
 	u := newUI(t, m, 50, 8)
 	cmd := m.Loading(true)
@@ -305,9 +305,8 @@ func TestContext(t *testing.T) {
 func TestScrollbar(t *testing.T) {
 	t.Parallel()
 
-	sc := style.Default().Scope
 	m := New(columns()...).Key(func(s *svc) string { return s.Name }).SetRows(big(8)).Footer(true).
-		Styles(Joined(Boxed(Ruled(DefaultStyles(sc)), sc)))
+		Ruled(true).Boxed(true).Joined(true)
 	u := newUI(t, m, 50, 10)
 	// right is the last cell of each line, where the bar is on the border.
 	right := func() []string {

@@ -22,7 +22,7 @@ import (
 // viewport of one line with a caret, which bloom draws the selection of,
 // sets from the mouse, and copies.
 func (m *Text) Layout(ctx bloom.Context) bloom.Child {
-	st := m.st()
+	st := m.styles.In(ctx)
 	focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
 	box, ink, labelStyle := st.State(focused, m.ShowsErr(), m.disabled)
 	edged := box.GetBorderTopSize() > 0

@@ -11,7 +11,7 @@
 // do next.
 //
 // Each list takes the model's focus, so tab and a click move between them,
-// and Root.Key routes keys to the focused one. The line at the bottom says
+// and Root.Update routes keys to the focused one. The line at the bottom says
 // what the lists last did, beside the keys that work now, from the help
 // petal.
 //
@@ -82,7 +82,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	services, statuses, actions, incidents *list.Model
 	lists                                  []*list.Model
@@ -95,7 +94,7 @@ func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "space marks · / filters · keys, wheel and drag share one cursor"}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{Style: t.On(style.Overlay).Fill().Padding(0, 1)}),
 	)
@@ -136,7 +135,7 @@ func newModel() *model {
 	m.incidents = m.newList("incidents", list.Bar, nil).Title("Incidents").
 		Empty("No open incidents", "n opens one, from an alert")
 
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) })
+	m.bar = help.NewBar(m.ui)
 	m.services.Focus()
 	return m
 }
@@ -145,14 +144,7 @@ func newModel() *model {
 // model's focus and says what it did.
 func (m *model) newList(name string, look list.Look, src list.Source) *list.Model {
 	l := list.New(src).SetID(bloom.ID(name)).FocusFrom(&m.focus).
-		StylesFunc(func() list.Styles {
-			sc := m.theme.On(style.Surface)
-			density := list.Compact
-			if m.comfortable {
-				density = list.Comfortable
-			}
-			return list.Boxed(list.StylesFor(sc, look, density), sc)
-		}).
+		Look(look).Boxed(true).
 		OnActivate(func(e list.Event) tea.Cmd {
 			m.last = name + ": picked " + e.Item.Title
 			return nil
@@ -165,19 +157,10 @@ func (m *model) newList(name string, look list.Look, src list.Source) *list.Mode
 	return l
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
 	// Text the terminal pastes goes to a list's open filter.
 	for _, l := range m.lists {
 		if lcmd, used := l.Update(msg, m.ui.Frame()); used {
@@ -188,11 +171,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "list"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
+}
+
+// toggleDensity packs the rows, or gives them room.
+func (m *model) toggleDensity() tea.Cmd {
+	m.comfortable = !m.comfortable
+	density := list.Compact
+	if m.comfortable {
+		density = list.Comfortable
+	}
+	for _, l := range m.lists {
+		l.Density(density)
+	}
+	return nil
 }
 
 func (m *model) layout() bloom.Child {
@@ -201,13 +195,13 @@ func (m *model) layout() bloom.Child {
 	body := bloom.Box(panel.Fill().Padding(1, 2), bloom.Column(
 		bloom.Fill(bloom.Row(bloom.Fill(m.services), bloom.Fill(m.statuses)).Gap(2)),
 		bloom.Fill(bloom.Row(bloom.Fill(m.actions), bloom.Fill(m.incidents)).Gap(2)),
-	).Gap(1))
+	).Gap(1)).Theme(panel)
 	footer := bloom.Row(
 		bloom.Auto(bloom.Text(" "+m.last+" ·").Style(t.Muted().Italic(true))).Min(12),
 		bloom.Fill(m.bar),
 	).Gap(1)
 	return bloom.Box(t.Fill(), bloom.Column(bloom.Fill(body), bloom.Fixed(1, footer))).ID("app").Keys(
-		key.Do(m.keys.Density, func() tea.Cmd { m.comfortable = !m.comfortable; return nil }),
+		key.Do(m.keys.Density, m.toggleDensity),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.keys.Exit, func() tea.Cmd { return tea.Quit }),
 	)

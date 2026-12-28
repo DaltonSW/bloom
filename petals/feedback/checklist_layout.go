@@ -5,6 +5,7 @@
 package feedback
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,7 +49,7 @@ func (d *drawing) changesIn(lasts time.Duration) {
 // styles. It's as tall as its rows, and as wide as it's given. It changes
 // no step; the handlers it makes do, when they run.
 func (c *Checklist) Layout(ctx bloom.Context) bloom.Child {
-	st := c.st()
+	st := c.styles.In(ctx)
 	d := drawing{
 		st:      st,
 		level:   motion(st.Spinner.Motion),
@@ -336,8 +337,8 @@ func (c *Checklist) expanded(d *drawing, i int, lead string, text lipgloss.Style
 	// while there's more than shows.
 	slot := bloom.Auto(bloom.Row(bloom.Fill(v),
 		bloom.Fixed(1, bloom.ScrollbarOf(id).Style(st.Scrollbar).HoverStyle(st.ScrollbarHover))))
-	if st.Open > 0 {
-		slot = slot.Max(st.Open)
+	if n := cmp.Or(c.outRows, st.Open); n > 0 {
+		slot = slot.Max(n)
 	}
 	return bloom.Column(slot)
 }

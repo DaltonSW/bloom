@@ -261,11 +261,14 @@ func (t *Tabs) handlers() []key.Handler {
 	return bloom.Row(tabs...).ID(t.ID).Focusable().Keys(t.handlers()...)
 ```
 
-The parent gives each key press to [`m.ui.Key`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key) before handling it
-itself. A key goes to the focused node, then to each node it's inside, so the arrows move between tabs only while the
-tabs have focus. For a click on the tabs to focus them, give the root the parent's focus with
+The parent's `m.ui.Update(msg)` gives each key press to the handlers. A key goes to the focused node, then to each
+node it's inside, so the arrows move between tabs only while the tabs have focus. For a click on the tabs to focus
+them, give the root the parent's focus with
 [`bloom.WithFocus(&m.focus)`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus); <kbd>tab</kbd> then moves the focus
-through `m.ui.Key` as well:
+too.
+
+A parent with keys of its own that should only work when nothing in the layout used them calls
+[`m.ui.Key`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key) with key presses, in place of `m.ui.Update`:
 
 ```go
 	case tea.KeyPressMsg:
@@ -276,7 +279,7 @@ through `m.ui.Key` as well:
 		return m, cmd
 ```
 
-`Root.Key` also handles sequences such as <kbd>g</kbd> <kbd>g</kbd>, bindings that take their keys first
+The root also handles sequences such as <kbd>g</kbd> <kbd>g</kbd>, bindings that take their keys first
 ([`WithPriority`](https://pkg.go.dev/bloomfx.dev/bloom/key#Binding.WithPriority)), inputs that take typed text before
 the keys around them ([`key.Captures`](https://pkg.go.dev/bloomfx.dev/bloom/key#Captures)), and the user's rebinding
 ([`WithKeymap`](https://pkg.go.dev/bloomfx.dev/bloom#WithKeymap)). Pass on any other messages the component needs,
@@ -304,36 +307,37 @@ func (r *Rows) Layout(ctx bloom.Context) bloom.Child {
 `ok` is false when no node around the component can take the focus, or the root has no focus: keys reach it wherever
 the focus is then, and it's as focused as it was told.
 
-### Give it an Update for parents that route keys themselves
+### Give it a HandleKey for parents that route keys themselves
 
-A program that routes keys with `Root.Key` doesn't need this. For one that doesn't, such as a parent that already
-calls each child's `Update` with the keys, give the component an `Update` that hands key presses to the same
-handlers with [`key.Run`](https://pkg.go.dev/bloomfx.dev/bloom/key#Run):
+A program that gives key presses to the root doesn't need this. For one that doesn't, such as a parent that already
+sends keys to each child, give the component a `HandleKey` that hands them to the same handlers with [`key.Run`](https://pkg.go.dev/bloomfx.dev/bloom/key#Run):
 
 ```go
-// Update handles the tabs' keys, for a parent that routes keys itself.
-func (t *Tabs) Update(msg tea.Msg) (tea.Cmd, bool) {
-	if msg, ok := msg.(tea.KeyPressMsg); ok {
-		return key.Run(msg, t.handlers()...)
-	}
-	return nil, false
+// HandleKey handles the tabs' keys, for a parent that routes keys itself.
+func (t *Tabs) HandleKey(msg tea.KeyPressMsg) (tea.Cmd, bool) {
+	return key.Run(msg, t.handlers()...)
 }
 ```
 
+Keep it apart from the component's `Update`, if it has one, and leave key presses alone there. The parent can then
+pass every message to both the root and the component, and no key counts twice. bloom's own
+[petals](https://pkg.go.dev/bloomfx.dev/petals) work this way.
+
 ```go
 	case tea.KeyPressMsg:
-		cmd, ok := m.focus.Update(msg, m.ui.Frame())
+		cmd, ok := m.focus.HandleKey(msg, m.ui.Frame())
 		if !ok {
 			switch m.focus.Current() {
 			case m.main.ID:
-				cmd, _ = m.main.Update(msg)
+				cmd, _ = m.main.HandleKey(msg)
 			case m.side.ID:
-				cmd, _ = m.side.Update(msg)
+				cmd, _ = m.side.HandleKey(msg)
 			}
 		}
+		return m, cmd // the root doesn't get the key
 ```
 
-This is an escape hatch. `key.Run` takes the handlers in the order `Root.Key` would, but it only sees the one node
+This is an escape hatch. `key.Run` takes the handlers in the order the root would, but it only sees the one node
 and the one key, so it does less:
 
 - A sequence such as <kbd>g</kbd> <kbd>g</kbd> never matches, since the keys before the last aren't kept. A binding's
@@ -341,6 +345,32 @@ and the one key, so it does less:
 - A key the component doesn't use goes back to the caller. Nothing around the node gets a turn at it, and nothing
   takes it first.
 - The bindings are used as the component has them. A keymap given to the root with `WithKeymap` doesn't rebind them.
+
+## Follow the theme
+
+A component can take its styles from the program's theme, rather than being given them.
+[`ctx.Theme()`](https://pkg.go.dev/bloomfx.dev/bloom#Context.Theme) returns them as it's laid out:
+
+```go
+func (s sidebar) Layout(ctx bloom.Context) bloom.Child {
+	t := ctx.Theme()
+	return bloom.Box(t.Box(style.Idle), bloom.Text(s.title).Style(t.Heading()))
+}
+```
+
+They come from the theme the root was given with [`bloom.WithTheme`](https://pkg.go.dev/bloomfx.dev/bloom#WithTheme) or
+`m.ui.SetTheme`, so the program sets it in one place, and every component follows when it changes. Without one, it's
+[`style.Default`](https://pkg.go.dev/bloomfx.dev/bloom/style#Default), the terminal's own 16 colors.
+
+Text and rows have to stand out from what they're drawn on, so a panel that isn't the color of the page says so with
+[`Theme`](https://pkg.go.dev/bloomfx.dev/bloom#BoxNode.Theme) on its box. Everything inside it is then drawn for that layer:
+
+```go
+panel := m.ui.Theme().On(style.Surface)
+bloom.Box(panel.Fill().Padding(1, 2), m.sidebar).Theme(panel)
+```
+
+Using this is up to you. A component that has its styles as fields, as `Tabs` below does, never asks for a theme.
 
 ## The complete component
 

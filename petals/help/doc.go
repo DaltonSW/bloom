@@ -104,7 +104,7 @@
 //	...
 //	return m.which.Attach(m.keys.Attach(page))
 //
-// Its [Shape], set by its styles, is where it goes: a [Sheet] across the
+// [WhichKey.Shape] is where it goes: a [Sheet] across the
 // bottom, a compact [Popup] by the node [WhichKey.Near] names, or
 // [Columns] in the corner, each group marked with an icon, of
 // [WhichKey.Icon] or the styles'.
@@ -139,12 +139,13 @@
 //
 // # Styles
 //
-// [BarStyles] is how a bar looks, from a [style.Scope]: [DefaultBarStyles],
-// or [BarStylesFor] a [Look]: hints split by dimmed [Dots], [Plain] spaces,
-// keys as keycap [Chips], or [Powerline] segments. [BarStyles.Sep] sets how
-// far apart hints are. [OverlayStyles] is how the overlay looks, from
-// [DefaultOverlayStyles], and [WhichKeyStyles] how the which-key looks,
-// and where it goes, from [WhichKeyStylesFor] a [Shape].
+// [Bar.Look] is how a bar's hints are drawn: split by dimmed [Dots], or
+// [Plain] spaces, keys as keycap [Chips], or [Powerline] segments. For
+// anything else, such as padding, give [Bar.Styles] or [Bar.StylesFunc] a
+// [BarStyles], from [BarStylesFor] a look over a [style.Scope];
+// [BarStyles.Sep] sets how far apart hints are. [OverlayStyles] is how the
+// overlay looks, from [DefaultOverlayStyles], and [WhichKeyStyles] how the
+// which-key looks, from [WhichKeyStylesFor] a [Shape].
 //
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [bloom.Root.Bindings]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Bindings

@@ -70,11 +70,7 @@ func (h *choiceHarness) draw() { h.out = screen(h.r.Render(h.w, h.h, h.c)) }
 func (h *choiceHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		h.r.Update(msg)
-		if k, ok := msg.(tea.KeyPressMsg); ok {
-			h.r.Key(k)
-		} else {
-			h.c.Update(msg)
-		}
+		h.c.Update(msg)
 		h.draw()
 	}
 }
@@ -121,31 +117,31 @@ func TestChoiceKeys(t *testing.T) {
 	h.want("bluegreen", "recreate", "bluegreen", "rolling", "recreate", "rolling", "bluegreen", "recreate")
 }
 
-func TestChoiceUpdate(t *testing.T) {
+func TestChoiceHandleKey(t *testing.T) {
 	t.Parallel()
 
-	// A program that routes keys itself passes them to Update.
+	// A program that routes keys itself passes them to HandleKey.
 	c := NewChoice(strategies()...)
 	var got []string
 	c.OnChange(func(m ChoiceMsg[string]) tea.Cmd { got = append(got, m.Value); return nil })
-	if _, used := c.Update(arrowDown); used {
+	if _, used := c.HandleKey(arrowDown); used {
 		t.Fatal("used a key without focus")
 	}
 	c.Focus()
-	if _, used := c.Update(arrowRight); !used {
+	if _, used := c.HandleKey(arrowRight); !used {
 		t.Fatal("didn't use right")
 	}
-	if _, used := c.Update(letter('x')); used {
+	if _, used := c.HandleKey(letter('x')); used {
 		t.Fatal("used a key it has no binding for")
 	}
-	c.Update(letter('r'))
+	c.HandleKey(letter('r'))
 	if strings.Join(got, ",") != "bluegreen,rolling" {
 		t.Fatalf("chose %v", got)
 	}
 
 	// Without OnChange, it sends a ChoiceMsg.
 	c.OnChange(nil)
-	cmd, _ := c.Update(arrowDown)
+	cmd, _ := c.HandleKey(arrowDown)
 	if msg, ok := cmd().(ChoiceMsg[string]); !ok || msg.Value != "bluegreen" || msg.Index != 1 || msg.ID != c.ID() {
 		t.Fatalf("sent %#v", cmd())
 	}
@@ -320,7 +316,7 @@ func TestChoiceSetOptions(t *testing.T) {
 	}
 	// With none chosen, down chooses the first, and up the last.
 	c.Focus()
-	c.Update(arrowUp)
+	c.HandleKey(arrowUp)
 	if c.Index() != 1 {
 		t.Fatalf("up from none chose %d", c.Index())
 	}

@@ -138,12 +138,12 @@ func (h Handler) Handle(e Event) (tea.Cmd, bool) {
 // It passes on the events of [Click], [ClickAt], [RightClick],
 // [RightClickAt], [MiddleClick], [DoubleClick], [Press], [Scroll] and
 // [Mouse], which go to one node. A [Press] run by a key leaves the key to
-// the program, as [bloom.Focus.Update] tells. A left click goes to the
+// the program, as [bloom.Root.Key] tells. A left click goes to the
 // next [Click], [ClickAt] or [Press] handler, whichever it is. [Hover],
 // [Down] and [ClickOutside] already run for every node they are on, and
 // [Drag] stays with the node it started on: they take Pass as nil.
 //
-// [bloom.Focus.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Focus.Update
+// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
 func Pass() tea.Msg { return nil }
 
 // pass is where the code of [Pass] is. Functions can't be compared, but a
@@ -183,9 +183,9 @@ func DoubleClick(fn func() tea.Cmd) Handler { return simple(KindDoubleClick, fn)
 
 // Press runs fn when the node is clicked with the left button, as [Click]
 // does, or when enter or space is pressed while it has the focus, which
-// [bloom.Focus.Update] handles.
+// [bloom.Root.Update] handles.
 //
-// [bloom.Focus.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Focus.Update
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 func Press(fn func() tea.Cmd) Handler { return simple(KindPress, fn) }
 
 // Scroll runs fn when the wheel turns over the node: dy is 1 for each step

@@ -114,7 +114,6 @@ type model struct {
 	app     appKeys
 	file    fileKeys
 	confirm confirmKeys
-	w, h    int
 
 	files *collection.Model
 	bar   *help.Bar      // the footer
@@ -143,13 +142,12 @@ func newModel() *model {
 	over := m.theme.On(style.Overlay)
 	m.ui = bloom.New(
 		bloom.WithFocus(&m.focus),
-		bloom.WithColors(theme.Colors(m.theme)),
+		bloom.WithTheme(m.theme),
 		bloom.WithTooltips(bloom.Tooltips{Style: over.Fill().Padding(0, 1)}),
 	)
 	m.files = collection.New(collection.Strings(files...)).
 		SetID(paneFiles).
 		FocusFrom(&m.focus).
-		StylesFunc(func() collection.Styles { return collection.DefaultStyles(m.theme.On(style.Surface)) }).
 		HideScrollbar(true). // on the panel's border instead
 		OnActivate(func(e collection.Event) tea.Cmd { m.status = "opened " + e.Key; return nil }).
 		Keys(m.fileHandlers()...)
@@ -159,7 +157,6 @@ func newModel() *model {
 	// the model only what the bindings don't say.
 	m.bar = help.NewBar(m.ui).StylesFunc(m.barStyles).Annotate(m.annotate)
 	m.keys = help.NewOverlay(m.ui).
-		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.theme.Scope) }).
 		Annotate(m.annotate).
 		ScopeName(func(s bloom.KeyScope) string {
 			switch s.ID {
@@ -173,15 +170,15 @@ func newModel() *model {
 	// The which-key names the toggles' group, which would be named "app"
 	// for its bindings' IDs, and goes by the files as a popup.
 	m.which = help.NewWhichKey(m.ui).
-		StylesFunc(func() help.WhichKeyStyles { return help.WhichKeyStylesFor(m.theme.Scope, shapes[m.shape]) }).
+		Shape(shapes[m.shape]).
 		Annotate(m.annotate).
 		Group("space t", "toggle").
 		Near(func() bloom.ID { return paneFiles })
 	// The dialog's bar is its own keys alone: the focus keys, and the
 	// overlay's toggle, go without saying there.
 	m.ask = help.NewBar(m.ui).
-		StylesFunc(func() help.BarStyles {
-			st := help.DefaultBarStyles(m.theme.On(style.Overlay))
+		StylesFunc(func(sc style.Scope) help.BarStyles {
+			st := help.DefaultBarStyles(sc)
 			st.Bar = st.Bar.Padding(0, 1)
 			return st
 		}).
@@ -190,7 +187,7 @@ func newModel() *model {
 }
 
 // barStyles are the footer's styles, in the look chosen, on a raised bar.
-func (m *model) barStyles() help.BarStyles {
+func (m *model) barStyles(style.Scope) help.BarStyles {
 	bar := m.theme.On(style.Raised)
 	st := help.BarStylesFor(bar, looks[m.look])
 	st.Bar = bar.Fill().Padding(0, 1)
@@ -281,6 +278,7 @@ func (m *model) handlers() []key.Handler {
 		key.Do(m.app.Look, func() tea.Cmd { m.look = (m.look + 1) % len(looks); return nil }),
 		key.Do(m.app.Shape, func() tea.Cmd {
 			m.shape = (m.shape + 1) % len(shapes)
+			m.which.Shape(shapes[m.shape])
 			m.status = "which-key shape: " + shapes[m.shape].String()
 			return nil
 		}),
@@ -293,24 +291,13 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
-	case tea.PasteMsg:
-		pcmd, _ := m.keys.Update(msg, m.ui.Frame()) // into the overlay's filter
-		cmd = tea.Batch(cmd, pcmd)
-	}
-	return m, cmd
+	pcmd, _ := m.keys.Update(msg, m.ui.Frame()) // text pasted into the overlay's filter
+	return m, tea.Batch(cmd, pcmd)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "help"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
@@ -343,7 +330,7 @@ func (m *model) layout() bloom.Child {
 
 	// The files' scrollbar is on the panel's right border.
 	list := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		return bloom.Box(panel.Box(state(m.files.Focused())).Padding(0, 1), m.files).
+		return bloom.Box(panel.Box(state(m.files.Focused())).Padding(0, 1), m.files).Theme(panel).
 			Edge(bloom.Right, bloom.Stretch, m.files.Scrollbar(ctx))
 	})
 	info := bloom.Box(panel.Box(style.Idle).Padding(0, 1), bloom.Text(about).Style(panel.Muted()))
@@ -381,7 +368,7 @@ func (m *model) dialog() bloom.LayerNode {
 		}
 	}
 	body := bloom.Text("Delete " + m.deleting + "? It can't be undone.").Style(sc.Text())
-	box := bloom.Box(sc.Frame(style.Danger, style.Idle).Padding(1, 2), body).
+	box := bloom.Box(sc.Frame(style.Danger, style.Idle).Padding(1, 2), body).Theme(sc).
 		Edge(bloom.Top, bloom.Start, bloom.Text(" Delete ").Style(sc.Heading())).
 		Edge(bloom.Bottom, bloom.End, m.ask)
 	return bloom.Layer(box).ID(dlgDelete).Modal().Backdrop(fx.Dim{Amount: 0.5}).Keys(

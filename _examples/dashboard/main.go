@@ -54,7 +54,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	focus bloom.Focus
 	bar   *help.Bar     // the status bar's key hints, made from the bindings
@@ -71,10 +70,10 @@ type model struct {
 
 func newModel() *model {
 	m := &model{st: newStyles(theme.New(tint.TintAtomOneDark, colorprofile.TrueColor)), keys: defaultKeys()}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithFocus(&m.focus))
 	m.sidebar = sidebar{st: m.st, keys: defaultSidebarKeys(), open: true}
 	m.logs = logs{st: m.st}
-	m.requests = newRequests(&m.st, &m.sidebar.selected)
+	m.requests = newRequests(&m.sidebar.selected)
 	m.confirm = newConfirm(m.st, &m.focus, m.closeDialog)
 	m.toast = toast{
 		st:   m.st,
@@ -86,9 +85,7 @@ func newModel() *model {
 		),
 	}
 	m.bar = help.NewBar(m.ui).StylesFunc(m.barStyles).Annotate(m.annotate)
-	m.help = help.NewOverlay(m.ui).StylesFunc(func() help.OverlayStyles {
-		return help.DefaultOverlayStyles(m.st.theme.Scope)
-	})
+	m.help = help.NewOverlay(m.ui)
 	m.focus.Set(paneTable)
 	return m
 }
@@ -97,15 +94,11 @@ func tick() tea.Cmd {
 	return tea.Tick(time.Second/30, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return tick() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), tick()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 	case tickMsg:
 		m.frame++
 		m.requests.tick(m.frame)
@@ -115,11 +108,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.logs.add(fmt.Sprintf("%s  %-8s %3dms  200 OK", at, svc, 8+m.frame%91))
 		}
 		cmds = append(cmds, tick())
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the dialog's while it has
-		// the focus, and otherwise the app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	}
 	cmds = append(cmds, anim.Update(msg, &m.confirm.shown, &m.toast.shown))
 	return m, tea.Batch(cmds...)
@@ -127,12 +115,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	start := time.Now()
-	v := m.ui.View(m.w, m.h, m.layout())
+	v := m.ui.View(m.layout())
 	m.drawn = time.Since(start)
-	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	_, v.BackgroundColor = theme.Colors(m.st.theme)
 	return v
 }
 
@@ -155,7 +139,7 @@ func (m *model) handlers() []key.Handler {
 }
 
 // barStyles are the status bar's styles, on the raised layer it fills.
-func (m *model) barStyles() help.BarStyles {
+func (m *model) barStyles(style.Scope) help.BarStyles {
 	st := help.BarStylesFor(m.st.theme.On(style.Raised), help.Dots)
 	st.Bar = m.st.status
 	return st

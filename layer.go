@@ -857,14 +857,15 @@ func (ps *layerPresences) still() bool { return ps.snap || !ps.follow || !anim.A
 func (ps *layerPresences) present(path uint64, layers []LayerNode) []LayerNode {
 	ps.overlays = true
 	var out []LayerNode
-	for i, n := range layers {
+	for i := range layers {
+		n := &layers[i]
 		if n.id.IsZero() || (n.enter == nil && n.exit == nil) || n.absent {
 			continue
 		}
 		if out == nil {
 			out = slices.Clone(layers)
 		}
-		out[i] = ps.live(n, path, i)
+		out[i] = ps.live(*n, path, i)
 	}
 	if out == nil {
 		out = layers

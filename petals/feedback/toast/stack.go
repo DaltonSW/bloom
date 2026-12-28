@@ -15,6 +15,7 @@ import (
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -82,11 +83,12 @@ const (
 // [Stack.Focus]. Pass it every message: its toasts come and go, count
 // down, and spin on their own messages.
 type Stack struct {
-	id       bloom.ID
-	styles   Styles
-	stylesFn func() Styles
-	keys     key.Keys[KeyMap]
-	focus    *bloom.Focus
+	id      bloom.ID
+	root    *bloom.Root
+	styles  styled.Styles[Styles]
+	variant Variant
+	keys    key.Keys[KeyMap]
+	focus   *bloom.Focus
 
 	x, y      bloom.Align
 	margin    int
@@ -125,11 +127,11 @@ type item struct {
 
 // New returns an empty stack in the bottom right corner, a cell from the
 // screen's edges, showing at most 3 toasts, with the [DefaultStyles] of
-// [style.Default] and the [DefaultKeyMap].
-func New() *Stack {
-	return &Stack{
+// root's theme and the [DefaultKeyMap].
+func New(root *bloom.Root) *Stack {
+	s := &Stack{
 		id:        bloom.NewID("toast"),
-		styles:    DefaultStyles(style.Default()),
+		root:      root,
 		keys:      key.NewKeys(DefaultKeyMap()),
 		x:         bloom.End,
 		y:         bloom.End,
@@ -138,6 +140,8 @@ func New() *Stack {
 		durations: DefaultDurations(),
 		now:       time.Now,
 	}
+	s.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc.Theme(), s.variant) })
+	return s
 }
 
 // ID returns the stack's ID, its layer's.
@@ -146,26 +150,24 @@ func (s *Stack) ID() bloom.ID { return s.id }
 // SetID sets the stack's ID, in place of the one New made.
 func (s *Stack) SetID(id bloom.ID) *Stack { s.id = id; return s }
 
-// Styles sets how toasts are drawn.
-func (s *Stack) Styles(st Styles) *Stack { s.styles = st; return s }
+// Variant sets how each toast is drawn: as a [Card] unless it's set, beside a
+// [Bar], or as a [Pill].
+func (s *Stack) Variant(v Variant) *Stack { s.variant = v; s.styles.Reset(); return s }
 
-// StylesFunc sets fn to give the styles each time the stack is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-// fn runs on every frame, and [StylesFor] is slow for one, so build the
-// styles as what they're made from changes, and return those:
-//
-//	m.toasts = toast.New().StylesFunc(func() toast.Styles { return m.toastStyles })
-//
-//	// as the theme changes:
-//	m.toastStyles = toast.DefaultStyles(m.theme)
-func (s *Stack) StylesFunc(fn func() Styles) *Stack { s.stylesFn = fn; return s }
+// Styles sets how the toasts look, whatever the theme, in place of those of
+// the stack's [Stack.Variant].
+func (s *Stack) Styles(st Styles) *Stack { s.styles.Set(st); return s }
 
-func (s *Stack) st() Styles {
-	if s.stylesFn != nil {
-		return s.stylesFn()
-	}
-	return s.styles
+// StylesFunc sets fn to give the styles each time the toasts are drawn, for
+// the theme they're drawn with, in place of those of the stack's
+// [Stack.Variant]. It runs each time, so styles that are slow to make are best
+// kept until what they're made from changes.
+func (s *Stack) StylesFunc(fn func(sc style.Scope) Styles) *Stack {
+	s.styles.Func(fn)
+	return s
 }
+
+func (s *Stack) st() Styles { return s.styles.On(s.root.Theme().Scope) }
 
 // KeyMap sets the stack's keys.
 func (s *Stack) KeyMap(km KeyMap) *Stack { s.keys.Set(km); return s }
@@ -513,7 +515,7 @@ func (s *Stack) expire() tea.Cmd {
 // terminal's focus, as its toasts' time stands still while it's away. Pass
 // it every message.
 //
-// Its keys reach it through its layout, with [bloom.Root.Key]: see
+// Its keys reach it through its layout, with [bloom.Root.Update]: see
 // [Stack.Attach].
 func (s *Stack) Update(msg tea.Msg) (tea.Cmd, bool) {
 	var cmds []tea.Cmd

@@ -416,7 +416,7 @@ func TestOwnKeys(t *testing.T) {
 	draw := func() { r.Render(40, 16, bloom.Column(bloom.Fixed(1, s), bloom.Fill(nil))) }
 	draw()
 	send := func(k string) tea.Cmd {
-		cmd, used := s.Update(press(k), r.Frame())
+		cmd, used := s.HandleKey(press(k), r.Frame())
 		if !used {
 			t.Fatalf("Update didn't use %s", k)
 		}
@@ -437,7 +437,7 @@ func TestOwnKeys(t *testing.T) {
 	if s.IsOpen() {
 		t.Fatal("esc through Update didn't close")
 	}
-	if _, used := s.Update(press("tab"), r.Frame()); used {
+	if _, used := s.HandleKey(press("tab"), r.Frame()); used {
 		t.Fatal("Update used tab")
 	}
 }

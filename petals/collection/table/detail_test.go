@@ -194,7 +194,7 @@ func TestDetailLook(t *testing.T) {
 	t.Parallel()
 
 	sc := style.Default().Scope
-	m := opens(nil).Styles(Ruled(StylesFor(sc, Inverted, Compact))).Open("api-gateway", true).Footer(false)
+	m := opens(nil).Styles(StylesFor(sc, Inverted, Compact)).Ruled(true).Open("api-gateway", true).Footer(false)
 	u := newUI(t, m, 62, 14)
 	raw := strings.Split(u.root.Render(62, 14, m), "\n")
 	if row, under := raw[2], raw[3]; !strings.Contains(row, "\x1b[7") && !strings.Contains(row, ";7") || strings.Contains(under, "7m") {

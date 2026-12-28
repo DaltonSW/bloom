@@ -15,7 +15,7 @@ import (
 // row, of any width, as the column it is in stretches it across.
 type statusbar struct {
 	st    *styles
-	w, h  int          // the size of the window
+	size  bloom.Size   // the window's
 	frame *bloom.Frame // the frame about to be drawn, or nil while it is solved
 }
 
@@ -38,6 +38,6 @@ func (s statusbar) text() string {
 	v, _ := s.frame.Viewport(paneText)
 	return fmt.Sprintf(
 		"%d×%d · showing %s · row %d of %d · page %d",
-		s.w, s.h, strings.Join(panes, ", "), v.Row+1, max(v.TotalRows-v.Rows, 0)+1, v.Rows,
+		s.size.W, s.size.H, strings.Join(panes, ", "), v.Row+1, max(v.TotalRows-v.Rows, 0)+1, v.Rows,
 	)
 }

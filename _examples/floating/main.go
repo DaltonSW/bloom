@@ -36,6 +36,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/input"
 	"bloomfx.dev/petals/overlay"
@@ -69,7 +70,6 @@ type model struct {
 	ui    *bloom.Root
 	st    styles
 	keys  keys
-	w, h  int
 	focus bloom.Focus
 
 	cards []*card
@@ -92,9 +92,9 @@ func newModel() *model {
 		keys:   defaultKeys(),
 		status: "open a card, a task's menu, or type / on the command line",
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithFocus(&m.focus))
 	float := func(anchor bloom.ID) *overlay.Float {
-		return overlay.New(anchor).Styles(m.st.float).Focus(&m.focus)
+		return overlay.New(m.ui, anchor).Focus(&m.focus)
 	}
 	m.cards = []*card{
 		{label: "flush", text: "against its button", float: float("btn-flush")},
@@ -104,7 +104,13 @@ func newModel() *model {
 	}
 	for _, c := range m.cards {
 		c.button = control.NewButton(c.label).SetID(bloom.ID("btn-" + c.label)).
-			FocusFrom(&m.focus).OnPress(c.float.Toggle)
+			FocusFrom(&m.focus).OnPress(c.float.Toggle).
+			StylesFunc(func(style.Scope) control.ButtonStyles {
+				if c.float.IsOpen() {
+					return m.st.buttonOn
+				}
+				return m.st.button
+			})
 	}
 	for i := range 30 {
 		m.tasks = append(m.tasks, fmt.Sprintf("task %02d", i+1))
@@ -130,23 +136,14 @@ func (m *model) floats() []*overlay.Float {
 	return fs
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
+	// Text the terminal pastes goes to the command line, while it has focus.
+	ccmd, _ := m.cmd.Update(msg, m.ui.Frame())
+	cmds = append(cmds, ccmd)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	case tea.PasteMsg, tea.ClipboardMsg:
-		// Text the terminal pastes goes to the command line, while it has
-		// focus.
-		ccmd, _ := m.cmd.Update(msg, m.ui.Frame())
-		cmds = append(cmds, ccmd)
 	case overlay.ClosedMsg:
 		// What the app closed itself, it has said why already.
 		if msg.Reason != overlay.Closed {
@@ -154,19 +151,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	}
 	// Each float closes once what it hangs from is gone from the frame, or
-	// the focus has left it. Root.Key gave the floats their keys already.
+	// the focus has left it.
 	for _, f := range m.floats() {
-		cmd, _ := f.Update(nil, m.ui.Frame())
+		cmd, _ := f.Update(msg, m.ui.Frame())
 		cmds = append(cmds, cmd)
 	}
 	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {
@@ -198,15 +192,11 @@ func (m *model) layout() bloom.Child {
 
 // button is c's button, on while its card is open, with the card below it.
 func (m *model) button(c *card) bloom.Child {
-	st := m.st.button
-	if c.float.IsOpen() {
-		st = m.st.buttonOn
-	}
 	body := bloom.Column(
 		bloom.Text(strings.ToUpper(c.label[:1])+c.label[1:]).Style(m.st.cardHead),
 		bloom.Text(c.text).Style(m.st.cardText),
 	)
-	return c.float.Attach(c.button.Styles(st), bloom.Box(m.st.cardPad, body))
+	return c.float.Attach(c.button, bloom.Box(m.st.cardPad, body))
 }
 
 // taskList is the tasks, in a scroll that the wheel and page keys move.
@@ -265,7 +255,6 @@ func (m *model) newCommandLine() *input.Text {
 	km := input.DefaultTextKeyMap()
 	km.Submit = km.Submit.WithDisabled(true)
 	return input.NewText().SetID(cmdID).FocusFrom(&m.focus).KeyMap(km).
-		Styles(input.DefaultStyles(m.st.theme.Scope)).
 		OnChange(func(input.ChangeMsg) tea.Cmd { return m.typed() }).
 		Keys(m.cmdKeys()...)
 }

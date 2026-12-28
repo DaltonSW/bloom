@@ -32,7 +32,7 @@ func still(depth style.Depth) *style.Theme {
 // newStack returns a stack drawn as v, on a clock of the test's.
 func newStack(v Variant) (*Stack, *clock) {
 	c := &clock{t: time.Unix(1_700_000_000, 0)}
-	s := New().Styles(StylesFor(still(style.Depth16), v))
+	s := New(bloom.New()).Styles(StylesFor(still(style.Depth16), v))
 	s.now = c.now
 	return s, c
 }

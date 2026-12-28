@@ -79,7 +79,6 @@ type model struct {
 	theme *style.Theme
 	app   appKeys
 	fk    filterKeys
-	w, h  int
 
 	list   *collection.Model
 	filter *input.Text
@@ -96,7 +95,7 @@ func newModel() *model {
 		fk:     defaultFilterKeys(),
 		status: "space marks · enter opens",
 	}
-	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithColors(theme.Colors(m.theme)))
+	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithTheme(m.theme))
 	m.list = collection.New(packages()).
 		SetID(paneList).
 		FocusFrom(&m.focus).
@@ -119,7 +118,6 @@ func newModel() *model {
 	m.filter = input.NewText().SetID(paneFilter).FocusFrom(&m.focus).KeyMap(fkm).
 		Keys(key.Do(m.fk.Done, func() tea.Cmd { m.focus.Set(paneList); return nil })).
 		Prefix("/").Placeholder("filter").
-		StylesFunc(func() input.Styles { return input.DefaultStyles(m.theme.Scope) }).
 		OnChange(func(msg input.ChangeMsg) tea.Cmd {
 			m.list.Filter(strings.TrimSpace(msg.Value))
 			return nil
@@ -127,7 +125,6 @@ func newModel() *model {
 	// The footer's keys are the app's, and the filter's while it's
 	// focused, rather than the list's moves or the filter's editing.
 	m.bar = help.NewBar(m.ui).
-		StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(m.theme.Scope) }).
 		Annotate(func(h *help.Hint) {
 			h.Secondary = !strings.HasPrefix(h.ID, "app.") && h.ID != m.fk.Done.ID
 		})
@@ -135,32 +132,24 @@ func newModel() *model {
 	return m
 }
 
-// styles are the list's, in the look and density chosen, on the panel.
-func (m *model) styles() collection.Styles {
-	return collection.StylesFor(m.theme.On(style.Surface), looks[m.look], densities[m.density])
+// styles are the list's, in the look and density chosen, on the layer it's
+// drawn on.
+func (m *model) styles(sc style.Scope) collection.Styles {
+	return collection.StylesFor(sc, looks[m.look], densities[m.density])
 }
 
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
 	// Text the terminal pastes goes to the filter, while it has focus.
 	fcmd, _ := m.filter.Update(msg, m.ui.Frame())
 	return m, tea.Batch(cmd, fcmd)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "collection"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
@@ -202,7 +191,7 @@ func (m *model) layout() bloom.Child {
 
 	// The list's scrollbar is on the panel's right border.
 	list := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		return bloom.Box(panel.Box(state(m.list.Focused())).Padding(0, 1), m.list).
+		return bloom.Box(panel.Box(state(m.list.Focused())).Padding(0, 1), m.list).Theme(panel).
 			Edge(bloom.Right, bloom.Stretch, m.list.Scrollbar(ctx))
 	})
 	footer := bloom.Row(bloom.Fill(bloom.Text(m.status).Style(t.Subtle()).Truncate()), m.bar)

@@ -9,7 +9,7 @@
 // knobs slide, and one that's disabled.
 //
 // Each toggle takes the model's focus, so tab and a click move between
-// them, and Root.Key routes keys to the focused one. The line at the bottom
+// them, and Root.Update routes keys to the focused one. The line at the bottom
 // says what changed last, beside the keys that work now, from the help
 // petal.
 //
@@ -52,7 +52,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	notify   *control.Group
 	switches []*control.Toggle // one of each look
@@ -65,71 +64,53 @@ func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{}),
 	)
-	sc := t.Scope
-	box := control.ToggleStylesFor(sc, control.Brackets, style.Primary)
-
 	m.notify = control.NewGroup(
-		m.toggle("all", "Notify me about", box),
-		m.toggle("deploys", "Deploys", box).Detail("failed or promoted").SetChecked(true),
-		m.toggle("incidents", "Incidents", box).SetChecked(true),
-		m.toggle("digest", "Weekly digest", box),
-		m.toggle("billing", "Billing", box).SetChecked(true).Status(feedback.Denied, "Only admins can change billing"),
+		m.toggle("all", "Notify me about"),
+		m.toggle("deploys", "Deploys").Detail("failed or promoted").SetChecked(true),
+		m.toggle("incidents", "Incidents").SetChecked(true),
+		m.toggle("digest", "Weekly digest"),
+		m.toggle("billing", "Billing").SetChecked(true).Status(feedback.Denied, "Only admins can change billing"),
 	)
 
-	sw := func(look control.ToggleLook, tone style.Tone) control.ToggleStyles {
-		return control.ToggleStylesFor(sc, look, tone)
-	}
 	m.switches = []*control.Toggle{
-		m.toggle("auto-deploy", "Auto-deploy", sw(control.Rail, style.Success)).SetChecked(true),
-		m.toggle("dry run", "Dry run", sw(control.Rail, style.Success)),
-		m.toggle("wrap", "Wrap lines", sw(control.HeavyRail, style.Primary)).SetChecked(true),
-		m.toggle("autosave", "Autosave", sw(control.Dots, style.Primary)),
-		m.toggle("sync", "Sync", sw(control.Square, style.Primary)).SetChecked(true),
-		m.toggle("previews", "Previews", sw(control.Round, style.Primary)),
-		m.toggle("telemetry", "Telemetry", sw(control.OnOff, style.Primary)),
-		m.toggle("maintenance", "Maintenance", sw(control.Rail, style.Warning)).Disabled(true),
+		m.toggle("auto-deploy", "Auto-deploy").Look(control.Rail).Tone(style.Success).SetChecked(true),
+		m.toggle("dry run", "Dry run").Look(control.Rail).Tone(style.Success),
+		m.toggle("wrap", "Wrap lines").Look(control.HeavyRail).SetChecked(true),
+		m.toggle("autosave", "Autosave").Look(control.Dots),
+		m.toggle("sync", "Sync").Look(control.Square).SetChecked(true),
+		m.toggle("previews", "Previews").Look(control.Round),
+		m.toggle("telemetry", "Telemetry").Look(control.OnOff),
+		m.toggle("maintenance", "Maintenance").Look(control.Rail).Tone(style.Warning).Disabled(true),
 	}
-	glyphs := sw(control.Glyphs, style.Primary)
 	m.glyphs = []*control.Toggle{
-		m.toggle("line numbers", "Numbers", glyphs).SetChecked(true),
-		m.toggle("minimap", "Minimap", glyphs),
+		m.toggle("line numbers", "Numbers").Look(control.Glyphs).SetChecked(true),
+		m.toggle("minimap", "Minimap").Look(control.Glyphs),
 	}
 
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))
+	m.bar = help.NewBar(m.ui)
 	m.focus.Set(m.notify.All().ID())
 	return m
 }
 
-// toggle returns a toggle labeled label, in st, which takes the model's
-// focus and says what changed, as name.
-func (m *model) toggle(name, label string, st control.ToggleStyles) *control.Toggle {
-	return control.NewCheckbox(label).Styles(st).FocusFrom(&m.focus).
+// toggle returns a toggle labeled label, which takes the model's focus and
+// says what changed, as name.
+func (m *model) toggle(name, label string) *control.Toggle {
+	return control.NewCheckbox(label).FocusFrom(&m.focus).
 		OnChange(func(msg control.ToggleMsg) tea.Cmd {
 			m.last = name + ": " + msg.State.String()
 			return nil
 		})
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the focused toggle's, the
-		// app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	// The rest go to the toggles: the frames of a switch's knob as it
+	// Every message goes to the toggles too, for the frames of a switch's knob as it
 	// slides.
 	if gcmd, used := m.notify.Update(msg); used {
 		cmd = tea.Batch(cmd, gcmd)
@@ -143,10 +124,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {

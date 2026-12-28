@@ -86,7 +86,6 @@ type model struct {
 	ui    *bloom.Root
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	spins   []named             // every spin, in the primary tone
 	colors  []named             // spins along gradients
@@ -104,8 +103,7 @@ type model struct {
 func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), sc: t.Scope}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithTooltips(bloom.Tooltips{}))
-	sc := t.Scope
+	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithTooltips(bloom.Tooltips{}))
 
 	for _, sp := range []struct {
 		name string
@@ -123,14 +121,12 @@ func newModel() *model {
 		{"points", feedback.Points},
 		{"orbit", feedback.Orbit},
 	} {
-		m.spins = append(m.spins, named{sp.name, m.spinner("", feedback.SpinnerStylesFor(sc, sp.spin, style.Primary))})
+		m.spins = append(m.spins, named{sp.name, m.spinner("").Spin(sp.spin)})
 	}
 
 	// The wide ones tune in as they start.
 	grad := func(sp feedback.Spin, tones ...style.Tone) *feedback.Spinner {
-		st := feedback.SpinnerStylesFor(sc, sp, tones...)
-		st.Entrance = 1200 * time.Millisecond
-		return m.spinner("", st)
+		return m.spinner("").Spin(sp).Tone(tones...).Entrance(1200 * time.Millisecond)
 	}
 	m.colors = []named{
 		{"scanner", grad(feedback.Scanner(10), style.Primary, style.Secondary)},
@@ -141,44 +137,34 @@ func newModel() *model {
 		{"braille", grad(feedback.Braille, style.Warning, style.Danger)},
 	}
 
-	shimmer := feedback.SpinnerStylesFor(sc, feedback.Pulse, style.Secondary)
-	shimmer.Shimmer = 1600 * time.Millisecond
-	shimmer.Entrance = time.Second
-	dots := feedback.SpinnerStylesFor(sc, feedback.Braille, style.Primary, style.Secondary)
-	dots.Ellipsis = true
 	m.labels = []*feedback.Spinner{
-		m.spinner("Loading", feedback.DefaultSpinnerStyles(sc)),
-		m.spinner("Thinking about your question", shimmer),
-		m.spinner("Waiting on the server", dots).ShowElapsed(0),
+		m.spinner("Loading"),
+		m.spinner("Thinking about your question").Spin(feedback.Pulse).Tone(style.Secondary).
+			Shimmer(true).Entrance(time.Second),
+		m.spinner("Waiting on the server").Spin(feedback.Braille).Tone(style.Primary, style.Secondary).
+			Ellipsis(true).ShowElapsed(0),
 	}
 
-	stepStyles := feedback.DefaultSpinnerStyles(sc)
-	stepStyles.Entrance = 400 * time.Millisecond
 	for _, st := range steps {
-		s := m.spinner(st.doing, stepStyles).ShowElapsed(0).SlowAfter(2500 * time.Millisecond)
+		s := m.spinner(st.doing).Entrance(400 * time.Millisecond).ShowElapsed(0).SlowAfter(2500 * time.Millisecond)
 		m.build = append(m.build, s)
 	}
 
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// spinner returns a spinner labeled label, in st, that m updates.
-func (m *model) spinner(label string, st feedback.SpinnerStyles) *feedback.Spinner {
-	// Each follows the model's direction, as it's toggled.
-	s := feedback.NewSpinner(label).StylesFunc(func() feedback.SpinnerStyles {
-		st.Reverse = m.reverse
-		return st
-	})
+// spinner returns a spinner labeled label that m updates.
+func (m *model) spinner(label string) *feedback.Spinner {
+	s := feedback.NewSpinner(label)
 	m.all = append(m.all, s)
 	return s
 }
 
 // Init starts every spinner but the build's, which start as it gets to
-// them, and the build. It doesn't return the root's Init, which asks the
-// terminal for its colors: the theme's are used instead.
+// them, and the build.
 func (m *model) Init() tea.Cmd {
-	cmds := make([]tea.Cmd, 0, len(m.all))
+	cmds := []tea.Cmd{m.ui.Init()}
 	for _, s := range m.all[:len(m.all)-len(m.build)] {
 		cmds = append(cmds, s.Start())
 	}
@@ -212,11 +198,6 @@ func (m *model) next() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case stepDoneMsg:
 		if msg.run != m.run || msg.i != m.at {
 			return m, cmd
@@ -234,6 +215,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// turn has every spinner run the other way.
+func (m *model) turn() tea.Cmd {
+	m.reverse = !m.reverse
+	for _, s := range m.all {
+		s.Reverse(m.reverse)
+	}
+	return nil
+}
+
 // cycleMotion steps the program's motion down, from full to reduced to
 // off, and back to full.
 func (m *model) cycleMotion() tea.Cmd {
@@ -243,10 +233,7 @@ func (m *model) cycleMotion() tea.Cmd {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {
@@ -299,7 +286,7 @@ func (m *model) layout() bloom.Child {
 	).Keys(
 		key.Do(m.keys.Rebuild, m.rebuild),
 		key.Do(m.keys.Motion, m.cycleMotion),
-		key.Do(m.keys.Reverse, func() tea.Cmd { m.reverse = !m.reverse; return nil }),
+		key.Do(m.keys.Reverse, m.turn),
 		key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.keys.Exit, func() tea.Cmd { return tea.Quit }),
 	)

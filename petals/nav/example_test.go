@@ -40,8 +40,8 @@ func Example() {
 
 	// A program that routes keys itself passes them on; one that routes
 	// them with Root.Key needn't.
-	pages.Update(tea.KeyPressMsg{Code: ']', Text: "]"})
-	pages.Update(tea.KeyPressMsg{Code: '3', Text: "3"})
+	pages.HandleKey(tea.KeyPressMsg{Code: ']', Text: "]"})
+	pages.HandleKey(tea.KeyPressMsg{Code: '3', Text: "3"})
 	fmt.Println(show(pages, 40, 2))
 	// Output:
 	// showing deploys
@@ -117,7 +117,7 @@ func ExampleTabs_OnClose() {
 		return nil
 	})
 	fmt.Println(show(files, 40, 1))
-	files.Update(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
+	files.HandleKey(tea.KeyPressMsg{Code: 'w', Mod: tea.ModCtrl})
 	fmt.Println(show(files, 40, 1))
 	// Output:
 	//  main.go ×  go.mod ●  README.md ×

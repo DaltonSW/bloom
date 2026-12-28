@@ -69,7 +69,6 @@ type model struct {
 	st   styles
 	keys keys
 	bar  *help.Bar // the keys, in the status line
-	w, h int
 
 	world   *world
 	clock   anim.Ticker
@@ -94,25 +93,15 @@ func newModel() *model {
 		clock:  anim.NewTicker(anim.FPS(fps)),
 		radius: 3,
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.clock.Start() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.clock.Start()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, here only the app's own.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
 	cmds = append(cmds, anim.Update(msg, &m.clock))
 	m.fit()
 	m.advance()
@@ -192,12 +181,8 @@ func (m *model) resize(d int) { m.radius = min(max(m.radius+d, 1), 12) }
 
 func (m *model) View() tea.View {
 	start := time.Now()
-	v := m.ui.View(m.w, m.h, m.layout())
+	v := m.ui.View(m.layout())
 	m.perf.framed(time.Since(start))
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	v.WindowTitle = "bloom · sandbox"
 	return v
 }

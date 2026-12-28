@@ -8,7 +8,7 @@
 // cursor: bloom's focus, given to the root with WithFocus, picks the one
 // shown, as the terminal has only one.
 //
-// Keys go through Root.Key. Each box captures text and gives the keys it
+// Keys go through Root.Update. Each box captures text and gives the keys it
 // gets to its input, so only the input in the focused box types. The app's
 // quit binding, in keys.go, is a priority one, so it works from inside an
 // input, and the root moves the focus with tab and shift+tab, after the
@@ -46,7 +46,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	focus  bloom.Focus
 	inputs map[bloom.ID]*textinput.Model
@@ -69,32 +68,26 @@ func newInput(id bloom.ID, st styles) *textinput.Model {
 
 func newModel() *model {
 	m := &model{st: newStyles(theme.New(tint.TintEverforestDarkMed, colorprofile.TrueColor)), keys: defaultKeys()}
-	// Clicks move the focus, and so do tab and shift+tab, in Root.Key.
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	// Clicks move the focus, and so do tab and shift+tab, in Root.Update.
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithFocus(&m.focus))
 	m.inputs = map[bloom.ID]*textinput.Model{
 		paneLeft:  newInput(paneLeft, m.st),
 		paneRight: newInput(paneRight, m.st),
 	}
 	m.focus.Set(paneLeft)
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
+	switch msg.(type) {
 	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 		m.resize()
 	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the focused box's input,
-		// then the app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
+		return m, cmd // the bindings of the layout have had it
 	}
 
 	// Other messages, such as a paste, go to the input in the focused box
@@ -111,7 +104,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // doesn't say which keys it used, so it used a key that types text, or
 // that changed its text or cursor. Any other key, such as tab, goes on to
 // the nodes around the box. The input's command is returned either way,
-// and Root.Key keeps it, such as a paste's, whose text comes later.
+// and Root.Update keeps it, such as a paste's, whose text comes later.
 func typeInto(in *textinput.Model) func(tea.KeyPressMsg) (tea.Cmd, bool) {
 	return func(msg tea.KeyPressMsg) (tea.Cmd, bool) {
 		val, pos := in.Value(), in.Position()
@@ -122,12 +115,7 @@ func typeInto(in *textinput.Model) func(tea.KeyPressMsg) (tea.Cmd, bool) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // layout places a box for each input, and the line of help under them. The
@@ -159,7 +147,8 @@ func (m *model) layout() bloom.Child {
 // resize gives each input the width of its box, inside the border and
 // padding, less its prompt and a cell for the cursor after the text.
 func (m *model) resize() {
-	frame := bloom.Solve(m.w, m.h, m.layout())
+	size := m.ui.Size()
+	frame := bloom.Solve(size.W, size.H, m.layout())
 	for _, id := range panes {
 		if r, ok := frame.Rect(id); ok {
 			in := m.inputs[id]

@@ -6,6 +6,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/control"
 	"bloomfx.dev/petals/control/dropdown"
 	"bloomfx.dev/petals/input"
@@ -41,11 +42,10 @@ type form struct {
 // Its save button runs save.
 func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
 	f := &form{st: st, focus: focus, inputs: map[bloom.ID]*input.Text{}}
-	f.buttons.reset = newButton(st.button, focus, buttonReset, f.reset)
-	f.buttons.save = newButton(st.buttonMain, focus, buttonSave, save)
+	f.buttons.reset = newButton(style.Neutral, focus, buttonReset, f.reset)
+	f.buttons.save = newButton(style.Primary, focus, buttonSave, save)
 	for _, id := range []bloom.ID{fieldName, fieldEmail} {
-		f.inputs[id] = input.NewText().SetID(id).FocusFrom(focus).Placeholder(fields[id].placeholder).
-			Styles(input.DefaultStyles(st.theme.Scope))
+		f.inputs[id] = input.NewText().SetID(id).FocusFrom(focus).Placeholder(fields[id].placeholder)
 	}
 	opts := make([]dropdown.Option[string], len(languages))
 	for i, l := range languages {
@@ -55,7 +55,7 @@ func newForm(st styles, focus *bloom.Focus, save func() tea.Cmd) *form {
 	// that starts with what's typed shows after it, and a language that
 	// isn't one of them goes back as the focus leaves.
 	f.language = dropdown.NewCombo(opts...).SetID(fieldLanguage).FocusFrom(focus).
-		Placeholder(fields[fieldLanguage].placeholder).Styles(dropdown.DefaultComboStyles(st.theme.Scope))
+		Placeholder(fields[fieldLanguage].placeholder)
 	return f
 }
 
@@ -67,15 +67,11 @@ func (f *form) value(id bloom.ID) string {
 	return f.inputs[id].Value()
 }
 
-// Update gives the form's inputs what isn't a key, which Root.Key routes:
-// text the terminal pastes, to the one with focus, and the language
-// everything, so it sees the focus leave.
+// Update gives the form's inputs every message: the one with focus, for text
+// the terminal pastes, and the language, so it sees the focus leave.
 func (f *form) Update(msg tea.Msg, frame *bloom.Frame) tea.Cmd {
-	if _, ok := msg.(tea.KeyPressMsg); ok {
-		msg = nil
-	}
 	cmd, _ := f.language.Update(msg, frame)
-	if in, ok := f.inputs[f.focus.Current()]; ok && msg != nil {
+	if in, ok := f.inputs[f.focus.Current()]; ok {
 		icmd, _ := in.Update(msg, frame)
 		cmd = tea.Batch(cmd, icmd)
 	}

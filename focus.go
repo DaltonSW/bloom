@@ -112,7 +112,7 @@ func (f *Focus) Current() ID { return f.current }
 //	}
 //
 // The root sees the clicks when it has the focus from [WithFocus], and
-// [Root.Key] and [Focus.Update] see the keys.
+// [Root.Update], [Root.Key] and [Focus.HandleKey] see the keys.
 func (f *Focus) Visible() bool { return !f.clicked }
 
 // sawKey notes a key pressed, which shows the focus again.
@@ -285,20 +285,20 @@ func (f *Focus) focusable(frame *Frame, i int) bool {
 	return scope.IsZero() || frame.inScope(i, scope)
 }
 
-// Update handles the keys of [DefaultFocusKeyMap]: tab and shift+tab, which
+// HandleKey handles the keys of [DefaultFocusKeyMap]: tab and shift+tab, which
 // move the focus, and enter and space, which run the [on.Press] handlers of
 // the focused node in frame. It returns their commands, and reports whether
-// it handled msg: tab keys are handled even when frame has no focusable
+// it handled k: tab keys are handled even when frame has no focusable
 // nodes, and enter and space only when the focused node has a Press handler
 // that takes the key, rather than passing it on with [on.Pass], such as a
 // button that is disabled leaving enter to the form. Clicks move the focus
-// with [WithFocus]. [Root.Key] handles these keys too, as the keymap has
-// them, after the bindings of the layout.
-func (f *Focus) Update(msg tea.Msg, frame *Frame) (tea.Cmd, bool) {
-	k, ok := msg.(tea.KeyPressMsg)
-	if !ok {
-		return nil, false
-	}
+// with [WithFocus].
+//
+// [Root.Update] and [Root.Key] handle these keys too, as the keymap has them,
+// after the bindings of the layout, so this is for a program that gives its
+// keys to neither: with a focus the Root has, a key given to both would move
+// it twice.
+func (f *Focus) HandleKey(k tea.KeyPressMsg, frame *Frame) (tea.Cmd, bool) {
 	f.sawKey()
 	switch km := &defaultFocusKeys; {
 	case km.Next.Matches(k):

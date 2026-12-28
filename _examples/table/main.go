@@ -98,12 +98,12 @@ func services() []*service {
 
 // looks are the table's looks, which v goes through.
 var looks = []struct {
-	name string
-	make func(s table.Styles, sc style.Scope) table.Styles
+	name                     string
+	zebra, ruled, borderless bool
 }{
-	{"zebra", table.Zebra},
-	{"ruled", func(s table.Styles, _ style.Scope) table.Styles { return table.Ruled(s) }},
-	{"borderless", func(s table.Styles, _ style.Scope) table.Styles { return table.Borderless(s) }},
+	{name: "zebra", zebra: true},
+	{name: "ruled", ruled: true},
+	{name: "borderless", borderless: true},
 }
 
 type model struct {
@@ -111,7 +111,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	table *table.Model[*service]
 	bar   *help.Bar
@@ -125,7 +124,7 @@ func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "click a title to sort · drag its edge to resize"}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{Style: t.On(style.Overlay).Fill().Padding(0, 1)}),
 	)
@@ -150,10 +149,7 @@ func newModel() *model {
 	m.table = table.New(cols...).Key(func(s *service) string { return s.name }).SortBy(4, true).SetRows(services()).
 		SetID("services").FocusFrom(&m.focus).Title("Services").Selection(table.SelectMultiple).
 		Footer(true).NoMatch("No services match").Detail(m.details).
-		StylesFunc(func() table.Styles {
-			sc := t.On(style.Surface)
-			return table.Shimmering(table.Joined(table.Boxed(looks[m.look].make(table.DefaultStyles(sc), sc), sc)))
-		}).
+		Boxed(true).Joined(true).Shimmer(true).
 		OnContext(func(msg table.ContextMsg[*service]) tea.Cmd {
 			m.last = "menu for " + menuFor(cols, msg)
 			return nil
@@ -177,7 +173,8 @@ func newModel() *model {
 			return nil
 		})
 	m.table.Focus()
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles { return help.DefaultBarStyles(t.Scope) })
+	m.setLook(0)
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
@@ -310,18 +307,11 @@ func ago(d time.Duration) string {
 // loadedMsg is the services read again.
 type loadedMsg struct{}
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
+	switch msg.(type) {
 	case loadedMsg:
 		m.table.Loading(false)
 		m.table.SetRows(services())
@@ -335,17 +325,23 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// setLook draws the table in the look at i.
+func (m *model) setLook(i int) {
+	m.look = i
+	l := looks[i]
+	m.table.Zebra(l.zebra).Ruled(l.ruled).Borderless(l.borderless)
+}
+
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "table"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
 func (m *model) layout() bloom.Child {
 	t := m.theme
-	body := bloom.Box(t.On(style.Surface).Fill().Padding(1, 2), m.table)
+	panel := t.On(style.Surface)
+	body := bloom.Box(panel.Fill().Padding(1, 2), m.table).Theme(panel)
 	footer := bloom.Row(
 		bloom.Auto(bloom.Text(" "+looks[m.look].name+" · "+m.last+" ·").Style(t.Muted().Italic(true))).Min(12),
 		bloom.Fill(m.bar),
@@ -360,7 +356,7 @@ func (m *model) layout() bloom.Child {
 			}
 			return nil
 		}),
-		key.Do(m.keys.Look, func() tea.Cmd { m.look = (m.look + 1) % len(looks); return nil }),
+		key.Do(m.keys.Look, func() tea.Cmd { m.setLook((m.look + 1) % len(looks)); return nil }),
 		key.Do(m.keys.Group, func() tea.Cmd {
 			m.grouped = !m.grouped
 			if m.grouped {

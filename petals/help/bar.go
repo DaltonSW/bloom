@@ -13,6 +13,7 @@ import (
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/feedback"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -43,8 +44,8 @@ import (
 type Bar struct {
 	id       bloom.ID
 	root     *bloom.Root
-	styles   BarStyles
-	stylesFn func() BarStyles
+	styles   styled.Styles[BarStyles]
+	look     Look
 	annotate func(*Hint)
 	more     string
 }
@@ -52,12 +53,13 @@ type Bar struct {
 // NewBar returns a bar of the bindings of root, the program's, with the
 // default styles.
 func NewBar(root *bloom.Root) *Bar {
-	return &Bar{
-		id:     bloom.NewID("hints"),
-		root:   root,
-		styles: DefaultBarStyles(style.Default().Scope),
-		more:   DefaultKeyMap().Toggle.ID,
+	m := &Bar{
+		id:   bloom.NewID("hints"),
+		root: root,
+		more: DefaultKeyMap().Toggle.ID,
 	}
+	m.styles = styled.New(func(sc style.Scope) BarStyles { return BarStylesFor(sc, m.look) })
+	return m
 }
 
 // ID returns the ID of the bar's node.
@@ -66,19 +68,23 @@ func (m *Bar) ID() bloom.ID { return m.id }
 // SetID sets the ID of the bar's node, in place of the one [NewBar] made.
 func (m *Bar) SetID(id bloom.ID) *Bar { m.id = id; return m }
 
-// Styles sets how the bar looks.
-func (m *Bar) Styles(s BarStyles) *Bar { m.styles = s; return m }
+// Look sets how the hints are set apart: [Dots] unless it's set.
+func (m *Bar) Look(l Look) *Bar { m.look = l; m.styles.Reset(); return m }
 
-// StylesFunc sets fn to give the styles each time the bar is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Bar) StylesFunc(fn func() BarStyles) *Bar { m.stylesFn = fn; return m }
+// Styles sets how the bar looks, whatever the theme, in place of those of its
+// [Bar.Look].
+func (m *Bar) Styles(s BarStyles) *Bar { m.styles.Set(s); return m }
 
-func (m *Bar) st() BarStyles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// StylesFunc sets fn to give the styles each time the bar is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Bar.Look]. It runs each time, so styles that are slow to make
+// are best kept until what they're made from changes.
+func (m *Bar) StylesFunc(fn func(sc style.Scope) BarStyles) *Bar {
+	m.styles.Func(fn)
+	return m
 }
+
+func (m *Bar) st() BarStyles { return m.styles.Get() }
 
 // Annotate sets fn to fill in each hint as it's listed, as the bindings
 // don't say themselves, such as whether its action can run:
@@ -229,7 +235,7 @@ type itemPart struct {
 
 // Layout implements [bloom.Child].
 func (m *Bar) Layout(ctx bloom.Context) bloom.Child {
-	st := m.st()
+	st := m.styles.In(ctx)
 	hints, end, ok := m.hints()
 
 	items := make([]barItem, len(hints))

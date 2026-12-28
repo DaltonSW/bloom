@@ -746,16 +746,17 @@ func TestFocusPath(t *testing.T) {
 	}
 }
 
-// TestFocusUpdateKeys checks that Focus.Update still takes its keys.
-func TestFocusUpdateKeys(t *testing.T) {
+// TestFocusHandleKeys checks that Focus.HandleKey takes both ways of moving
+// the focus.
+func TestFocusHandleKeys(t *testing.T) {
 	t.Parallel()
 	var f Focus
 	r := New(WithFocus(&f))
 	r.Render(20, 5, focusTree(false))
-	if _, ok := f.Update(keyPress("tab"), r.Frame()); !ok || !f.Is("a") {
+	if _, ok := f.HandleKey(keyPress("tab"), r.Frame()); !ok || !f.Is("a") {
 		t.Error("tab didn't move the focus")
 	}
-	if _, ok := f.Update(keyPress("shift+tab"), r.Frame()); !ok || !f.Is("b") {
+	if _, ok := f.HandleKey(keyPress("shift+tab"), r.Frame()); !ok || !f.Is("b") {
 		t.Errorf("shift+tab focused %v", f.Current())
 	}
 }

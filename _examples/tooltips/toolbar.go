@@ -38,11 +38,10 @@ var tools = []toolButton{
 
 // newTools returns the toolbar's buttons, icons with tooltips, which take
 // focus from focus and run press with their IDs.
-func newTools(t *style.Theme, focus *bloom.Focus, press func(id bloom.ID) tea.Cmd) []*control.Button {
-	st := control.ButtonStylesFor(t.Scope, style.Neutral, style.Soft)
+func newTools(focus *bloom.Focus, press func(id bloom.ID) tea.Cmd) []*control.Button {
 	out := make([]*control.Button, len(tools))
 	for i, tb := range tools {
-		out[i] = control.NewButton(tb.icon).SetID(tb.id).Styles(st).FocusFrom(focus).
+		out[i] = control.NewButton(tb.icon).SetID(tb.id).Variant(style.Soft).FocusFrom(focus).
 			Tooltip(tb.tip, tb.opts...).
 			OnPress(func() tea.Cmd { return press(tb.id) })
 	}

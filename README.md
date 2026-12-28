@@ -117,7 +117,7 @@ and [llms-full.txt](https://bloomfx.dev/llms-full.txt), and every page has a mar
 
 ```go
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, bloom.Overlay(
+	return m.ui.View(bloom.Overlay(
 		bloom.Column(
 			bloom.Fill(bloom.Row(
 				bloom.Fixed(24, m.sidebar).Collapsible(1),
@@ -133,8 +133,6 @@ func (m *model) View() tea.View {
 			Anchor(bloom.End, bloom.End).
 			Presence(m.toastAnim, fx.Slide{From: bloom.Right}),
 	))
-	v.AltScreen = true
-	return v
 }
 ```
 

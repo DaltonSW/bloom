@@ -40,6 +40,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/clip"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/input"
 	tea "charm.land/bubbletea/v2"
@@ -61,7 +62,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	log    *logview
 	bar    *help.Bar     // the keys, as the status bar's last line shows them
@@ -76,63 +76,48 @@ func newModel() *model {
 		keys:   defaultKeys(),
 		status: "following the log",
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithClipboard(clip.Write))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithClipboard(clip.Write))
 	m.log = newLogview(m.ui)
 	m.log.setStyles(m.st)
 	m.log.preload(preloaded)
-	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func() help.BarStyles {
-		st := help.DefaultBarStyles(m.st.theme.Scope)
+	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
+		st := help.DefaultBarStyles(sc)
 		st.Bar = st.Bar.Padding(0, 1)
 		return st
 	})
-	m.help = help.NewOverlay(m.ui).
-		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.st.theme.Scope) })
+	m.help = help.NewOverlay(m.ui)
 	return m
 }
 
 func tick() tea.Cmd { return tea.Tick(every, func(time.Time) tea.Msg { return tickMsg{} }) }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return tick() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), tick()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.ui.Update(msg)
+	cmds := []tea.Cmd{m.ui.Update(msg)}
+	// Text the terminal pastes goes to the query, while it's typed, or to the
+	// filter of every key, while it's open.
+	qcmd, _ := m.log.query.Update(msg, m.ui.Frame())
+	hcmd, _ := m.help.Update(msg, m.ui.Frame())
+	cmds = append(cmds, qcmd, hcmd)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 	case tickMsg:
 		if !m.paused {
 			m.log.add()
 		}
-		return m, tea.Batch(cmd, tick())
+		cmds = append(cmds, tick())
 	case bloom.SelectionMsg:
 		m.status = fmt.Sprintf("selected %q; ctrl+c copies", preview(msg.Text))
 	case bloom.CopyMsg:
 		m.status = fmt.Sprintf("copied %q", preview(msg.Text))
 	case statusMsg:
 		m.status = string(msg)
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the log's, then the app's.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	case tea.PasteMsg, tea.ClipboardMsg:
-		// Text the terminal pastes goes to the query, while it's typed, or
-		// to the filter of every key, while it's open.
-		qcmd, _ := m.log.query.Update(msg, m.ui.Frame())
-		hcmd, _ := m.help.Update(msg, m.ui.Frame())
-		return m, tea.Batch(cmd, qcmd, hcmd)
 	}
-	return m, cmd
+	return m, tea.Batch(cmds...)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // handlers are the app's bindings, on the outermost node.

@@ -14,6 +14,7 @@ import (
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/collection/internal/shell"
 	"bloomfx.dev/petals/input"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -42,11 +43,14 @@ type Model struct {
 	rows *collection.Model
 	src  Source
 
-	styles   Styles
-	stylesFn func() Styles
-	drawn    Styles // the styles of the layout drawn last, for its rows
-	keys     key.Keys[KeyMap]
-	render   func(r Row) bloom.Child
+	styles  styled.Styles[Styles]
+	guides  Guides
+	look    Look
+	density Density
+	boxed   bool
+	drawn   Styles // the styles of the layout drawn last, for its rows
+	keys    key.Keys[KeyMap]
+	render  func(r Row) bloom.Child
 
 	// reads are the branches whose children are being read, or couldn't
 	// be. spin turns while any are being read.
@@ -63,19 +67,25 @@ type Model struct {
 // nothing expanded, nothing selected, and a filter that / opens.
 func New(src Source) *Model {
 	m := &Model{keys: key.NewKeys(DefaultKeyMap()), reads: map[string]readState{}}
-	m.styles = DefaultStyles(style.Default().Scope)
-	m.drawn = m.styles
+	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.guides, m.look, m.density) }).
+		Finish(func(s Styles, sc style.Scope) Styles {
+			if m.boxed {
+				return boxed(s, sc)
+			}
+			return s
+		})
+	m.drawn = m.st()
 	// The tree places the rows' scrollbar itself, on its frame's border.
 	m.rows = collection.New(nil).HideScrollbar(true).
 		Render(m.content).
 		RenderArrow(m.arrow).
-		StylesFunc(func() collection.Styles { return m.drawn.Rows }).
+		StylesFunc(func(style.Scope) collection.Styles { return m.drawn.Rows }).
 		OnMove(func(e collection.Event) tea.Cmd { return m.emit(e, m.onMove, moveMsg) }).
 		OnActivate(func(e collection.Event) tea.Cmd { return m.emit(e, m.onActivate, activateMsg) }).
 		OnExpand(m.expanded).
 		OnSelect(m.selected).
 		OnDrop(m.dropped)
-	m.sh = shell.New(m.rows, func() input.Styles { return m.drawn.Filter }, m.matchSuffix)
+	m.sh = shell.New(m.rows, func(style.Scope) input.Styles { return m.drawn.Filter }, m.matchSuffix)
 	return m.SetID(bloom.NewID("tree")).SetSource(src)
 }
 
@@ -138,19 +148,50 @@ func (m *Model) Title(s string) *Model { m.sh.Title = s; return m }
 // in sight are drawn. Nil draws the tree's own again.
 func (m *Model) Render(fn func(r Row) bloom.Child) *Model { m.render = fn; return m }
 
-// Styles sets how the tree looks.
-func (m *Model) Styles(s Styles) *Model { m.styles, m.drawn = s, s; return m }
+// Guides sets how the rows show what they hang from: [Square] lines unless
+// it's set.
+func (m *Model) Guides(g Guides) *Model { m.guides = g; return m.restyle() }
 
-// StylesFunc sets fn to give the styles each time the tree is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Model) StylesFunc(fn func() Styles) *Model { m.stylesFn = fn; return m }
+// Look sets how the tree marks the row under its cursor: [Bar] unless it's
+// set.
+func (m *Model) Look(l Look) *Model { m.look = l; return m.restyle() }
 
-func (m *Model) st() Styles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// Density sets how much room the rows take: [Compact] unless it's set.
+func (m *Model) Density(d Density) *Model { m.density = d; return m.restyle() }
+
+func (m *Model) restyle() *Model {
+	m.styles.Reset()
+	return m
 }
+
+// Boxed sets whether the tree is in a box, its line brighter while the tree
+// has the focus, with its title and the count of what's selected on the top
+// border, and its scrollbar on the right one. It goes for the styles of
+// [Model.Styles] and [Model.StylesFunc] too.
+func (m *Model) Boxed(enabled bool) *Model {
+	m.boxed = enabled
+	m.styles.Refresh()
+	return m
+}
+
+// Styles sets how the tree looks, whatever the theme, in place of those of its
+// [Model.Guides], [Model.Look] and [Model.Density].
+func (m *Model) Styles(s Styles) *Model {
+	m.styles.Set(s)
+	return m
+}
+
+// StylesFunc sets fn to give the styles each time the tree is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Model.Guides], [Model.Look] and [Model.Density]. It runs each
+// time, so styles that are slow to make are best kept until what they're made
+// from changes.
+func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
+	m.styles.Func(fn)
+	return m
+}
+
+func (m *Model) st() Styles { return m.styles.Get() }
 
 // KeyMap sets the tree's own keys, those of its filter, and to read a
 // branch's children again.
@@ -375,17 +416,22 @@ func (m *Model) SetSelected(ks ...string) *Model {
 func (m *Model) Collection() *collection.Model { return m.rows }
 
 // Update handles a message given f, the frame on screen, and reports
-// whether it used it: the spinner's frames while branches load, text the
-// terminal pastes into the open filter, and for a program that routes keys
-// itself, rather than with [bloom.Root.Key], the tree's keys, as [key.Run]
-// does. Pass it every message while a branch can load.
+// whether it used it: the spinner's frames while branches load, and text the
+// terminal pastes into the open filter. Pass it every message: it leaves key
+// presses, which reach the tree's node with [bloom.Root.Update], or
+// [Model.HandleKey].
 func (m *Model) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
-	if _, ok := msg.(tea.KeyPressMsg); !ok {
-		if cmd := m.spin.Update(msg); cmd != nil {
-			return cmd, true
-		}
+	if cmd := m.spin.Update(msg); cmd != nil {
+		return cmd, true
 	}
-	return m.sh.Update(msg, f, m.handlers)
+	return m.sh.Update(msg, f)
+}
+
+// HandleKey handles the tree's keys, given f, the frame on screen, as
+// [key.Run] does. It's for a program that routes keys itself rather than
+// with [bloom.Root.Update].
+func (m *Model) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
+	return m.sh.HandleKey(k, f, m.handlers)
 }
 
 // matchSuffix is how many items the filter matched, for the filter's line to

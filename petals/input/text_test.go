@@ -35,19 +35,14 @@ func newTextHarness(t *testing.T, in *Text, w int) *textHarness {
 }
 
 func (hs *textHarness) draw() {
-	hs.out = screen(hs.r.View(hs.w, 3, hs.in))
+	hs.out = screen(hs.r.ViewSize(hs.w, 3, hs.in))
 }
 
-// send gives each message to the root, a key through Root.Key, and anything
-// else to the input's Update, as a program does, drawing after each.
+// send gives each message to the root, and all but a key to the input's Update, as a program does, drawing after each.
 func (hs *textHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		hs.r.Update(msg)
-		if k, ok := msg.(tea.KeyPressMsg); ok {
-			hs.r.Key(k)
-		} else {
-			hs.in.Update(msg, hs.r.Frame())
-		}
+		hs.in.Update(msg, hs.r.Frame())
 		hs.draw()
 	}
 }
@@ -86,7 +81,7 @@ func TestTextUnfocusedIgnoresKeys(t *testing.T) {
 	in := NewText()
 	in.Blur()
 	hs := newTextHarness(t, in, 20)
-	if _, used := in.Update(tea.KeyPressMsg{Code: 'a', Text: "a"}, hs.r.Frame()); used {
+	if _, used := in.HandleKey(tea.KeyPressMsg{Code: 'a', Text: "a"}, hs.r.Frame()); used {
 		t.Fatal("a blurred input took a key")
 	}
 	if _, used := in.Update(tea.PasteMsg{Content: "a"}, hs.r.Frame()); used {
@@ -143,7 +138,7 @@ func TestTextGhost(t *testing.T) {
 	hs.want(" kv/payments/db_")
 
 	// tab without ghost text is left to the owner, to move the focus.
-	if _, used := in.Update(tab, hs.r.Frame()); used {
+	if _, used := in.HandleKey(tab, hs.r.Frame()); used {
 		t.Fatal("tab without ghost text must reach the owner")
 	}
 }
@@ -287,7 +282,7 @@ func TestTextClear(t *testing.T) {
 	hs.want(" _")
 	// With nothing to clear, esc is left to the owner, such as to close a
 	// dialog.
-	if _, used := in.Update(esc, hs.r.Frame()); used {
+	if _, used := in.HandleKey(esc, hs.r.Frame()); used {
 		t.Fatal("esc in an empty input must reach the owner")
 	}
 }
@@ -312,7 +307,7 @@ func TestTextKeys(t *testing.T) {
 		t.Fatalf("the input's own keys must come first, got %q", done)
 	}
 	// Through Update too, as with a program that routes keys itself.
-	if _, used := in.Update(esc, hs.r.Frame()); !used || len(done) != 3 {
+	if _, used := in.HandleKey(esc, hs.r.Frame()); !used || len(done) != 3 {
 		t.Fatal("Update must give keys to the added handlers")
 	}
 	// And only while the input has focus.

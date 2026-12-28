@@ -595,7 +595,7 @@ func TestOnMouseRunsHandlersOnce(t *testing.T) {
 
 	var l log
 	r := New()
-	v := r.View(10, 1, Text("x").On(on.Click(func() tea.Cmd {
+	v := r.ViewSize(10, 1, Text("x").On(on.Click(func() tea.Cmd {
 		l = append(l, "click")
 		return func() tea.Msg { return "sent" }
 	})))
@@ -631,9 +631,9 @@ func TestViewRoutesItsOwnFrame(t *testing.T) {
 
 	var l log
 	r := New()
-	shown := r.View(10, 1, Text("old").On(on.Click(l.add("old"))))
+	shown := r.ViewSize(10, 1, Text("old").On(on.Click(l.add("old"))))
 	// A newer view, not yet on screen, has another node there.
-	r.View(10, 1, Text("new").On(on.Click(l.add("new"))))
+	r.ViewSize(10, 1, Text("new").On(on.Click(l.add("new"))))
 	shown.OnMouse(down(0, 0))
 	shown.OnMouse(release(0, 0))
 	expect(t, &l, "old")
@@ -756,7 +756,7 @@ func TestSlideMovesHits(t *testing.T) {
 
 	tree := Overlay(Text("base").ID("base"), Layer(Text("up").Cursor(tea.NewCursor(1, 0))).ID("up").Transition(0.5, fx.Slide{From: fx.Bottom}))
 	r := New()
-	v := r.View(10, 10, tree)
+	v := r.ViewSize(10, 10, tree)
 	got, _ := r.Frame().Rect("up")
 	laidOut, _ := Solve(10, 10, tree).Rect("up")
 	if got.Min.Y <= laidOut.Min.Y || got.Size() != laidOut.Size() {
@@ -770,7 +770,7 @@ func TestSlideMovesHits(t *testing.T) {
 	}
 
 	// Drawing the same frame again is skipped, but must not lose the slide.
-	v = r.View(10, 10, tree)
+	v = r.ViewSize(10, 10, tree)
 	if again, _ := r.Frame().Rect("up"); again != got || v.Cursor == nil || v.Cursor.Y != got.Min.Y {
 		t.Fatalf("redrawn slid layer at %v with cursor %+v, want %v", again, v.Cursor, got)
 	}
@@ -845,8 +845,8 @@ func TestContextFrame(t *testing.T) {
 
 	// An older view's events read the frame they were found in, not the
 	// newer one laid out since.
-	shown := r.View(10, 5, frameReader{keep: 20, first: &first, inLayout: &inLayout})
-	r.View(10, 5, frameReader{keep: 90, first: &first, inLayout: &inLayout})
+	shown := r.ViewSize(10, 5, frameReader{keep: 20, first: &first, inLayout: &inLayout})
+	r.ViewSize(10, 5, frameReader{keep: 90, first: &first, inLayout: &inLayout})
 	shown.OnMouse(down(0, 0))
 	shown.OnMouse(release(0, 0))
 	if first != 16 {

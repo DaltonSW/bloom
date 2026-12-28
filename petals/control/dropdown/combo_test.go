@@ -416,12 +416,12 @@ func TestComboOwnKeys(t *testing.T) {
 	c := NewCombo(services()...)
 	newComboRig(c, 50, 16, 1)
 	for _, k := range []string{"k", "u", "b", "e"} {
-		c.Update(press(k), nil)
+		c.HandleKey(press(k), nil)
 	}
 	if !c.IsOpen() {
 		t.Fatal("typing didn't open the menu")
 	}
-	cmd, used := c.Update(press("enter"), nil)
+	cmd, used := c.HandleKey(press("enter"), nil)
 	if !used {
 		t.Fatal("enter wasn't used")
 	}

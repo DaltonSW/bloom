@@ -58,6 +58,7 @@ import (
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -133,6 +134,7 @@ type Context struct {
 	screen func() *Frame // the Root's frame on screen, or nil outside a Root
 	side   Direction     // the side the layer the component is in went on; see Side
 	wheel  int           // rows a step of the mouse wheel scrolls; see WheelStep
+	theme  style.Scope   // what the component draws with; see Theme
 
 	focused, focusOK bool // how the focus reaches the component; see Focus
 }
@@ -183,6 +185,22 @@ func (c Context) Size() Size {
 // unless it's set, for a component that scrolls with the wheel itself, as
 // a viewport given [ViewportNode.OnScroll] does.
 func (c Context) WheelStep() int { return cmp.Or(c.wheel, DefaultWheelStep) }
+
+// Theme returns the styles to draw the component with: those of the root's
+// theme (see [WithTheme]), for the layer it's drawn on, which the nearest box
+// around it given [BoxNode.Theme] sets, or the page's background with none.
+// Outside a [Root], such as with [Render], it's [style.Default]'s.
+//
+//	func (s sidebar) Layout(ctx bloom.Context) bloom.Child {
+//		t := ctx.Theme()
+//		return bloom.Box(t.Box(style.Idle), bloom.Text(s.title).Style(t.Heading()))
+//	}
+func (c Context) Theme() style.Scope {
+	if c.theme.Theme() == nil {
+		return style.Default().Scope
+	}
+	return c.theme
+}
 
 // Focus reports how the model's focus (see [WithFocus]) reaches the
 // component: ok when a node around it can take the focus (see
@@ -290,6 +308,7 @@ type meta struct {
 	keys       []key.Handler
 	hover      *lipgloss.Style
 	tip        *tooltip
+	theme      style.Scope // what a box's content is drawn with; see BoxNode.Theme
 }
 
 // with returns handlers with more added, without changing a slice that a

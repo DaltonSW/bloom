@@ -23,9 +23,9 @@ import (
 // where it doesn't fit, its whole text in its tooltip, then the time spent,
 // on one line, at its own size. Before its [Spinner.Delay] is up, it's
 // nothing at all.
-func (s *Spinner) Layout(bloom.Context) bloom.Child {
+func (s *Spinner) Layout(ctx bloom.Context) bloom.Child {
 	el := s.Elapsed()
-	st := s.st()
+	st := s.styles.In(ctx)
 	level := motion(st.Motion)
 	if s.spinning && el < s.delay {
 		// Laid out, it's about to be drawn, once its delay is up.

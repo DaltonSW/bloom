@@ -47,7 +47,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	stats stats
 	form  form
@@ -64,7 +63,7 @@ func newModel() *model {
 		return anim.NewValue(1, anim.Duration(d), anim.Ease(anim.Linear))
 	}
 	m := &model{st: newStyles(theme.New(tint.TintAyuMirage, colorprofile.TrueColor)), keys: defaultKeys()}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithFocus(&m.focus))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithFocus(&m.focus))
 	m.stats = stats{
 		st:      m.st,
 		keys:    defaultStatsKeys(),
@@ -90,7 +89,7 @@ func newModel() *model {
 		presence: anim.NewPresence(anim.Duration(250 * time.Millisecond)),
 		text:     effect(800 * time.Millisecond),
 	}
-	m.bar = help.NewBar(m.ui).Styles(m.st.keys).Annotate(m.annotate)
+	m.bar = help.NewBar(m.ui).Annotate(m.annotate)
 	m.focus.Set(inputConfirm)
 	return m
 }
@@ -107,23 +106,15 @@ func (m *model) annotate(h *help.Hint) {
 	}
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
 func (m *model) Init() tea.Cmd {
-	return m.stats.load()
+	return tea.Batch(m.ui.Init(), m.stats.load())
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 	case loadedMsg, statsMsg:
 		cmds = append(cmds, m.stats.Update(msg))
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, then move the focus.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	default:
 		// Text the terminal pastes goes to the input, while it has focus.
 		icmd, _ := m.form.in.Update(msg, m.ui.Frame())
@@ -138,12 +129,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // handlers are the app's bindings, on the outermost node, with the tour's,

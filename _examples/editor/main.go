@@ -54,6 +54,7 @@ import (
 	"bloomfx.dev/bloom/_examples/internal/clip"
 	"bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/help"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/colorprofile"
@@ -69,7 +70,6 @@ type model struct {
 	keys keys
 	bar  *help.Bar     // the keys, as the status bar shows them
 	help *help.Overlay // every key, on f1
-	w, h int
 
 	text   textarea // the text, in its pane
 	saving bool     // a save is under way, which the next waits for
@@ -83,20 +83,19 @@ type model struct {
 func newModel(path string, lines int) (*model, error) {
 	m := &model{st: newStyles(theme.New(tint.TintTokyoNight, colorprofile.TrueColor)), keys: defaultKeys()}
 	m.status = "type away; " + m.keys.Quit.HelpKey() + " quits"
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithClipboard(clip.Write))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithClipboard(clip.Write))
 	m.text = newTextarea()
 	m.text.setStyles(m.st)
 	m.text.say = func(s string) { m.status = s }
-	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func() help.BarStyles {
-		st := help.DefaultBarStyles(m.st.theme.Scope)
+	m.bar = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
+		st := help.DefaultBarStyles(sc)
 		st.Bar = st.Bar.Padding(0, 1)
 		return st
 	})
 	// ? types, so f1 opens every key.
 	km := help.DefaultKeyMap()
 	km.Toggle = km.Toggle.WithKeys("f1")
-	m.help = help.NewOverlay(m.ui).KeyMap(km).
-		StylesFunc(func() help.OverlayStyles { return help.DefaultOverlayStyles(m.st.theme.Scope) })
+	m.help = help.NewOverlay(m.ui).KeyMap(km)
 	if path != "" {
 		data, err := os.ReadFile(path)
 		if err != nil {
@@ -119,9 +118,7 @@ func newModel(path string, lines int) (*model, error) {
 	return m, nil
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 // savedMsg reports that the text was saved, as it was at revision rev of
 // the buffer, or why not.
@@ -133,12 +130,6 @@ type savedMsg struct {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the text's bindings, then to the app's.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	case tea.PasteMsg:
 		// What the terminal pastes, such as with ctrl+shift+v.
 		m.text.replace(m.text.sel.From(), m.text.sel.To(), msg.Content, joinNone)
@@ -164,15 +155,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m *model) View() tea.View {
 	// The text, and the status bar under it.
-	v := m.ui.View(m.w, m.h, m.help.Attach(bloom.Column(
+	return m.ui.View(m.help.Attach(bloom.Column(
 		bloom.Fill(&m.text),
 		statusbar{st: &m.st, status: m.status, bar: m.bar, text: &m.text},
 	).Keys(m.handlers()...)))
-	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	_, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
 }
 
 // handlers are the app's bindings, on the outermost node: the clipboard,

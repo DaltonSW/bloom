@@ -8,8 +8,6 @@
 package theme
 
 import (
-	"image/color"
-
 	"bloomfx.dev/bloom/style"
 	"github.com/charmbracelet/colorprofile"
 	"github.com/lrstanley/bubbletint/roles/v2"
@@ -26,11 +24,4 @@ func New(t *tint.Tint, p colorprofile.Profile) *style.Theme {
 		panic(err)
 	}
 	return style.New(pal)
-}
-
-// Colors returns the text and background colors of th, for
-// bloom.WithColors and a view's colors.
-func Colors(th *style.Theme) (fg, bg color.Color) {
-	g := th.Palette().Background
-	return g.Text.Color, g.Fill.Color
 }

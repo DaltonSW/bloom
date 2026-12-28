@@ -383,10 +383,10 @@ func TestOwnRouting(t *testing.T) {
 
 	// Without Root.Key, Update takes the keys.
 	m := New(files())
-	if _, used := m.Update(press("right"), nil); !used || !m.Expanded("src") {
+	if _, used := m.HandleKey(press("right"), nil); !used || !m.Expanded("src") {
 		t.Fatal("right wasn't used")
 	}
-	if _, used := m.Update(press("x"), nil); used {
+	if _, used := m.HandleKey(press("x"), nil); used {
 		t.Fatal("x was used")
 	}
 }

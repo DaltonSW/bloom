@@ -82,11 +82,9 @@ type model struct {
 	ui    *bloom.Root
 	theme *style.Theme
 	keys  keys
-	w, h  int
 	focus bloom.Focus
 
 	toasts  *toast.Stack
-	styles  toast.Styles // the toasts', built as variant changes
 	variant toast.Variant
 	corner  int
 	motion  anim.MotionLevel
@@ -104,31 +102,19 @@ func newModel() *model {
 		keys:  defaultKeys(),
 		files: []string{"README.md", "go.mod", "main.go", "notes.txt", "logo.png", "LICENSE"},
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithFocus(&m.focus),
+	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{}))
-	// The stack asks for its styles on every frame, so they're built once
-	// for each look, not here.
-	m.styles = toast.StylesFor(t, m.variant)
-	m.toasts = toast.New().Focus(&m.focus).StylesFunc(func() toast.Styles { return m.styles })
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(t.Scope))
+	m.toasts = toast.New(m.ui).Focus(&m.focus)
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
 func (m *model) Init() tea.Cmd {
-	return m.toasts.Show(toast.Info("Welcome to the toasts").Detail("alt+t moves the focus to them"))
+	return tea.Batch(m.ui.Init(), m.toasts.Show(toast.Info("Welcome to the toasts").Detail("alt+t moves the focus to them")))
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
 	cmd, _ := m.toasts.Update(msg)
 	return m, tea.Batch(append(cmds, cmd)...)
 }
@@ -180,7 +166,7 @@ func (m *model) drop() tea.Cmd {
 
 func (m *model) cycleVariant() tea.Cmd {
 	m.variant = (m.variant + 1) % (toast.Pill + 1)
-	m.styles = toast.StylesFor(m.theme, m.variant)
+	m.toasts.Variant(m.variant)
 	return m.toasts.Show(toast.Of(style.Primary, "Drawn as a "+m.variant.String()))
 }
 
@@ -200,10 +186,8 @@ func (m *model) cycleMotion() tea.Cmd {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.toasts.Attach(m.layout()))
-	v.AltScreen = true
+	v := m.ui.View(m.toasts.Attach(m.layout()))
 	v.ReportFocus = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 

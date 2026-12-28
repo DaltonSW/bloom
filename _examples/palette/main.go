@@ -98,14 +98,10 @@ type model struct {
 	ui     *bloom.Root
 	focus  bloom.Focus
 	themes []*style.Theme // of each of tints
-	// styles are the palette's, of each of themes, in each of shapes: it
-	// asks for them on every frame, so they're built once.
-	styles [][]palette.Styles
-	tint   int // the tint in use, of tints
-	shown  int // the tint shown, tried on from the palette
+	tint   int            // the tint in use, of tints
+	shown  int            // the tint shown, tried on from the palette
 	app    appKeys
 	note   noteKeys
-	w, h   int
 
 	notes   *collection.Model
 	palette *palette.Model
@@ -128,15 +124,11 @@ func newModel() *model {
 		status:  ": opens the palette · s changes its shape",
 	}
 	for _, t := range tints {
-		th := theme.New(t, colorprofile.TrueColor)
-		var styles []palette.Styles
-		for _, s := range shapes {
-			styles = append(styles, palette.StylesFor(th.Scope, s))
-		}
-		m.themes, m.styles = append(m.themes, th), append(m.styles, styles)
+		m.themes = append(m.themes, theme.New(t, colorprofile.TrueColor))
 	}
 	over := m.th().On(style.Overlay)
 	m.ui = bloom.New(
+		bloom.WithTheme(m.th()),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{Style: over.Fill().Padding(0, 1)}),
 	)
@@ -144,13 +136,12 @@ func newModel() *model {
 		SetID(paneNotes).
 		FocusFrom(&m.focus).
 		HideScrollbar(true).
-		StylesFunc(func() collection.Styles { return collection.DefaultStyles(m.th().On(style.Surface)) }).
 		OnMove(func(e collection.Event) tea.Cmd { m.show(e.Key, 0); return nil }).
 		Keys(m.noteHandlers()...)
 	m.focus.Set(paneNotes)
 
 	m.palette = palette.New(m.ui).
-		StylesFunc(func() palette.Styles { return m.styles[m.shown][m.shape] }).
+		Shape(shapes[m.shape]).
 		Annotate(m.annotate).
 		Recent(4).
 		Commands(m.commands()...).
@@ -161,13 +152,24 @@ func newModel() *model {
 		Mode("@", "headings", m.headings).
 		Mode("/", "search", m.search).
 		OnRun(func(c palette.Command) tea.Cmd { m.status = "ran " + c.Title; return nil })
-	m.bar = help.NewBar(m.ui).StylesFunc(func() help.BarStyles {
-		bar := m.th().On(style.Raised)
-		st := help.DefaultBarStyles(bar)
-		st.Bar = bar.Fill().Padding(0, 1)
+	m.bar = help.NewBar(m.ui).StylesFunc(func(sc style.Scope) help.BarStyles {
+		st := help.DefaultBarStyles(sc)
+		st.Bar = sc.Fill().Padding(0, 1)
 		return st
 	}).Annotate(m.annotateBar)
 	return m
+}
+
+// show draws everything in tint i, which the theme petals follow.
+func (m *model) showTint(i int) {
+	m.shown = i
+	m.ui.SetTheme(m.th())
+}
+
+// setShape changes the palette's shape.
+func (m *model) setShape(i int) {
+	m.shape = i
+	m.palette.Shape(shapes[i])
 }
 
 // th is the theme shown.
@@ -237,7 +239,7 @@ func (m *model) handlers() []key.Handler {
 			return nil
 		}),
 		key.Do(m.app.Shape, func() tea.Cmd {
-			m.shape = (m.shape + 1) % len(shapes)
+			m.setShape((m.shape + 1) % len(shapes))
 			m.status = "palette shape: " + shapes[m.shape].String()
 			return nil
 		}),
@@ -266,13 +268,13 @@ func (m *model) themePage() palette.Page {
 		cmds[i] = palette.Command{
 			ID: t.ID, Title: t.DisplayName, Current: i == m.tint,
 			Detail:  map[bool]string{true: "dark", false: "light"}[t.Dark],
-			Preview: func() tea.Cmd { m.shown = i; return nil },
-			Run:     func() tea.Cmd { m.tint, m.shown = i, i; return nil },
+			Preview: func() tea.Cmd { m.showTint(i); return nil },
+			Run:     func() tea.Cmd { m.tint = i; m.showTint(i); return nil },
 		}
 	}
 	return palette.Page{
 		Title: "Theme", Placeholder: "Pick a theme", Commands: cmds,
-		Revert: func() tea.Cmd { m.shown = m.tint; return nil },
+		Revert: func() tea.Cmd { m.showTint(m.tint); return nil },
 	}
 }
 
@@ -282,7 +284,7 @@ func (m *model) shapePage() palette.Page {
 	for i, s := range shapes {
 		cmds[i] = palette.Command{
 			ID: s.String(), Title: s.String(), Current: i == m.shape,
-			Run: func() tea.Cmd { m.shape = i; return nil },
+			Run: func() tea.Cmd { m.setShape(i); return nil },
 		}
 	}
 	return palette.Page{Title: "Shape", Commands: cmds}
@@ -369,23 +371,14 @@ func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
 	// What the palette loads, and pastes into its query.
 	pcmd, _ := m.palette.Update(msg, m.ui.Frame())
 	return m, tea.Batch(cmd, pcmd)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "palette"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.th())
 	return v
 }
 
@@ -415,7 +408,7 @@ func (m *model) layout() bloom.Child {
 			if m.notes.Focused() {
 				st = style.Focus
 			}
-			return bloom.Box(panel.Box(st).Padding(0, 1), m.notes).
+			return bloom.Box(panel.Box(st).Padding(0, 1), m.notes).Theme(panel).
 				Edge(bloom.Top, bloom.Start, bloom.Text(" Notes ").Style(panel.Heading())).
 				Edge(bloom.Right, bloom.Stretch, m.notes.Scrollbar(ctx))
 		})
@@ -424,10 +417,11 @@ func (m *model) layout() bloom.Child {
 	cols = append(cols, bloom.Fill(bloom.Box(panel.Box(style.Idle).Padding(0, 1), m.editor()).
 		Edge(bloom.Top, bloom.Start, bloom.Text(" "+m.open+" ").Style(panel.Heading()))))
 
-	footer := bloom.Box(t.On(style.Raised).Fill(), bloom.Row(
+	raised := t.On(style.Raised)
+	footer := bloom.Box(raised.Fill(), bloom.Row(
 		bloom.Fill(m.bar),
-		bloom.Auto(bloom.Text(m.status+" ").Style(t.On(style.Raised).Muted()).Truncate()),
-	))
+		bloom.Auto(bloom.Text(m.status+" ").Style(raised.Muted()).Truncate()),
+	)).Theme(raised)
 	page := bloom.Box(t.Fill(), bloom.Column(
 		bloom.Fixed(1, bloom.Box(t.Fill().Padding(0, 1), head)),
 		bloom.Fill(bloom.Row(cols...).Gap(1)),

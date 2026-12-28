@@ -26,7 +26,7 @@ const (
 )
 
 // codeRows is how many lines of code the code view shows.
-func (m *model) codeRows() int { return max(m.h-5, 1) }
+func (m *model) codeRows() int { return max(m.ui.Size().H-5, 1) }
 
 // openCode shows the code view of the selected function.
 func (m *model) openCode() tea.Cmd {

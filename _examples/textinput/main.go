@@ -9,7 +9,7 @@
 // inline in a line of text, with a placeholder.
 //
 // Each input takes the model's focus, so tab and a click move between them,
-// and Root.Key routes keys to the focused one. What the terminal pastes goes
+// and Root.Update routes keys to the focused one. What the terminal pastes goes
 // to the focused input's Update. The line under the fields says what the
 // inputs last sent.
 //
@@ -74,7 +74,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	command, port, branch, name *input.Text
 	inputs                      []*input.Text
@@ -84,13 +83,13 @@ type model struct {
 func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(t)), bloom.WithFocus(&m.focus))
+	m.ui = bloom.New(bloom.WithTheme(t), bloom.WithFocus(&m.focus))
 
 	// What the inputs send is kept as they change, not from their messages:
 	// commands run apart, so the messages of fast typing can come back out
 	// of order.
 	in := func(id bloom.ID, look input.Look) *input.Text {
-		return input.NewText().SetID(id).FocusFrom(&m.focus).Styles(input.StylesFor(t.Scope, look)).
+		return input.NewText().SetID(id).FocusFrom(&m.focus).Look(look).
 			OnChange(func(msg input.ChangeMsg) tea.Cmd {
 				m.last = fmt.Sprintf("%s changed to %q", msg.ID, msg.Value)
 				return nil
@@ -119,21 +118,10 @@ func newModel() *model {
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the focused input's, then
-		// the app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
 	// Anything else, such as text the terminal pastes, goes to the focused
 	// input.
 	for _, in := range m.inputs {
@@ -145,10 +133,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {

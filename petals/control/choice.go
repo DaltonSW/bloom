@@ -16,6 +16,7 @@ import (
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/internal/redraw"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -64,8 +65,9 @@ type Choice[T comparable] struct {
 	required bool
 	shown    bool // the error shows, since [Choice.Check]
 	across   bool
-	styles   ChoiceStyles
-	stylesFn func() ChoiceStyles
+	styles   styled.Styles[ChoiceStyles]
+	look     ChoiceLook
+	tone     style.Tone
 	keys     key.Keys[ChoiceKeyMap]
 	disabled bool
 
@@ -96,7 +98,7 @@ type Choice[T comparable] struct {
 func NewChoice[T comparable](opts ...Option[T]) *Choice[T] {
 	c := &Choice[T]{
 		id:      bloom.NewID("choice"),
-		styles:  DefaultChoiceStyles(style.Default().Scope),
+		tone:    style.Primary,
 		keys:    key.NewKeys(DefaultChoiceKeyMap()),
 		now:     time.Now,
 		chosen:  -1,
@@ -105,6 +107,7 @@ func NewChoice[T comparable](opts ...Option[T]) *Choice[T] {
 		pinned:  -1,
 		frames:  anim.NewTicker(anim.FPS(60)),
 	}
+	c.styles = styled.New(func(sc style.Scope) ChoiceStyles { return ChoiceStylesFor(sc, c.look, c.tone) })
 	c.SetOptions(opts...)
 	return c
 }
@@ -186,19 +189,28 @@ func (c *Choice[T]) Options() []Option[T] { return c.opts }
 // under another. [Segments] are always across.
 func (c *Choice[T]) Across(across bool) *Choice[T] { c.across = across; return c }
 
-// Styles sets how the choice looks, such as from [ChoiceStylesFor].
-func (c *Choice[T]) Styles(s ChoiceStyles) *Choice[T] { c.styles = s; return c }
+// Look sets how the options are laid out: [Radios] unless it's set.
+func (c *Choice[T]) Look(l ChoiceLook) *Choice[T] { c.look = l; return c.restyle() }
 
-// StylesFunc sets fn to give the styles each time the choice is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (c *Choice[T]) StylesFunc(fn func() ChoiceStyles) *Choice[T] { c.stylesFn = fn; return c }
+// Tone sets the tone of the option chosen: [style.Primary] unless it's set.
+func (c *Choice[T]) Tone(t style.Tone) *Choice[T] { c.tone = t; return c.restyle() }
 
-func (c *Choice[T]) st() ChoiceStyles {
-	if c.stylesFn != nil {
-		return c.stylesFn()
-	}
-	return c.styles
+func (c *Choice[T]) restyle() *Choice[T] { c.styles.Reset(); return c }
+
+// Styles sets how the choice looks, whatever the theme, in place of those of
+// its [Choice.Look] and [Choice.Tone].
+func (c *Choice[T]) Styles(s ChoiceStyles) *Choice[T] { c.styles.Set(s); return c }
+
+// StylesFunc sets fn to give the styles each time the choice is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Choice.Look] and [Choice.Tone]. It runs each time, so styles
+// that are slow to make are best kept until what they're made from changes.
+func (c *Choice[T]) StylesFunc(fn func(sc style.Scope) ChoiceStyles) *Choice[T] {
+	c.styles.Func(fn)
+	return c
 }
+
+func (c *Choice[T]) st() ChoiceStyles { return c.styles.Get() }
 
 // KeyMap sets the keys the choice handles while it has focus.
 func (c *Choice[T]) KeyMap(km ChoiceKeyMap) *Choice[T] { c.keys.Set(km); return c }
@@ -389,23 +401,23 @@ func (c *Choice[T]) pin(i int) tea.Cmd {
 // pinnedAt reports whether why option i can't be chosen shows now.
 func (c *Choice[T]) pinnedAt(i int) bool { return c.pinned == i && c.now().Before(c.pinTo) }
 
-// Update handles the choice's own messages, reporting whether it used msg:
-// the frames of the thumb of segments as it slides. Pass it every message.
-//
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but key presses, which reach the choice's node there. For a program that
-// routes keys itself, it handles the keys of its [ChoiceKeyMap] and its
-// options' while it has focus, as [key.Run] does, leaving the rest, such
-// as an arrow past the last option, to the owner.
-func (c *Choice[T]) Update(msg tea.Msg) (tea.Cmd, bool) {
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		if !c.Focused() {
-			return nil, false
-		}
-		st := c.st()
-		return key.Run(msg, c.handlers(&st)...)
+// HandleKey handles the keys of the choice's [ChoiceKeyMap] and its options'
+// while it has focus, as [key.Run] does, leaving the rest, such as an arrow
+// past the last option, to the owner. It's for a program that routes keys
+// itself rather than with [bloom.Root.Update].
+func (c *Choice[T]) HandleKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if !c.Focused() {
+		return nil, false
 	}
+	st := c.st()
+	return key.Run(k, c.handlers(&st)...)
+}
+
+// Update handles the choice's own messages, reporting whether it used msg:
+// the frames of the thumb of segments as it slides. Pass it every message:
+// it leaves key presses, which reach the choice's node with
+// [bloom.Root.Update], or [Choice.HandleKey].
+func (c *Choice[T]) Update(msg tea.Msg) (tea.Cmd, bool) {
 	if !c.frames.Animating() {
 		return nil, false
 	}

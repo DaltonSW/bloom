@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/petals/input/textedit"
+	"bloomfx.dev/petals/internal/styled"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -40,10 +41,10 @@ type SubmitMsg struct {
 // label, placeholder and counter, its validation, and its focus. [Text] and
 // [Area] embed it, and set it through methods of their own, which chain.
 type field struct {
-	id       bloom.ID
-	ed       *textedit.Model
-	styles   Styles
-	stylesFn func() Styles
+	id     bloom.ID
+	ed     *textedit.Model
+	styles styled.Styles[Styles]
+	look   Look
 
 	label, placeholder string
 	counter            bool
@@ -72,8 +73,8 @@ type field struct {
 	first    []key.Handler // run before the input's own, from Intercept
 }
 
-func newField(prefix string, ed *textedit.Model, st Styles) field {
-	return field{id: bloom.NewID(prefix), ed: ed, styles: st, focused: true}
+func newField(prefix string, ed *textedit.Model) field {
+	return field{id: bloom.NewID(prefix), ed: ed, focused: true}
 }
 
 // ID returns the input's ID, the ID of its field's node in the frame, which
@@ -83,13 +84,6 @@ func (m *field) ID() bloom.ID { return m.id }
 // TextID returns the ID of the viewport the text is drawn in, inside the
 // field, such as for a [bloom.ScrollbarOf] drawn outside the input.
 func (m *field) TextID() bloom.ID { return m.id.Sub("text") }
-
-func (m *field) st() Styles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
-}
 
 // Value returns the text in the input.
 func (m *field) Value() string { return m.ed.Value() }

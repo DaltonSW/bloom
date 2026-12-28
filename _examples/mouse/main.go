@@ -13,7 +13,7 @@
 // throttled with bloom.ThrottleMouse.
 //
 // The styles come from a bloom/style theme, in styles.go, and the keys are
-// bindings, in keys.go, on the outermost node, which Root.Key routes.
+// bindings, in keys.go, on the outermost node, which Root.Update routes.
 //
 // Keys: ctrl+c copies the selection, or quits when there is none; esc
 // clears the selection; q quits. Everything else is the mouse.
@@ -41,7 +41,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	reader   reader
 	split    int // the sidebar's width, which dragging the divider sets
@@ -56,20 +55,16 @@ func newModel() *model {
 		split:  22,
 		status: "hover, click, or double click a file; drag the divider or over the text",
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)), bloom.WithClipboard(clip.Write))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme), bloom.WithClipboard(clip.Write))
 	m.reader = reader{st: m.st, buf: bloom.NewBuffer("double click a file to open it")}
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
 	case bloom.SelectionMsg:
 		m.status = fmt.Sprintf("selected %d lines; %s to %s", strings.Count(msg.Text, "\n")+1, m.keys.Copy.HelpKey(), m.keys.Copy.Label)
 	case bloom.CopyMsg:
@@ -77,10 +72,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.Err != nil {
 			m.status = "copied with OSC 52 only: " + msg.Err.Error()
 		}
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, here only the app's own.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
 	}
 	return m, cmd
 }
@@ -105,7 +96,7 @@ func (m *model) handlers() []key.Handler {
 func (m *model) View() tea.View {
 	// The file list, the divider, and the reader side by side, over the
 	// status line.
-	v := m.ui.View(m.w, m.h, bloom.Column(
+	return m.ui.View(bloom.Column(
 		bloom.Fill(bloom.Row(
 			bloom.Fixed(m.split, bloom.Box(m.st.panel, m.fileList())),
 			bloom.Fixed(1, m.divider()),
@@ -113,11 +104,6 @@ func (m *model) View() tea.View {
 		)),
 		bloom.Text(" "+m.status).Style(m.st.status).Truncate(),
 	).Keys(m.handlers()...))
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
 }
 
 // fileList is a row for each file, which lights up under the pointer.
@@ -147,9 +133,9 @@ func (m *model) fileList() bloom.Child {
 // divider is the line between the panes, which sets the sidebar's width
 // while dragged.
 func (m *model) divider() bloom.Child {
-	line := strings.TrimSuffix(strings.Repeat("┃\n", max(m.h, 1)), "\n")
+	line := strings.TrimSuffix(strings.Repeat("┃\n", max(m.ui.Size().H, 1)), "\n")
 	return bloom.Text(line).Style(m.st.divider).HoverStyle(m.st.grabbed).On(on.Drag(func(e on.Event) tea.Cmd {
-		m.split = min(max(e.Screen.X, 12), max(m.w-20, 12))
+		m.split = min(max(e.Screen.X, 12), max(m.ui.Size().W-20, 12))
 		m.status = fmt.Sprintf("dragging: the sidebar is %d cells", m.split)
 		if e.Done {
 			m.status = fmt.Sprintf("the sidebar is %d cells", m.split)

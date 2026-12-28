@@ -30,7 +30,7 @@ dialog := f.Fill(roles.Raised)
 note := f.On(roles.Raised).Text(roles.Muted) // muted text, kept readable on the dialog
 backdrop := fx.Recolor{Fg: f.Color(roles.Border), Bg: f.Color(roles.Sunken)}
 
-// Effects that blend toward the terminal's colors start from the theme's.
+// Effects that blend toward the screen's colors start from the tint's.
 ui := bloom.New(bloom.WithColors(f.Color(roles.Fg), f.Color(roles.Bg)))
 ```
 

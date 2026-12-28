@@ -10,8 +10,6 @@
 package theme
 
 import (
-	"image/color"
-
 	shared "bloomfx.dev/bloom/_examples/internal/theme"
 	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/feedback"
@@ -176,10 +174,6 @@ func NewStyles(t *tint.Tint) Styles {
 		SplashWord: line.Inherit(th.Muted()),
 	}
 }
-
-// Colors returns the text and background colors of the theme, for the root
-// and the terminal.
-func (s Styles) Colors() (fg, bg color.Color) { return shared.Colors(s.Theme) }
 
 // MenuWidth is how wide the start menu's items are.
 const MenuWidth = 18

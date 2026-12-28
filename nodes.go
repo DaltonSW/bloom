@@ -15,6 +15,7 @@ import (
 	"bloomfx.dev/bloom/flex"
 	"bloomfx.dev/bloom/fx"
 	"bloomfx.dev/bloom/internal/textfit"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
 	uv "github.com/charmbracelet/ultraviolet"
 )
@@ -254,7 +255,18 @@ type boxEdge struct {
 // Box draws style's frame around child, which gets the space inside it. A box
 // given less space than its frame takes is not drawn, rather than drawn
 // broken.
-func Box(style lipgloss.Style, child Child) BoxNode { return BoxNode{style: style, child: child} }
+func Box(st lipgloss.Style, child Child) BoxNode { return BoxNode{style: st, child: child} }
+
+// Theme has the components in the box draw with sc, the styles of the layer
+// the box is, as [Context.Theme] returns them, such as a list on a panel,
+// whose rows are then shaded from the panel rather than the page:
+//
+//	panel := m.ui.Theme().On(style.Surface)
+//	bloom.Box(panel.Fill().Padding(1, 2), m.list).Theme(panel)
+func (n BoxNode) Theme(sc style.Scope) BoxNode {
+	n.theme = sc
+	return n
+}
 
 // Edge draws child over side of the box's border, such as a title or a
 // counter on the top border, or a [Scrollbar] on the right one, without
@@ -511,7 +523,7 @@ type MinSizeNode struct {
 // in it for an application that cannot be used below some size:
 //
 //	func (m *model) View() tea.View {
-//		return m.ui.View(m.width, m.height, bloom.MinSize(80, 24, m.layout()))
+//		return m.ui.View(bloom.MinSize(80, 24, m.layout()))
 //	}
 //
 // While the note is drawn the child is not laid out, so its nodes are not in

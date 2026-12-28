@@ -44,11 +44,9 @@ func newButtonHarness(t *testing.T, bs ...*Button) *buttonHarness {
 	h := &buttonHarness{t: t, buttons: bs, now: time.Unix(0, 0)}
 	h.r = bloom.New(bloom.WithFocus(&h.focus), bloom.WithClickDelay(false))
 	sc := style.New(style.Derive(style.Colors{}, style.DepthNone)).Scope
+	h.r.SetTheme(sc.Theme())
 	for _, b := range bs {
 		b.FocusFrom(&h.focus).now = func() time.Time { return h.now }
-		if b.stylesFn == nil {
-			b.Styles(ButtonStylesFor(sc, style.Neutral, style.Solid))
-		}
 		if b.onPress == nil {
 			id := b.ID()
 			b.OnPress(func() tea.Cmd { h.presses = append(h.presses, id); return nil })
@@ -68,19 +66,14 @@ func (h *buttonHarness) layout() bloom.Child {
 
 func (h *buttonHarness) draw() { h.out = screen(h.r.Render(60, 3, h.layout())) }
 
-// send gives each message to the root, a key through Root.Key, and the
-// rest to every button's Update, as a program does, drawing after each.
+// send gives each message to the root, and all but a key to every button's Update, as a program does, drawing after each.
 // The commands that come back are run, but for timers, which the test
 // sends itself.
 func (h *buttonHarness) send(msgs ...tea.Msg) {
 	for _, msg := range msgs {
 		h.r.Update(msg)
-		if k, ok := msg.(tea.KeyPressMsg); ok {
-			h.r.Key(k)
-		} else {
-			for _, b := range h.buttons {
-				b.Update(msg)
-			}
+		for _, b := range h.buttons {
+			b.Update(msg)
 		}
 		h.draw()
 	}
@@ -284,23 +277,23 @@ func TestButtonRebind(t *testing.T) {
 // The test's own key, registered for a key.Map to rebind.
 var _ = key.Register(struct{ Save key.Binding }{key.New("app.save", "save", "ctrl+s")})
 
-func TestButtonUpdateKeys(t *testing.T) {
+func TestButtonHandleKey(t *testing.T) {
 	t.Parallel()
 
 	var n int
 	b := NewButton("Save").Key(key.New("app.save", "save", "ctrl+s")).
 		OnPress(func() tea.Cmd { n++; return nil })
-	if _, used := b.Update(enter); used {
+	if _, used := b.HandleKey(enter); used {
 		t.Fatal("a button without focus took enter")
 	}
-	if _, used := b.Update(ctrlS); !used || n != 1 {
+	if _, used := b.HandleKey(ctrlS); !used || n != 1 {
 		t.Fatalf("its key: used %v, pressed %d", used, n)
 	}
 	b.Focus()
-	b.Update(space)
+	b.HandleKey(space)
 	b.Disabled(true)
-	b.Update(space)
-	b.Update(ctrlS)
+	b.HandleKey(space)
+	b.HandleKey(ctrlS)
 	if n != 2 {
 		t.Fatalf("pressed %d times, want 2", n)
 	}

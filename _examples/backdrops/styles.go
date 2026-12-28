@@ -10,8 +10,6 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/help"
-	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -34,8 +32,6 @@ type styles struct {
 	pickHov lipgloss.Style // the dialog's backdrop, under the pointer
 	hover   lipgloss.Style // a tab under the pointer
 	status  lipgloss.Style // the screen's backdrop and state, before the keys
-	keys    help.BarStyles // the line of keys at the bottom
-	screens nav.TabsStyles // the tabs of the screen's backdrops
 
 	dialog      lipgloss.Style // the frame of the dialog
 	dialogTitle lipgloss.Style // the dialog's title
@@ -71,8 +67,6 @@ func newStyles(t *style.Theme) styles {
 		pickHov: tab(style.Primary, style.Solid, style.Hover),
 		hover:   tab(style.Neutral, style.Ghost, style.Hover),
 		status:  t.Muted(),
-		keys:    help.DefaultBarStyles(t.Scope),
-		screens: nav.TabsStylesFor(panel, nav.Pill, style.Secondary),
 
 		// The dialog's line always shows, in the primary tone.
 		dialog:      raised.Frame(style.Primary, style.Idle).Padding(1, 4),

@@ -116,7 +116,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	app   appKeys
-	w, h  int
 
 	actions  []*action
 	menu     *collection.Model
@@ -136,7 +135,7 @@ func newModel() *model {
 	over := m.theme.On(style.Overlay)
 	m.ui = bloom.New(
 		bloom.WithFocus(&m.focus),
-		bloom.WithColors(theme.Colors(m.theme)),
+		bloom.WithTheme(m.theme),
 		bloom.WithTooltips(bloom.Tooltips{Style: over.Fill().Padding(0, 1)}),
 	)
 	items := make(collection.Items, len(m.actions))
@@ -146,7 +145,6 @@ func newModel() *model {
 	m.menu = collection.New(items).
 		SetID(paneMenu).
 		FocusFrom(&m.focus).
-		StylesFunc(func() collection.Styles { return collection.DefaultStyles(m.theme.On(style.Surface)) }).
 		HideScrollbar(true). // on the panel's border instead
 		Render(m.menuRow).
 		// Items aren't disabled, so what can't run is still activated, and
@@ -158,16 +156,15 @@ func newModel() *model {
 		tone style.Tone
 	}{{"secret.edit", style.Primary}, {"secret.delete", style.Danger}, {"secret.promote", style.Warning}} {
 		a := m.find(b.id)
-		a.button = control.NewButton(a.b.Label).
-			Styles(control.ButtonStylesFor(m.theme.Scope, b.tone, style.Solid)).
+		a.button = control.NewButton(a.b.Label).Tone(b.tone).Variant(style.Solid).
 			OnPress(func() tea.Cmd { return m.use(a) })
 	}
 	m.focus.Set(paneMenu)
 	// The footer is the actions' keys, each marked as the menu marks it, in
 	// the key look chosen, and a click away.
-	m.help = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func() help.BarStyles {
-		st := help.BarStylesFor(m.theme.Scope, help.Plain)
-		st.Hints = m.styles(m.theme.Scope)
+	m.help = help.NewBar(m.ui).Annotate(m.annotate).StylesFunc(func(sc style.Scope) help.BarStyles {
+		st := help.BarStylesFor(sc, help.Plain)
+		st.Hints = m.styles(sc)
 		return st
 	})
 	return m
@@ -283,25 +280,15 @@ func (m *model) appHints(sc style.Scope) bloom.Child {
 	return bloom.Row(hints...).Gap(2)
 }
 
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	return m, cmd
+	return m, m.ui.Update(msg)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.WindowTitle = "feedback"
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 
@@ -348,7 +335,7 @@ func (m *model) layout() bloom.Child {
 
 	// The menu's scrollbar is on the panel's right border.
 	menu := bloom.LayoutFunc(func(ctx bloom.Context) bloom.Child {
-		return bloom.Box(panel.Box(state(m.menu.Focused())).Padding(0, 1), m.menu).
+		return bloom.Box(panel.Box(state(m.menu.Focused())).Padding(0, 1), m.menu).Theme(panel).
 			Edge(bloom.Right, bloom.Stretch, m.menu.Scrollbar(ctx))
 	})
 	legend := bloom.Box(panel.Box(style.Idle).Padding(0, 1), m.legend(panel))

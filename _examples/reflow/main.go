@@ -36,7 +36,6 @@ type model struct {
 	st   styles
 	keys keys
 	bar  *help.Bar // the keys, made from the bindings
-	w, h int
 
 	sidebar  bool
 	details  bool
@@ -51,35 +50,19 @@ func newModel() *model {
 		keys:    defaultKeys(),
 		sidebar: true, details: true, ratio: 30,
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(m.st.theme.Scope))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, here only the app's own.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	return m, cmd
+	return m, m.ui.Update(msg)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // handlers are the app's bindings, put on the outermost node of the layout.

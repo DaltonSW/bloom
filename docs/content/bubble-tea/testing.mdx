@@ -4,16 +4,14 @@ description: Test bloom layouts with Render, Solve, and Debug in plain unit test
 ---
 
 Because a bloom view is a function of your model, most of it can be tested without running a terminal. The
-examples on this page assume the model has a method that returns its layout, separate from `View`, which only adds
-the `tea.View` settings:
+examples on this page assume the model has a method that returns its layout, separate from `View`, which only
+draws it:
 
 ```go
 func (m *model) layout() bloom.Child { /* ... */ }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, m.layout())
-	v.AltScreen = true
-	return v
+	return m.ui.View(m.layout())
 }
 ```
 

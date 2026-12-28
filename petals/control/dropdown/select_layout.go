@@ -64,7 +64,7 @@ func (m *Select[T]) Measure(avail bloom.Size) bloom.Size {
 // from it while it's open. It doesn't change the select; the handlers it
 // makes do, when they run.
 func (m *Select[T]) Layout(ctx bloom.Context) bloom.Child {
-	st := m.st()
+	st := m.styles.In(ctx)
 	// The menu draws with the styles of this layout, built once for it.
 	m.drawn = st
 	m.km()

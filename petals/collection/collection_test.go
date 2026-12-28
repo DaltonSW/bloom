@@ -95,7 +95,7 @@ func keys(t *testing.T, m *Model, ks ...string) []tea.Msg {
 	t.Helper()
 	var out []tea.Msg
 	for _, k := range ks {
-		cmd, used := m.Update(press(k), nil)
+		cmd, used := m.HandleKey(press(k), nil)
 		if !used {
 			t.Fatalf("key %q wasn't used", k)
 		}
@@ -138,7 +138,7 @@ func TestCursorSkipsInert(t *testing.T) {
 	if got := cursorKey(m); got != "d" {
 		t.Fatalf("got %q, want the separator passed over", got)
 	}
-	if _, used := m.Update(press("down"), nil); !used {
+	if _, used := m.HandleKey(press("down"), nil); !used {
 		t.Fatal("down at the end isn't used")
 	}
 	if got := cursorKey(m); got != "d" {
@@ -259,7 +259,7 @@ func TestActivate(t *testing.T) {
 		t.Fatalf("got %+v %v", a, ok)
 	}
 	keys(t, m, "down")
-	if _, used := m.Update(press("enter"), nil); used {
+	if _, used := m.HandleKey(press("enter"), nil); used {
 		t.Fatal("enter on a disabled item was used")
 	}
 }
@@ -314,7 +314,7 @@ func TestMultipleSelectionRanges(t *testing.T) {
 	if got := m.Selected(); len(got) != 0 {
 		t.Fatalf("esc left %v", got)
 	}
-	if _, used := m.Update(press("esc"), nil); used {
+	if _, used := m.HandleKey(press("esc"), nil); used {
 		t.Fatal("esc with nothing to clear was used, rather than left to the owner")
 	}
 	keys(t, m, "ctrl+a")
@@ -376,7 +376,7 @@ func TestSelectionKeysOnlyWithSelection(t *testing.T) {
 
 	m := New(Strings("a", "b"))
 	for _, k := range []string{"space", "shift+down", "ctrl+a", "esc", "left", "right"} {
-		if _, used := m.Update(press(k), nil); used && k != "shift+down" {
+		if _, used := m.HandleKey(press(k), nil); used && k != "shift+down" {
 			t.Errorf("%q was used by a flat list without a selection", k)
 		}
 	}
@@ -599,7 +599,7 @@ func TestTypeahead(t *testing.T) {
 	// The fake clock of a bubble, so a pause takes no time.
 	synctest.Test(t, func(t *testing.T) {
 		m := New(Strings("apple", "apricot", "banana", "blueberry", "cherry")).Typeahead(true)
-		if _, used := m.Update(press("j"), nil); !used {
+		if _, used := m.HandleKey(press("j"), nil); !used {
 			t.Fatal("j, a key binding, wasn't used")
 		}
 		m.Home()
@@ -623,7 +623,7 @@ func TestTypeahead(t *testing.T) {
 		}
 
 		m = New(Strings("a"))
-		if _, used := m.Update(press("x"), nil); used {
+		if _, used := m.HandleKey(press("x"), nil); used {
 			t.Fatal("without typeahead, a letter was used")
 		}
 	})
@@ -653,7 +653,7 @@ func TestRebind(t *testing.T) {
 	if got := cursorKey(m); got != "b" {
 		t.Fatalf("rebound key went to %q", got)
 	}
-	if _, used := m.Update(press("down"), nil); used {
+	if _, used := m.HandleKey(press("down"), nil); used {
 		t.Fatal("the old key still works")
 	}
 }

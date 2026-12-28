@@ -136,7 +136,7 @@ func BenchmarkRenderUnchanged(b *testing.B) {
 	tree := benchTree(3, 0, -1)
 	b.ReportAllocs()
 	for b.Loop() {
-		r.View(benchW, benchH, tree)
+		r.ViewSize(benchW, benchH, tree)
 	}
 }
 
@@ -146,7 +146,7 @@ func BenchmarkRenderChanged(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		r.View(benchW, benchH, benchTree(i%30, i, -1))
+		r.ViewSize(benchW, benchH, benchTree(i%30, i, -1))
 	}
 }
 
@@ -156,7 +156,7 @@ func BenchmarkRenderDialog(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		r.View(benchW, benchH, benchTree(3, 0, float64(i%60)/60))
+		r.ViewSize(benchW, benchH, benchTree(3, 0, float64(i%60)/60))
 	}
 }
 
@@ -167,7 +167,7 @@ func BenchmarkFrameRoundTrip(b *testing.B) {
 	scr := uv.NewScreenBuffer(benchW, benchH)
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		v := r.View(benchW, benchH, benchTree(i%30, i, -1))
+		v := r.ViewSize(benchW, benchH, benchTree(i%30, i, -1))
 		uv.NewStyledString(v.Content).Draw(scr, scr.Bounds())
 	}
 }
@@ -183,11 +183,11 @@ func BenchmarkRenderReflow(b *testing.B) {
 			Percent(30-p/2, Box(benchBorder, Text("details"))).ID("details").Animate(),
 		)
 	}
-	r.View(benchW, benchH, tree(10))
+	r.ViewSize(benchW, benchH, tree(10))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		now = now.Add(time.Second / 120)
-		r.View(benchW, benchH, tree(10+(i/30)%3*10))
+		r.ViewSize(benchW, benchH, tree(10+(i/30)%3*10))
 	}
 }
 
@@ -210,11 +210,11 @@ func BenchmarkRenderMoving(b *testing.B) {
 		}
 		return Row(row...)
 	}
-	r.View(benchW, benchH, tree(0))
+	r.ViewSize(benchW, benchH, tree(0))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		now = now.Add(time.Second / 120)
-		r.View(benchW, benchH, tree(1+i/60))
+		r.ViewSize(benchW, benchH, tree(1+i/60))
 	}
 }
 
@@ -237,7 +237,7 @@ func BenchmarkRenderWrappedText(b *testing.B) {
 			r := New(WithColors(color.White, color.Black))
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
-				r.View(benchW, benchH, Box(benchBorder, Scroll(*text, i*3%10_000)))
+				r.ViewSize(benchW, benchH, Box(benchBorder, Scroll(*text, i*3%10_000)))
 			}
 		})
 	}
@@ -247,7 +247,7 @@ func BenchmarkRenderWrappedText(b *testing.B) {
 		r := New(WithColors(color.White, color.Black))
 		b.ReportAllocs()
 		for b.Loop() {
-			r.View(benchW, benchH, Row(Auto(plain).Align(Start), Fixed(10, Text("side"))))
+			r.ViewSize(benchW, benchH, Row(Auto(plain).Align(Start), Fixed(10, Text("side"))))
 		}
 	})
 }
@@ -291,10 +291,10 @@ func benchViewport(buf *Buffer, pos ViewportPos, wrap WrapMode) Child {
 func BenchmarkViewportScroll(b *testing.B) {
 	buf := benchBuffer(b, benchLines)
 	r := New(WithColors(color.White, color.Black))
-	r.View(benchW, benchH, benchViewport(buf, ViewportPos{}, WrapNone))
+	r.ViewSize(benchW, benchH, benchViewport(buf, ViewportPos{}, WrapNone))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		r.View(benchW, benchH, benchViewport(buf, ViewportPos{Line: i * 3 % benchLines}, WrapNone))
+		r.ViewSize(benchW, benchH, benchViewport(buf, ViewportPos{Line: i * 3 % benchLines}, WrapNone))
 	}
 }
 
@@ -311,13 +311,13 @@ func BenchmarkViewportSelectAll(b *testing.B) {
 				return Box(benchBorder, Viewport(buf).ID("log").At(ViewportPos{Line: line}).LineNumbers(benchItem).Selectable()).
 					Edge(Right, Stretch, ScrollbarOf("log"))
 			}
-			r.View(benchW, benchH, tree(0))
+			r.ViewSize(benchW, benchH, tree(0))
 			if !r.SelectAll("log") {
 				b.Fatal("SelectAll found nothing")
 			}
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
-				r.View(benchW, benchH, tree(i*3%(n-benchH)))
+				r.ViewSize(benchW, benchH, tree(i*3%(n-benchH)))
 			}
 		})
 	}
@@ -328,11 +328,11 @@ func BenchmarkViewportSelectAll(b *testing.B) {
 func BenchmarkViewportScrollWrapped(b *testing.B) {
 	buf := benchBuffer(b, benchLines)
 	r := New(WithColors(color.White, color.Black))
-	r.View(benchW, benchH, benchViewport(buf, ViewportPos{}, WrapWords))
+	r.ViewSize(benchW, benchH, benchViewport(buf, ViewportPos{}, WrapWords))
 	v, _ := r.Frame().Viewport("log")
 	b.ReportAllocs()
 	for b.Loop() {
-		r.View(benchW, benchH, benchViewport(buf, v.Pos, WrapWords))
+		r.ViewSize(benchW, benchH, benchViewport(buf, v.Pos, WrapWords))
 		v, _ = r.Frame().Viewport("log")
 		if v.AtBottom() {
 			v.Pos = ViewportPos{}
@@ -347,11 +347,11 @@ func BenchmarkViewportScrollWrapped(b *testing.B) {
 func BenchmarkViewportTail(b *testing.B) {
 	buf := benchBuffer(b, benchLines)
 	r := New(WithColors(color.White, color.Black))
-	r.View(benchW, benchH, benchViewport(buf, ViewportEnd, WrapWords))
+	r.ViewSize(benchW, benchH, benchViewport(buf, ViewportEnd, WrapWords))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		buf.Append(benchLogLine(benchLines + i))
-		r.View(benchW, benchH, benchViewport(buf, ViewportEnd, WrapWords))
+		r.ViewSize(benchW, benchH, benchViewport(buf, ViewportEnd, WrapWords))
 	}
 }
 
@@ -363,7 +363,7 @@ func BenchmarkViewportResize(b *testing.B) {
 	r := New(WithColors(color.White, color.Black))
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
-		r.View(benchW-i%60, benchH, benchViewport(buf, ViewportPos{Line: 5000}, WrapWords))
+		r.ViewSize(benchW-i%60, benchH, benchViewport(buf, ViewportPos{Line: 5000}, WrapWords))
 	}
 }
 
@@ -377,7 +377,7 @@ func BenchmarkViewportSetContent(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		buf.SetContent(s)
-		r.View(benchW, benchH, benchViewport(&buf, ViewportPos{}, WrapWords))
+		r.ViewSize(benchW, benchH, benchViewport(&buf, ViewportPos{}, WrapWords))
 	}
 }
 
@@ -394,7 +394,7 @@ func BenchmarkViewportSetContent(b *testing.B) {
 func benchEditBuffer(b *testing.B, r *Root) (buf *Buffer, index func()) {
 	b.Helper()
 	buf = benchBuffer(b, benchLines)
-	r.View(benchW, benchH, benchViewport(buf, ViewportPos{Line: benchLines / 2}, WrapWords))
+	r.ViewSize(benchW, benchH, benchViewport(buf, ViewportPos{Line: benchLines / 2}, WrapWords))
 	v, _ := r.Frame().Viewport("log")
 	return buf, func() { buf.s.Index(ansi.GraphemeWidth, linebuf.Words, v.Width) }
 }
@@ -478,7 +478,7 @@ func BenchmarkViewportEdit(b *testing.B) {
 	for i := 0; b.Loop(); i++ {
 		line := i * 3 % benchLines
 		buf.Replace(Pos{Line: line + 10, Col: 20}, Pos{Line: line + 10, Col: 22}, benchPair(i))
-		r.View(benchW, benchH, benchViewport(buf, ViewportPos{Line: line}, WrapNone))
+		r.ViewSize(benchW, benchH, benchViewport(buf, ViewportPos{Line: line}, WrapNone))
 	}
 }
 
@@ -494,7 +494,7 @@ func BenchmarkViewportRestore(b *testing.B) {
 		before := buf.Snapshot()
 		buf.Replace(Pos{Line: line + 10, Col: 20}, Pos{Line: line + 10, Col: 22}, benchPair(i))
 		buf.Restore(before)
-		r.View(benchW, benchH, benchViewport(buf, ViewportPos{Line: line}, WrapNone))
+		r.ViewSize(benchW, benchH, benchViewport(buf, ViewportPos{Line: line}, WrapNone))
 	}
 }
 
@@ -513,7 +513,7 @@ func BenchmarkViewportCaret(b *testing.B) {
 		return Box(benchBorder, Viewport(buf).ID("log").At(pos).LineNumbers(benchItem).Caret(&sel).Cursor(cur)).
 			Edge(Right, Stretch, ScrollbarOf("log"))
 	}
-	r.View(benchW, benchH, tree())
+	r.ViewSize(benchW, benchH, tree())
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		at := buf.Insert(sel.Head, benchPair(i)[:1]).End()
@@ -521,7 +521,7 @@ func BenchmarkViewportCaret(b *testing.B) {
 		v, _ := r.Frame().Viewport("log")
 		sel = v.MoveRows(sel, 3, v.Column(sel)).Collapse()
 		pos = v.Show(sel)
-		if r.View(benchW, benchH, tree()).Cursor == nil {
+		if r.ViewSize(benchW, benchH, tree()).Cursor == nil {
 			b.Fatal("no cursor at the caret")
 		}
 	}
@@ -554,11 +554,11 @@ func BenchmarkListSelection(b *testing.B) {
 	// drag selects from the cell at x0, y0 to the one at x1, y1 with the list
 	// at offset.
 	drag := func(r *Root, offset, x0, y0, x1, y1 int) {
-		r.View(benchW, benchH, tree(offset))
+		r.ViewSize(benchW, benchH, tree(offset))
 		r.Update(down(x0, y0))
-		r.View(benchW, benchH, tree(offset))
+		r.ViewSize(benchW, benchH, tree(offset))
 		r.Update(dragTo(x1, y1))
-		r.View(benchW, benchH, tree(offset))
+		r.ViewSize(benchW, benchH, tree(offset))
 		r.Update(release(x1, y1))
 	}
 	for _, c := range []struct {
@@ -573,7 +573,7 @@ func BenchmarkListSelection(b *testing.B) {
 		// The rows in sight, from item 500,005 to the last, and all of it.
 		{"view-all", func(r *Root) { drag(r, first, 1, 1, benchW-2, benchH-3) }},
 		{"all", func(r *Root) {
-			r.View(benchW, benchH, tree(first))
+			r.ViewSize(benchW, benchH, tree(first))
 			if !r.SelectAll("list") {
 				b.Fatal("SelectAll found nothing")
 			}
@@ -587,7 +587,7 @@ func BenchmarkListSelection(b *testing.B) {
 			}
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
-				r.View(benchW, benchH, tree(first-i%2))
+				r.ViewSize(benchW, benchH, tree(first-i%2))
 			}
 		})
 	}
@@ -654,7 +654,7 @@ func BenchmarkRenderTruncated(b *testing.B) {
 			r := New(append([]Option{WithColors(color.White, color.Black)}, tt.opts...)...)
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
-				r.View(80, benchH, benchTable(i%len(benchCells)))
+				r.ViewSize(80, benchH, benchTable(i%len(benchCells)))
 			}
 		})
 	}
@@ -703,7 +703,7 @@ func BenchmarkRenderDrawable(b *testing.B) {
 			r := New(WithColors(color.White, color.Black))
 			b.ReportAllocs()
 			for i := 0; b.Loop(); i++ {
-				r.View(benchW, benchH, tt.tree(i))
+				r.ViewSize(benchW, benchH, tt.tree(i))
 			}
 		})
 	}
@@ -718,6 +718,6 @@ func BenchmarkRenderUnchangedDrawable(b *testing.B) {
 	tree := Column(Fill(benchTree(3, 0, -1)), Fixed(1, Row(Text("load "), Fixed(20, Drawable(benchCellBuffer(20, 1, 0))))))
 	b.ReportAllocs()
 	for b.Loop() {
-		r.View(benchW, benchH, tree)
+		r.ViewSize(benchW, benchH, tree)
 	}
 }

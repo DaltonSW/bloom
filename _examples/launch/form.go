@@ -54,15 +54,13 @@ type form struct {
 func (f *form) newConfirm() *input.Text {
 	return input.NewText().SetID(inputConfirm).FocusFrom(f.focus).
 		Placeholder(service).
-		Styles(input.DefaultStyles(f.st.theme.Scope)).
 		OnSubmit(func(input.SubmitMsg) tea.Cmd { return f.deploy() })
 }
 
 // newButton returns the deploy button, which confetti bursts from.
 func (f *form) newButton() *control.Button {
 	return control.NewButton("deploy").FocusFrom(f.focus).
-		Styles(control.ButtonStylesFor(f.st.theme.Scope, style.Primary, style.Solid)).
-		OnPress(f.deploy)
+		Tone(style.Primary).OnPress(f.deploy)
 }
 
 // reset starts over: an empty input, focused, and nothing deployed.

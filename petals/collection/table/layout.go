@@ -25,7 +25,7 @@ import (
 func (m *Model[T]) Layout(ctx bloom.Context) bloom.Child {
 	// The rows draw with the styles of this layout, and the columns placed
 	// for it, worked out once for it.
-	m.drawn, m.custom = m.st(), false
+	m.drawn, m.custom = m.styles.In(ctx), false
 	st := &m.drawn
 	sst, k := st.shell(), m.keys.Get().shell()
 

@@ -40,10 +40,9 @@ add a constructor:
 
 ```go
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	notes         []note
-	selected      int
+	ui       *bloom.Root
+	notes    []note
+	selected int
 }
 
 func newModel() *model {
@@ -98,7 +97,7 @@ Then, in `View`, rename the `layout` column from the last tutorial to `base`, an
 	)
 	dialog := bloom.Layer(bloom.Box(dialogBox, content))
 
-	v := m.ui.View(m.width, m.height, bloom.Overlay(base, dialog))
+	return m.ui.View(bloom.Overlay(base, dialog))
 ```
 
 `title` is the selected note's title, or empty once every note is deleted, which the last step makes possible. `bloom.Fixed(1, nil)` is a blank
@@ -187,6 +186,21 @@ Add a [`bloom.Focus`](/input/focus) to the model. It moves between the focusable
 	focus bloom.Focus
 ```
 
+Give it to the root in `newModel`, with [`bloom.WithFocus`](https://pkg.go.dev/bloomfx.dev/bloom#WithFocus). It takes a pointer to
+the field, so make the model first:
+
+```go
+	m := &model{
+		notes: []note{ /* ... */ },
+		confirm: anim.NewPresence(anim.Duration(180 * time.Millisecond)),
+	}
+	m.ui = bloom.New(bloom.WithFocus(&m.focus))
+	return m
+```
+
+`m.ui.Update` now moves the focus with <kbd>tab</kbd> and <kbd>shift+tab</kbd>, and presses the focused button for
+<kbd>enter</kbd> and <kbd>space</kbd>. A click focuses what it's on.
+
 A button is text with an ID that's marked `Focusable`, styled by whether it has focus. `on.Press` (from
 `bloomfx.dev/bloom/on`) makes it press when it's clicked, or when <kbd>enter</kbd> or <kbd>space</kbd> is
 pressed while it has focus:
@@ -244,26 +258,21 @@ func (m *model) closeDialog() tea.Cmd {
 }
 ```
 
-`m.focus.Update(msg, m.ui.Frame())` handles <kbd>tab</kbd> and <kbd>shift+tab</kbd>, using the layout of the last
-frame drawn, and presses the focused button for <kbd>enter</kbd> and <kbd>space</kbd>. It returns the button's
-command, and reports whether it handled the message, so only look at other keys when it didn't. Keep the command
-in a `cmd` variable, declared with `var cmd tea.Cmd` at the top of `Update`, and add it to the batch you return:
+The notes' own keys move into a `key` method. Keep its command in a `cmd` variable, declared with `var cmd tea.Cmd` at
+the top of `Update`, and add it to the batch you return:
 
 ```go
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
-		var ok bool
-		if cmd, ok = m.focus.Update(msg, m.ui.Frame()); !ok {
-			cmd = m.key(msg)
-		}
+		cmd = m.key(msg)
 	}
 	return m, tea.Batch(cmd, m.ui.Update(msg), anim.Update(msg, &m.confirm))
 ```
 
-The other keys move into a `key` method, which ignores all but <kbd>esc</kbd> while the dialog is open, so the
-notes behind it can't change. <kbd>d</kbd> now calls `openDialog`:
+`key` ignores all but <kbd>esc</kbd> while the dialog is open, so the notes behind it can't change. <kbd>d</kbd> now
+calls `openDialog`:
 
 ```go
 func (m *model) key(msg tea.KeyPressMsg) tea.Cmd {
@@ -322,7 +331,7 @@ the layer goes on each axis: `bloom.Start`, `bloom.Center`, or `bloom.End`.
 		Margin(1).
 		Presence(m.toast, fx.Slide{From: bloom.Right})
 
-	v := m.ui.View(m.width, m.height, bloom.Overlay(base, dialog, toast))
+	return m.ui.View(bloom.Overlay(base, dialog, toast))
 ```
 
 Add two fields to the model, `toast anim.Presence` and `deleted string`, and create the presence in `newModel`
@@ -414,10 +423,9 @@ var (
 )
 
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	notes         []note
-	selected      int
+	ui       *bloom.Root
+	notes    []note
+	selected int
 
 	focus   bloom.Focus
 	confirm anim.Presence
@@ -426,8 +434,7 @@ type model struct {
 }
 
 func newModel() *model {
-	return &model{
-		ui: bloom.New(),
+	m := &model{
 		notes: []note{
 			{"Groceries", "Oat milk, lemons, basil, and a loaf of rye."},
 			{"Ideas", "A terminal garden that grows while you type."},
@@ -436,6 +443,8 @@ func newModel() *model {
 		confirm: anim.NewPresence(anim.Duration(180 * time.Millisecond)),
 		toast:   anim.NewPresence(),
 	}
+	m.ui = bloom.New(bloom.WithFocus(&m.focus))
+	return m
 }
 
 func (m *model) Init() tea.Cmd {
@@ -445,16 +454,11 @@ func (m *model) Init() tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
-		var ok bool
-		if cmd, ok = m.focus.Update(msg, m.ui.Frame()); !ok {
-			cmd = m.key(msg)
-		}
+		cmd = m.key(msg)
 	}
 	return m, tea.Batch(cmd, m.ui.Update(msg), anim.Update(msg, &m.confirm, &m.toast))
 }
@@ -578,9 +582,7 @@ func (m *model) View() tea.View {
 		Margin(1).
 		Presence(m.toast, fx.Slide{From: bloom.Right})
 
-	v := m.ui.View(m.width, m.height, bloom.Overlay(base, dialog, toast))
-	v.AltScreen = true
-	return v
+	return m.ui.View(bloom.Overlay(base, dialog, toast))
 }
 
 func main() {
@@ -598,7 +600,8 @@ func main() {
   backdrop, and `Backdrop` applies an effect to everything beneath it.
 - An [`anim.Presence`](https://pkg.go.dev/bloomfx.dev/bloom/anim#Presence) animates showing and hiding; `Layer(...).Presence(p, effects...)` uses it as a transition.
   Pass every message to [`anim.Update`](https://pkg.go.dev/bloomfx.dev/bloom/anim#Update) so animations keep moving.
-- [`bloom.Focus`](https://pkg.go.dev/bloomfx.dev/bloom#Focus) tracks keyboard focus, and `Push` and `Pop` confine it to a dialog while it's open.
+- [`bloom.Focus`](https://pkg.go.dev/bloomfx.dev/bloom#Focus) tracks keyboard focus, `WithFocus` has the root move
+  it, and `Push` and `Pop` confine it to a dialog while it's open.
 - `ShowFor` shows something for a while, then hides it.
 
 ## Next steps

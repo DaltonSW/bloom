@@ -6,7 +6,6 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
 )
 
@@ -33,8 +32,6 @@ type styles struct {
 	dialog      lipgloss.Style
 	dialogTitle lipgloss.Style
 	dialogText  lipgloss.Style
-	restart     control.ButtonStyles
-	cancel      control.ButtonStyles
 	toast       lipgloss.Style
 }
 
@@ -61,8 +58,6 @@ func newStyles(t *style.Theme) styles {
 		dialog:      raised.Frame(style.Warning, style.Idle).Border(lipgloss.ThickBorder()).Padding(1, 2),
 		dialogTitle: raised.Heading(),
 		dialogText:  raised.Muted(),
-		restart:     control.ButtonStylesFor(raised, style.Warning, style.Solid),
-		cancel:      control.ButtonStylesFor(raised, style.Neutral, style.Solid),
 		toast:       raised.Frame(style.Success, style.Idle).Padding(0, 1),
 	}
 }

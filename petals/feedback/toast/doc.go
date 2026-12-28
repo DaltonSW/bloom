@@ -13,10 +13,10 @@
 //	│   ━━━━━━━━━━━━━━━━━╾──────── │
 //	╰──────────────────────────────╯
 //
-//	m.toasts = toast.New().Focus(&m.focus)
+//	m.toasts = toast.New(m.ui).Focus(&m.focus)
 //
 //	// in View, around the whole layout, its own layers too:
-//	return m.ui.View(m.w, m.h, m.toasts.Attach(page))
+//	return m.ui.View(m.toasts.Attach(page))
 //
 //	// in Update, for every message:
 //	cmd, _ := m.toasts.Update(msg)
@@ -103,10 +103,12 @@
 //
 // # Styles
 //
-// [StylesFor] draws toasts as a [Variant]: a [Card], a box in a line of its
+// [Stack.Variant] is how toasts are drawn: a [Card], a box in a line of its
 // tone; a [Bar], a card set apart by a bar down its left edge; or a [Pill],
-// one line, filled with its tone, whose fill drains as its countdown. Each
-// tone's look is a [Look] in [Styles.Tones], built from
+// one line, filled with its tone, whose fill drains as its countdown. For
+// anything else, give [Stack.Styles] or [Stack.StylesFunc] a [Styles], from
+// [StylesFor] a variant. Each tone's look is a [Look] in [Styles.Tones],
+// built from
 // [bloomfx.dev/bloom/style] roles, so toasts read in 16 colors and in none:
 // each tone has its glyph, and a toast with the focus shows it by its
 // line's weight, its bar, or an underline, as well as by color.

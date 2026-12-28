@@ -16,7 +16,7 @@ import (
 )
 
 // FocusKeyMap is the keys that move the focus and press the focused node,
-// for [Focus.Update] and [Root.Key]. Rebind them by ID with [WithKeymap].
+// for [Root.Key] and [Focus.HandleKey]. Rebind them by ID with [WithKeymap].
 type FocusKeyMap struct {
 	// Next moves the focus to the next node, as [Focus.Next] does.
 	Next key.Binding
@@ -37,8 +37,8 @@ func DefaultFocusKeyMap() FocusKeyMap {
 	}
 }
 
-// defaultFocusKeys is [DefaultFocusKeyMap], for [Focus.Update], registered
-// so a [key.Map] knows its IDs.
+// defaultFocusKeys is [DefaultFocusKeyMap], for [Focus.HandleKey],
+// registered so a [key.Map] knows its IDs.
 var defaultFocusKeys = key.Register(DefaultFocusKeyMap())
 
 // SequenceKeyMap is the keys that work while a sequence waits for its next
@@ -131,20 +131,22 @@ type keyHintMsg struct {
 
 // Key gives msg, if it is a key press, to the key handlers of the last
 // frame drawn (see [TextNode.Keys]), and returns their command, reporting
-// whether one used it. Call it in Update before handling keys yourself, and
-// handle those it didn't use. Return its command either way: a key that
-// ends a sequence it doesn't finish can go unused after the binding on the
-// keys before it ran.
+// whether one used it. [Root.Update] calls it for a model that gives it every
+// message. Call it yourself, in place of Update, to take some keys before the
+// layout does, or to handle those it didn't use:
 //
 //	case tea.KeyPressMsg:
 //		if msg.String() == "ctrl+z" {
-//			return m, m.suspend() // a key the model takes before anything else
+//			return m, tea.Suspend // a key the model takes before anything else
 //		}
 //		cmd, used := m.ui.Key(msg)
 //		if !used {
 //			cmd = tea.Batch(cmd, m.key(msg)) // keys nothing in the layout used
 //		}
-//		return m, cmd
+//		return m, cmd // not to Update too, which would press it again
+//
+// Return its command either way: a key that ends a sequence it doesn't finish
+// can go unused after the binding on the keys before it ran.
 //
 // Keys go to the focused node (see [WithFocus]), then to each node it is
 // inside, outward, up to the modal layer it is in or the root, so the
@@ -163,8 +165,8 @@ type keyHintMsg struct {
 //  3. then every node in turn, innermost first, each running its handlers
 //     in the order they were given, with the focused node pressed by
 //     [FocusKeyMap.Press] after its own;
-//  4. and last the focus keys, which move the focus, as [Focus.Update]
-//     does.
+//  4. and last the focus keys, which move the focus, as
+//     [Focus.HandleKey] does.
 //
 // A handler made by [key.Do] that returns [on.Pass], or one made by
 // [key.Func] that reports it didn't use the key, leaves it to the next.
@@ -173,12 +175,24 @@ type keyHintMsg struct {
 // next keys finish it. While a sequence waits, [Root.Pending] reports the
 // keys pressed so far; esc drops them, backspace drops the last, and a key
 // that finishes nothing is handled anew, after a binding on the keys before
-// it runs, if one still works (see [SequenceKeyMap]). Pass every message to
-// [Root.Update], which ends the wait (see [WithKeyTimeout]), or shows its
-// hints (see [Root.SetKeyHints]).
+// it runs, if one still works (see [SequenceKeyMap]).
+//
+// [Root.Update] calls it with each key press, so a program that calls it
+// itself, to know whether a key was used, keeps key presses from Update, and
+// passes it every other message, which end a sequence's wait (see
+// [WithKeyTimeout]), or show its hints (see [Root.SetKeyHints]).
 func (r *Root) Key(msg tea.Msg) (tea.Cmd, bool) {
 	k, ok := msg.(tea.KeyPressMsg)
-	if !ok || r.r.frame == nil {
+	if !ok {
+		return nil, false
+	}
+	cmd, used := r.pressKey(k)
+	return tea.Batch(cmd, r.update(k)), used
+}
+
+// pressKey gives k to the key handlers, as Key says.
+func (r *Root) pressKey(k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if r.r.frame == nil {
 		return nil, false
 	}
 	if r.r.focus != nil {

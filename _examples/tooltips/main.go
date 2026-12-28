@@ -49,7 +49,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	table table
 	tools []*control.Button
@@ -67,14 +66,14 @@ func newModel() *model {
 		keys: defaultKeys(),
 		note: "prod-eu-1 · 6 services",
 	}
-	// Root.Key moves the focus with tab, after the layout's bindings.
+	// Tab moves the focus, after the layout's bindings.
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(m.st.theme)),
+		bloom.WithTheme(m.st.theme),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(m.tips),
 	)
 	m.table = table{st: m.st, keys: defaultTableKeys(), selected: -1}
-	m.tools = newTools(m.st.theme, &m.focus, m.press)
+	m.tools = newTools(&m.focus, m.press)
 	m.bar = help.NewBar(m.ui).Styles(m.st.keys).Annotate(func(h *help.Hint) {
 		// The hint beside the keys says tab.
 		h.Secondary = h.Secondary || h.ID == m.ui.FocusKeys().Next.ID || h.ID == m.ui.FocusKeys().Press.ID
@@ -82,28 +81,16 @@ func newModel() *model {
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout, and then move the focus, or
-		// press the focused button.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
-	return m, tea.Batch(cmds...)
+	return m, m.ui.Update(msg)
 }
 
 func (m *model) View() tea.View {
 	// The toolbar and the table, with the status line at the bottom. The
 	// app's bindings go on the outermost node.
-	v := m.ui.View(m.w, m.h, bloom.Column(
+	v := m.ui.View(bloom.Column(
 		bloom.Box(m.st.page, bloom.Column(
 			toolbar{st: &m.st, buttons: m.tools, note: m.note},
 			bloom.Fixed(1, nil),
@@ -112,10 +99,6 @@ func (m *model) View() tea.View {
 		bloom.Space(),
 		statusline{st: &m.st, bar: m.bar, focusKeys: m.ui.FocusKeys(), sink: m.sink},
 	).Keys(m.handlers()...))
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them, and reports focus, which tooltips close on losing.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
 	v.ReportFocus = true
 	return v
 }

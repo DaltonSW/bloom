@@ -144,7 +144,7 @@ func TestMouseMode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			if got := New(tt.opts...).View(10, 2, tt.tree).MouseMode; got != tt.want {
+			if got := New(tt.opts...).ViewSize(10, 2, tt.tree).MouseMode; got != tt.want {
 				t.Fatalf("mouse mode %v, want %v", got, tt.want)
 			}
 		})
@@ -157,13 +157,13 @@ func TestCursor(t *testing.T) {
 	input := Text("> abc").Cursor(tea.NewCursor(3, 0))
 	tree := Row(Fixed(10, Text("label")), input)
 
-	v := New().View(30, 3, tree)
+	v := New().ViewSize(30, 3, tree)
 	if v.Cursor == nil || v.Cursor.X != 13 || v.Cursor.Y != 0 {
 		t.Fatalf("cursor = %+v, want 13,0", v.Cursor)
 	}
 
 	covered := Overlay(tree, Layer(Text("dialog over the input")).Anchor(End, Start))
-	if cur := New().View(30, 3, covered).Cursor; cur != nil {
+	if cur := New().ViewSize(30, 3, covered).Cursor; cur != nil {
 		t.Fatalf("cursor under a layer is shown at %+v", cur)
 	}
 }
@@ -296,7 +296,7 @@ func (m *loopModel) View() tea.View {
 	if m.clicked && !slices.ContainsFunc(m.steps, func(s string) bool { return s[:4] == "view" }) {
 		m.steps = append(m.steps, "view "+goid())
 	}
-	v := m.ui.View(20, 2, Text("click").On(on.Click(func() tea.Cmd {
+	v := m.ui.ViewSize(20, 2, Text("click").On(on.Click(func() tea.Cmd {
 		m.clicked = true
 		m.steps = append(m.steps, "handler "+goid())
 		return func() tea.Msg {
@@ -378,9 +378,9 @@ func TestViewSameContentRoutesLatestFrame(t *testing.T) {
 
 	var l log
 	r := New()
-	shown := r.View(10, 1, Text("same").On(on.Click(l.add("old"))))
-	r.View(10, 1, Text("other").On(on.Click(l.add("other"))))
-	r.View(10, 1, Text("same").On(on.Click(l.add("new"))))
+	shown := r.ViewSize(10, 1, Text("same").On(on.Click(l.add("old"))))
+	r.ViewSize(10, 1, Text("other").On(on.Click(l.add("other"))))
+	r.ViewSize(10, 1, Text("same").On(on.Click(l.add("new"))))
 	shown.OnMouse(down(0, 0))
 	shown.OnMouse(release(0, 0))
 	expect(t, &l, "new")
@@ -406,7 +406,7 @@ func TestViewSameContentTooltip(t *testing.T) {
 	g := newTipRig(t, 30, 2, tree)
 	// Every event goes to the first view, as it would in Bubble Tea before
 	// it paints a newer one.
-	shown := g.r.View(g.w, g.h, tree())
+	shown := g.r.ViewSize(g.w, g.h, tree())
 	for _, msg := range []tea.MouseMsg{move(1, 1), move(2, 1)} {
 		shown.OnMouse(msg)
 		g.send(msg)
@@ -433,7 +433,7 @@ func (m *swapModel) View() tea.View {
 	if m.swapped {
 		fn = func() tea.Cmd { return tea.Quit }
 	}
-	return m.ui.View(20, 2, Text("click").On(on.Click(fn)))
+	return m.ui.ViewSize(20, 2, Text("click").On(on.Click(fn)))
 }
 
 // TestBubbleTeaSameContent checks, in a running program, that a click is
@@ -508,8 +508,6 @@ func (m *app) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		switch msg.String() {
 		case "q":
 			return m, tea.Quit
-		case "tab":
-			m.focus.Next(m.ui.Frame())
 		case "?":
 			return m, tea.Batch(cmd, m.toggleHelp())
 		}
@@ -558,7 +556,7 @@ func (m *app) View() tea.View {
 			Transition(m.help.Progress(), fx.Slide{From: fx.Bottom}, fx.Fade{}))
 	}
 
-	v := m.ui.View(m.w, m.h, Overlay(base, layers...))
+	v := m.ui.ViewSize(m.w, m.h, Overlay(base, layers...))
 	v.AltScreen = true
 	return v
 }

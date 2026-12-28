@@ -155,7 +155,7 @@ func TestMoveKeys(t *testing.T) {
 
 	// Nothing moves while a filter shows.
 	m.Filter("go")
-	if _, used := m.Update(press("alt+up"), nil); used {
+	if _, used := m.HandleKey(press("alt+up"), nil); used {
 		t.Fatal("alt+up moved while filtering")
 	}
 }

@@ -34,23 +34,17 @@ func newAreaHarness(t *testing.T, a *Area, w, h int) *areaHarness {
 }
 
 func (hs *areaHarness) draw() {
-	hs.out = screen(hs.r.View(hs.w, hs.h, hs.a))
+	hs.out = screen(hs.r.ViewSize(hs.w, hs.h, hs.a))
 }
 
-// send gives each message to the root, a key through Root.Key, and anything
-// else to the area's Update, as a program does, drawing after each. It
+// send gives each message to the root, and all but a key to the area's Update, as a program does, drawing after each. It
 // returns the messages the commands send.
 func (hs *areaHarness) send(msgs ...tea.Msg) []tea.Msg {
 	var out []tea.Msg
 	for _, msg := range msgs {
-		hs.r.Update(msg)
-		if k, ok := msg.(tea.KeyPressMsg); ok {
-			cmd, _ := hs.r.Key(k)
-			out = append(out, run(cmd)...)
-		} else {
-			cmd, _ := hs.a.Update(msg, hs.r.Frame())
-			out = append(out, run(cmd)...)
-		}
+		out = append(out, run(hs.r.Update(msg))...)
+		cmd, _ := hs.a.Update(msg, hs.r.Frame())
+		out = append(out, run(cmd)...)
 		hs.draw()
 	}
 	return out
@@ -117,8 +111,8 @@ func TestAreaShrinks(t *testing.T) {
 	a.Blur()
 	draw := func(h int) string {
 		r := bloom.New()
-		r.View(12, h, bloom.Column(bloom.Auto(a.Styles(st))))
-		return screen(r.View(12, h, bloom.Column(bloom.Auto(a.Styles(st)))))
+		r.ViewSize(12, h, bloom.Column(bloom.Auto(a.Styles(st))))
+		return screen(r.ViewSize(12, h, bloom.Column(bloom.Auto(a.Styles(st)))))
 	}
 	if got, want := draw(10), "┌──────────┐\n│ one      │\n│ two      │\n│ three    │\n│          │\n└──────────┘"; got != want {
 		t.Fatalf("with room, drew\n%s\nwant its 4 rows\n%s", got, want)
@@ -319,7 +313,7 @@ func TestAreaOuterScrollbar(t *testing.T) {
 	a := NewArea().Rows(2, 2).HideScrollbar(true).Styles(plain()).SetValue("one\ntwo\nthree\nfour")
 	a.Blur()
 	view := func(r *bloom.Root) string {
-		return screen(r.View(12, 4, bloom.Box(lipgloss.NewStyle().Border(lipgloss.NormalBorder()), a).
+		return screen(r.ViewSize(12, 4, bloom.Box(lipgloss.NewStyle().Border(lipgloss.NormalBorder()), a).
 			Edge(bloom.Right, bloom.Stretch, bloom.ScrollbarOf(a.TextID()))))
 	}
 	r := bloom.New()

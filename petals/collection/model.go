@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"bloomfx.dev/petals/internal/styled"
 	"bloomfx.dev/petals/internal/typeahead"
 
 	"bloomfx.dev/bloom"
@@ -55,8 +56,7 @@ type Model struct {
 	render    func(r Row) bloom.Child
 	arrowFn   func(r Row) bloom.Child
 	underFn   func(r Row) bloom.Child
-	styles    Styles
-	stylesFn  func() Styles
+	styles    styled.Styles[Styles]
 	keys      key.Keys[KeyMap]
 	matcher   Matcher
 	match     MatchFunc // the query, compiled by matcher; nil with none
@@ -109,7 +109,7 @@ func New(src Source) *Model {
 		keys: key.NewKeys(DefaultKeyMap()), cur: -1, hover: -1,
 		selected: map[string]struct{}{}, marksIn: map[string]int{}, expanded: map[string]bool{},
 	}
-	m.styles = DefaultStyles(style.Default().Scope)
+	m.styles = styled.New(DefaultStyles)
 	return m.SetSource(src)
 }
 
@@ -172,19 +172,17 @@ func (m *Model) RenderUnder(fn func(r Row) bloom.Child) *Model { m.underFn = fn;
 // or collapses the branch. It's as wide as those arrows are.
 func (m *Model) RenderArrow(fn func(r Row) bloom.Child) *Model { m.arrowFn = fn; return m }
 
-// Styles sets how the collection looks.
-func (m *Model) Styles(s Styles) *Model { m.styles = s; return m }
+// Styles sets how the collection looks, whatever the theme, in place of
+// [DefaultStyles].
+func (m *Model) Styles(s Styles) *Model { m.styles.Set(s); return m }
 
-// StylesFunc sets fn to give the styles each time the collection is drawn,
-// in place of those set with Styles, such as to follow a theme that
-// changes.
-func (m *Model) StylesFunc(fn func() Styles) *Model { m.stylesFn = fn; return m }
-
-func (m *Model) st() Styles {
-	if m.stylesFn != nil {
-		return m.stylesFn()
-	}
-	return m.styles
+// StylesFunc sets fn to give the styles each time the collection is drawn, for
+// the theme and the layer it's drawn on (see [bloom.Context.Theme]), in place
+// of [DefaultStyles]. It runs each time, so styles that are slow to make are
+// best kept until what they're made from changes.
+func (m *Model) StylesFunc(fn func(sc style.Scope) Styles) *Model {
+	m.styles.Func(fn)
+	return m
 }
 
 // KeyMap sets the keys the collection handles.

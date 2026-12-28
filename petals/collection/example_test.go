@@ -28,7 +28,7 @@ func show(c bloom.Child, w, h int) string {
 func Example() {
 	fruits := collection.New(collection.Strings("apple", "banana", "cherry", "durian"))
 
-	fruits.Update(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
+	fruits.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown}, nil)
 	fmt.Println(fruits.Selected(), fruits.Row(1).Cursor)
 	fmt.Println(show(fruits, 20, 4))
 	// Output:
@@ -93,9 +93,9 @@ func ExampleItem_children() {
 // a move.
 func ExampleModel_Selection() {
 	m := collection.New(collection.Strings("a", "b", "c", "d")).Selection(collection.SelectMultiple)
-	m.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
-	m.Update(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}, nil)
-	m.Update(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}, nil)
+	m.HandleKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}, nil)
+	m.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}, nil)
+	m.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown, Mod: tea.ModShift}, nil)
 	fmt.Println(m.Selected())
 	// Output: [a b c]
 }

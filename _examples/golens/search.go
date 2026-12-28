@@ -106,7 +106,7 @@ func (m *model) resultRow(r collection.Row) bloom.Child {
 // searchView is the search dialog: a query and the functions matching it.
 func (m *model) searchView() bloom.Child {
 	rows := min(max(m.results.Len(), 1), 12)
-	w := min(72, m.w-4) // as the layer is
+	w := min(72, m.ui.Size().W-4) // as the layer is
 	return bloom.Box(m.st.dialog, bloom.Column(
 		bloom.Fixed(1, m.query),
 		// On a terminal narrower than the dialog's frame there is no room for

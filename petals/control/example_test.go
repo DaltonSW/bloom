@@ -41,7 +41,7 @@ func Example() {
 	fmt.Println(show(save, 30, 1))
 	// A program that routes keys itself passes them on; one that routes
 	// them with Root.Key needn't.
-	save.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
+	save.HandleKey(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	// Output:
 	//  ✓ Save ctrl+s
 	// saved
@@ -106,9 +106,9 @@ func ExampleNewChoice() {
 	// A program that routes keys itself passes them on; one that routes
 	// them with Root.Key needn't.
 	c.Focus()
-	c.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	c.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	// Canary, the last, can't be chosen, so this down goes on to the owner.
-	c.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	c.HandleKey(tea.KeyPressMsg{Code: tea.KeyDown})
 	// Output:
 	// (•) Rolling
 	//     one pod at a time
@@ -182,7 +182,7 @@ func ExampleOption_key() {
 		control.Option[string]{Value: "p", Label: "Pears", Key: "p"},
 	).Across(true)
 	c.Focus()
-	c.Update(tea.KeyPressMsg{Code: 'p', Text: "p"})
+	c.HandleKey(tea.KeyPressMsg{Code: 'p', Text: "p"})
 	v, _ := c.Value()
 	fmt.Println(v)
 	// Output:
@@ -200,7 +200,7 @@ func ExampleNewCheckbox() {
 	// A program that routes keys itself passes them on; one that routes
 	// them with Root.Key needn't.
 	deploys.Focus()
-	deploys.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
+	deploys.HandleKey(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	fmt.Println(show(deploys, 40, 1))
 	// Output:
 	// [ ] Deploys

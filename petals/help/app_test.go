@@ -91,8 +91,6 @@ func (a *testApp) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
 		}
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	}
 	return a, cmd
 }
@@ -103,7 +101,7 @@ func (a *testApp) View() tea.View {
 	if len(a.ran) > 0 {
 		ran = "ran: " + strings.Join(a.ran, " ")
 	}
-	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.layout()), bloom.Fixed(1, bloom.Text(ran))))
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.layout()), bloom.Fixed(1, bloom.Text(ran))))
 }
 
 // render draws the app at w by h, and again, as bindings are read as the

@@ -6,7 +6,6 @@ package main
 
 import (
 	"bloomfx.dev/bloom/style"
-	"bloomfx.dev/petals/control"
 	"charm.land/lipgloss/v2"
 )
 
@@ -18,14 +17,13 @@ import (
 type styles struct {
 	theme *style.Theme
 
-	card    lipgloss.Style       // the frame of a card
-	name    lipgloss.Style       // a card's name, and a dialog's title
-	rowEven lipgloss.Style       // the even rows of a list, from the first
-	rowOdd  lipgloss.Style       // the odd rows of a list
-	panel   lipgloss.Style       // the bordered panel a card transitions
-	status  lipgloss.Style       // quieter text, such as the status line
-	button  control.ButtonStyles // a button that opens a dialog
-	dialog  lipgloss.Style       // the frame of a dialog
+	card    lipgloss.Style // the frame of a card
+	name    lipgloss.Style // a card's name, and a dialog's title
+	rowEven lipgloss.Style // the even rows of a list, from the first
+	rowOdd  lipgloss.Style // the odd rows of a list
+	panel   lipgloss.Style // the bordered panel a card transitions
+	status  lipgloss.Style // quieter text, such as the status line
+	dialog  lipgloss.Style // the frame of a dialog
 }
 
 // newStyles makes the example's styles from theme t. Every style asks the
@@ -41,7 +39,6 @@ func newStyles(t *style.Theme) styles {
 		rowOdd:  t.On(style.Raised).Fill(),
 		panel:   surface.Frame(style.Secondary, style.Idle).Border(lipgloss.NormalBorder()).Padding(0, 1),
 		status:  t.Muted(),
-		button:  control.ButtonStylesFor(t.Scope, style.Primary, style.Solid),
 		dialog:  t.Frame(style.Primary, style.Idle).Border(lipgloss.DoubleBorder()).Padding(1, 3),
 	}
 }

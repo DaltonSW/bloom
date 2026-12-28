@@ -46,7 +46,6 @@ type model struct {
 	st   styles
 	keys keys
 	bar  *help.Bar // the keys, at the bottom
-	w, h int
 
 	font  int // index into gallery, the font shown
 	paint int // index into st.paints, the paint in use
@@ -61,35 +60,19 @@ func newModel() *model {
 		font:   standard,
 		reveal: anim.NewValue(1, anim.Duration(300*time.Millisecond), anim.Ease(anim.OutCubic), anim.FPS(60)),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
-	m.bar = help.NewBar(m.ui).Styles(help.BarStylesFor(m.st.theme.Scope, help.Chips))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
+	m.bar = help.NewBar(m.ui).Look(help.Chips)
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.reveal.Play(0, 1) }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.reveal.Play(0, 1)) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmds := []tea.Cmd{m.ui.Update(msg)}
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
-	}
-	cmds = append(cmds, anim.Update(msg, &m.reveal))
-	return m, tea.Batch(cmds...)
+	return m, tea.Batch(m.ui.Update(msg), anim.Update(msg, &m.reveal))
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // handlers change the font or the paint, and quit.

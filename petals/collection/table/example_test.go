@@ -168,11 +168,11 @@ func ExampleModel_Edit() {
 		t.Refresh()
 		return nil
 	})
-	t.Update(tea.KeyPressMsg{Code: 'e', Text: "e"}, nil)
+	t.HandleKey(tea.KeyPressMsg{Code: 'e', Text: "e"}, nil)
 	for _, r := range "-green" {
-		t.Update(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
+		t.HandleKey(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
 	}
-	t.Update(tea.KeyPressMsg{Code: tea.KeyEnter}, nil)
+	t.HandleKey(tea.KeyPressMsg{Code: tea.KeyEnter}, nil)
 	fmt.Println(rows[0].Color)
 	// Output:
 	// red-green

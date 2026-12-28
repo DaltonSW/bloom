@@ -50,7 +50,6 @@ type model struct {
 	st   styles
 	keys keys
 	read readerKeys
-	w, h int
 
 	selected int
 	text     *bloom.Buffer // the selected article's body
@@ -64,24 +63,14 @@ func newModel() *model {
 		read: defaultReaderKeys(),
 		text: bloom.NewBuffer(articles[0].body),
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	return m, cmd
+	return m, m.ui.Update(msg)
 }
 
 // readerHandlers are the reader's bindings. It scrolls from where it was on
@@ -106,12 +95,7 @@ func (m *model) readerHandlers() []key.Handler {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's colors, where terminals let programs
-	// set them.
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.st.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 // layout places the screen, or below the size the reader needs, a note
@@ -122,8 +106,9 @@ func (m *model) layout() bloom.Child {
 	// found with bloom.Solve, which lays out the frame about to be drawn
 	// without drawing it. The status bar is solved empty: as a Measurer, it
 	// is the same size whatever it says.
-	status := statusbar{st: &m.st, w: m.w, h: m.h}
-	status.frame = bloom.Solve(m.w, m.h, m.screen(status))
+	size := m.ui.Size()
+	status := statusbar{st: &m.st, size: size}
+	status.frame = bloom.Solve(size.W, size.H, m.screen(status))
 	return bloom.MinSize(minWidth, minHeight, m.screen(status)).
 		Keys(key.Do(m.keys.Quit, func() tea.Cmd { return tea.Quit }))
 }

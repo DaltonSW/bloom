@@ -35,15 +35,17 @@
 // 1, so trails fade and pulses swell, in color, or in steps of bold, plain
 // and dim where colors can't be mixed.
 //
-// [SpinnerStylesFor] colors a spin in one tone, or along a gradient of
-// several that flows across it. Its label can shimmer, a band of light
-// sweeping across it ([SpinnerStyles.Shimmer]), or be followed by dots that
-// count up ([SpinnerStyles.Ellipsis]). [SpinnerStyles.Reverse] runs it all
+// [Spinner.Spin] sets it, and [Spinner.Tone] colors it in one tone, or along
+// a gradient of several that flows across it. Its label can shimmer, a band
+// of light sweeping across it ([Spinner.Shimmer]), or be followed by dots
+// that count up ([Spinner.Ellipsis]). [Spinner.Reverse] runs it all
 // backwards: the spin, the gradient's flow and the shimmer. Its time can
 // turn to the warning tone once it's slow ([Spinner.SlowAfter]), and
 // [Spinner.Delay] keeps it hidden for work that's done before it would be
-// worth showing. [SpinnerStyles.Entrance] has it come in a cell and a
-// character at a time, at random, as if tuned in.
+// worth showing. [Spinner.Entrance] has it come in a cell and a
+// character at a time, at random, as if tuned in. For anything else, give
+// [Spinner.Styles] or [Spinner.StylesFunc] a [SpinnerStyles], from
+// [SpinnerStylesFor] a spin and its tones.
 //
 // A spinner is drawn again only as what it draws changes, such as with each
 // frame of its spin, and not at all while it isn't laid out, such as in a
@@ -91,22 +93,23 @@
 // a cell. The rate is a moving average of the last few seconds, which
 // fades once the work stalls, and the time left is worked out from it.
 //
-// What it's drawn of is a [Bar]: [BlockBar], [LineBar], a thin gauge, or
-// [SegmentBar], a segment for each step. [ProgressStyles.Color] colors each
-// cell, a [ColorFunc] of how much is done and where the cell is:
-// [Gradient] spans what's done, [GradientAcross] the whole bar, so more of
-// it shows as the bar fills, and [Thresholds] colors the bar by how much is
-// done, such as a disk turning to the warning tone once it's 70% full.
-// [ProgressStylesFor] colors it in one tone, or along a gradient of
-// several. Where colors blend, a block bar draws its fill in half cells,
+// [Progress.Bar] is what it's drawn of: [BlockBar], [LineBar], a thin gauge,
+// or [SegmentBar], a segment for each step. [Progress.Tone] colors it in one
+// tone, or along a gradient of several, which spans what's done, or with
+// [Progress.Across] the whole bar, so more of it shows as the bar fills.
+// [Progress.Thresholds] colors it, and its percent, by how much is done, such
+// as a disk turning to the warning tone once it's 70% full. For anything
+// else, give [Progress.Styles] or [Progress.StylesFunc] a [ProgressStyles],
+// from [ProgressStylesFor] a bar and its tones, whose [ProgressStyles.Color]
+// colors each cell, a [ColorFunc] of how much is done and where the cell is.
+// Where colors blend, a block bar draws its fill in half cells,
 // each of two colors, so a gradient is smooth, and its track as a fill of
 // the track's color ([ProgressStyles.TrackFill]). With 16 colors or none,
 // it's drawn of whole cells and the track's glyph.
-// [ProgressStyles.Inside] draws the percent over the bar's middle, and
-// [ProgressStyles.TintPercent] colors the percent as the bar.
+// [Progress.Inside] draws the percent over the bar's middle.
 //
 // While its total isn't known, a band of light sweeps across the bar, to
-// say it's working. [ProgressStyles.Glint] passes a band of light over the
+// say it's working. [Progress.Glint] passes a band of light over the
 // fill of a bar whose total is known, while the work moves on. Bars share
 // the beats of the spinners in the program, on a [Metronome], and ask for
 // them only while what they draw moves with time: as they sweep or glint,
@@ -163,7 +166,7 @@
 // its own, or have [Checklist.Detail] show something else under a step in
 // place of it, such as a log viewer with a search.
 //
-// [ChecklistStylesFor] lays it out in a [ChecklistLook]: [ChecklistPlain],
+// [Checklist.Look] lays it out as a [ChecklistLook]: [ChecklistPlain],
 // its sub-steps indented, [ChecklistTree], joined to their step with lines,
 // or [ChecklistBoxed], in a box with the title and where it stands on its
 // border, showing more of what a running step prints. Running steps are

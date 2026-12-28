@@ -9,7 +9,7 @@
 // Some options can't be chosen, and say why.
 //
 // Each choice takes the model's focus, so tab and a click move between
-// them, and Root.Key routes keys to the focused one. The line at the bottom
+// them, and Root.Update routes keys to the focused one. The line at the bottom
 // says what was chosen last, beside the keys that work now, from the help
 // petal.
 //
@@ -60,7 +60,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	strategy, view, schedule, retention, plan bloom.Child
 	choices                                   []chooser
@@ -72,13 +71,12 @@ func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{}),
 	)
-	sc := t.Scope
 
-	strategy := newChoice(m, "strategy", control.ChoiceStylesFor(sc, control.Radios, style.Primary),
+	strategy := newChoice(m, "strategy", control.Radios,
 		control.Option[string]{Value: "rolling", Label: "Rolling", Detail: "one pod at a time", Key: "r"},
 		control.Option[string]{Value: "blue/green", Label: "Blue/green", Detail: "swap all at once", Key: "b"},
 		control.Option[string]{
@@ -88,7 +86,7 @@ func newModel() *model {
 	)
 	strategy.SetValue("blue/green")
 
-	view := newChoice(m, "view", control.ChoiceStylesFor(sc, control.Segments, style.Primary),
+	view := newChoice(m, "view", control.Segments,
 		control.Option[string]{Value: "logs", Label: "Logs"},
 		control.Option[string]{Value: "metrics", Label: "Metrics"},
 		control.Option[string]{Value: "traces", Label: "Traces"},
@@ -96,13 +94,13 @@ func newModel() *model {
 	)
 	view.SetValue("metrics")
 
-	schedule := newChoice(m, "schedule", control.ChoiceStylesFor(sc, control.Radios, style.Primary),
+	schedule := newChoice(m, "schedule", control.Radios,
 		control.Option[string]{Value: "daily", Label: "Daily"},
 		control.Option[string]{Value: "weekly", Label: "Weekly"},
 		control.Option[string]{Value: "hourly", Label: "Hourly", Disabled: true, Why: "Hourly runs need the team plan"},
 	).Across(true).Required(true)
 
-	retention := newChoice(m, "retention", control.ChoiceStylesFor(sc, control.Cycle, style.Primary),
+	retention := newChoice(m, "retention", control.Cycle,
 		control.Option[string]{Value: "7d", Label: "7 days"},
 		control.Option[string]{Value: "30d", Label: "30 days"},
 		control.Option[string]{Value: "90d", Label: "90 days"},
@@ -110,7 +108,7 @@ func newModel() *model {
 	)
 	retention.SetValue("30d")
 
-	plan := newChoice(m, "plan", control.ChoiceStylesFor(sc, control.Cards, style.Primary),
+	plan := newChoice(m, "plan", control.Cards,
 		control.Option[string]{Value: "starter", Label: "Starter", Detail: "$0 · 1 seat"},
 		control.Option[string]{Value: "team", Label: "Team", Detail: "$12 · 10 seats"},
 		control.Option[string]{Value: "scale", Label: "Scale", Detail: "$40 · no limit"},
@@ -118,15 +116,15 @@ func newModel() *model {
 	plan.SetValue("team")
 
 	m.strategy, m.view, m.schedule, m.retention, m.plan = strategy, view, schedule, retention, plan
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))
+	m.bar = help.NewBar(m.ui)
 	m.focus.Set(strategy.ID())
 	return m
 }
 
-// newChoice returns a choice of opts, named name, in st, which takes the
+// newChoice returns a choice of opts, named name, in look, which takes the
 // model's focus and says what it chose.
-func newChoice(m *model, name string, st control.ChoiceStyles, opts ...control.Option[string]) *control.Choice[string] {
-	c := control.NewChoice(opts...).Styles(st).FocusFrom(&m.focus).
+func newChoice(m *model, name string, look control.ChoiceLook, opts ...control.Option[string]) *control.Choice[string] {
+	c := control.NewChoice(opts...).Look(look).FocusFrom(&m.focus).
 		OnChange(func(msg control.ChoiceMsg[string]) tea.Cmd {
 			m.last = name + ": " + msg.Value
 			return nil
@@ -147,22 +145,11 @@ func (m *model) save() tea.Cmd {
 	return nil
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the focused choice's, the
-		// app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	// The rest go to the choices: the frames of the thumb as it slides.
+	// Every message goes to the choices too, for the frames of the thumb as it slides.
 	for _, c := range m.choices {
 		if ccmd, used := c.Update(msg); used {
 			cmd = tea.Batch(cmd, ccmd)
@@ -172,10 +159,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
-	return v
+	return m.ui.View(m.layout())
 }
 
 func (m *model) layout() bloom.Child {

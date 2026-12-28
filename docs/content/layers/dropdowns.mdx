@@ -38,7 +38,7 @@ func (m *model) View() tea.View {
 			AnchorTo(fieldLanguage, bloom.Bottom))
 	}
 
-	return m.ui.View(m.width, m.height, bloom.Overlay(form, layers...))
+	return m.ui.View(bloom.Overlay(form, layers...))
 }
 ```
 

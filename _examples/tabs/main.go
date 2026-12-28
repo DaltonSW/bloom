@@ -70,7 +70,6 @@ type model struct {
 	focus bloom.Focus
 	theme *style.Theme
 	keys  keys
-	w, h  int
 
 	pages    *nav.Tabs[page]
 	looks    []captioned       // one in each look, on the first page
@@ -112,22 +111,20 @@ func newModel() *model {
 	t := theme.New(tint.TintTokyoNight, colorprofile.TrueColor)
 	m := &model{theme: t, keys: defaultKeys(), last: "-"}
 	m.ui = bloom.New(
-		bloom.WithColors(theme.Colors(t)),
+		bloom.WithTheme(t),
 		bloom.WithFocus(&m.focus),
 		bloom.WithTooltips(bloom.Tooltips{}),
 	)
-	sc := t.Scope
 
 	m.pages = nav.NewTabs(
 		nav.Tab[page]{Value: pageLooks, Label: "Looks"},
 		nav.Tab[page]{Value: pageEditor, Label: "Editor", Badge: "2", Tone: style.Warning},
 		nav.Tab[page]{Value: pageSidebar, Label: "Sidebar"},
-	).Styles(nav.TabsStylesFor(sc, nav.Underline, style.Primary)).
-		OnChange(func(msg nav.TabMsg[page]) tea.Cmd {
-			m.focus.Clear()
-			m.last = "page: " + msg.Value.label()
-			return nil
-		})
+	).OnChange(func(msg nav.TabMsg[page]) tea.Cmd {
+		m.focus.Clear()
+		m.last = "page: " + msg.Value.label()
+		return nil
+	})
 
 	for _, l := range []struct {
 		look    nav.TabsLook
@@ -138,14 +135,14 @@ func newModel() *model {
 		{nav.Folder, "folder"},
 		{nav.Powerline, "powerline"},
 	} {
-		tabs := m.newTabs(l.look.String(), nav.TabsStylesFor(sc, l.look, style.Primary), services()...)
+		tabs := m.newTabs(l.look.String(), services()...).Look(l.look)
 		m.looks = append(m.looks, captioned{caption: l.caption, tabs: tabs})
 	}
 	pill := m.looks[0].tabs.Tabs()
 	pill[3].Disabled, pill[3].Why = true, "Settings need admin"
-	m.border = m.newTabs("on-border", nav.TabsStylesFor(sc, nav.OnBorder, style.Primary), services()...)
+	m.border = m.newTabs("on-border", services()...).Look(nav.OnBorder)
 
-	m.files = m.newTabs("file", nav.TabsStylesFor(sc, nav.Underline, style.Secondary), files()...).
+	m.files = m.newTabs("file", files()...).Tone(style.Secondary).
 		OnClose(func(msg nav.CloseMsg[string]) tea.Cmd {
 			m.files.Remove(msg.Index)
 			m.last = "closed: " + msg.Value
@@ -157,24 +154,24 @@ func newModel() *model {
 	fkm.Close.Disabled = false
 	m.files.KeyMap(fkm)
 
-	m.settings = m.newTabs("settings", nav.TabsStylesFor(sc, nav.Vertical, style.Primary),
+	m.settings = m.newTabs("settings",
 		nav.Tab[string]{Value: "general", Label: "General"},
 		nav.Tab[string]{Value: "network", Label: "Network", Badge: "2", Tone: style.Danger},
 		nav.Tab[string]{Value: "storage", Label: "Storage"},
 		nav.Tab[string]{Value: "security", Label: "Security", Disabled: true, Why: "Ask an admin"},
 		nav.Tab[string]{Value: "billing", Label: "Billing"},
 		nav.Tab[string]{Value: "about", Label: "About"},
-	)
+	).Look(nav.Vertical)
 
-	m.bar = help.NewBar(m.ui).Styles(help.DefaultBarStyles(sc))
+	m.bar = help.NewBar(m.ui)
 	return m
 }
 
-// newTabs returns tabs of tabs, named name, in st, which take the model's
-// focus, leave the page's keys to the page's tabs, and say what they
+// newTabs returns tabs of tabs, named name, which take the model's focus,
+// leave the page's keys to the page's tabs, and say what they
 // switched to.
-func (m *model) newTabs(name string, st nav.TabsStyles, tabs ...nav.Tab[string]) *nav.Tabs[string] {
-	return nav.NewTabs(tabs...).Styles(st).FocusFrom(&m.focus).
+func (m *model) newTabs(name string, tabs ...nav.Tab[string]) *nav.Tabs[string] {
+	return nav.NewTabs(tabs...).FocusFrom(&m.focus).
 		KeyMap(nav.DefaultTabsKeyMap().FocusedOnly()).
 		OnChange(func(msg nav.TabMsg[string]) tea.Cmd {
 			m.last = name + ": " + msg.Value
@@ -220,29 +217,15 @@ func (m *model) open() tea.Cmd {
 	return nil
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return nil }
+func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
-	cmd := m.ui.Update(msg)
-	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the focused tabs', the
-		// page tabs' and the app's, then the focus keys.
-		kcmd, _ := m.ui.Key(msg)
-		return m, tea.Batch(cmd, kcmd)
-	}
-	return m, cmd
+	return m, m.ui.Update(msg)
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
+	v := m.ui.View(m.layout())
 	v.MouseMode = tea.MouseModeAllMotion
-	v.ForegroundColor, v.BackgroundColor = theme.Colors(m.theme)
 	return v
 }
 

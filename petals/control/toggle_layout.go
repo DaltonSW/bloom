@@ -25,7 +25,7 @@ import (
 // size otherwise. A click anywhere on it, the label too, flips it. It
 // doesn't change the toggle; the handlers it makes do, when they run.
 func (t *Toggle) Layout(ctx bloom.Context) bloom.Child {
-	st := t.st()
+	st := t.styles.In(ctx)
 	focused := drawfocus.Visible(ctx, t.Focused(), t.focus)
 	mk := st.Marks.Mark(t.status)
 	dim := t.disabled || mk.Dim

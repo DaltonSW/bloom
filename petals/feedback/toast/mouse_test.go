@@ -36,9 +36,6 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	case showMsg:
 		cmd = tea.Batch(cmd, a.s.Show(msg.t))
 	}
@@ -53,7 +50,7 @@ func (a *term) View() tea.View {
 		bloom.Fill(nil),
 		bloom.Fixed(1, bloom.Text(status)),
 	)
-	return a.ui.View(a.w, a.h, a.s.Attach(page))
+	return a.ui.ViewSize(a.w, a.h, a.s.Attach(page))
 }
 
 func TestMouse(t *testing.T) {
@@ -61,8 +58,9 @@ func TestMouse(t *testing.T) {
 
 	f := &bloom.Focus{}
 	f.Set("field")
-	s := New().Styles(StylesFor(still(style.Depth16), Card)).Focus(f).Margin(2)
-	a := &term{ui: bloom.New(bloom.WithFocus(f)), focus: f, s: s}
+	ui := bloom.New(bloom.WithFocus(f))
+	s := New(ui).Styles(StylesFor(still(style.Depth16), Card)).Focus(f).Margin(2)
+	a := &term{ui: ui, focus: f, s: s}
 	h := steep.NewHarness(t, a, steep.WithWindowSize(60, 20), steep.WithTimeout(5*time.Second))
 	t.Cleanup(func() { h.QuitProgram() })
 

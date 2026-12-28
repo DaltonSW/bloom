@@ -6,6 +6,7 @@ package main
 
 import (
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -33,5 +34,5 @@ func (p panel) Layout(bloom.Context) bloom.Child {
 		bloom.Text(p.about).Style(p.st.text),
 		bloom.Text(" ").Style(p.st.text),
 		bloom.Text("click anywhere to drop a ripple, or a dialog backdrop to open it").Style(p.st.dim),
-	)).ID(panelID)
+	)).ID(panelID).Theme(p.st.theme.On(style.Surface))
 }

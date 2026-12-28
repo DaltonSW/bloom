@@ -22,15 +22,58 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	return m.ui.View(m.width, m.height, m.layout())
+	return m.ui.View(m.layout())
 }
 ```
 
 - `Init` asks the terminal for its default colors, which effects that blend toward the background use.
-- `Update` notes what the terminal reports about itself, such as its colors and whether it has focus, schedules
-  frames while [layout animations](/motion/layout-animation) run, and runs mouse handlers that the view didn't get
-  to. Pass it every message.
-- `View` lays out the tree, draws it, and returns the `tea.View` to show.
+- `Update` gives key presses to the [key handlers](/bubble-tea/writing-components#take-keys-from-the-parent) in the
+  layout, notes the window's size and what else the terminal reports about itself, such as its colors and whether it
+  has focus, schedules frames while [layout animations](/motion/layout-animation) run, and runs mouse handlers that
+  the view didn't get to. Pass it every message.
+- `View` lays out the tree at the window's size, draws it, and returns the `tea.View` to show, in the alternate
+  screen and in the colors of the root's [theme](/concepts/rendering#colors-and-the-terminal).
+
+### Do it yourself
+
+`Update` and `View` only put together calls you can make yourself. Do that when your model should decide something
+bloom decides for you: which keys the layout gets to see, what happens to the ones it doesn't use, or how much of the
+window it fills. This program keeps the window's size, routes its own keys, and leaves the last row to a footer of its
+own:
+
+```go
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+	case tea.KeyPressMsg:
+		if msg.String() == "ctrl+z" {
+			return m, tea.Suspend // bloom never sees this key
+		}
+		cmd, used := m.ui.Key(msg) // in place of Update, not as well as it
+		if !used && msg.String() == "q" {
+			return m, tea.Batch(cmd, tea.Quit) // nothing in the layout took it
+		}
+		return m, cmd
+	}
+	return m, m.ui.Update(msg) // the mouse, tooltips, and animations
+}
+
+func (m *model) View() tea.View {
+	v := m.ui.ViewSize(m.width, m.height-1, m.layout()) // all but the last row
+	v.SetContent(v.Content + "\n" + m.footer())
+	v.AltScreen = true
+	return v
+}
+```
+
+| Instead of | Call |
+| --- | --- |
+| `m.ui.Update(msg)` for a key press | [`m.ui.Key(msg)`](https://pkg.go.dev/bloomfx.dev/bloom#Root.Key), which also reports whether the layout used the key |
+| `m.ui.View(tree)` | [`m.ui.ViewSize(w, h, tree)`](https://pkg.go.dev/bloomfx.dev/bloom#Root.ViewSize), which leaves the alternate screen and the colors to you |
+
+Each stands on its own, so you can route the keys yourself and still call `View`. `Update` already calls `Key`, so
+give a key press to one or the other. A key given to both is pressed twice.
 
 ## A frame
 
@@ -47,7 +90,8 @@ The tree is thrown away once it's drawn. The `Frame` is kept, and `m.ui.Frame()`
 
 ## An event
 
-Keys and other messages go to `Update`, as in any Bubble Tea program.
+Keys and other messages go to `Update`, as in any Bubble Tea program, and from there to `m.ui.Update`, which runs the
+layout's key handlers.
 
 Mouse events go somewhere first. Bubble Tea calls the view's `OnMouse` on its event loop, before `Update`. bloom
 finds the nodes under the pointer in the frame on screen and runs their handlers there. A handler can change the
@@ -65,7 +109,7 @@ event reaches `Update`, and `View` draws the result:
     B->>M: Update(msg)
     M->>R: m.ui.Update(msg)
     B->>M: View()
-    M->>R: m.ui.View(w, h, tree)
+    M->>R: m.ui.View(tree)
     R->>B: tea.View
 `} />
 
@@ -84,7 +128,7 @@ dialog is open, and the animations in it. The root keeps only what follows from 
 | The last `Frame` | Scroll offsets, open dialogs, toggles |
 | What's hovered and dragged, and the mouse selection | [`anim`](/motion/animating-values) values, presences, and sequences |
 | [Layout animations](/motion/layout-animation), by ID | A [`bloom.Focus`](/input/focus), given to the root with `WithFocus` |
-| The open tooltip, and the terminal's colors | |
+| The open tooltip, the window's size, and the terminal's colors | |
 
 Keep one root for the life of the program, by pointer. A new root each frame would lose its caches and the hover,
 drag, and animation state that make the next frame right.

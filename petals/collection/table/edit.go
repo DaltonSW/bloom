@@ -6,6 +6,8 @@ package table
 
 import (
 	"bloomfx.dev/petals/input"
+
+	"bloomfx.dev/bloom/style"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -39,7 +41,7 @@ func (m *Model[T]) Edit() tea.Cmd {
 	km := input.DefaultTextKeyMap()
 	km.Submit = m.keys.Get().Commit
 	km.Clear = km.Clear.WithDisabled(true) // esc is the table's: it cancels
-	in := input.NewText().KeyMap(km).StylesFunc(func() input.Styles { return m.drawn.Edit }).
+	in := input.NewText().KeyMap(km).StylesFunc(func(style.Scope) input.Styles { return m.drawn.Edit }).
 		SetValue(col.value(row)).
 		OnSubmit(func(msg input.SubmitMsg) tea.Cmd { return m.commit(msg.Value) })
 	if col.validate != nil {

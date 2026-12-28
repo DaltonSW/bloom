@@ -50,7 +50,7 @@ func (m *Model) columns(st *Styles) columns {
 // cursor in sight, and the scrollbar beside them. It doesn't change the
 // collection; the handlers it makes do, when they run.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
-	st := m.st()
+	st := m.styles.In(ctx)
 	var body bloom.Child
 	if n := m.count(); n == 0 {
 		body = bloom.Text(strings.Repeat(" ", st.Pad+lipgloss.Width(st.Lead)) + m.empty).Style(st.Note).Truncate()
@@ -97,7 +97,7 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 // Dragging it takes the cursor along to the edge it scrolls toward, or for
 // a [Model.Free] collection, leaves the cursor where it is.
 func (m *Model) Scrollbar(ctx bloom.Context) bloom.ScrollbarNode {
-	st := m.st()
+	st := m.styles.Beside(ctx)
 	return m.scrollbar(ctx, &st)
 }
 

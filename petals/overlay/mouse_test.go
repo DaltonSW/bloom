@@ -36,9 +36,6 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	case ClosedMsg:
 		a.last = "closed: " + msg.Reason.String()
 	}
@@ -56,7 +53,7 @@ func (a *term) View() tea.View {
 		last = a.last
 	}
 	button := bloom.Text("[open]").ID("btn").Focusable().On(on.Press(a.f.Toggle))
-	return a.ui.View(a.w, a.h, bloom.Column(
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(5, bloom.Text("other").ID("other").Focusable()))),
 		bloom.Fixed(1, nil),
 		bloom.Fixed(1, bloom.Row(bloom.Fixed(4, nil), bloom.Fixed(6, a.f.Attach(button, menu("one", "two"))))),
@@ -82,7 +79,7 @@ func TestMouseToggles(t *testing.T) {
 
 	// A click on the button opens the float below it, and another closes
 	// it, rather than closing it as outside and opening it again.
-	h := drive(t, New("btn"))
+	h := drive(t, New(nil, "btn"))
 	h.Wait("shut | focus  | -")
 	h.Locate(reel.Contains("[open]")).LeftClick()
 	h.Wait("open |").Wait("two")
@@ -96,7 +93,7 @@ func TestMouseClickOutside(t *testing.T) {
 
 	// A click on the float leaves it open; one on the field elsewhere closes
 	// it, and leaves the focus where the click put it.
-	h := drive(t, New("btn"))
+	h := drive(t, New(nil, "btn"))
 	h.Locate(reel.Contains("[open]")).LeftClick()
 	h.Locate(reel.Contains("two")).LeftClick()
 	h.Wait("open | focus item-two")
@@ -109,7 +106,7 @@ func TestMouseEscape(t *testing.T) {
 
 	// Esc on an item in the float closes it, and gives the focus back to
 	// the button that opened it.
-	h := drive(t, New("btn"))
+	h := drive(t, New(nil, "btn"))
 	h.Locate(reel.Contains("[open]")).LeftClick()
 	h.Locate(reel.Contains("one")).LeftClick()
 	h.Wait("open | focus item-one")
@@ -122,7 +119,7 @@ func TestMouseOnDismiss(t *testing.T) {
 
 	// Kept open, the float stays on esc and a click outside, which still
 	// focuses what it was on; its button still closes it.
-	h := drive(t, New("btn").OnDismiss(func(Reason) bool { return false }))
+	h := drive(t, New(nil, "btn").OnDismiss(func(Reason) bool { return false }))
 	h.Locate(reel.Contains("[open]")).LeftClick()
 	h.Locate(reel.Contains("one")).LeftClick()
 	h.Key("esc")

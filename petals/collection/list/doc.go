@@ -15,8 +15,7 @@
 //		{Key: "router", Title: "apps-router", Badge: "new", Tone: style.Info},
 //		list.Heading("Staging"),
 //		{Key: "mock", Title: "api-mock", Disabled: true, Reason: "read-only"},
-//	}).Title("Services").Selection(list.SelectMultiple).FocusFrom(&m.focus).
-//		StylesFunc(func() list.Styles { return list.DefaultStyles(theme.Scope) })
+//	}).Title("Services").Selection(list.SelectMultiple).FocusFrom(&m.focus)
 //
 // # Items
 //
@@ -86,22 +85,23 @@
 // select, shift with a move to mark a range, ctrl+a to mark all, and esc to
 // clear the marks, before the filter's esc clears the filter.
 //
-// The bindings are on the list's node, for [bloom.Root.Key] to route to it
+// The bindings are on the list's node, for [bloom.Root.Update] to route to it
 // while it has focus: give it the model's focus with [Model.FocusFrom].
-// [Model.Update] takes text pasted into the open filter, and for a program
-// that routes keys itself, handles them as [key.Run] does. [Model.Keys] adds
-// the program's own bindings, such as a key that deletes the item under the
-// cursor.
+// [Model.Update] takes text pasted into the open filter. A program that
+// routes keys itself gives them to [Model.HandleKey], which handles them as
+// [key.Run] does. [Model.Keys] adds the program's own bindings, such as a key
+// that deletes the item under the cursor.
 //
 // # Styles
 //
-// [Styles] is how the list looks, from a [style.Scope]: [DefaultStyles], or
-// [StylesFor] a [Look] (a soft [Bar], [Inverted], or an [Arrow]) at a
-// [Density] ([Compact] or [Comfortable]). [Boxed] puts the list in a box,
-// with its title and count on the top border, and its scrollbar on the
-// right one.
+// [Model.Look] marks the row under the cursor, with a soft [Bar],
+// [Inverted], or with an [Arrow], and [Model.Density] sets how far apart
+// rows are, [Compact] or [Comfortable]. [Model.Boxed] puts the list in a
+// box, with its title and count on the top border, and its scrollbar on the
+// right one. For anything else, give [Model.Styles] or [Model.StylesFunc] a
+// [Styles], from [StylesFor] a look at a density over a [style.Scope].
 //
 // [key.Run]: https://pkg.go.dev/bloomfx.dev/bloom/key#Run
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
-// [bloom.Root.Key]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Key
+// [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 package list

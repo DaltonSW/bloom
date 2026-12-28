@@ -12,6 +12,7 @@ import (
 
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/styled"
 	tea "charm.land/bubbletea/v2"
 )
 
@@ -84,8 +85,8 @@ const rateWindow = 3 * time.Second
 type Progress struct {
 	beats
 
-	styles   ProgressStyles
-	stylesFn func() ProgressStyles
+	styles   styled.Styles[ProgressStyles]
+	look     progressLook
 	width    int
 	readouts Readout
 	unit     func(float64) string
@@ -105,29 +106,90 @@ type Progress struct {
 // percent after it.
 func NewProgress() *Progress {
 	p := &Progress{
-		styles:   DefaultProgressStyles(style.Default().Scope),
 		total:    1,
 		readouts: Percent,
 		unit:     Number,
 		now:      time.Now,
 	}
 	p.fill = anim.NewValue(0)
+	p.look.bar = BlockBar
+	p.styles = styled.New(p.look.styles)
 	return p
 }
 
-// Styles sets the bar's styles.
-func (p *Progress) Styles(st ProgressStyles) *Progress { p.styles = st; return p }
+// glintEvery is how long [Progress.Glint]'s band takes to come around.
+const glintEvery = 2400 * time.Millisecond
 
-// StylesFunc sets fn to give the styles each time the bar is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (p *Progress) StylesFunc(fn func() ProgressStyles) *Progress { p.stylesFn = fn; return p }
-
-func (p *Progress) st() ProgressStyles {
-	if p.stylesFn != nil {
-		return p.stylesFn()
-	}
-	return p.styles
+// progressLook is what a bar's options say of how it looks.
+type progressLook struct {
+	bar                   Bar
+	tones                 []style.Tone
+	across, inside, glint bool
+	warn, danger          float64
 }
+
+// styles returns the look's styles, for drawing on sc.
+func (l *progressLook) styles(sc style.Scope) ProgressStyles {
+	st := ProgressStylesFor(sc, l.bar, l.tones...)
+	switch {
+	case l.danger > 0:
+		st.Color, st.TintPercent = Thresholds(sc, l.warn, l.danger), true
+	case l.across && len(l.tones) > 1:
+		st.Color = GradientAcross(toneColors(sc, l.tones)...)
+	}
+	st.Inside = l.inside
+	if l.glint {
+		st.Glint = glintEvery
+	}
+	return st
+}
+
+// Bar sets what the bar is drawn of: [BlockBar] unless it's set, or
+// [LineBar], [SegmentBar], or one of the program's.
+func (p *Progress) Bar(b Bar) *Progress { p.look.bar = b; return p.restyle() }
+
+// Tone sets the tone what's done is in, or with more than one, the tones of a
+// gradient along it: [style.Primary] unless it's set.
+func (p *Progress) Tone(tones ...style.Tone) *Progress { p.look.tones = tones; return p.restyle() }
+
+// Across sets whether the gradient of [Progress.Tone]'s tones spans the whole
+// bar, rather than what's done, so the last of them shows only once all of it
+// is, as on a gauge that runs from cool to hot.
+func (p *Progress) Across(enabled bool) *Progress { p.look.across = enabled; return p.restyle() }
+
+// Thresholds colors the bar and its percent by how much is done, for
+// something filling up, such as a disk: in the success tone, then the warning
+// tone from warn, and the danger tone from danger, as fractions from 0 to 1.
+func (p *Progress) Thresholds(warn, danger float64) *Progress {
+	p.look.warn, p.look.danger = warn, danger
+	return p.restyle()
+}
+
+// Inside sets whether the percent, or the count, goes inside the bar, over
+// its middle, rather than after it.
+func (p *Progress) Inside(enabled bool) *Progress { p.look.inside = enabled; return p.restyle() }
+
+// Glint sets whether a band of light passes over what's done every few
+// seconds, while there's more to do, to say it's still working.
+func (p *Progress) Glint(enabled bool) *Progress { p.look.glint = enabled; return p.restyle() }
+
+func (p *Progress) restyle() *Progress { p.styles.Reset(); return p }
+
+// Styles sets how the bar looks, whatever the theme, in place of those its
+// other options make, such as [Progress.Bar] and [Progress.Tone].
+func (p *Progress) Styles(st ProgressStyles) *Progress { p.styles.Set(st); return p }
+
+// StylesFunc sets fn to give the styles each time the bar is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those its other options make, such as [Progress.Bar] and [Progress.Tone]. It
+// runs each time, so styles that are slow to make are best kept until what
+// they're made from changes.
+func (p *Progress) StylesFunc(fn func(sc style.Scope) ProgressStyles) *Progress {
+	p.styles.Func(fn)
+	return p
+}
+
+func (p *Progress) st() ProgressStyles { return p.styles.Get() }
 
 // Width sets how many cells wide the bar is, without its readouts. Zero, as it is by default, fills the room it's given.
 func (p *Progress) Width(cells int) *Progress { p.width = max(cells, 0); return p }

@@ -41,7 +41,7 @@ toast := bloom.Layer(bloom.Box(toastStyle, bloom.Text(m.toastText))).
 	Margin(1).
 	Presence(m.toast, fx.Slide{From: bloom.Right})
 
-v := m.ui.View(m.width, m.height, bloom.Overlay(screen, toast))
+return m.ui.View(bloom.Overlay(screen, toast))
 ```
 
 Pass every message to the presence, with `anim.Update(msg, &m.toast)` in `Update`, so it can animate.
@@ -132,10 +132,9 @@ type toast struct {
 }
 
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	toasts        []*toast
-	count         int
+	ui     *bloom.Root
+	toasts []*toast
+	count  int
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
@@ -150,8 +149,6 @@ func (m *model) notify(text string) tea.Cmd {
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmds []tea.Cmd
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
@@ -183,12 +180,10 @@ func (m *model) View() tea.View {
 		Anchor(bloom.End, bloom.End).
 		Margin(1)
 
-	v := m.ui.View(m.width, m.height, bloom.Overlay(
+	return m.ui.View(bloom.Overlay(
 		bloom.Text("press n for a notification, q to quit"),
 		toasts,
 	))
-	v.AltScreen = true
-	return v
 }
 
 func main() {

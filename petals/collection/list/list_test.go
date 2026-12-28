@@ -325,7 +325,7 @@ func TestSharedFocus(t *testing.T) {
 		t.Fatalf("query %q", m.Query())
 	}
 	m.SetCursor("gw")
-	if v := u.root.View(40, 10, m); v.Cursor == nil {
+	if v := u.root.ViewSize(40, 10, m); v.Cursor == nil {
 		t.Fatal("no caret in the open filter")
 	}
 
@@ -335,7 +335,7 @@ func TestSharedFocus(t *testing.T) {
 	if u.draw() != like(false, true) {
 		t.Fatal("the filter or the rows look focused once the list lost it")
 	}
-	if v := u.root.View(40, 10, m); v.Cursor != nil {
+	if v := u.root.ViewSize(40, 10, m); v.Cursor != nil {
 		t.Fatal("the caret shows in the filter of a list without focus")
 	}
 	if _, used := m.Update(tea.PasteMsg{Content: "y"}, nil); used || m.Query() != "x" {
@@ -353,12 +353,12 @@ func TestOwnRouting(t *testing.T) {
 	// A program that routes keys itself gives them to Update.
 	m := New(services())
 	for _, k := range []string{"/", "l", "e", "enter", "enter"} {
-		m.Update(press(k), nil)
+		m.HandleKey(press(k), nil)
 	}
 	if m.Query() != "le" || m.Filtering() {
 		t.Fatalf("query %q, filtering %v", m.Query(), m.Filtering())
 	}
-	cmd, used := m.Update(press("enter"), nil)
+	cmd, used := m.HandleKey(press("enter"), nil)
 	if msg, ok := find[ActivateMsg](msgs(cmd)); !used || !ok || msg.Key != "ledger" {
 		t.Fatalf("enter: %+v %v", msg, ok)
 	}
@@ -450,18 +450,18 @@ func TestScrollbarOnBorder(t *testing.T) {
 		return out.String()
 	}
 	// Boxed, the thumb is on the right border.
-	if got := lastCol(New(many).Styles(Boxed(DefaultStyles(sc), sc))); !strings.HasPrefix(got, "╮┃") || !strings.HasSuffix(got, "│╯") {
+	if got := lastCol(New(many).Styles(DefaultStyles(sc)).Boxed(true)); !strings.HasPrefix(got, "╮┃") || !strings.HasSuffix(got, "│╯") {
 		t.Fatalf("the border, down: %q", got)
 	}
 	// With the filter open, it's beside the items, below the filter's line.
-	if got := lastCol(New(many).Styles(Boxed(DefaultStyles(sc), sc)).OpenFilter()); !strings.HasPrefix(got, "╮│┃") {
+	if got := lastCol(New(many).Styles(DefaultStyles(sc)).Boxed(true).OpenFilter()); !strings.HasPrefix(got, "╮│┃") {
 		t.Fatalf("the border by the filter, down: %q", got)
 	}
 	// Without a box, it's in the last column, and hidden, in neither.
 	if got := lastCol(New(many).Styles(DefaultStyles(sc))); !strings.HasPrefix(got, "┃") {
 		t.Fatalf("the last column, down: %q", got)
 	}
-	if got := lastCol(New(many).Styles(Boxed(DefaultStyles(sc), sc)).HideScrollbar(true)); strings.Contains(got, "┃") {
+	if got := lastCol(New(many).Styles(DefaultStyles(sc)).Boxed(true).HideScrollbar(true)); strings.Contains(got, "┃") {
 		t.Fatalf("the border, hidden: %q", got)
 	}
 }
@@ -480,8 +480,8 @@ func TestOwnFocusInPane(t *testing.T) {
 		r := bloom.New(bloom.WithFocus(&f))
 		return r.Render(40, 10, bloom.Box(lipgloss.NewStyle(), m).ID("pane").Focusable())
 	}
-	focused := New(services()).Styles(Boxed(DefaultStyles(sc), sc))
-	blurred := New(services()).Styles(Boxed(DefaultStyles(sc), sc))
+	focused := New(services()).Styles(DefaultStyles(sc)).Boxed(true)
+	blurred := New(services()).Styles(DefaultStyles(sc)).Boxed(true)
 	blurred.Blur()
 	if inPane(focused, true) == inPane(blurred, true) {
 		t.Fatal("focused and blurred look the same")

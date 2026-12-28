@@ -18,14 +18,15 @@ import (
 // A popover a cell away from the button it hangs from, whose arrow
 // points at it across the gap.
 func ExampleFloat_Attach() {
-	pop := overlay.New("deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true)
+	ui := bloom.New()
+	pop := overlay.New(ui, "deploy").Side(bloom.Bottom, bloom.Center).Gap(1).Arrow(true)
 	pop.Open()
 
 	button := bloom.Text("[deploy]").ID("deploy").On(on.Press(pop.Toggle))
 	card := bloom.Column(bloom.Text("api → prod-eu-1"), bloom.Text("last: 2h ago"))
 	layout := bloom.Column(bloom.Fixed(1, bloom.Row(bloom.Fixed(8, nil), bloom.Auto(pop.Attach(button, card)))))
 
-	fmt.Println(trim(bloom.Render(28, 6, layout)))
+	fmt.Println(trim(ui.Render(28, 6, layout)))
 	// Output:
 	//         [deploy]
 	//            │
@@ -38,7 +39,8 @@ func ExampleFloat_Attach() {
 // A context menu, with its top-left corner where it was right clicked, in
 // the app's own overlay.
 func ExampleFloat_At() {
-	menu := overlay.New("files").Side(bloom.BottomRight, bloom.Start)
+	ui := bloom.New()
+	menu := overlay.New(ui, "files").Side(bloom.BottomRight, bloom.Start)
 	// Where on.RightClickAt reported the click, relative to the list.
 	at := image.Pt(3, 1)
 	menu.At(image.Rectangle{Min: at, Max: at}).Open()
@@ -47,7 +49,7 @@ func ExampleFloat_At() {
 	items := bloom.Column(bloom.Text("Open"), bloom.Text("Rename"), bloom.Text("Delete"))
 	layout := bloom.Overlay(files, menu.Layer(items))
 
-	fmt.Println(trim(bloom.Render(16, 6, layout)))
+	fmt.Println(trim(ui.Render(16, 6, layout)))
 	// Output:
 	// go.mod
 	// mai╭──────╮

@@ -36,9 +36,6 @@ func (a *term) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.w, a.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		kcmd, _ := a.ui.Key(msg)
-		cmd = tea.Batch(cmd, kcmd)
 	case ActivateMsg:
 		a.last = "activated " + msg.Key
 	case SelectMsg:
@@ -57,7 +54,7 @@ func (a *term) View() tea.View {
 		q += "_"
 	}
 	status := bloom.Text("on " + at + " | " + last + " | q=" + q)
-	return a.ui.View(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
+	return a.ui.ViewSize(a.w, a.h, bloom.Column(bloom.Fill(a.list), bloom.Fixed(1, status)))
 }
 
 // drive runs m, with the model's focus on it, in a w×h terminal, h rows of
@@ -153,5 +150,5 @@ func (f *framed) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (f *framed) View() tea.View {
 	status := bloom.Text("on " + cursorKey(f.list) + " |")
-	return f.ui.View(f.w, f.h, bloom.Column(bloom.Fill(outside{f.list}), bloom.Fixed(1, status)))
+	return f.ui.ViewSize(f.w, f.h, bloom.Column(bloom.Fill(outside{f.list}), bloom.Fixed(1, status)))
 }

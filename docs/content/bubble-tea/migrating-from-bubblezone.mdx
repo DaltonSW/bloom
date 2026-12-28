@@ -57,7 +57,7 @@ What you give up:
 | bubblezone | bloom |
 | --- | --- |
 | `zone.NewGlobal()`, `zone.New()` | [`bloom.New()`](https://pkg.go.dev/bloomfx.dev/bloom#New), kept in your model as a `*bloom.Root`. |
-| `zone.Scan(view)` in the root `View` | `m.ui.View(width, height, layout)`, which returns the `tea.View`. |
+| `zone.Scan(view)` in the root `View` | `m.ui.View(layout)`, which returns the `tea.View`. |
 | `zone.Mark(id, s)` | `bloom.Text(s).On(...)` with a handler, or `.On(...)` on the `Box` or slot that holds it. Add `.ID(id)` only when something else needs to find the node. |
 | `zone.Get(id).InBounds(msg)` in `Update` | A handler on the node, such as `on.Click(fn)`. |
 | `zone.Get(id).Pos(msg)` | `on.ClickAt(func(e on.Event) tea.Cmd)`, with `e.X` and `e.Y` relative to the node. |
@@ -125,23 +125,20 @@ func main() {
 ### Add a root to the model
 
 `zone.NewGlobal()` becomes a `*bloom.Root` in the model. Set it up as in
-[Add bloom to an existing program](/getting-started/existing-app#add-a-root): keep the window's size, return
-`m.ui.Init()` from `Init`, pass every message to `m.ui.Update`, and give the methods pointer receivers:
+[Add bloom to an existing program](/getting-started/existing-app#add-a-root): return `m.ui.Init()` from `Init`,
+pass every message to `m.ui.Update`, and give the methods pointer receivers:
 
 ```go
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	items         []string
-	selected      int
+	ui       *bloom.Root
+	items    []string
+	selected int
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		if msg.String() == "q" {
 			return m, tea.Quit
@@ -179,13 +176,12 @@ func (m *model) View() tea.View {
 		}))
 	}
 
-	v := m.ui.View(m.width, m.height, bloom.Column(rows...))
-	v.AltScreen = true
-	return v
+	return m.ui.View(bloom.Column(rows...))
 }
 ```
 
-The `v.MouseMode` line is gone too: `m.ui.View` turns on the mouse reporting the frame's handlers need.
+The lines that set fields on the view are gone too: `m.ui.View` uses the alternate screen, and turns on the mouse
+reporting the frame's handlers need.
 
 The handler is a closure made in `View`, so it changes the model through the pointer receiver from the last step.
 See [Change state, or send a message](/input/mouse#change-state-or-send-a-message) for components kept by value.

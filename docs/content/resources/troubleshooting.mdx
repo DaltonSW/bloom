@@ -14,11 +14,12 @@ text: every node, how it's sized, its ID, and where it went. Nodes that were col
 on screen are marked, and so is a node with the same ID as one before it, as `duplicate`. Write it somewhere you can read while the program runs, such as a log file:
 
 ```go
-func (m model) View() tea.View {
+func (m *model) View() tea.View {
 	if m.debug {
-		log.Print(bloom.Debug(m.width, m.height, m.layout()))
+		size := m.ui.Size()
+		log.Print(bloom.Debug(size.W, size.H, m.layout()))
 	}
-	return m.ui.View(m.width, m.height, m.layout())
+	return m.ui.View(m.layout())
 }
 ```
 
@@ -39,13 +40,20 @@ reading, and may change between versions.
 
 ## The screen is blank
 
-`m.ui.View` draws nothing while the width is zero, which it is until Bubble Tea sends the first
-`tea.WindowSizeMsg`. Store the size from that message in your model and pass it to `View`:
+`m.ui.View` draws nothing until the root knows the window's size, which it takes from the first `tea.WindowSizeMsg`.
+Make sure that message reaches `m.ui.Update`. A `case tea.WindowSizeMsg` that returns early keeps it away. If you draw
+with `m.ui.ViewSize` instead, store the size in your model and pass it on:
 
 ```go
 case tea.WindowSizeMsg:
 	m.width, m.height = msg.Width, msg.Height
 ```
+
+## Every key counts twice
+
+`m.ui.Update` gives key presses to the layout, so something else is giving them again. Check that `Update` doesn't
+also call `m.ui.Key(msg)`, or `m.focus.HandleKey(msg, ...)` with a focus the root has through `WithFocus`. Call
+`m.ui.Key` only in place of `m.ui.Update`, as in [Do it yourself](/concepts/how-a-program-runs#do-it-yourself).
 
 ## Clicks don't arrive
 
@@ -135,8 +143,9 @@ I/O in the handler itself. Return a command for that work instead, which runs in
 
 `Dim` fades toward the screen's background, and some effects use its foreground. Unless it's told them, bloom
 assumes light gray on black. If your program paints the screen, such as with the view's `BackgroundColor`, give the
-root the same colors with `bloom.WithColors`, and with `m.ui.SetColors` when they change. Otherwise, return
-`m.ui.Init()` from your model's `Init` and pass every message to `m.ui.Update` so the root hears the terminal's.
+root the same colors with its theme, or with `bloom.WithColors`, and `m.ui.SetColors` when they change. Otherwise,
+return `m.ui.Init()` from your model's `Init` and pass every message to `m.ui.Update` so the root hears the
+terminal's.
 
 ## Text doesn't wrap, or wraps when it shouldn't
 
@@ -163,8 +172,8 @@ the last frame drawn, isn't found either. See [IDs](/concepts/how-a-program-runs
 
 ## Tab doesn't move focus
 
-The node needs `Focusable()` and an ID, and `Update` has to pass key presses to
-`m.focus.Update(msg, m.ui.Frame())`. While a dialog's scope is pushed, focus stays inside it. See
+The node needs `Focusable()` and an ID, the root needs your focus through `bloom.WithFocus(&m.focus)`, and key presses
+have to reach `m.ui.Update`. While a dialog's scope is pushed, focus stays inside it. See
 [Focus and keyboard navigation](/input/focus).
 
 ## A component has the wrong size

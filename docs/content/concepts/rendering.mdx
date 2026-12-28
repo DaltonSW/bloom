@@ -57,14 +57,21 @@ Effects blend colors, and a cell with no color of its own shows the screen's: `D
 background, a fade blends cells with none from it, and `Wave`, and `Shimmer` by default, blend toward its foreground.
 The root needs to know those colors.
 
-- **If your program paints the screen**, as with the `BackgroundColor` and `ForegroundColor` of its `tea.View`, give
-  the root the same colors: [`bloom.WithColors(fg, bg)`](https://pkg.go.dev/bloomfx.dev/bloom#WithColors) when you
-  make it, and [`m.ui.SetColors(fg, bg)`](https://pkg.go.dev/bloomfx.dev/bloom#Root.SetColors) when they change,
-  such as with the theme. Either can be `nil`, for the terminal's own.
+- **If your program has a [theme](https://pkg.go.dev/bloomfx.dev/bloom/style#Theme)**, give it to the root:
+  [`bloom.WithTheme(t)`](https://pkg.go.dev/bloomfx.dev/bloom#WithTheme) when you make it, and
+  [`m.ui.SetTheme(t)`](https://pkg.go.dev/bloomfx.dev/bloom#Root.SetTheme) when it changes. The view from
+  `m.ui.View` paints the screen in its colors, effects blend with them, and components draw with it, as in [Follow
+  the theme](/bubble-tea/writing-components#follow-the-theme).
+- **If your program paints the screen in colors of its own**, as with the `BackgroundColor` and `ForegroundColor` of
+  its `tea.View`, give the root the same colors:
+  [`bloom.WithColors(fg, bg)`](https://pkg.go.dev/bloomfx.dev/bloom#WithColors) when you make it, and
+  [`m.ui.SetColors(fg, bg)`](https://pkg.go.dev/bloomfx.dev/bloom#Root.SetColors) when they change. Either can be
+  `nil`, for the theme's or the terminal's own.
 - **For any color left to the terminal**, return `m.ui.Init()` from `Init`, which asks the terminal for its colors,
   and pass every message to `m.ui.Update`, which hears the reply.
 
-Colors you set win over the terminal's reply. Colors that neither you nor the terminal gave are light gray on black.
+Colors you set win over the theme's, and those over the terminal's reply. Colors that none of them gave are light
+gray on black.
 
 Text widths are measured with grapheme clustering by default, as Lip Gloss and modern terminals do. If your
 program targets terminals that measure differently, set the method with

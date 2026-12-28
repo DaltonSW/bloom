@@ -5,6 +5,7 @@
 package bloom
 
 import (
+	"cmp"
 	"hash/maphash"
 	"image"
 	"slices"
@@ -17,6 +18,7 @@ import (
 	"bloomfx.dev/bloom/internal/motion"
 	"bloomfx.dev/bloom/internal/same"
 	"bloomfx.dev/bloom/on"
+	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -109,6 +111,7 @@ type engine struct {
 	lastFrame  func() *Frame     // the Root's frame drawn last, which the screen can be behind; nil outside a Root
 	wheel      int               // rows a step of the mouse wheel scrolls; 0 for DefaultWheelStep
 	focus      *Focus            // the Root's focus, given by WithFocus; nil without one
+	theme      style.Scope       // the Root's theme; zero outside a Root
 	// seeds counts the boxes this layout looked up in the last frame, to
 	// start animating from where they were then, and seedAt is where the
 	// last frame drew each ID, once more than scanSeeds are looked up. The
@@ -195,6 +198,13 @@ func space(w, h int) Size {
 	return Size{W: w, H: h}
 }
 
+// inherit gives b what its parent p passes on to what's in it.
+func (b *box) inherit(p *box) {
+	b.meta.noTip = b.meta.noTip || p.meta.noTip
+	b.inert = b.inert || p.inert
+	b.meta.theme = cmp.Or(b.meta.theme, p.meta.theme)
+}
+
 // build adds a box for c, the child at index slot of box parent, and its
 // children, returning its index.
 func (e *engine) build(c Child, parent, slot int) int {
@@ -249,8 +259,8 @@ func (e *engine) build(c Child, parent, slot int) int {
 			base = Text("")
 		}
 		kids = append(kids, base)
-		for _, l := range layers {
-			kids = append(kids, l)
+		for i := range layers {
+			kids = append(kids, layers[i])
 		}
 	case LayerNode:
 		b.modal, b.float, b.inert, kids = n.modal, n.float, n.leaving, []Child{n.child}
@@ -272,11 +282,8 @@ func (e *engine) build(c Child, parent, slot int) int {
 			b.meta.selectable = true
 		}
 	}
-	if parent >= 0 && e.boxes[parent].meta.noTip {
-		b.meta.noTip = true
-	}
-	if parent >= 0 && e.boxes[parent].inert {
-		b.inert = true
+	if parent >= 0 {
+		b.inherit(&e.boxes[parent])
 	}
 
 	_, grid := c.(GridNode)
@@ -358,7 +365,7 @@ func (e *engine) expand(i int, c Child, avail Size) int {
 	s := new(laidSpace)
 	s.w.Store(int64(avail.W))
 	s.h.Store(int64(avail.H))
-	ctx := Context{space: s, wc: e.method == ansi.WcWidth, screen: e.screen, side: e.side, wheel: e.wheel}
+	ctx := Context{space: s, wc: e.method == ansi.WcWidth, screen: e.screen, side: e.side, wheel: e.wheel, theme: cmp.Or(e.boxes[i].meta.theme, e.theme)}
 	ctx.focused, ctx.focusOK = e.focusAt(i)
 	child := c.Layout(ctx)
 	root := -1
@@ -783,17 +790,17 @@ func (e *engine) arrangeGrid(i int, n GridNode, r image.Rectangle) {
 	e.ints = e.ints[:mark]
 }
 
-// frameOf returns the frame of style, the style of box i. It is worked out
+// frameOf returns the frame of st, the style of box i. It is worked out
 // once a frame, and kept from the last frame while the box at i has the same
 // style, as boxes usually do.
-func (e *engine) frameOf(i int, style lipgloss.Style) frame {
+func (e *engine) frameOf(i int, st lipgloss.Style) frame {
 	b := &e.boxes[i]
 	if b.frameOK {
 		return b.frame
 	}
 	m := e.frameMemos.At(i)
-	if e.scratch = style; !m.OK || !same.Style(&m.V.style, &e.scratch) {
-		m.OK, m.V = true, frameMemo{style: style, frame: frameOf(style)}
+	if e.scratch = st; !m.OK || !same.Style(&m.V.style, &e.scratch) {
+		m.OK, m.V = true, frameMemo{style: st, frame: frameOf(st)}
 	}
 	b.frame, b.frameOK = m.V.frame, true
 	return m.V.frame

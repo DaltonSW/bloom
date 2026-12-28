@@ -32,7 +32,7 @@ func show(c bloom.Child, w, h int) string {
 // itself does.
 func typeText(in *input.Text, s string) {
 	for _, r := range s {
-		in.Update(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
+		in.HandleKey(tea.KeyPressMsg{Code: r, Text: string(r)}, nil)
 	}
 }
 
@@ -62,7 +62,7 @@ func ExampleComplete() {
 	cmd := input.NewText().Prefix("$").Suggest(input.Complete("git status", "git switch main"))
 	typeText(cmd, "git sw")
 	fmt.Println(show(cmd, 40, 1))
-	cmd.Update(tea.KeyPressMsg{Code: tea.KeyTab}, nil)
+	cmd.HandleKey(tea.KeyPressMsg{Code: tea.KeyTab}, nil)
 	fmt.Println(cmd.Value())
 	// Output:
 	//  $ git switch main                [tab]
@@ -95,7 +95,7 @@ func typeArea(a *input.Area, s string) {
 		if r == '\n' {
 			msg = tea.KeyPressMsg{Code: tea.KeyEnter}
 		}
-		a.Update(msg, nil)
+		a.HandleKey(msg, nil)
 	}
 }
 

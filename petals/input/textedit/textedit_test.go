@@ -76,13 +76,13 @@ func keyMsg(s string) tea.KeyPressMsg {
 func press(t *testing.T, m *Model, keys ...string) {
 	t.Helper()
 	for _, k := range keys {
-		m.Update(keyMsg(k))
+		m.HandleKey(keyMsg(k))
 	}
 }
 
 func typed(m *Model, s string) {
 	for _, r := range s {
-		m.Update(keyMsg(string(r)))
+		m.HandleKey(keyMsg(string(r)))
 	}
 }
 
@@ -207,7 +207,7 @@ func TestLimitAndSingleLine(t *testing.T) {
 	if got, want := m.Value(), "ab cd"; got != want {
 		t.Fatalf("enter must not add a line: got %q", got)
 	}
-	if _, used := m.Update(keyMsg("enter")); used {
+	if _, used := m.HandleKey(keyMsg("enter")); used {
 		t.Fatal("a single-line model must leave enter to its owner")
 	}
 }
@@ -247,7 +247,7 @@ func TestCut(t *testing.T) {
 		cut = s
 		return func() tea.Msg { return nil }
 	})
-	if _, used := m.Update(keyMsg("ctrl+x")); used {
+	if _, used := m.HandleKey(keyMsg("ctrl+x")); used {
 		t.Fatal("ctrl+x with nothing selected must reach the program")
 	}
 	press(t, m, "shift+left", "shift+left", "ctrl+x")
@@ -286,7 +286,7 @@ func TestRestrict(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 	steps := len(m.undo)
-	if _, used := m.Update(keyMsg("x")); !used {
+	if _, used := m.HandleKey(keyMsg("x")); !used {
 		t.Fatal("text that isn't let in is still taken, rather than reaching a binding around it")
 	}
 	if len(m.undo) != steps {

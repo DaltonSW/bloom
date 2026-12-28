@@ -43,7 +43,6 @@ type model struct {
 	ui   *bloom.Root
 	st   styles
 	keys keys
-	w, h int
 
 	list secrets
 	log  logBox
@@ -72,7 +71,7 @@ func newModel() *model {
 		phase:  anim.NewLoop(4 * time.Second),
 		status: "drag a scrollbar, or click an icon on the list's left side",
 	}
-	m.ui = bloom.New(bloom.WithColors(theme.Colors(m.st.theme)))
+	m.ui = bloom.New(bloom.WithTheme(m.st.theme))
 	m.list = secrets{st: m.st, keys: defaultSecretsKeys(), phase: &m.phase, paths: paths, listed: &bloom.Buffer{}}
 	m.log = logBox{st: m.st, keys: defaultLogKeys(), lines: bloom.NewBuffer(strings.Join(log, "\n"))}
 	m.list.filters = m.list.newFilters()
@@ -80,20 +79,11 @@ func newModel() *model {
 	return m
 }
 
-// Init does not return the root's Init, which asks the terminal for its
-// colors: the theme's are used instead.
-func (m *model) Init() tea.Cmd { return m.phase.Loop() }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.ui.Init(), m.phase.Loop()) }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmds := []tea.Cmd{m.ui.Update(msg)}
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.w, m.h = msg.Width, msg.Height
-	case tea.KeyPressMsg:
-		// Keys go to the bindings of the layout: the list's, the log's, and
-		// the app's.
-		kcmd, _ := m.ui.Key(msg)
-		cmds = append(cmds, kcmd)
 	case statusMsg:
 		m.status = string(msg)
 	}
@@ -102,11 +92,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.w, m.h, m.layout())
-	v.AltScreen = true
-	// The terminal takes the theme's background, where terminals let
-	// programs set it.
-	_, v.BackgroundColor = theme.Colors(m.st.theme)
+	v := m.ui.View(m.layout())
 	// The loop slows down while the terminal is not focused.
 	v.ReportFocus = true
 	return v

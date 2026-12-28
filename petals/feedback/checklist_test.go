@@ -456,7 +456,7 @@ func TestChecklistKeys(t *testing.T) {
 	}
 	press := func(msgs ...tea.KeyPressMsg) {
 		for _, m := range msgs {
-			c.Update(m)
+			c.HandleKey(m)
 		}
 	}
 	down, up := tea.KeyPressMsg{Code: tea.KeyDown}, tea.KeyPressMsg{Code: tea.KeyUp}
@@ -483,7 +483,7 @@ func TestChecklistKeys(t *testing.T) {
 	if at() != "z" {
 		t.Errorf("down over a hidden group: on %q", at())
 	}
-	if _, used := c.Update(down); used {
+	if _, used := c.HandleKey(down); used {
 		t.Error("down at the last step was used, rather than left to the nodes around it")
 	}
 	press(up, right, right)
@@ -499,7 +499,7 @@ func TestChecklistKeys(t *testing.T) {
 		t.Errorf("end: on %q", at())
 	}
 	c.Blur()
-	if _, used := c.Update(up); used {
+	if _, used := c.HandleKey(up); used {
 		t.Error("used a key without focus")
 	}
 }
@@ -574,7 +574,7 @@ func TestChecklistScroll(t *testing.T) {
 	c.cursor = 1
 	frame()
 	pgup, pgdown := tea.KeyPressMsg{Code: tea.KeyPgUp}, tea.KeyPressMsg{Code: tea.KeyPgDown}
-	if _, used := c.Update(pgup); !used {
+	if _, used := c.HandleKey(pgup); !used {
 		t.Fatal("page up wasn't used")
 	}
 	if got := frame(); !strings.Contains(got, "line 27 of") || strings.Contains(got, "line 29 of") {
@@ -585,9 +585,9 @@ func TestChecklistScroll(t *testing.T) {
 	if got := frame(); !strings.Contains(got, "line 27 of") {
 		t.Errorf("moved as it printed:\n%s", got)
 	}
-	c.Update(pgdown)
+	c.HandleKey(pgdown)
 	frame()
-	c.Update(pgdown)
+	c.HandleKey(pgdown)
 	if !c.steps[1].at.AtEnd() {
 		t.Errorf("back at the end, it isn't followed: %+v", c.steps[1].at)
 	}
@@ -604,7 +604,7 @@ func TestChecklistScroll(t *testing.T) {
 
 	// On a step that isn't expanded, the keys go to the nodes around it.
 	c.cursor = 0
-	if _, used := c.Update(pgup); used {
+	if _, used := c.HandleKey(pgup); used {
 		t.Error("page up used on a step that isn't expanded")
 	}
 }
@@ -677,7 +677,7 @@ func TestChecklistEmpty(t *testing.T) {
 	c := NewChecklist()
 	c.Focus()
 	for _, code := range []rune{tea.KeyEnter, tea.KeyDown, tea.KeyRight, tea.KeyLeft, tea.KeyPgUp} {
-		c.Update(tea.KeyPressMsg{Code: code})
+		c.HandleKey(tea.KeyPressMsg{Code: code})
 	}
 	if got := plain(c, 20, 2); got != "" {
 		t.Errorf("drew %q", got)

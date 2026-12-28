@@ -42,7 +42,7 @@ func (c *Choice[T]) stateOf(i, cursor int, focused bool) optionState {
 // which wrap to it. It doesn't change the choice; the handlers it makes
 // do, when they run.
 func (c *Choice[T]) Layout(ctx bloom.Context) bloom.Child {
-	st := c.st()
+	st := c.styles.In(ctx)
 	// With none chosen, the focus is on the option the next key chooses.
 	focused := drawfocus.Visible(ctx, c.Focused(), c.focus)
 	cursor := c.chosen

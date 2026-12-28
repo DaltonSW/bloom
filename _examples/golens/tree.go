@@ -200,11 +200,11 @@ func (m *model) follow() {
 
 // graphSize is the size of the tree's viewport.
 func (m *model) graphSize() (w, h int) {
-	w = m.w
-	if m.w-sidebarW-1 >= minGraph {
-		w = m.w - sidebarW - 1
+	w = m.ui.Size().W
+	if m.ui.Size().W-sidebarW-1 >= minGraph {
+		w = m.ui.Size().W - sidebarW - 1
 	}
-	return w, m.h - 2
+	return w, m.ui.Size().H - 2
 }
 
 // loading is a skeleton of the tree, shimmering while the project loads.

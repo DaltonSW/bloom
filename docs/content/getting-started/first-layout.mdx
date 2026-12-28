@@ -39,8 +39,7 @@ Everything below goes in `main.go`.
 ### Start with an empty screen
 
 Every bloom program keeps a `*bloom.Root` in its model. The root renders your layout, and remembers what it can
-between frames so it doesn't redo work. Your model also needs the window's size, which Bubble Tea sends in a
-`tea.WindowSizeMsg`.
+between frames so it doesn't redo work.
 
 ```go
 package main
@@ -54,8 +53,7 @@ import (
 )
 
 type model struct {
-	ui            *bloom.Root
-	width, height int
+	ui *bloom.Root
 }
 
 func (m *model) Init() tea.Cmd {
@@ -64,8 +62,6 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		if msg.String() == "q" || msg.String() == "ctrl+c" {
 			return m, tea.Quit
@@ -75,9 +71,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *model) View() tea.View {
-	v := m.ui.View(m.width, m.height, bloom.Text("Hello from bloom"))
-	v.AltScreen = true
-	return v
+	return m.ui.View(bloom.Text("Hello from bloom"))
 }
 
 func main() {
@@ -94,9 +88,13 @@ Run it with `go run .`, and press <kbd>q</kbd> to quit.
 There are three bloom calls here, and every program has them:
 
 - `m.ui.Init()` asks the terminal for its colors, which some effects use to blend. Return it from `Init`.
-- `m.ui.Update(msg)` lets the root see what the terminal reports, and keeps layout animations ticking. Pass it
-  every message and return its command.
-- `m.ui.View(width, height, layout)` lays out and draws `layout` at the window's size and returns a `tea.View`.
+- `m.ui.Update(msg)` lets the root see the window's size and what else the terminal reports, and keeps layout
+  animations ticking. Pass it every message and return its command.
+- `m.ui.View(layout)` lays out and draws `layout` to fill the window, in the alternate screen, and returns a
+  `tea.View`.
+
+To decide any of this yourself, such as how much of the window bloom fills, see
+[Do it yourself](/concepts/how-a-program-runs#do-it-yourself).
 
 </Step>
 <Step>
@@ -122,9 +120,7 @@ func (m *model) View() tea.View {
 		bloom.Text(" status bar"),
 	)
 
-	v := m.ui.View(m.width, m.height, layout)
-	v.AltScreen = true
-	return v
+	return m.ui.View(layout)
 }
 ```
 
@@ -176,9 +172,8 @@ Add a `selected` field to the model, the index of the note being shown:
 
 ```go
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	selected      int
+	ui       *bloom.Root
+	selected int
 }
 ```
 
@@ -211,9 +206,7 @@ func (m *model) View() tea.View {
 		bloom.Text(hints).Style(status).Truncate(),
 	)
 
-	v := m.ui.View(m.width, m.height, layout)
-	v.AltScreen = true
-	return v
+	return m.ui.View(layout)
 }
 ```
 
@@ -325,9 +318,8 @@ var (
 )
 
 type model struct {
-	ui            *bloom.Root
-	width, height int
-	selected      int
+	ui       *bloom.Root
+	selected int
 }
 
 func (m *model) Init() tea.Cmd {
@@ -336,8 +328,6 @@ func (m *model) Init() tea.Cmd {
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
-	case tea.WindowSizeMsg:
-		m.width, m.height = msg.Width, msg.Height
 	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "q", "ctrl+c":
@@ -380,9 +370,7 @@ func (m *model) View() tea.View {
 		bloom.Text(hints).Style(status).Truncate(),
 	)
 
-	v := m.ui.View(m.width, m.height, layout)
-	v.AltScreen = true
-	return v
+	return m.ui.View(layout)
 }
 
 func main() {

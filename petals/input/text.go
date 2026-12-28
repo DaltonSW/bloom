@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/petals/input/textedit"
+	"bloomfx.dev/petals/internal/styled"
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
@@ -33,9 +34,10 @@ type Text struct {
 // keys.
 func NewText() *Text {
 	m := &Text{
-		field: newField("input", textedit.New(), DefaultStyles(style.Default().Scope)),
+		field: newField("input", textedit.New()),
 		keys:  key.NewKeys(DefaultTextKeyMap()),
 	}
+	m.styles = styled.New(func(sc style.Scope) Styles { return StylesFor(sc, m.look) })
 	m.ed.KeyMap(m.keys.Get().Edit)
 	return m
 }
@@ -44,12 +46,18 @@ func NewText() *Text {
 // [bloom.Focus] to focus, in place of the one [NewText] made.
 func (m *Text) SetID(id bloom.ID) *Text { m.id = id; return m }
 
-// Styles sets how the input looks.
-func (m *Text) Styles(s Styles) *Text { m.styles = s; return m }
+// Look sets how the input's field is framed: [Inset] unless it's set.
+func (m *Text) Look(l Look) *Text { m.look = l; m.styles.Reset(); return m }
 
-// StylesFunc sets fn to give the styles each time the input is drawn, in
-// place of those set with Styles, such as to follow a theme that changes.
-func (m *Text) StylesFunc(fn func() Styles) *Text { m.stylesFn = fn; return m }
+// Styles sets how the input looks, whatever the theme, in place of those of
+// its [Text.Look].
+func (m *Text) Styles(s Styles) *Text { m.styles.Set(s); return m }
+
+// StylesFunc sets fn to give the styles each time the input is drawn, for the
+// theme and the layer it's drawn on (see [bloom.Context.Theme]), in place of
+// those of its [Text.Look]. It runs each time, so styles that are slow to make
+// are best kept until what they're made from changes.
+func (m *Text) StylesFunc(fn func(sc style.Scope) Styles) *Text { m.styles.Func(fn); return m }
 
 // KeyMap sets the keys the input handles.
 func (m *Text) KeyMap(km TextKeyMap) *Text {
@@ -245,31 +253,31 @@ func (m *Text) FocusFrom(f *bloom.Focus) *Text { m.focus = f; return m }
 
 // Update handles a message while the input has focus, given f, the frame on
 // screen, which tells how the input was drawn: text pasted by the terminal,
-// and from the clipboard the paste key asked for. It reports whether it used
-// msg.
-//
-// A program that routes keys with [bloom.Root.Key] gives it every message
-// but keys, which reach the input's node there. For a program that routes
-// keys itself, it handles the keys of the [TextKeyMap] and typing as [key.Run]
-// does, leaving those it doesn't use, such as tab without ghost text, to the
-// owner. A binding rebound to a sequence works only through Root.Key.
+// and from the clipboard the paste key asked for. It reports whether it
+// used msg. Pass it every message: it leaves key presses, which reach the
+// input's node with [bloom.Root.Update], or [Text.HandleKey].
 func (m *Text) Update(msg tea.Msg, f *bloom.Frame) (tea.Cmd, bool) {
 	if !m.Focused() {
 		return nil, false
 	}
-	frame := func() *bloom.Frame { return f }
-	switch msg := msg.(type) {
-	case tea.KeyPressMsg:
-		return key.Run(msg, m.handlers(frame)...)
-	case tea.PasteMsg, tea.ClipboardMsg:
-		before := m.ed.Version()
-		cmd, used := m.ed.Update(msg)
-		if !used {
-			return nil, false
-		}
-		return tea.Batch(cmd, m.after(frame)(m.ed.Version() != before)), true
+	before := m.ed.Version()
+	cmd, used := m.ed.Update(msg)
+	if !used {
+		return nil, false
 	}
-	return nil, false
+	return tea.Batch(cmd, m.after(func() *bloom.Frame { return f })(m.ed.Version() != before)), true
+}
+
+// HandleKey handles key press k while the input has focus, given f, the
+// frame on screen, for a program that routes keys itself rather than with
+// [bloom.Root.Update]. It has the keys of the [TextKeyMap] and typing, as
+// [key.Run] does, and leaves those it doesn't use, such as tab without ghost text,
+// to the owner. A binding rebound to a sequence works only through the Root.
+func (m *Text) HandleKey(k tea.KeyPressMsg, f *bloom.Frame) (tea.Cmd, bool) {
+	if !m.Focused() {
+		return nil, false
+	}
+	return key.Run(k, m.handlers(func() *bloom.Frame { return f })...)
 }
 
 // handlers are the input's bindings, for its field's node, syncing with the
