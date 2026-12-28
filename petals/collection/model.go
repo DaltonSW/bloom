@@ -5,6 +5,7 @@
 package collection
 
 import (
+	"image"
 	"maps"
 	"strconv"
 	"time"
@@ -82,8 +83,8 @@ type Model struct {
 	//
 	// off is the first row to scroll from while loose or pinned is set.
 	// loose is set while the rows are scrolled independently of the cursor:
-	// by the wheel or scrollbar of a free collection, or by a drag moving
-	// items. pinned is set once a filter or the scrollbar has placed the
+	// by the wheel or scrollbar of a free collection, by a drag moving items,
+	// or by a right press on a row that's cut off. pinned is set once a filter or the scrollbar has placed the
 	// rows, until the cursor next moves. The cursor is kept in sight while
 	// pinned.
 	seen             bloom.ListView
@@ -367,6 +368,20 @@ func (m *Model) Cursor() (Row, bool) {
 		return Row{}, false
 	}
 	return m.Row(m.cur), true
+}
+
+// CursorRect returns where the cursor's row is on screen, as f, the frame on
+// screen, shows it. Use it to place something beside the row, such as a menu:
+//
+//	m.menu.KeyRect(m.files.CursorRect)
+//
+// It returns false if the row isn't in f, for example because the rows of a
+// [Model.Free] collection were scrolled away from it.
+func (m *Model) CursorRect(f *bloom.Frame) (image.Rectangle, bool) {
+	if f == nil || m.cur < 0 {
+		return image.Rectangle{}, false
+	}
+	return f.Rect(m.rowID(m.cur))
 }
 
 // SetCursor moves the cursor to the item with key k, and reports whether

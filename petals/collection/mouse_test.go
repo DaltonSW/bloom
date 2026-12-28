@@ -6,12 +6,15 @@ package collection
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/on"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"getsteep.dev/steep"
 	"getsteep.dev/steep/reel"
 	"getsteep.dev/steep/reel/vt"
@@ -184,6 +187,82 @@ func TestMouseMultiple(t *testing.T) {
 	h.Locate(reel.Contains("alpha")).Offset(-3, 0).LeftClick()
 	h.Wait("selected charlie,delta")
 	h.AssertSnapshot()
+}
+
+func TestMouseRightClick(t *testing.T) {
+	t.Parallel()
+
+	// A right click moves the cursor as the button goes down, without
+	// activating the item or marking it. What the collection is in gets the
+	// click after that.
+	m := New(words()).Selection(SelectMultiple)
+	var log []string
+	m.OnMove(func(e Event) tea.Cmd {
+		log = append(log, "moved to "+e.Key)
+		return func() tea.Msg { return log[len(log)-1] }
+	})
+	ui := bloom.New()
+	area := bloom.Box(lipgloss.NewStyle(), m).On(on.RightClick(func() tea.Cmd {
+		r, _ := m.Cursor()
+		log = append(log, "menu for "+r.Key)
+		return nil
+	}))
+	ui.Render(20, 4, area)
+	at := tea.Mouse{X: 5, Y: 2, Button: tea.MouseRight}
+	cmd := ui.Update(tea.MouseClickMsg(at))
+	if cmd == nil {
+		t.Error("the message that the cursor moved was lost")
+	}
+	ui.Render(20, 4, area)
+	ui.Update(tea.MouseReleaseMsg(at))
+	if want := []string{"moved to charlie", "menu for charlie"}; !slices.Equal(log, want) {
+		t.Errorf("got %q, want %q", log, want)
+	}
+	if got := m.Selected(); len(got) > 0 {
+		t.Errorf("it marked %q", got)
+	}
+
+	// Again on the same row, the cursor has nowhere to go.
+	ui.Update(tea.MouseClickMsg(at))
+	ui.Update(tea.MouseReleaseMsg(at))
+	if want := []string{"moved to charlie", "menu for charlie", "menu for charlie"}; !slices.Equal(log, want) {
+		t.Errorf("got %q, want %q", log, want)
+	}
+}
+
+func TestMouseRightClickCutOff(t *testing.T) {
+	t.Parallel()
+
+	// The last row in sight is cut off. The rows don't scroll as the button
+	// goes down on it, so the click is still on its content.
+	var clicked string
+	m := New(words())
+	m.Render(func(r Row) bloom.Child {
+		return bloom.Text(r.Key + "\n  more").On(on.RightClick(func() tea.Cmd { clicked = r.Key; return nil }))
+	})
+	ui := bloom.New()
+	ui.Render(20, 5, m)
+	at := tea.Mouse{X: 5, Y: 4, Button: tea.MouseRight}
+	ui.Update(tea.MouseClickMsg(at))
+	ui.Render(20, 5, m)
+	ui.Update(tea.MouseReleaseMsg(at))
+	if r, _ := m.Cursor(); clicked != "charlie" || r.Key != "charlie" {
+		t.Errorf("clicked %q with the cursor on %q, want charlie", clicked, r.Key)
+	}
+}
+
+func TestMouseRightClickUnder(t *testing.T) {
+	t.Parallel()
+
+	// What's under a row belongs to it.
+	m := New(Strings("alpha", "bravo"))
+	m.RenderUnder(func(r Row) bloom.Child { return bloom.Text("under " + r.Key) })
+	ui := bloom.New()
+	ui.Render(20, 5, m)
+	ui.Update(tea.MouseClickMsg{X: 5, Y: 3, Button: tea.MouseRight})
+	if r, _ := m.Cursor(); r.Key != "bravo" {
+		t.Errorf("the cursor is on %q, want bravo", r.Key)
+	}
 }
 
 func TestMouseCheckAfterReload(t *testing.T) {

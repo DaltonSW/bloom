@@ -896,3 +896,26 @@ func TestRenderUnder(t *testing.T) {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// TestCursorRect checks where the cursor's row is said to be, with a gap
+// between rows, and that it's nowhere once it's scrolled out of sight.
+func TestCursorRect(t *testing.T) {
+	t.Parallel()
+
+	m := New(Strings("a", "b", "c", "d", "e", "f", "g", "h")).Free(true)
+	m.StylesFunc(func(sc style.Scope) Styles { return StylesFor(sc, Bar, Comfortable) })
+	if _, ok := m.CursorRect(nil); ok {
+		t.Error("it has a place before it's drawn")
+	}
+	m.SetCursor("b")
+	ui := bloom.New()
+	ui.Render(20, 6, bloom.Column(bloom.Fixed(1, nil), bloom.Fill(m)))
+	if r, ok := m.CursorRect(ui.Frame()); !ok || r.Min.Y != 3 || r.Dy() != 1 || r.Min.X != 0 {
+		t.Errorf("got %v, %v, want the row on line 3", r, ok)
+	}
+	m.ScrollTo(3, ui.Frame())
+	ui.Render(20, 6, bloom.Column(bloom.Fixed(1, nil), bloom.Fill(m)))
+	if r, ok := m.CursorRect(ui.Frame()); ok {
+		t.Errorf("got %v for a row out of sight", r)
+	}
+}

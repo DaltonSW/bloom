@@ -180,8 +180,8 @@ func (m *Model) canDrop(j int, into bool, ks map[string]struct{}) bool {
 	return r.parent < 0 || !m.rowAt(r.parent).has(rowDisabled)
 }
 
-// rowID returns the ID of row j's node in a collection whose items can be
-// moved. A drag uses it to find the row under the pointer.
+// rowID returns the ID of row j's node. A drag that moves items uses it to
+// find the row under the pointer, and [Model.CursorRect] to find the cursor's.
 func (m *Model) rowID(j int) bloom.ID {
 	return m.listID + rowSep + bloom.ID(strconv.Itoa(j))
 }

@@ -280,9 +280,21 @@ func TestContext(t *testing.T) {
 	u.rightClick(x, y-3) // the empty room under the rows
 	last(TargetEmpty)
 
-	// With a cell cursor, a right click on a cell moves the cursor to it.
+	// With a cell cursor, a right click on a cell moves the cursor to it, and
+	// OnMove gets both its row and its column.
 	m.Cursor(CursorCell)
+	var moved Event[*svc]
+	m.OnMove(func(e Event[*svc]) tea.Cmd { moved = e; return nil })
 	x, y = at(u.draw(), "joel")
+	u.rightClick(x, y)
+	if moved.Key != "auth-service" || moved.Column != 2 {
+		t.Fatalf("moved: %+v", moved)
+	}
+	cx, cy := at(u.draw(), "auth-service")
+	u.rightClick(cx, cy) // another cell of the same row
+	if moved.Key != "auth-service" || moved.Column != 0 {
+		t.Fatalf("moved in the row: %+v", moved)
+	}
 	u.rightClick(x, y)
 	if e := last(TargetCell); e.Key != "auth-service" || e.Column != 2 || m.CursorColumn() != 2 {
 		t.Fatalf("cell: %+v, column %d", e, m.CursorColumn())
@@ -295,13 +307,18 @@ func TestContext(t *testing.T) {
 		t.Fatalf("key: %+v, want under %d,%d", e, x-1, y)
 	}
 
-	// Without OnContext, a right click and the menu key do nothing.
+	// Without OnContext, the menu key does nothing, and a right click only
+	// moves the cursor.
 	m.OnContext(nil)
 	n := len(got)
-	u.rightClick(x, y)
 	u.keys("shift+f10")
+	x, y = at(u.draw(), "ledger-sync")
+	u.rightClick(x, y)
 	if len(got) != n {
 		t.Fatalf("context without OnContext: %+v", got[n:])
+	}
+	if cursorKey(m) != "ledger-sync" || m.CursorColumn() != 0 {
+		t.Fatalf("cursor on %q, column %d", cursorKey(m), m.CursorColumn())
 	}
 }
 

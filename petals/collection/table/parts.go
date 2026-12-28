@@ -344,6 +344,19 @@ func (m *Model[T]) cellHandlers(c *Cell[T]) []on.Handler {
 			}
 			return m.Edit()
 		}),
+		// As the right button goes down, the collection moves the cursor to
+		// the row, and reports it if that's another row. The column has to be
+		// right by then.
+		on.Mouse(func(e on.Event) tea.Cmd {
+			if _, down := e.Msg.(tea.MouseClickMsg); !down || e.Msg.Mouse().Button != tea.MouseRight || m.col == col {
+				return on.Pass
+			}
+			m.col = col
+			if r, ok := m.rows.Cursor(); ok && r.Key == k {
+				return m.moved()
+			}
+			return on.Pass
+		}),
 		m.rightClick(TargetCell, k, c.ent, col),
 	}
 }
@@ -412,18 +425,11 @@ func (m *Model[T]) content(cr collection.Row) bloom.Child {
 		drawn := cr // for Row to keep, so cr itself doesn't escape in the table's own look
 		node = bloom.Auto(m.row(m.rowOf(&drawn, e)))
 	}
-	if m.onContext != nil {
-		node = node.ID(m.rowID(cr.Key)) // so that menu can find where to open
-	}
 	if e.row < 0 {
 		return node.On(m.headingHandlers(cr.Key, e)...)
 	}
 	return node.On(m.rightClick(TargetRow, cr.Key, e, -1))
 }
-
-// rowID returns the ID of the row with key k. The node it's on doesn't
-// include the row's details.
-func (m *Model[T]) rowID(k string) bloom.ID { return m.sh.ID.Sub("row").Sub(k) }
 
 // rowStyles returns the styles the collection draws its rows with. When the
 // program draws the rows, that's only the gap between them.

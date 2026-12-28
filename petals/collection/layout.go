@@ -210,6 +210,7 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 			}
 			return nil
 		}),
+		on.Mouse(func(e on.Event) tea.Cmd { return m.rightPress(ctx, j, k, e) }),
 	}
 	if m.drag || m.movable {
 		// This runs before the drag starts, because the drag handler is the
@@ -229,10 +230,7 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 			return m.Activate()
 		}))
 	}
-	box := bloom.Box(fill, bloom.Row(cells...))
-	if m.movable {
-		box = box.ID(m.rowID(j))
-	}
+	box := bloom.Box(fill, bloom.Row(cells...)).ID(m.rowID(j))
 	var node bloom.Child = box.On(handlers...)
 	if marked, ok := m.withMarker(st, cols, j, row.Depth, box); ok {
 		node = bloom.Box(lipgloss.NewStyle(), marked).On(handlers...)
@@ -265,6 +263,7 @@ func (m *Model) under(ctx bloom.Context, st *Styles, cols columns, r *Row, j int
 			cmd, _ := m.target(ctx, j, k, nil)
 			return cmd
 		}),
+		on.Mouse(func(e on.Event) tea.Cmd { return m.rightPress(ctx, j, k, e) }),
 	)
 	return bloom.Row(append(m.beside(st, cols, r, j),
 		bloom.Fixed(cols.check, nil), bloom.Fill(c), bloom.Fixed(st.Pad, nil))...)
@@ -558,6 +557,24 @@ func (m *Model) click(ctx bloom.Context, j int, k string, e on.Event) tea.Cmd {
 		return cmd
 	}
 	return tea.Batch(cmd, m.Activate())
+}
+
+// rightPress handles a mouse event on row j, which held the item with key k.
+// The right button going down moves the cursor there. The click then passes,
+// so that the menu something around the rows opens for it, as the button comes
+// up, is for this row. The rows don't scroll, even if this one is cut off, so
+// that the button comes up on the same row.
+func (m *Model) rightPress(ctx bloom.Context, j int, k string, e on.Event) tea.Cmd {
+	if _, down := e.Msg.(tea.MouseClickMsg); down && e.Msg.Mouse().Button == tea.MouseRight {
+		cmd, _ := m.target(ctx, j, k, nil)
+		if j >= m.seen.First+m.seen.Visible {
+			m.off, m.loose = m.seen.First, true
+		}
+		if cmd != nil {
+			return cmd
+		}
+	}
+	return on.Pass
 }
 
 // target moves the cursor to the item with key k, which was on row j when

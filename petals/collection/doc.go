@@ -33,7 +33,9 @@
 //
 // There is one cursor. Keys, clicks, the mouse wheel, the scrollbar and a
 // drag across the rows all move it, and the rows scroll as little as they
-// can to keep it in sight. Rows can be any height. Only those in sight are
+// can to keep it in sight. A right click only moves the cursor, and passes
+// to what the rows are in, so that a context menu around them opens for the
+// row that was clicked. Rows can be any height. Only those in sight are
 // laid out, with [bloom.List]. [Model.Drag] turns dragging off.
 //
 // # Selection

@@ -65,7 +65,8 @@ type ContextMsg[T any] struct {
 // OnContext sets fn to run on a right click on the table, or when the
 // [KeyMap] Menu key is pressed. Use it to open a menu, for example an
 // [overlay.Float], at the position in the message. Without it, right clicks
-// pass to whatever contains the table, and the Menu key does nothing.
+// only move the cursor, and pass to whatever contains the table. The Menu key
+// then does nothing.
 //
 // [overlay.Float]: https://pkg.go.dev/bloomfx.dev/petals/overlay#Float
 func (m *Model[T]) OnContext(fn func(msg ContextMsg[T]) tea.Cmd) *Model[T] {
@@ -91,17 +92,14 @@ var none = entry{row: -1}
 
 // rightClick returns a handler for a right click on target, in the row e and
 // the column c. Unless k is empty, the handler first moves the cursor to the
-// row with key k, and for a cell, to column c.
+// row with key k.
 func (m *Model[T]) rightClick(target Target, k string, e entry, c int) on.Handler {
 	return on.RightClickAt(func(ev on.Event) tea.Cmd {
-		if m.onContext == nil || m.edit != nil {
+		if m.edit != nil {
 			return on.Pass
 		}
 		if k != "" {
 			m.rows.SetCursor(k)
-			if target == TargetCell {
-				m.col = c
-			}
 		}
 		return m.context(target, e, c, ev.Screen.X, ev.Screen.Y)
 	})
@@ -111,7 +109,7 @@ func (m *Model[T]) rightClick(target Target, k string, e entry, c int) on.Handle
 // [KeyMap] Menu key does. f is the frame on screen, used to find where to
 // open the menu.
 func (m *Model[T]) menu(f *bloom.Frame) tea.Cmd {
-	e, k, ok := m.cursorEntry()
+	e, _, ok := m.cursorEntry()
 	if !ok {
 		return nil
 	}
@@ -127,7 +125,7 @@ func (m *Model[T]) menu(f *bloom.Frame) tea.Cmd {
 	// top left of the rows.
 	var x, y int
 	if f != nil {
-		if row, shown := f.Rect(m.rowID(k)); shown {
+		if row, shown := m.rows.CursorRect(f); shown {
 			x, y = row.Min.X+m.laid.gutter, row.Max.Y
 			if s := m.laid.find(c); s != nil && !m.sizes.Stacked {
 				x = row.Min.X + s.x

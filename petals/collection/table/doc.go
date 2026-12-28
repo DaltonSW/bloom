@@ -158,8 +158,8 @@
 // also runs for shift+f10 or the menu key, for the row or cell under the
 // cursor. It gets a [ContextMsg], which says what was clicked and where on
 // screen to open a menu, for example an [overlay.Float]. A right click on a
-// row moves the cursor to it first. If OnContext isn't set, right clicks
-// pass to whatever contains the table.
+// row moves the cursor to it first. If OnContext isn't set, a right
+// click does only that, and passes to whatever contains the table.
 //
 // # Keys
 //
