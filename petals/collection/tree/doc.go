@@ -90,11 +90,14 @@
 // The program moves them in its source, and gives it back.
 //
 // Items dropped on a branch's arrow, or anywhere right of it, go into the
-// branch, before its other children. Dropped elsewhere on a row, they go
-// before that row's item. Dropped below the last row, they go to the end of
-// the top level. During the drag, a line shows where they would go. Dragging
-// a marked item moves every marked item, and a marked branch moves with
-// what's inside it.
+// branch, before its other children. With [IndentOnly], which has no arrows,
+// that is anywhere right of the indent. Dropped elsewhere on a row,
+// or on a disabled branch, they go before that row's item. Dropped below the
+// last row, they go to the end of the top level.
+//
+// During the drag, a line shows where the items would go. Dragging a marked
+// item moves every marked item, and a marked branch moves with what's inside
+// it.
 //
 // # Rows of your own
 //

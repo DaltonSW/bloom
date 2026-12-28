@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	tea "charm.land/bubbletea/v2"
 	"getsteep.dev/steep"
 	"getsteep.dev/steep/reel"
 	"getsteep.dev/steep/reel/vt"
@@ -236,6 +237,142 @@ func TestMouseMoveMarker(t *testing.T) {
 	}
 	h.Mouse(vt.MouseRelease, vt.MouseLeft, to.X, to.Y)
 	h.Wait(`dropped go.mod in "src" before "src/main.go" at 0`).WaitNot("──")
+}
+
+// held is a collection drawn without a terminal, so that a test can change
+// the rows while a drag holds an item.
+type held struct {
+	t *testing.T
+	a *term
+}
+
+func hold(t *testing.T, m *Model) held {
+	t.Helper()
+	h := held{t: t, a: &term{ui: bloom.New(), list: m, w: 40, h: 12}}
+	h.a.View()
+	return h
+}
+
+// at returns where text is drawn, dx cells from its start.
+func (h held) at(text string, dx int) tea.Mouse {
+	h.t.Helper()
+	for y, line := range strings.Split(ansi.Strip(h.a.View().Content), "\n") {
+		if before, _, ok := strings.Cut(line, text); ok {
+			return tea.Mouse{X: ansi.StringWidth(before) + dx, Y: y, Button: tea.MouseLeft}
+		}
+	}
+	h.t.Fatalf("%q isn't drawn:\n%s", text, ansi.Strip(h.a.View().Content))
+	return tea.Mouse{}
+}
+
+// drag presses the button on from, moves the pointer to to, and draws the
+// rows again. It leaves the button down.
+func (h held) drag(from, to tea.Mouse) {
+	h.a.Update(tea.MouseClickMsg(from))
+	h.a.View()
+	h.a.Update(tea.MouseMotionMsg(to))
+	h.a.View()
+}
+
+// release lets go of the button at p, and returns the move it sent, if any.
+func (h held) release(p tea.Mouse) (DropMsg, bool) {
+	_, cmd := h.a.Update(tea.MouseReleaseMsg(p))
+	return find[DropMsg](msgs(cmd))
+}
+
+// A tree can have branches without arrows. Items can still be dropped into
+// them, on their text.
+func TestMouseMoveNoArrows(t *testing.T) {
+	t.Parallel()
+
+	st := DefaultStyles(style.Default().Scope)
+	st.Expanded, st.Collapsed = "", ""
+	h := hold(t, New(tree()).Movable(true).Styles(st))
+	to := h.at("docs", 0)
+	h.drag(h.at("go.mod", 0), to)
+	if msg, ok := h.release(to); !ok || msg.Parent != "docs" {
+		t.Errorf("dropped on docs: got %+v, %v; want it in docs", msg, ok)
+	}
+	to = h.at("docs", -1)
+	h.drag(h.at("go.mod", 0), to)
+	if msg, ok := h.release(to); !ok || msg.Parent != "" || msg.Before != "docs" {
+		t.Errorf("dropped left of docs: got %+v, %v; want it before docs", msg, ok)
+	}
+}
+
+// Nothing can be dropped into a disabled branch, as with the keys. Dropped
+// on the branch, it goes before it instead. Dropped on one of its children,
+// it doesn't move.
+func TestMouseMoveDisabled(t *testing.T) {
+	t.Parallel()
+
+	src := tree()
+	src[0].Disabled = true
+	h := hold(t, New(src).Movable(true).SetExpanded("src", true))
+	to := h.at("src", 0)
+	h.drag(h.at("go.mod", 0), to)
+	if msg, ok := h.release(to); !ok || msg.Parent != "" || msg.Before != "src" {
+		t.Errorf("dropped on src: got %+v, %v; want it before src", msg, ok)
+	}
+	to = h.at("main.go", 0)
+	h.drag(h.at("go.mod", 0), to)
+	if msg, ok := h.release(to); ok {
+		t.Errorf("dropped on main.go, in src: got %+v; want no move", msg)
+	}
+}
+
+// The rows can change while an item is held, for example because a branch's
+// children were read. The place it would go stays with the item it was
+// next to, rather than with the row that item was on.
+func TestMouseMoveRowsChange(t *testing.T) {
+	t.Parallel()
+
+	src := Items{
+		{Key: "lazy", Text: "lazy", Branch: true},
+		{Key: "src", Text: "src", Children: Items{{Key: "main.go", Text: "main.go"}, {Key: "util.go", Text: "util.go"}}},
+		{Key: "docs", Text: "docs", Branch: true},
+		{Key: "go.mod", Text: "go.mod"},
+	}
+	start := func(t *testing.T) (*Model, held, tea.Mouse) {
+		t.Helper()
+		m := New(src).Movable(true).SetExpanded("src", true).SetExpanded("lazy", true)
+		h := hold(t, m)
+		to := h.at("docs", 0)
+		h.drag(h.at("src", 0), to)
+		return m, h, to
+	}
+
+	t.Run("added", func(t *testing.T) {
+		t.Parallel()
+		m, h, to := start(t)
+		read := slices.Clone(src)
+		read[0].Children = Items{{Key: "a", Text: "a"}, {Key: "b", Text: "b"}}
+		m.SetSource(read)
+		h.a.View()
+		if msg, ok := h.release(to); !ok || msg.Parent != "docs" {
+			t.Errorf("got %+v, %v; want src in docs", msg, ok)
+		}
+	})
+	t.Run("filtered", func(t *testing.T) {
+		t.Parallel()
+		m, h, to := start(t)
+		m.Filter("docs")
+		m.SetSource(slices.Insert(slices.Clone(src), 0, Item{Key: "new", Text: "new"}))
+		m.Filter("")
+		h.a.View()
+		if msg, ok := h.release(to); !ok || msg.Parent != "docs" {
+			t.Errorf("got %+v, %v; want src in docs", msg, ok)
+		}
+	})
+	t.Run("removed", func(t *testing.T) {
+		t.Parallel()
+		m, h, to := start(t)
+		m.SetSource(slices.Delete(slices.Clone(src), 2, 3))
+		h.a.View()
+		if msg, ok := h.release(to); ok {
+			t.Errorf("got %+v; want no move, because docs is gone", msg)
+		}
+	})
 }
 
 // moveDrag drags from from to to in one move of the pointer. A drag that

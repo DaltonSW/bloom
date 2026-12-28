@@ -43,9 +43,11 @@ type DropMsg struct {
 // a valid place.
 type dropTarget struct {
 	ok bool
-	// row is the row the items go before, or -1 to go after the last row.
-	// With into set, the items go into the branch on that row.
-	row  int
+	// key is the key of the item the items go before, or empty to go after
+	// the last row. With into set, the items go into that item, a branch. It
+	// is a key rather than a row, because the rows can change during the
+	// drag, for example when a branch's children are read.
+	key  string
 	into bool
 }
 
@@ -57,10 +59,13 @@ type dropTarget struct {
 // place during the drag:
 //
 //   - On the arrow of a tree's branch, or anywhere right of it, they go into
-//     the branch, before its other children.
+//     the branch, before its other children. If branches have no arrows, that
+//     is anywhere right of the indent.
 //   - Anywhere else on a row, they go before the item of that row, as its
 //     sibling.
 //   - Below the last row, they go to the end of the top level.
+//
+// They can't be dropped into a disabled branch, or among its children.
 //
 // A drag that moves items doesn't take the cursor along the rows as
 // [Model.Drag] does.
@@ -140,28 +145,39 @@ func (m *Model) aim(f *bloom.Frame, cols columns, st *Styles) {
 		mv.target = mark
 		return
 	case below:
-		mv.target = dropTarget{ok: true, row: -1}
+		mv.target = dropTarget{ok: true}
 		return
 	case j < 0:
 		return
 	}
 	mv.target = dropTarget{}
-	if m.within(j, mv.set) {
-		return
-	}
 	r := m.rowAt(j)
-	at := cols.lead + st.Pad + cols.indent*r.depth // where its arrow starts
-	if r.has(rowBranch) && !r.has(rowInert) && cols.branch > 0 && mv.x >= at {
-		mv.target = dropTarget{ok: true, row: j, into: true}
+	at := cols.lead + st.Pad + cols.indent*r.depth // where its arrow starts, or what follows the indent without one
+	t := dropTarget{ok: true, key: m.keyAt(j), into: r.flags.takesItems() && mv.x >= at}
+	if t.key == "" || !m.canDrop(j, t.into, mv.set) {
 		return
 	}
 	// A single item dropped before the item that follows it wouldn't move.
-	if len(mv.keys) == 1 && r.i > 0 {
+	if !t.into && len(mv.keys) == 1 && r.i > 0 {
 		if prev := r.src.Item(r.i - 1); prev.key() == mv.keys[0] {
 			return
 		}
 	}
-	mv.target = dropTarget{ok: true, row: j}
+	mv.target = t
+}
+
+// canDrop reports whether the items with keys ks can go before the item of
+// row j, or with into set, into it. They can't go into themselves, or into a
+// disabled branch.
+func (m *Model) canDrop(j int, into bool, ks map[string]struct{}) bool {
+	r := m.rowAt(j)
+	switch {
+	case m.within(j, ks):
+		return false
+	case into:
+		return r.flags.takesItems()
+	}
+	return r.parent < 0 || !m.rowAt(r.parent).has(rowDisabled)
 }
 
 // rowID returns the ID of row j's node in a collection whose items can be
@@ -173,16 +189,19 @@ func (m *Model) rowID(j int) bloom.ID {
 // markID returns the ID of the line that shows where t puts the items
 // dragged.
 func (m *Model) markID(t dropTarget) bloom.ID {
-	id := m.listID + rowSep + "m" + bloom.ID(strconv.Itoa(t.row))
-	if t.into {
-		id += "i"
-	}
-	return id
+	return m.listID + rowSep + pick[bloom.ID](t.into, markInto, markBefore) + bloom.ID(t.key)
 }
 
 // rowSep separates a list's ID from a row's in [Model.rowID] and
 // [Model.markID].
 const rowSep = "\x00row:"
+
+// markInto and markBefore start the rest of the ID of a line that shows where
+// items would go: into the item whose key follows, or before it.
+const (
+	markInto   = "i"
+	markBefore = "b"
+)
 
 // rowUnder finds what's at p on screen in frame f. It returns the row there,
 // or -1. If p is on the line that shows where the items dragged would go, it
@@ -202,14 +221,13 @@ func (m *Model) rowUnder(f *bloom.Frame, p image.Point) (row int, mark dropTarge
 		if !ok {
 			continue
 		}
-		num, isMark := strings.CutPrefix(rest, "m")
-		num, into := strings.CutSuffix(num, "i")
-		j, err := strconv.Atoi(num)
-		switch {
-		case err != nil || j >= n:
-		case isMark:
-			return -1, dropTarget{ok: true, row: j, into: into}, false
-		default:
+		if k, into := strings.CutPrefix(rest, markInto); into {
+			return -1, dropTarget{ok: true, key: k, into: true}, false
+		}
+		if k, isMark := strings.CutPrefix(rest, markBefore); isMark {
+			return -1, dropTarget{ok: true, key: k}, false
+		}
+		if j, err := strconv.Atoi(rest); err == nil && j < n {
 			return j, dropTarget{}, false
 		}
 	}
@@ -219,22 +237,27 @@ func (m *Model) rowUnder(f *bloom.Frame, p image.Point) (row int, mark dropTarge
 	return -1, dropTarget{}, false
 }
 
-// dropMsg returns the message that says target t is where the items with
-// keys go.
-func (m *Model) dropMsg(t dropTarget, keys []string) DropMsg {
-	msg := DropMsg{Keys: keys}
-	switch {
-	case t.row < 0:
+// dropMsg returns the message that says the items of mv go to its target. It
+// reports false if they can't go there now, because the rows have changed
+// since the target was worked out.
+func (m *Model) dropMsg(mv *moveState) (DropMsg, bool) {
+	msg, t := DropMsg{Keys: mv.keys}, mv.target
+	if t.key == "" {
 		msg.Index = m.src.Len()
-	case t.into:
-		r := m.rowAt(t.row)
-		msg.Parent = m.keyAt(t.row)
-		msg.Before, msg.Index = before(r.src.Item(r.i).Children, 0, keys)
-	default:
-		r := m.rowAt(t.row)
-		msg.Parent, msg.Before, msg.Index = m.parentKey(&r), m.keyAt(t.row), r.i
+		return msg, true
 	}
-	return msg
+	j := m.find(t.key)
+	if j < 0 || !m.canDrop(j, t.into, mv.set) {
+		return DropMsg{}, false
+	}
+	r := m.rowAt(j)
+	if t.into {
+		msg.Parent = t.key
+		msg.Before, msg.Index = before(r.src.Item(r.i).Children, 0, mv.keys)
+	} else {
+		msg.Parent, msg.Before, msg.Index = m.parentKey(&r), t.key, r.i
+	}
+	return msg, true
 }
 
 // before returns the key and index of the item that the moved items go
@@ -279,12 +302,14 @@ func (m *Model) moveStart() tea.Cmd {
 func (m *Model) moveDone(e on.Event) tea.Cmd {
 	mv := m.held.move
 	m.loose = false
-	// The rows can have changed since the target was worked out, for example
-	// because a branch's children were read.
-	if mv == nil || !mv.target.ok || mv.target.row >= m.count() || !e.Inside || !m.canMove() {
+	if mv == nil || !mv.target.ok || !e.Inside || !m.canMove() {
 		return nil
 	}
-	return m.dropped(m.dropMsg(mv.target, mv.keys))
+	msg, ok := m.dropMsg(mv)
+	if !ok {
+		return nil
+	}
+	return m.dropped(msg)
 }
 
 // marker returns the line that shows where t puts the items dragged,
@@ -311,12 +336,15 @@ func (m *Model) withMarker(st *Styles, cols columns, j, depth int, box bloom.Chi
 	}
 	t := mv.target
 	switch {
-	case t.row == j && t.into:
+	case t.key == "":
+		if j == m.count()-1 {
+			return bloom.Column(bloom.Auto(box), m.marker(st, cols, t, 0)), true
+		}
+	case t.key != m.keyAt(j):
+	case t.into:
 		return bloom.Column(bloom.Auto(box), m.marker(st, cols, t, depth+1)), true
-	case t.row == j:
+	default:
 		return bloom.Column(m.marker(st, cols, t, depth), bloom.Auto(box)), true
-	case t.row < 0 && j == m.count()-1:
-		return bloom.Column(bloom.Auto(box), m.marker(st, cols, t, 0)), true
 	}
 	return box, false
 }
@@ -363,7 +391,7 @@ func (m *Model) indent() tea.Cmd {
 		return nil
 	}
 	prev := r.src.Item(r.i - 1)
-	if !prev.branch() || prev.Inert || prev.Disabled {
+	if !flagsOf(&prev).takesItems() {
 		return nil
 	}
 	msg := DropMsg{Keys: []string{m.curKey}, Parent: prev.key()}

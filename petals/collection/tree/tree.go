@@ -291,10 +291,10 @@ func (m *Model) Drag(on bool) *Model { m.rows.Drag(on); return m }
 // [Model.SetSource].
 //
 // Items dropped on a branch's arrow, or anywhere right of it, go into the
-// branch, before its other children. Dropped elsewhere on a row, they go
-// before that row's item. In a multiple selection, dragging a marked item
-// moves every marked item, and a marked branch moves with what's inside it.
-// See [collection.Model.Movable] for the rest.
+// branch, before its other children. Dropped elsewhere on a row, or on a
+// disabled branch, they go before that row's item. In a multiple selection,
+// dragging a marked item moves every marked item, and a marked branch moves
+// with what's inside it. See [collection.Model.Movable] for the rest.
 func (m *Model) Movable(on bool) *Model { m.rows.Movable(on); return m }
 
 // SkipDisabled sets whether the cursor passes over disabled items. By
@@ -357,9 +357,9 @@ func (m *Model) OnSelect(fn func(msg SelectMsg) tea.Cmd) *Model { m.onSelect = f
 func (m *Model) OnDrop(fn func(msg DropMsg) tea.Cmd) *Model { m.onDrop = fn; return m }
 
 // FocusFrom has the tree take its focus from f, the model's focus. The tree
-// is focused while f has its ID, and its node can be focused. [bloom.Root]
-// then routes keys to it only while it's focused, and a click focuses it if
-// the Root has [bloom.WithFocus].
+// is focused while f has its ID. This also makes its node focusable, so
+// [bloom.Root] routes keys to it only while it's focused, and a click
+// focuses it if the Root has [bloom.WithFocus].
 //
 // Without it, the tree keeps its own focus, which only [Model.Focus] and
 // [Model.Blur] change. It is then drawn focused only while the focus reaches

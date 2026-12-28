@@ -122,6 +122,12 @@ const (
 	rowAncestor // shown only for the matches under it
 )
 
+// takesItems reports whether items can be moved into the item with flags f.
+// It must be a branch, and not disabled.
+func (f rowFlags) takesItems() bool {
+	return f&(rowBranch|rowInert|rowDisabled) == rowBranch
+}
+
 // row is a row shown. It is item i of src, with its place in the tree. The
 // filter's matches in it are the npos entries of the view's pos that start
 // at pos.

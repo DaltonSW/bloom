@@ -147,7 +147,7 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 	case row.Hovered && !it.Disabled:
 		fill = st.Hover
 	}
-	if mv := m.held.move; mv != nil && mv.target.ok && mv.target.into && mv.target.row == j {
+	if mv := m.held.move; mv != nil && mv.target.ok && mv.target.into && mv.target.key == it.key() {
 		fill = st.DropInto
 	}
 	row.Ink, row.Fill = ink.Onto(fill), fill
