@@ -33,14 +33,15 @@ tasks:
       - for: { var: MODULES, as: MODULE }
         cmd: cd {{.MODULE}} && go get -u -t ./... && go mod tidy
       - cd docs && bunx npm-check-updates -u && bun install
-  # CI runs this too, through lrstanley/.github's go test workflow.
+  # CI runs this too, through lrstanley/.github's go test workflow, which stops
+  # it after 15 minutes. The examples' tours are slow, so they run only once.
   test:
-    desc: run tests with the race detector, several times over
+    desc: run tests with the race detector, several times over (the examples once)
     env:
       GORACE: exitcode=1 halt_on_error=1
     cmds:
       - for: { var: MODULES, as: MODULE }
-        cmd: cd {{.MODULE}} && go test -v -race -timeout 3m -count 3 -cpu 1,4 {{default "./..." .CLI_ARGS}}
+        cmd: cd {{.MODULE}} && go test -v -race -timeout 3m -count {{if eq .MODULE "_examples"}}1{{else}}3{{end}} -cpu 1,4 {{default "./..." .CLI_ARGS}}
   # run with --github-release and --highlights, so the GitHub release is created with notes. first run the plan, and
   # read the changelog it prints. then write the highlights file, outside the repo so it isn't committed: a short
   # summary of the notable changes. modrelease adds the changelog and the go get instructions itself, so don't repeat
