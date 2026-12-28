@@ -86,6 +86,15 @@ func looks() map[string]look {
 				return nav.NewTabs(nav.Tab[int]{Label: "one"}, nav.Tab[int]{Label: "two"}).Styles(nav.TabsStylesFor(sc, nav.Pill, style.Secondary))
 			},
 		},
+		"status bar": {
+			func() bloom.Child {
+				return nav.NewStatusBar().Look(nav.StatusPills).Left(nav.Segment{Text: "one"}, nav.Segment{Text: "two", Badge: true})
+			},
+			func(sc style.Scope) bloom.Child {
+				return nav.NewStatusBar().Styles(nav.StatusBarStylesFor(sc, nav.StatusPills)).
+					Left(nav.Segment{Text: "one"}, nav.Segment{Text: "two", Badge: true})
+			},
+		},
 		"text": {
 			func() bloom.Child { return input.NewText().SetValue("hello").Look(input.Boxed) },
 			func(sc style.Scope) bloom.Child {

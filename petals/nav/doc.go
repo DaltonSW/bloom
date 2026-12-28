@@ -2,10 +2,12 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package nav holds the petals for moving around a program. [Tabs] switch
-// between views. Their look marks the active tab with an underline, a
-// pill, a folder's tab, a powerline, brackets on a box's border, or a bar
-// down a sidebar:
+// Package nav holds the petals for finding the way around a program: [Tabs],
+// which switch between views, and a [StatusBar], which shows the program's
+// state on one line.
+//
+// The look of tabs marks the active tab with an underline, a pill, a folder's
+// tab, a powerline, brackets on a box's border, or a bar down a sidebar:
 //
 //	pages := nav.NewTabs(
 //		nav.Tab[page]{Value: pageServices, Label: "Services"},
@@ -138,10 +140,63 @@
 // indicator, the brackets, a folder's frame, or a fill in reverse video. The
 // focus is shown by an underline.
 //
+// # The status bar
+//
+// A [StatusBar] is one row of [Segment]s, at the left, in the center and at
+// the right. Keep the bar in the model, and set its segments in View:
+//
+//	return bloom.Column(
+//		bloom.Fill(body),
+//		m.status.Left(
+//			nav.Segment{Text: "NORMAL", Short: "N", Tone: style.Primary, Badge: true, Weight: 2},
+//			nav.Segment{Text: "⎇ " + m.branch, OnClick: m.pickBranch},
+//			nav.Segment{Text: m.path, MinWidth: 12, Weight: 1},
+//		).Center(
+//			nav.Segment{Child: m.spinner, Text: "2 tasks", Short: "2", Tone: style.Info, Hidden: m.tasks == 0},
+//		).Right(
+//			nav.Segment{Text: m.clock.Text()},
+//		),
+//	)
+//
+// [StatusBar.Look] picks one of three [StatusBarLook]s, by default
+// [StatusFlat]:
+//
+//	flat       [NORMAL] main │ main.go    ⠹ 2 tasks       Ln 142 │ 14:02
+//	powerline  [NORMAL]▶ main ▶ main.go ▶  ⠹ 2 tasks   ◀ Ln 142 ◀ 14:02
+//	pills      [NORMAL] [main] [main.go]  [⠹ 2 tasks]   [Ln 142] [14:02]
+//
+// As the bar gets narrower, the segments with a [Segment.MinWidth] are cut
+// first. Then segments switch to their [Segment.Short] text, and then they are
+// left out, those with the lowest [Segment.Weight] first.
+//
+// [Segment.Child] puts another petal in the bar:
+//
+//   - A [help.Bar] shows the keys that work now. Give it a MinWidth, and it
+//     leaves out hints before other segments give way:
+//     nav.Segment{Child: m.hints, MinWidth: 20}.
+//   - A [feedback.Spinner] without a label, before the text, shows work in the
+//     background. Give it the segment's tone.
+//   - A [bloom.TooltipSink] shows the tooltip of what's under the pointer. It
+//     takes all the room there is, so give it a MinWidth.
+//
+// A [Clock] is the text of the time, or of the time left in a session. It has
+// the program drawn again when that text changes:
+//
+//	m.ttl = nav.NewCountdown(expires)                      // "28m"
+//	return tea.Batch(m.ui.Init(), m.ttl.Start())           // in Init
+//	cmd, _ := m.ttl.Update(msg)                            // in Update
+//	nav.Segment{Text: "ttl " + m.ttl.Text(), OnClick: m.renew} // in View
+//
+// The status bar has no keys and takes no focus. Bind what a segment's
+// OnClick does to a key of the program's own.
+//
 // [style.Tone]: https://pkg.go.dev/bloomfx.dev/bloom/style#Tone
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
 // [style.MotionChange]: https://pkg.go.dev/bloomfx.dev/bloom/style#MotionChange
 // [bloom.Root]: https://pkg.go.dev/bloomfx.dev/bloom#Root
 // [bloom.Root.Update]: https://pkg.go.dev/bloomfx.dev/bloom#Root.Update
 // [bloom.BoxNode.Edge]: https://pkg.go.dev/bloomfx.dev/bloom#BoxNode.Edge
+// [bloom.TooltipSink]: https://pkg.go.dev/bloomfx.dev/bloom#TooltipSink
+// [help.Bar]: https://pkg.go.dev/bloomfx.dev/petals/help#Bar
+// [feedback.Spinner]: https://pkg.go.dev/bloomfx.dev/petals/feedback#Spinner
 package nav

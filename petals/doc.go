@@ -23,8 +23,8 @@
 //     radio buttons, checkboxes and switches.
 //   - [bloomfx.dev/petals/control/dropdown] holds fields that open a menu of
 //     options, such as a select or a combobox.
-//   - [bloomfx.dev/petals/nav] is for moving around a program, for example
-//     with tabs.
+//   - [bloomfx.dev/petals/nav] is for moving around a program with tabs, and
+//     for showing its state in a status bar.
 //   - [bloomfx.dev/petals/nav/palette] is a command palette, which searches
 //     every action from one box.
 //   - [bloomfx.dev/petals/help] shows the keys that work now.

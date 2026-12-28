@@ -7,9 +7,12 @@ package nav_test
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/help"
 	"bloomfx.dev/petals/nav"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -122,4 +125,59 @@ func ExampleTabs_OnClose() {
 	// Output:
 	//  main.go ×  go.mod ●  README.md ×
 	//  go.mod ●  README.md ×
+}
+
+// An editor's status bar. As it gets narrower, its segments are shortened,
+// and those with the lowest weight are left out.
+func ExampleStatusBar() {
+	status := nav.NewStatusBar().Left(
+		nav.Segment{Text: "NORMAL", Short: "N", Tone: style.Primary, Badge: true, Weight: 3},
+		nav.Segment{Text: "main"},
+		nav.Segment{Text: "nav/statusbar.go", Short: "statusbar.go", MinWidth: 12, Weight: 2},
+	).Right(
+		nav.Segment{Text: "Ln 142, Col 8", Short: "142:8", Weight: 1},
+		nav.Segment{Text: "utf-8"},
+	)
+	for _, w := range []int{64, 48, 30} {
+		fmt.Println(show(status, w, 1))
+	}
+	// Output:
+	//  NORMAL  main │ nav/statusbar.go          Ln 142, Col 8 │ utf-8
+	//  NORMAL  main │ nav/statusbar.go  142:8 │ utf-8
+	//  N  statusbar.go        142:8
+}
+
+// Key hints on a status bar, from the bindings in effect. The hints give way
+// before the other segments do.
+func ExampleStatusBar_keyHints() {
+	ui := bloom.New(bloom.WithFocusKeys(bloom.FocusKeyMap{}))
+	hints := help.NewBar(ui)
+	status := nav.NewStatusBar().
+		Left(nav.Segment{Child: hints, MinWidth: 10}).
+		Right(nav.Segment{Text: "3 services"})
+
+	noop := func() tea.Cmd { return nil }
+	page := bloom.Column(status).Keys(
+		key.Do(key.New("app.open", "open", "enter"), noop),
+		key.Do(key.New("app.filter", "filter", "/"), noop),
+		key.Do(key.New("app.quit", "quit", "q").WithWeight(1), noop),
+	)
+	for _, w := range []int{50, 38} {
+		fmt.Println(strings.TrimRight(ansi.Strip(ui.Render(w, 1, page)), " "))
+	}
+	// Output:
+	//  enter open · / filter · q quit        3 services
+	//  enter open · q quit · …   3 services
+}
+
+// The time left in a session, for a segment of a status bar.
+func ExampleNewCountdown() {
+	ttl := nav.NewCountdown(time.Now().Add(28*time.Minute + 30*time.Second))
+	seg := nav.Segment{Text: "ttl " + ttl.Text()}
+	if ttl.Left() < time.Hour {
+		seg.Tone = style.Warning
+	}
+	fmt.Println(show(nav.NewStatusBar().Left(seg), 20, 1))
+	// Output:
+	//  ttl 28m
 }

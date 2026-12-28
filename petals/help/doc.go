@@ -73,6 +73,10 @@
 // sized by its content, such as [bloom.Auto] or a box's edge, it takes only
 // the width it needs.
 //
+// To show the hints beside other things at the bottom of the screen, such as a
+// mode or a clock, make the bar the Child of a segment of a
+// [bloomfx.dev/petals/nav.StatusBar].
+//
 // If the hints don't all fit, some are left out. Hints with the lowest
 // weight go first. Among those, dimmed hints go before the others, and later
 // hints before earlier ones.
