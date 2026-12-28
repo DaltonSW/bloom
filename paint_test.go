@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"unsafe"
 
@@ -52,15 +53,23 @@ func TestPointerEffectsAreDrawnAgain(t *testing.T) {
 // shows that at a glance.
 type uncomparable struct{ _ [0]func() }
 
-func (uncomparable) Apply(*canvas.Surface, float64) {}
+// uncomparableApplied counts the calls of Apply. A counter in the effect
+// would be a pointer, and an effect with one is drawn again for that alone.
+var uncomparableApplied atomic.Int32
+
+func (uncomparable) Apply(*canvas.Surface, float64) { uncomparableApplied.Add(1) }
 
 func TestUncomparableEffectsAreDrawnAgain(t *testing.T) {
 	t.Parallel()
 
 	for _, e := range []fx.Effect{uncomparable{}, fx.Delay{Effect: uncomparable{}}} {
 		r := New()
-		for range 2 {
+		for i := range 2 {
+			before := uncomparableApplied.Load()
 			r.Render(8, 1, Transition(0.5, Text("x"), e))
+			if uncomparableApplied.Load() == before {
+				t.Errorf("frame %d didn't apply %T", i, e)
+			}
 		}
 	}
 }

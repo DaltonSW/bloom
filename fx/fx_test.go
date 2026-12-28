@@ -168,6 +168,27 @@ func TestScramble(t *testing.T) {
 	if changed == 0 {
 		t.Fatal("t=0 scrambled nothing")
 	}
+
+	// The glyphs settle one at a time, so half way some are the node's own.
+	text := strings.Repeat("abcd", 10)
+	own := func(at float64) int {
+		f := canvas.Parse(text, ansi.GraphemeWidth)
+		line := f.Region(f.Bounds(), env, &canvas.Mixer{})
+		Scramble{Seed: 1}.Apply(line, at)
+		n := 0
+		for x := range len(text) {
+			if line.Cell(x, 0).Content == text[x:x+1] {
+				n++
+			}
+		}
+		return n
+	}
+	if n := own(0.5); n < 10 || n > 30 {
+		t.Errorf("t=0.5 settled %d of 40 glyphs, want about half", n)
+	}
+	if n := own(1); n != 40 {
+		t.Errorf("t=1 settled %d of 40 glyphs, want all", n)
+	}
 }
 
 func TestBackdrops(t *testing.T) {

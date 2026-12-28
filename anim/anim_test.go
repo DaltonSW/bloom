@@ -262,6 +262,9 @@ func TestUpdate(t *testing.T) {
 	if Update(a.frameMsg(), &a, &b) == nil || a.Float() == 0 {
 		t.Fatal("the value's frame did not advance it")
 	}
+	if Update(b.v.frameMsg(), &a, &b) == nil || b.Progress() == 0 {
+		t.Fatal("the presence's frame did not advance it")
+	}
 }
 
 // delay runs cmd and returns how long its tick waited. Call it inside a

@@ -19,6 +19,7 @@ import (
 	"bloomfx.dev/bloom/fig"
 	"bloomfx.dev/bloom/fig/fonts"
 	uv "github.com/charmbracelet/ultraviolet"
+	"github.com/charmbracelet/x/ansi"
 )
 
 // charFont returns a font one row tall in which each glyph is its own
@@ -290,17 +291,39 @@ func TestPaints(t *testing.T) {
 	red, blue := color.RGBA{R: 255, A: 255}, color.RGBA{B: 255, A: 255}
 	calls := 0
 	count := fig.PaintFunc(func(*fig.Figure, fig.Cell) uv.Style { calls++; return uv.Style{} })
-	paints := map[string]fig.Paint{
-		"solid":    fig.Solid(red),
-		"gradient": fig.Gradient(red, blue).By(fig.ByDiagonal),
-		"palette":  fig.Palette(red, blue),
-		"rainbow":  fig.Rainbow(),
-		"metal":    fig.Metal(),
-		"fill":     fig.Fill(blue, fig.Solid(red)),
-	}
-	for name, p := range paints {
-		if out := f.Render(p); !strings.Contains(out, "\x1b[") {
-			t.Errorf("%s: no styles in\n%s", name, out)
+	// Each paint is checked in two cells. "HO" is 13 by 6, and the last row
+	// is blank:
+	//
+	//	 _   _  ___
+	//	| | | |/ _ \
+	//	| |_| | | | |
+	//	|  _  | |_| |
+	//	|_| |_|\___/
+	ho := fonts.Standard().Figure("HO", fig.Options{})
+	fg := func(c color.Color) uv.Style { return uv.Style{Fg: c} }
+	for _, tt := range []struct {
+		name   string
+		paint  fig.Paint
+		at     [2]image.Point
+		styles [2]uv.Style
+	}{
+		{"solid", fig.Solid(red), [2]image.Point{{0, 1}, {12, 2}}, [2]uv.Style{fg(red), fg(red)}},
+		{"gradient by column", fig.Gradient(red, blue), [2]image.Point{{0, 2}, {12, 2}}, [2]uv.Style{fg(red), fg(blue)}},
+		{"gradient by row", fig.Gradient(red, blue).By(fig.ByRow), [2]image.Point{{1, 0}, {0, 4}}, [2]uv.Style{fg(red), fg(color.RGBA{R: 51, B: 204, A: 255})}},
+		{"gradient by diagonal", fig.Gradient(red, blue).By(fig.ByDiagonal), [2]image.Point{{1, 0}, {9, 1}}, [2]uv.Style{fg(color.RGBA{R: 243, B: 12, A: 255}), fg(color.RGBA{R: 128, B: 128, A: 255})}},
+		{"gradient by glyph", fig.Gradient(red, blue).By(fig.ByGlyph), [2]image.Point{{4, 2}, {8, 2}}, [2]uv.Style{fg(red), fg(blue)}},
+		{"palette", fig.Palette(red, blue), [2]image.Point{{4, 2}, {8, 2}}, [2]uv.Style{fg(red), fg(blue)}},
+		{"rainbow", fig.Rainbow(), [2]image.Point{{0, 1}, {2, 1}}, [2]uv.Style{fg(ansi.BrightRed), fg(ansi.BrightYellow)}},
+		{"metal", fig.Metal(), [2]image.Point{{0, 1}, {0, 2}}, [2]uv.Style{fg(ansi.BrightBlue), fg(ansi.Blue)}},
+		{"fill", fig.Fill(blue, fig.Solid(red)), [2]image.Point{{1, 1}, {0, 1}}, [2]uv.Style{{Bg: blue}, fg(red)}},
+	} {
+		for i, p := range tt.at {
+			if got := tt.paint.Shade(ho, ho.At(p.X, p.Y)); got != tt.styles[i] {
+				t.Errorf("%s at %v = %+v, want %+v", tt.name, p, got, tt.styles[i])
+			}
+		}
+		if got := tt.paint.Shade(ho, ho.At(3, 0)); got != (uv.Style{}) {
+			t.Errorf("%s between the letters = %+v, want no style", tt.name, got)
 		}
 	}
 	f.Render(count)
@@ -311,24 +334,6 @@ func TestPaints(t *testing.T) {
 	}
 	if f.Render(nil) != f.String() {
 		t.Error("Render(nil) is not String()")
-	}
-	// Each glyph of a palette has a single color: red for "H" and blue
-	// for "i".
-	cell := func(g int) fig.Cell {
-		r := f.Glyphs()[g].Rect
-		for y := r.Min.Y; y < r.Max.Y; y++ {
-			for x := r.Min.X; x < r.Max.X; x++ {
-				if c := f.At(x, y); c.Kind == fig.KindStroke && c.Glyph == g {
-					return c
-				}
-			}
-		}
-		t.Fatalf("no stroke of glyph %d", g)
-		return fig.Cell{}
-	}
-	pal := fig.Palette(red, blue)
-	if pal.Shade(f, cell(0)).Fg != red || pal.Shade(f, cell(1)).Fg != blue {
-		t.Error("palette colors are not by glyph")
 	}
 }
 

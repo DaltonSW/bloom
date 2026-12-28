@@ -384,17 +384,20 @@ func TestHoverStyle(t *testing.T) {
 	t.Parallel()
 
 	plain := lipgloss.NewStyle()
-	lit := plain.Reverse(true)
+	lit := plain.Background(lipgloss.Color("#ff0000"))
 	tree := Row(Text("a").Style(plain).HoverStyle(lit), Box(plain.Padding(0, 1), Text("b")).HoverStyle(lit.Padding(0, 1)))
 	r := New()
-	idle := r.Render(10, 1, tree)
-	r.Update(move(0, 0))
-	overText := r.Render(10, 1, tree)
-	r.Update(move(3, 0))
-	overBox := r.Render(10, 1, tree)
-	r.Update(move(9, 0))
-	if overText == idle || overBox == idle || overText == overBox || r.Render(10, 1, tree) != idle {
-		t.Fatalf("hover styles not drawn:\nidle %q\ntext %q\nbox  %q", idle, overText, overBox)
+	r.Render(10, 1, tree)
+	for _, tt := range []struct {
+		x    int
+		want string
+	}{
+		{0, "a........."}, // on the text
+		{3, ". b ......"}, // on the box
+		{9, ".........."}, // on neither
+	} {
+		r.Update(move(tt.x, 0))
+		wantHighlighted(t, r.Render(10, 1, tree), 10, tt.want)
 	}
 }
 

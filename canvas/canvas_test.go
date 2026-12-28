@@ -309,12 +309,23 @@ func TestMixer(t *testing.T) {
 	if got := toRGBA(m.Gray(red, 1)); got.R != got.G || got.G != got.B {
 		t.Fatalf("Gray = %v", got)
 	}
-	// A blend is computed once. Asking for it again returns the stored color.
+	// A blend is computed once. Asking for it again returns the stored color,
+	// which is swapped here for one that no blend of the two would give.
 	var fresh Mixer
-	first := fresh.Mix(black, white, 0.25)
-	kept := len(fresh.memo)
-	if again := fresh.Mix(black, white, 0.25); kept != 1 || len(fresh.memo) != 1 || again != first {
-		t.Fatalf("Mix kept %d blends, then %d", kept, len(fresh.memo))
+	fresh.Mix(black, white, 0.25)
+	if len(fresh.memo) != 1 {
+		t.Fatalf("Mix kept %d blends, want 1", len(fresh.memo))
+	}
+	for k := range fresh.memo {
+		fresh.memo[k] = red
+	}
+	clear(fresh.recent[:])
+	if got := fresh.Mix(black, white, 0.25); got != color.Color(red) {
+		t.Fatalf("Mix = %v, computed again rather than taken from memo", got)
+	}
+	clear(fresh.memo)
+	if got := fresh.Mix(black, white, 0.25); got != color.Color(red) {
+		t.Fatalf("Mix = %v, computed again rather than taken from recent", got)
 	}
 }
 

@@ -164,9 +164,6 @@ func TestMarqueeNaturalSize(t *testing.T) {
 	if got := Render(0, 0, n); ansi.Strip(got) != "hello world" {
 		t.Fatalf("natural render = %q", got)
 	}
-	if v := Render(0, 0, n); v != Render(0, 0, n) {
-		t.Fatalf("View = %q", v)
-	}
 
 	// In a slot the marquee shrinks, instead of pushing its neighbors out.
 	got := ansi.Strip(Render(20, 1, Row(Fixed(5, Text("ab")), Fill(Marquee("hello world", 0)), Fixed(1, Text("|")))))

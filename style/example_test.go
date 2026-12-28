@@ -73,7 +73,9 @@ func ExampleMemo() {
 	type Styles struct {
 		Item, ItemSelected, Border lipgloss.Style
 	}
+	built := 0
 	defaultStyles := func(t *style.Theme) Styles {
+		built++
 		return Styles{
 			Item:         t.Text(),
 			ItemSelected: t.On(style.SelectedRow).Text().Inherit(t.Row(style.Selected | style.Focus)),
@@ -83,9 +85,11 @@ func ExampleMemo() {
 	styles := style.Memo(defaultStyles)
 
 	current := style.Default()
-	a, b := styles(current), styles(current) // built once
-	fmt.Println(a.Item.String() == b.Item.String())
-	// Output: true
+	for range 3 { // three frames
+		_ = styles(current).Item.Render("item")
+	}
+	fmt.Println("built:", built)
+	// Output: built: 1
 }
 
 // Motion is part of the style. A widget asks the theme how something moves,

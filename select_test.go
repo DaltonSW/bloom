@@ -518,7 +518,7 @@ func TestSelectMovingSlot(t *testing.T) {
 	// and is drawn over it.
 	r.Render(12, 1, tree(true))
 	now = now.Add(500 * time.Millisecond)
-	r.Render(12, 1, tree(true))
+	wantHighlighted(t, r.Render(12, 1, tree(true)), 12, "......aaaa..")
 	wantSelection(t, r, "aaaa")
 }
 

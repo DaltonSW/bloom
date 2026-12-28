@@ -751,21 +751,6 @@ func TestFocusPath(t *testing.T) {
 	}
 }
 
-// TestFocusHandleKeys checks that Focus.HandleKey handles both tab
-// and shift+tab.
-func TestFocusHandleKeys(t *testing.T) {
-	t.Parallel()
-	var f Focus
-	r := New(WithFocus(&f))
-	r.Render(20, 5, focusTree(false))
-	if _, ok := f.HandleKey(keyPress("tab"), r.Frame()); !ok || !f.Is("a") {
-		t.Error("tab didn't move the focus")
-	}
-	if _, ok := f.HandleKey(keyPress("shift+tab"), r.Frame()); !ok || !f.Is("b") {
-		t.Errorf("shift+tab focused %v", f.Current())
-	}
-}
-
 // TestKeyBindingsRedraw checks a layout that lists the bindings while
 // it is laid out. The list must match the frame drawn, whatever changed
 // the bindings.

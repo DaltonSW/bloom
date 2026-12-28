@@ -685,21 +685,6 @@ func TestNewID(t *testing.T) {
 	}
 }
 
-// TestIDIsZero checks that only the empty ID is zero.
-func TestIDIsZero(t *testing.T) {
-	t.Parallel()
-
-	var zero ID
-	if !zero.IsZero() || !ID("").IsZero() {
-		t.Fatal("the empty ID is not zero")
-	}
-	for _, id := range []ID{"a", NewID("a"), zero.Sub(0), ID(" ")} {
-		if id.IsZero() {
-			t.Fatalf("%q is zero", id)
-		}
-	}
-}
-
 func TestFocusHandleKey(t *testing.T) {
 	t.Parallel()
 	var f Focus

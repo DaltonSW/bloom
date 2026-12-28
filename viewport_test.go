@@ -798,19 +798,23 @@ func TestBufferTextIn(t *testing.T) {
 
 // TestViewportDrawsEditedBuffer checks that a buffer changed by random edits
 // is drawn the same as a new buffer given the resulting lines, wrapped and
-// not wrapped.
+// not wrapped. Some lines are long enough to be drawn from checkpoints along
+// them, which an edit has to clear.
 func TestViewportDrawsEditedBuffer(t *testing.T) {
 	t.Parallel()
 
 	parts := []string{
-		"word", "a", "日本", "\t", " ", "é", "e\u0301", "👍🏽", "🇯🇵", "\n",
+		"word", "a", "日本", "\t", " ", "é", "e\u0301", "👍🏽", "🇯🇵",
 		"\x1b[31m", "\x1b[1;4m", "\x1b[m", "\x1b[38;5;196m", "\x1b[22m", "\x1b]8;;https://x.dev\x1b\\", "\x1b]8;;\x1b\\",
+		"\n",
 	}
 	rng := rand.New(rand.NewPCG(3, 7))
 	text := func(n int) string {
+		parts := parts
 		if rng.IntN(40) == 0 {
-			// Now and then, return text longer than linebuf.LongLineBytes.
-			n = linebuf.LongLineBytes / 3
+			// Now and then, return a single line longer than
+			// linebuf.LongLineBytes.
+			n, parts = linebuf.LongLineBytes/3, parts[:len(parts)-1]
 		}
 		var b strings.Builder
 		for range n {
@@ -820,6 +824,7 @@ func TestViewportDrawsEditedBuffer(t *testing.T) {
 	}
 	b := NewBuffer(text(400))
 	pos := func() Pos { return Pos{Line: rng.IntN(b.Len() + 1), Col: rng.IntN(30)} }
+	long := 0 // how many comparisons were of a long line
 	for i := range 120 {
 		switch rng.IntN(4) {
 		case 0:
@@ -835,20 +840,39 @@ func TestViewportDrawsEditedBuffer(t *testing.T) {
 			continue
 		}
 		var lines []string
+		longest := 0
 		for k := range b.Len() {
 			lines = append(lines, b.Line(k))
+			if len(lines[k]) > len(lines[longest]) {
+				longest = k
+			}
 		}
 		var fresh Buffer
 		fresh.SetLines(lines...)
-		at := ViewportPos{Line: rng.IntN(b.Len())}
-		for _, wrap := range []WrapMode{WrapNone, WrapWords} {
-			view := func(buf *Buffer) string {
-				return New(WithColors(color.White, color.Black)).ViewSize(40, 12, Viewport(buf).At(at).Wrap(wrap).LineNumbers(lipgloss.NewStyle())).Content
-			}
-			if got, want := view(b), view(&fresh); got != want {
-				t.Fatalf("step %d: drawn wrapped %v from %v:\n%s\nwant:\n%s", i, wrap, at, got, want)
+		places := []ViewportPos{{Line: rng.IntN(b.Len())}}
+		if len(lines[longest]) >= linebuf.LongLineBytes {
+			// Scroll past the first checkpoint: sideways when not wrapped,
+			// and down the line's rows when wrapped.
+			long++
+			places = append(places, ViewportPos{
+				Line: longest,
+				Row:  linebuf.CheckpointEvery/30 + rng.IntN(20),
+				X:    linebuf.CheckpointEvery + rng.IntN(linebuf.CheckpointEvery),
+			})
+		}
+		for _, at := range places {
+			for _, wrap := range []WrapMode{WrapNone, WrapWords} {
+				view := func(buf *Buffer) string {
+					return New(WithColors(color.White, color.Black)).ViewSize(40, 12, Viewport(buf).At(at).Wrap(wrap).LineNumbers(lipgloss.NewStyle())).Content
+				}
+				if got, want := view(b), view(&fresh); got != want {
+					t.Fatalf("step %d: drawn wrapped %v from %v:\n%s\nwant:\n%s", i, wrap, at, got, want)
+				}
 			}
 		}
+	}
+	if long == 0 {
+		t.Error("no long line was compared")
 	}
 }
 
