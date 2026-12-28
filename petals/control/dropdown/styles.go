@@ -5,14 +5,12 @@
 package dropdown
 
 import (
-	"image/color"
-
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection/list"
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/input"
+	"bloomfx.dev/petals/internal/blend"
 	"bloomfx.dev/petals/overlay"
-
-	"bloomfx.dev/bloom/style"
 	"charm.land/lipgloss/v2"
 )
 
@@ -75,7 +73,7 @@ func menuStylesFor(sc style.Scope) MenuStyles {
 	// background and what the field is drawn on. The field can be in a
 	// dialog, or in a popover on the overlay layer itself.
 	box := menu.Fill()
-	if !menu.Shaded() || sameColor(box.GetBackground(), sc.Fill().GetBackground()) {
+	if !menu.Shaded() || blend.Same(box.GetBackground(), sc.Fill().GetBackground()) {
 		box = menu.Frame(style.Neutral, style.Idle)
 		// The scrollbar goes on the menu's line. Its thumb is left without a
 		// color, so that it takes the line's.
@@ -217,14 +215,4 @@ func ComboStylesFor(sc style.Scope, look Look) ComboStyles {
 		Empty:      menu.Subtle().Italic(true),
 		Failed:     menu.ToneText(style.Danger),
 	}
-}
-
-// sameColor reports whether a and b are the same color, or are both nil.
-func sameColor(a, b color.Color) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
-	}
-	ar, ag, ab, aa := a.RGBA()
-	br, bg, bb, ba := b.RGBA()
-	return ar == br && ag == bg && ab == bb && aa == ba
 }

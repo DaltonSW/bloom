@@ -2,8 +2,8 @@
 // this source code is governed by the MIT license that can be found in
 // the LICENSE file.
 
-// Package blend mixes a theme's colors, for petals that draw gradients and
-// moving light.
+// Package blend compares and mixes a theme's colors, such as for petals that
+// draw gradients and moving light.
 package blend
 
 import (
@@ -80,12 +80,19 @@ func channels(c color.Color) rgba {
 	return rgba{r, g, b, a}
 }
 
-// Same reports whether a and b are the same color, or are both nil.
+// Same reports whether a and b are the same color, or neither has a color
+// (see [style.HasColor]).
 func Same(a, b color.Color) bool {
-	if a == nil || b == nil {
-		return a == nil && b == nil
+	if !style.HasColor(a) || !style.HasColor(b) {
+		return style.HasColor(a) == style.HasColor(b)
 	}
 	return channels(a) == channels(b)
+}
+
+// Apart reports whether a and b both have a color, and the colors differ, so
+// that a fill of one shows on the other.
+func Apart(a, b color.Color) bool {
+	return style.HasColor(a) && style.HasColor(b) && !Same(a, b)
 }
 
 // Mix returns the color that's t of the way from a to b. If either has no

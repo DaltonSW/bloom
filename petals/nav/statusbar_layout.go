@@ -12,6 +12,7 @@ import (
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -320,7 +321,7 @@ func (s *StatusBarStyles) join(p, next *placed) joint {
 	case end && (!filled && !nextFilled || p == nil && in == left || next == nil && in == right):
 		// The ends of the bar have no arrows, and neither has bare text.
 		return joint{}
-	case filled == nextFilled && (!filled || sameColor(fillOf(p.st), fillOf(next.st))):
+	case filled == nextFilled && (!filled || blend.Same(fillOf(p.st), fillOf(next.st))):
 		thin := s.ThinRight
 		if in == right {
 			thin = s.ThinLeft

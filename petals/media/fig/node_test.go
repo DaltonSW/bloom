@@ -5,7 +5,6 @@
 package fig_test
 
 import (
-	"image/color"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"bloomfx.dev/bloom/anim"
 	"bloomfx.dev/bloom/canvas"
 	"bloomfx.dev/bloom/fx"
+	"bloomfx.dev/petals/internal/blend"
 	"bloomfx.dev/petals/media/fig"
 	"bloomfx.dev/petals/media/fig/fonts"
 	"charm.land/lipgloss/v2"
@@ -87,7 +87,7 @@ func TestTextNode(t *testing.T) {
 						continue
 					}
 					strokes++
-					if g.Style.Fg == nil || !sameColor(g.Style.Fg, r.Style.Fg) {
+					if !blend.Same(g.Style.Fg, r.Style.Fg) {
 						t.Fatalf("stroke at %d,%d drawn in %v, want %v", x, y, g.Style.Fg, r.Style.Fg)
 					}
 				}
@@ -97,13 +97,6 @@ func TestTextNode(t *testing.T) {
 			}
 		})
 	}
-}
-
-// sameColor reports whether a and b are the same color.
-func sameColor(a, b color.Color) bool {
-	ar, ag, ab, aa := a.RGBA()
-	br, bg, bb, ba := b.RGBA()
-	return ar == br && ag == bg && ab == bb && aa == ba
 }
 
 func TestTextNodeSize(t *testing.T) {

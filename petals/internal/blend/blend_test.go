@@ -34,6 +34,30 @@ func TestMixable(t *testing.T) {
 	}
 }
 
+func TestSame(t *testing.T) {
+	t.Parallel()
+
+	black := lipgloss.Color("#000000")
+	for name, tt := range map[string]struct {
+		a, b color.Color
+		want bool
+	}{
+		"equal":              {black, color.Gray{}, true},
+		"different":          {black, lipgloss.Color("#ff6f91"), false},
+		"both nil":           {nil, nil, true},
+		"nil and no color":   {nil, lipgloss.NoColor{}, true},
+		"nil and black":      {nil, black, false},
+		"no color and black": {lipgloss.NoColor{}, black, false},
+	} {
+		if Same(tt.a, tt.b) != tt.want || Same(tt.b, tt.a) != tt.want {
+			t.Errorf("%s: want %v", name, tt.want)
+		}
+		if got, want := Apart(tt.a, tt.b), name == "different"; got != want {
+			t.Errorf("%s: apart is %v, want %v", name, got, want)
+		}
+	}
+}
+
 func TestMix(t *testing.T) {
 	t.Parallel()
 

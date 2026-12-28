@@ -5,12 +5,12 @@
 package control
 
 import (
-	"image/color"
 	"time"
 
 	"bloomfx.dev/petals/feedback"
 
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	"charm.land/lipgloss/v2"
 )
 
@@ -108,7 +108,7 @@ func ButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles
 		return sc.Tone(t, style.Soft, st|style.Active)
 	}
 	filled := (v == style.Solid || v == style.Soft) &&
-		apart(keyFill(style.Idle).GetBackground(), sc.Tone(t, v, style.Idle).GetBackground())
+		blend.Apart(keyFill(style.Idle).GetBackground(), sc.Tone(t, v, style.Idle).GetBackground())
 	look := func(st style.State) ButtonLook {
 		face := sc.Tone(t, v, st)
 		switch {
@@ -170,17 +170,6 @@ func ButtonStylesFor(sc style.Scope, t style.Tone, v style.Variant) ButtonStyles
 		s.Flash = min(tr.Duration, flash)
 	}
 	return s
-}
-
-// apart reports whether fills a and b both have a color, and the
-// colors differ.
-func apart(a, b color.Color) bool {
-	if !style.HasColor(a) || !style.HasColor(b) {
-		return false
-	}
-	r1, g1, b1, a1 := a.RGBA()
-	r2, g2, b2, a2 := b.RGBA()
-	return r1 != r2 || g1 != g2 || b1 != b2 || a1 != a2
 }
 
 // flash is the longest time a press is drawn.

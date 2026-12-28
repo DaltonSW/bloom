@@ -17,6 +17,7 @@ import (
 	"bloomfx.dev/bloom/key"
 	"bloomfx.dev/bloom/on"
 	"bloomfx.dev/bloom/style"
+	"bloomfx.dev/petals/internal/blend"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -388,8 +389,7 @@ func drainOf(box, drained lipgloss.Style) (drain, bool) {
 		fillBg: box.GetBackground(), fillFg: box.GetForeground(),
 		drainBg: drained.GetBackground(), drainFg: drained.GetForeground(),
 	}
-	ok := style.HasColor(d.fillBg) && style.HasColor(d.drainBg) && !sameColor(d.fillBg, d.drainBg) &&
-		!box.GetReverse() && !drained.GetReverse()
+	ok := blend.Apart(d.fillBg, d.drainBg) && !box.GetReverse() && !drained.GetReverse()
 	return d, ok
 }
 
@@ -406,23 +406,12 @@ func (d drain) Apply(s *canvas.Surface, t float64) {
 			if c == nil {
 				continue
 			}
-			if sameColor(c.Style.Bg, d.fillBg) {
+			if blend.Same(c.Style.Bg, d.fillBg) {
 				c.Style.Bg = d.drainBg
-				if sameColor(c.Style.Fg, d.fillFg) && style.HasColor(d.drainFg) {
+				if blend.Same(c.Style.Fg, d.fillFg) && style.HasColor(d.drainFg) {
 					c.Style.Fg = d.drainFg
 				}
 			}
 		}
 	}
-}
-
-// sameColor reports whether a and b are the same color. It's false if either
-// has no color.
-func sameColor(a, b color.Color) bool {
-	if !style.HasColor(a) || !style.HasColor(b) {
-		return false
-	}
-	r1, g1, b1, a1 := a.RGBA()
-	r2, g2, b2, a2 := b.RGBA()
-	return r1 == r2 && g1 == g2 && b1 == b2 && a1 == a2
 }

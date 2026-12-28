@@ -11,6 +11,7 @@ import (
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/collection/internal/shell"
 	"bloomfx.dev/petals/input"
+	"bloomfx.dev/petals/internal/blend"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -263,7 +264,7 @@ func stripe(sc style.Scope) lipgloss.Style {
 		up = sc.Layer() - 1
 	}
 	bg := sc.Theme().On(up).Fill().GetBackground()
-	if !style.HasColor(bg) || bg == sc.Fill().GetBackground() {
+	if !style.HasColor(bg) || blend.Same(bg, sc.Fill().GetBackground()) {
 		return lipgloss.NewStyle()
 	}
 	return lipgloss.NewStyle().Background(bg)

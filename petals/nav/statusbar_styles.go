@@ -180,13 +180,3 @@ func fillOf(st lipgloss.Style) color.Color {
 	}
 	return st.GetBackground()
 }
-
-// sameColor reports whether a and b look the same.
-func sameColor(a, b color.Color) bool {
-	if !style.HasColor(a) || !style.HasColor(b) {
-		return style.HasColor(a) == style.HasColor(b)
-	}
-	ar, ag, ab, aa := a.RGBA()
-	br, bg, bb, ba := b.RGBA()
-	return ar == br && ag == bg && ab == bb && aa == ba
-}
