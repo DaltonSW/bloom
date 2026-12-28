@@ -222,7 +222,14 @@ func (b *StatusBar) Layout(ctx bloom.Context) bloom.Child {
 
 	// The space around the center is in slots that fill it, in proportion to
 	// the cells each should have, so that the bar's natural size is that of
-	// its segments.
+	// its segments, and of the gaps between its sections.
+	space := func(n int, between bool) bloom.Child {
+		slot := bloom.Grow(n, nil)
+		if between {
+			slot = slot.Min(min(st.Gap, n))
+		}
+		return slot
+	}
 	free := max(width-widths[left]-widths[center]-widths[right], 0)
 	parts := rows[left]
 	if len(rows[center]) > 0 {
@@ -234,13 +241,13 @@ func (b *StatusBar) Layout(ctx bloom.Context) bloom.Child {
 			before = min(before, max(free-st.Gap, 0))
 		}
 		if before > 0 {
-			parts = append(parts, bloom.Grow(before, nil))
+			parts = append(parts, space(before, len(rows[left]) > 0))
 		}
 		parts = append(parts, rows[center]...)
 		free -= before
 	}
 	if free > 0 {
-		parts = append(parts, bloom.Grow(free, nil))
+		parts = append(parts, space(free, len(rows[right]) > 0 && items[0].in != right))
 	}
 	parts = append(parts, rows[right]...)
 	return bloom.Box(st.Bar, bloom.Row(parts...)).ID(b.id)

@@ -46,7 +46,12 @@ func (c *Clock) Format(layout string) *Clock { c.layout = layout; return c }
 
 // Until makes the clock count down to t, for example once a session is
 // renewed. If the clock has started, start it again.
-func (c *Clock) Until(t time.Time) *Clock { c.until = t; return c }
+func (c *Clock) Until(t time.Time) *Clock {
+	// Without t's monotonic reading, the time that the computer sleeps
+	// counts too.
+	c.until = t.Round(0)
+	return c
+}
 
 // Start starts the clock. Return the command, which keeps the text up
 // to date.

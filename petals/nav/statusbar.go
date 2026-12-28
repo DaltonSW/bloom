@@ -86,8 +86,8 @@ const (
 //  3. Segments are left out. The last one left is cut to fit instead.
 //
 // In each step, the lowest [Segment.Weight] goes first. Among equal weights,
-// the center goes first, then the right, then the left, and in each of those,
-// the segments nearest the middle of the bar go first.
+// the center goes first, then the right, then the left. The right loses its
+// first segment first, and the center and the left their last.
 type StatusBar struct {
 	id       bloom.ID
 	segments [right + 1][]Segment

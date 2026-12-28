@@ -136,6 +136,25 @@ func TestStatusBarNaturalSize(t *testing.T) {
 	if got, want := bloom.Measure(0, 0, b), (bloom.Size{W: 18, H: 1}); got != want {
 		t.Fatalf("it measures %v without a width, want %v", got, want)
 	}
+	// Pills have a gap between two sections, but not beside a lone one.
+	seg := []Segment{{Text: "abc"}}
+	for _, tt := range []struct {
+		left, center, right []Segment
+		want                int
+	}{
+		{seg, nil, nil, 5},
+		{nil, seg, nil, 5},
+		{nil, nil, seg, 5},
+		{seg, seg, nil, 11},
+		{seg, nil, seg, 11},
+		{nil, seg, seg, 11},
+		{seg, seg, seg, 17},
+	} {
+		pills := NewStatusBar().Look(StatusPills).Left(tt.left...).Center(tt.center...).Right(tt.right...)
+		if got := bloom.Measure(80, 5, pills).W; got != tt.want {
+			t.Errorf("%d, %d and %d pills are %d wide, want %d", len(tt.left), len(tt.center), len(tt.right), got, tt.want)
+		}
+	}
 }
 
 func TestStatusBarCenter(t *testing.T) {
