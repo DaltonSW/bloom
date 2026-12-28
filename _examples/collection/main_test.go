@@ -77,6 +77,21 @@ func TestCollection(t *testing.T) {
 	h.Key("enter").Wait("opened crypto/cipher")
 	beat(900)
 
+	// The cursor glides between rows, also while a key is held.
+	h.Key("g").Wait("glide on")
+	beat(500)
+	for _, k := range []string{"j", "j", "k", "j", "k", "k"} {
+		h.Key(k)
+		beat(350)
+	}
+	for _, k := range []string{"j", "k"} {
+		for range 8 {
+			h.Key(k)
+			beat(33)
+		}
+		beat(500)
+	}
+
 	h.Key("q")
 	h.WaitFinished()
 }

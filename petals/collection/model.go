@@ -77,6 +77,9 @@ type Model struct {
 	cur    int
 	curKey string
 	hover  int // the row under the pointer, or -1
+	glide  glide
+	now    func() time.Time
+	laid   laid
 
 	// seen is where the frame on screen showed the rows, as of the last
 	// sync.
@@ -110,7 +113,7 @@ func New(src Source) *Model {
 	id := bloom.NewID("collection")
 	m := &Model{
 		id: id, listID: id.Sub("rows"), matcher: Fuzzy, empty: "nothing here", focused: true,
-		headings: true, drag: true, cascade: true,
+		headings: true, drag: true, cascade: true, now: time.Now,
 		keys: key.NewKeys(DefaultKeyMap()), cur: -1, hover: -1,
 		selected: map[string]struct{}{}, marksIn: map[string]int{}, expanded: map[string]bool{},
 	}
@@ -454,6 +457,7 @@ func (m *Model) Filter(query string) *Model {
 func (m *Model) filter(query string) {
 	m.query = query
 	m.match = nil
+	m.jump()
 	if query != "" {
 		m.match = m.matcher(query)
 	}
@@ -522,6 +526,7 @@ func (m *Model) FilterHeadings(on bool) *Model {
 // rebuild works out the rows again, and puts the cursor back on the item it
 // was on.
 func (m *Model) rebuild() {
+	m.jump()
 	m.build(m.src, m.match, m.expanded, !m.keepOrder)
 	n := m.count()
 	j := m.cur
@@ -736,12 +741,19 @@ func (m *Model) place(j, dir int) bool {
 
 // MoveTo moves the cursor to row j. If the cursor can't rest there, it goes
 // to the nearest row where it can, looking toward dir first: 1 for down, or
-// -1 for up.
+// -1 for up. It returns the command for what the move sends, and for the
+// frames of [Styles.Glide].
 func (m *Model) MoveTo(j, dir int) tea.Cmd {
-	if m.place(j, dir) {
+	from := m.cur
+	if !m.place(j, dir) {
+		return nil
+	}
+	// Start the glide first, because OnMove can change the rows.
+	frames := m.startGlide(from)
+	if frames == nil {
 		return m.moved()
 	}
-	return nil
+	return tea.Batch(m.moved(), frames)
 }
 
 // Step moves the cursor n rows down, or up when n is negative. It passes
@@ -1065,7 +1077,7 @@ func (m *Model) Collapse() tea.Cmd {
 // item that starts with it. It reports whether it used s, which is always
 // true.
 func (m *Model) typeAhead(s string) (tea.Cmd, bool) {
-	prefix, next := m.typed.Type(time.Now(), s)
+	prefix, next := m.typed.Type(m.now(), s)
 	from := m.cur
 	if next {
 		from++

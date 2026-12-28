@@ -27,3 +27,24 @@ type Msg struct{}
 func After(d time.Duration) tea.Cmd {
 	return tea.Tick(d, func(time.Time) tea.Msg { return Msg{} })
 }
+
+// frame is how long a frame of an animation shows.
+const frame = time.Second / 60
+
+// Frames returns a command that draws the frames of an animation that ends
+// in d. It leaves out those of the first after, for an animation that takes
+// over from one whose frames are already on their way. The last frame comes
+// once the animation has ended.
+//
+// The frames come without an Update to ask for each one, so a petal without
+// one can animate.
+func Frames(after, d time.Duration) tea.Cmd {
+	var cmds []tea.Cmd
+	for at := max(after, 0) + frame; at < d-frame/2; at += frame { // not right before the last
+		cmds = append(cmds, After(at))
+	}
+	if d > after {
+		cmds = append(cmds, After(d))
+	}
+	return tea.Batch(cmds...)
+}

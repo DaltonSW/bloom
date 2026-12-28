@@ -137,3 +137,30 @@ func Mix(a, b color.Color, t float64) color.Color {
 	ramps.mu.Unlock()
 	return ramp[int(math.Round(t*(mixSteps-1)))]
 }
+
+// Ink returns the color of text on bg that is on its way from color a to
+// color b, with mixed being how far it is. That is mixed itself, unless bg
+// lies between a and b, as when light text on a dark fill becomes dark text
+// on a light one. The mix would then pass through bg and disappear, so Ink
+// returns whichever of a and b is easier to read. All must be [Mixable].
+func Ink(a, b, mixed, bg color.Color) color.Color {
+	la, lb, l := luminance(a), luminance(b), luminance(bg)
+	if (la > l) == (lb > l) {
+		return mixed
+	}
+	if contrast(la, l) >= contrast(lb, l) {
+		return a
+	}
+	return b
+}
+
+// luminance returns roughly how bright c is, from 0 to 1. It's the relative
+// luminance of WCAG, with a gamma of 2 so that it's quick to compute.
+func luminance(c color.Color) float64 {
+	r, g, b, _ := c.RGBA()
+	lin := func(v uint32) float64 { f := float64(v) / 0xffff; return f * f }
+	return 0.2126*lin(r) + 0.7152*lin(g) + 0.0722*lin(b)
+}
+
+// contrast returns the WCAG contrast ratio of two luminances.
+func contrast(a, b float64) float64 { return (max(a, b) + 0.05) / (min(a, b) + 0.05) }

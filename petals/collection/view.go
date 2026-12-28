@@ -37,7 +37,9 @@ type Row struct {
 	Branch, Expanded bool
 	// Cursor is set for the row under the cursor, and Selected for a
 	// selected item. Hovered is set while the pointer is over the row, and
-	// Focused while the collection has focus.
+	// Focused while the collection has focus. While the highlight glides
+	// between rows (see [Styles.Glide]), [Model.Render] can get a row twice,
+	// with Cursor and without, and the two are mixed.
 	Cursor, Selected, Hovered, Focused bool
 	// Inside is how many items inside a branch are marked, in a multiple
 	// selection. Partial is set for a branch that isn't marked but has

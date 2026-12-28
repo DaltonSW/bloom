@@ -80,3 +80,23 @@ func TestAt(t *testing.T) {
 		}
 	}
 }
+
+func TestInk(t *testing.T) {
+	t.Parallel()
+
+	gray := func(v uint8) color.Color { return color.RGBA{v, v, v, 0xff} }
+	for name, tt := range map[string]struct{ a, b, mixed, bg, want uint8 }{
+		"both lighter":             {120, 220, 170, 30, 170},
+		"both darker":              {10, 60, 35, 200, 35},
+		"light to dark, dark fill": {220, 20, 160, 60, 220},
+		"light to dark, lit fill":  {220, 20, 80, 170, 20},
+		"dark to light, dark fill": {20, 220, 120, 60, 220},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			if got := Ink(gray(tt.a), gray(tt.b), gray(tt.mixed), gray(tt.bg)); got != gray(tt.want) {
+				t.Errorf("Ink(%d, %d, %d, %d) = %v, want %d", tt.a, tt.b, tt.mixed, tt.bg, got, tt.want)
+			}
+		})
+	}
+}

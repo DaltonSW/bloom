@@ -105,10 +105,22 @@
 // tree, a [Guide] draws lines in the indent, for example [GuideLines] or
 // [GuideRounded].
 //
+// The highlight of the cursor's row moves with the cursor at once. With
+// [Styles] Glide set, it glides there instead, which makes it easier to
+// follow. It never falls far behind a key that is held down. To have it
+// glide, set it to the theme's [style.MotionChange]:
+//
+//	files.StylesFunc(func(sc style.Scope) collection.Styles {
+//		st := collection.DefaultStyles(sc)
+//		st.Glide = sc.Theme().Motion(style.MotionChange)
+//		return st
+//	})
+//
 // With the zero Styles, a collection draws nothing of its own. Each row is
 // only what [Model.Render] returns for it, as many lines tall as that is.
 // The keys and the mouse still work on it.
 //
 // [key.Map]: https://pkg.go.dev/bloomfx.dev/bloom/key#Map
 // [style.Scope]: https://pkg.go.dev/bloomfx.dev/bloom/style#Scope
+// [style.MotionChange]: https://pkg.go.dev/bloomfx.dev/bloom/style#MotionChange
 package collection

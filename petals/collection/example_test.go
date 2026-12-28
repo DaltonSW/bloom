@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -116,4 +117,21 @@ func ExampleOf() {
 	// Output:
 	// ▎ ada        admin
 	//   grace        dev
+}
+
+// The highlight glides to the row the cursor moves to, rather than going
+// there at once.
+func ExampleStyles_glide() {
+	files := collection.New(collection.Strings("go.mod", "main.go", "README.md")).
+		StylesFunc(func(sc style.Scope) collection.Styles {
+			st := collection.DefaultStyles(sc)
+			st.Glide = sc.Theme().Motion(style.MotionChange)
+			return st
+		})
+
+	fmt.Println(show(files, 20, 3))
+	// Output:
+	// ▎ go.mod
+	//   main.go
+	//   README.md
 }

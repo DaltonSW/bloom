@@ -15,6 +15,7 @@ import (
 
 	"bloomfx.dev/bloom"
 	"bloomfx.dev/bloom/key"
+	"bloomfx.dev/bloom/style"
 	"bloomfx.dev/petals/collection"
 	"bloomfx.dev/petals/feedback"
 	"bloomfx.dev/petals/internal/redraw"
@@ -599,5 +600,36 @@ func TestPointerRests(t *testing.T) {
 	}
 	if r.lit() != "Item 25" {
 		t.Errorf("lit %q, want Item 25", r.lit())
+	}
+}
+
+// TestGlide checks that a key moves the highlight over the frames of the rows'
+// Glide, though the menu moves it rather than the collection's own keys.
+func TestGlide(t *testing.T) {
+	t.Parallel()
+
+	sc := depths()["truecolor"]
+	st := DefaultStyles(sc)
+	st.Rows.Glide = sc.Theme().Motion(style.MotionChange)
+	r := newRig(New(fileItems()...).Styles(st), 64, 16).openAt(2, 1).keys("down")
+	cmd, _ := r.ui.Key(press("down"))
+	frames := 0
+	var count func(cmd tea.Cmd)
+	count = func(cmd tea.Cmd) {
+		if cmd == nil {
+			return
+		}
+		switch msg := cmd().(type) {
+		case tea.BatchMsg:
+			for _, c := range msg {
+				count(c)
+			}
+		case redraw.Msg:
+			frames++
+		}
+	}
+	count(cmd)
+	if frames < 5 {
+		t.Errorf("the move asked for %d frames, want those of the glide", frames)
 	}
 }

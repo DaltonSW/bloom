@@ -25,6 +25,23 @@ type Styles struct {
 	Cursor, CursorHover               lipgloss.Style
 	CursorBlurred, CursorBlurredHover lipgloss.Style
 
+	// Glide is how the highlight of the cursor's row, which is its fill, its
+	// lead and the colors of its text, moves to the row the cursor moves to.
+	// The zero value, the default, moves it at once. To have it glide, use
+	// the theme's [style.MotionChange]:
+	//
+	//	st := collection.DefaultStyles(sc)
+	//	st.Glide = sc.Theme().Motion(style.MotionChange)
+	//
+	// Between two rows, each has part of the highlight, mixed into its own
+	// colors. Where colors can't be mixed, as with 16 colors, the highlight
+	// goes from row to row instead, and a move of one row is at once.
+	//
+	// The highlight also moves at once if the rows scroll, on a move of more
+	// than half the rows in sight, during a drag, and with motion reduced or
+	// off.
+	Glide style.Transition
+
 	// Text is the styles of a row's text. CursorText replaces it on the
 	// cursor's row while the collection has focus. A row shown only as the
 	// ancestor of a filter's match is drawn in Muted.

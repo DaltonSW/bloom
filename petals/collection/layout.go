@@ -48,9 +48,11 @@ func (m *Model) columns(st *Styles) columns {
 
 // Layout implements [bloom.Child]. It lays out the rows in sight, scrolled
 // to keep the cursor in sight, with the scrollbar beside them. It doesn't
-// change the collection. Only the handlers it makes do, when they run.
+// change the collection, but for noting what a glide needs. The handlers it
+// makes do, when they run.
 func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 	st := m.styles.In(ctx)
+	m.laid = laid{ctx: ctx, glide: st.Glide, mixes: st.mixes()}
 	var body bloom.Child
 	if n := m.count(); n == 0 {
 		body = bloom.Text(strings.Repeat(" ", st.Pad+lipgloss.Width(st.Lead)) + m.empty).Style(st.Note).Truncate()
@@ -58,7 +60,8 @@ func (m *Model) Layout(ctx bloom.Context) bloom.Child {
 		cols := m.columns(&st)
 		step := cmp.Or(m.wheelStep, ctx.WheelStep())
 		focused := drawfocus.Shown(ctx, m.Focused(), m.focus)
-		list := bloom.List(n, func(j int) bloom.Child { return m.rowNode(ctx, &st, cols, j, focused) }).
+		hl := m.highlightAt(ctx.Frame())
+		list := bloom.List(n, func(j int) bloom.Child { return m.rowNode(ctx, &st, cols, j, focused, hl.on(j)) }).
 			ID(m.listID).Offset(m.offsetIn(ctx.Frame())).Gap(m.listGap(&st)).
 			On(on.Scroll(func(_, dy int) tea.Cmd {
 				m.sync(ctx.Frame())
@@ -125,67 +128,30 @@ func (m *Model) offsetIn(f *bloom.Frame) int {
 	return m.offset()
 }
 
-// rowNode lays out row j, drawn focused when focused is set.
-func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focused bool) bloom.Child {
+// rowNode lays out row j, drawn focused when focused is set. lit is how much
+// of the highlight of the cursor's row it has, from 0 to 1. That is all of it
+// for the cursor's row, except while the highlight glides (see [Styles.Glide]).
+func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focused bool, lit float64) bloom.Child {
 	if j >= m.count() {
 		return nil
 	}
 	r := m.rowAt(j)
 	it := r.src.Item(r.i)
 	if r.has(rowInert) {
-		return m.inert(st, &it)
+		node := m.inert(st, &it)
+		if lit == 0 {
+			return node
+		}
+		over := bloom.Box(pick(focused, st.Cursor, st.CursorBlurred), node)
+		if lit == 1 {
+			return over
+		}
+		return passing(node, over, lit)
 	}
 	row := m.describe(j, &r, it)
 	row.Focused = focused
-
-	fill, ink := st.Item, st.Text
-	switch {
-	case row.Cursor && row.Focused:
-		fill, ink = pick(row.Hovered, st.CursorHover, st.Cursor), st.CursorText
-	case row.Cursor:
-		fill = pick(row.Hovered, st.CursorBlurredHover, st.CursorBlurred)
-	case row.Hovered && !it.Disabled:
-		fill = st.Hover
-	}
-	if mv := m.held.move; mv != nil && mv.target.ok && mv.target.into && mv.target.key == it.key() {
-		fill = st.DropInto
-	}
-	row.Ink, row.Fill = ink.Onto(fill), fill
-
-	cells := make([]bloom.Child, 0, 7)
-	if cols.lead > 0 {
-		var lead bloom.Child
-		if row.Cursor {
-			// With 16 colors, the fill can be reverse video, which would
-			// turn the lead into a solid block. The lead is then drawn
-			// beside the fill rather than on it.
-			under := fill
-			if fill.GetReverse() {
-				under = lipgloss.NewStyle()
-			}
-			lead = leadOf(st.Lead, st.LeadTail, style.Onto(pick(row.Focused, st.LeadStyle, st.LeadBlurred), under))
-		}
-		cells = append(cells, bloom.Fixed(cols.lead, lead))
-	}
-	if st.Pad > 0 {
-		cells = append(cells, bloom.Fixed(st.Pad, nil))
-	}
-	if !m.flat {
-		cells = m.treeCells(ctx, st, cols, &row, fill, j, cells)
-	}
-	if cols.check > 0 {
-		cells = append(cells, bloom.Fixed(cols.check, m.check(ctx, st, &row, fill, j)))
-	}
-	var content bloom.Child
-	if m.render != nil {
-		content = m.render(row)
-	} else {
-		content = m.content(st, &row)
-	}
-	cells = append(cells, bloom.Fill(content))
-	if st.Pad > 0 {
-		cells = append(cells, bloom.Fixed(st.Pad, nil))
-	}
+	m.paint(st, &row)
+	box := m.rowBox(ctx, st, cols, j, m.withCursor(st, &row, lit == 1))
 
 	k, at := row.Key, j
 	handlers := []on.Handler{
@@ -230,8 +196,11 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 			return m.Activate()
 		}))
 	}
-	box := bloom.Box(fill, bloom.Row(cells...)).ID(m.rowID(j))
+	box = box.ID(m.rowID(j))
 	var node bloom.Child = box.On(handlers...)
+	if lit > 0 && lit < 1 {
+		node = passing(node, m.rowBox(ctx, st, cols, j, m.withCursor(st, &row, true)), lit)
+	}
 	if marked, ok := m.withMarker(st, cols, j, row.Depth, box); ok {
 		node = bloom.Box(lipgloss.NewStyle(), marked).On(handlers...)
 	}
@@ -246,6 +215,75 @@ func (m *Model) rowNode(ctx bloom.Context, st *Styles, cols columns, j int, focu
 		node = bloom.Column(bloom.Auto(node), bloom.Fixed(st.Gap, bloom.Row(m.beside(st, cols, &row, j)...)))
 	}
 	return node
+}
+
+// withCursor returns r as it's drawn with the highlight of the cursor's row, or
+// without it.
+func (m *Model) withCursor(st *Styles, r *Row, lit bool) *Row {
+	if r.Cursor == lit {
+		return r
+	}
+	c := *r
+	c.Cursor = lit
+	m.paint(st, &c)
+	return &c
+}
+
+// paint sets r's Fill and Ink.
+func (m *Model) paint(st *Styles, r *Row) {
+	fill, ink := st.Item, st.Text
+	switch {
+	case r.Cursor && r.Focused:
+		fill, ink = pick(r.Hovered, st.CursorHover, st.Cursor), st.CursorText
+	case r.Cursor:
+		fill = pick(r.Hovered, st.CursorBlurredHover, st.CursorBlurred)
+	case r.Hovered && !r.Item.Disabled:
+		fill = st.Hover
+	}
+	if mv := m.held.move; mv != nil && mv.target.ok && mv.target.into && mv.target.key == r.Key {
+		fill = st.DropInto
+	}
+	r.Ink, r.Fill = ink.Onto(fill), fill
+}
+
+// rowBox draws row j, whose [Row] is r.
+func (m *Model) rowBox(ctx bloom.Context, st *Styles, cols columns, j int, r *Row) bloom.BoxNode {
+	fill := r.Fill
+	cells := make([]bloom.Child, 0, 7)
+	if cols.lead > 0 {
+		var lead bloom.Child
+		if r.Cursor {
+			// With 16 colors, the fill can be reverse video, which would
+			// turn the lead into a solid block. The lead is then drawn
+			// beside the fill rather than on it.
+			under := fill
+			if fill.GetReverse() {
+				under = lipgloss.NewStyle()
+			}
+			lead = leadOf(st.Lead, st.LeadTail, style.Onto(pick(r.Focused, st.LeadStyle, st.LeadBlurred), under))
+		}
+		cells = append(cells, bloom.Fixed(cols.lead, lead))
+	}
+	if st.Pad > 0 {
+		cells = append(cells, bloom.Fixed(st.Pad, nil))
+	}
+	if !m.flat {
+		cells = m.treeCells(ctx, st, cols, r, fill, j, cells)
+	}
+	if cols.check > 0 {
+		cells = append(cells, bloom.Fixed(cols.check, m.check(ctx, st, r, fill, j)))
+	}
+	var content bloom.Child
+	if m.render != nil {
+		content = m.render(*r)
+	} else {
+		content = m.content(st, r)
+	}
+	cells = append(cells, bloom.Fill(content))
+	if st.Pad > 0 {
+		cells = append(cells, bloom.Fixed(st.Pad, nil))
+	}
+	return bloom.Box(fill, bloom.Row(cells...))
 }
 
 // under lays out c, which [Model.RenderUnder] draws under row j, given its

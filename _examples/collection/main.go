@@ -13,7 +13,7 @@
 // Keys: arrows (or h, j, k, l) move and expand, / filters, space marks,
 // shift with a move marks a range, ctrl+a marks everything, and esc
 // marks nothing. v changes the look, z the density, s the selection
-// mode, and q quits.
+// mode, g whether the cursor glides between rows, and q quits.
 package main
 
 import (
@@ -40,7 +40,7 @@ const (
 
 // appKeys are the app's own bindings, which go on the outermost node.
 type appKeys struct {
-	Quit, Exit, Filter, Look, Density, Mode key.Binding
+	Quit, Exit, Filter, Look, Density, Mode, Glide key.Binding
 }
 
 func defaultAppKeys() appKeys {
@@ -51,6 +51,7 @@ func defaultAppKeys() appKeys {
 		Look:    key.New("app.look", "look", "v"),
 		Density: key.New("app.density", "density", "z"),
 		Mode:    key.New("app.mode", "selection", "s"),
+		Glide:   key.New("app.glide", "glide", "g"),
 	}
 }
 
@@ -89,6 +90,7 @@ type model struct {
 	status string
 
 	look, density, mode int
+	glide               bool
 }
 
 func newModel() *model {
@@ -96,7 +98,7 @@ func newModel() *model {
 		theme:  theme.New(tint.TintTokyoNight, colorprofile.TrueColor),
 		app:    defaultAppKeys(),
 		fk:     defaultFilterKeys(),
-		status: "space marks · enter opens",
+		status: "space marks",
 	}
 	m.ui = bloom.New(bloom.WithFocus(&m.focus), bloom.WithTheme(m.theme))
 	m.list = collection.New(packages()).
@@ -141,7 +143,11 @@ func newModel() *model {
 // styles returns the list's styles in the chosen look and density, for sc,
 // the scope of the layer the list is drawn on.
 func (m *model) styles(sc style.Scope) collection.Styles {
-	return collection.StylesFor(sc, looks[m.look], densities[m.density])
+	st := collection.StylesFor(sc, looks[m.look], densities[m.density])
+	if m.glide {
+		st.Glide = sc.Theme().Motion(style.MotionChange)
+	}
+	return st
 }
 
 func (m *model) Init() tea.Cmd { return m.ui.Init() }
@@ -177,6 +183,7 @@ func (m *model) handlers() []key.Handler {
 			m.list.Selection(modes[m.mode])
 			return nil
 		}),
+		key.Do(m.app.Glide, func() tea.Cmd { m.glide = !m.glide; return nil }),
 		key.Do(m.app.Quit, func() tea.Cmd { return tea.Quit }),
 		key.Do(m.app.Exit, func() tea.Cmd { return tea.Quit }),
 	}
@@ -194,6 +201,7 @@ func (m *model) layout() bloom.Child {
 		setting("look", looks[m.look].String()),
 		setting("density", densities[m.density].String()),
 		setting("selection", modes[m.mode].String()),
+		setting("glide", map[bool]string{true: "on", false: "off"}[m.glide]),
 	).Gap(3)
 
 	// The list's scrollbar is on the panel's right border.

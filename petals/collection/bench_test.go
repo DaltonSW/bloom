@@ -8,8 +8,12 @@ import (
 	"fmt"
 	"strconv"
 	"testing"
+	"time"
 
 	"bloomfx.dev/bloom"
+	"bloomfx.dev/bloom/anim"
+	"bloomfx.dev/bloom/style"
+	"charm.land/lipgloss/v2"
 )
 
 // big returns n items with keys and texts like those of a listing of files.
@@ -55,9 +59,49 @@ func BenchmarkFilter(b *testing.B) {
 
 func BenchmarkStep(b *testing.B) {
 	m := New(big(1_000_000))
+	bloom.New().Render(80, 40, m)
 	b.ReportAllocs()
 	for b.Loop() {
 		m.Step(1)
 		m.Step(-1)
+	}
+}
+
+// BenchmarkMove moves the cursor a row and draws every frame that follows, as
+// a program does: one without a glide, and one for each 60th of a second of
+// it with one.
+func BenchmarkMove(b *testing.B) {
+	theme := style.New(style.Derive(style.Colors{
+		Bg: lipgloss.Color("#1a1b26"), Fg: lipgloss.Color("#c0caf5"),
+		Paint: true,
+	}, style.DepthTrue))
+	for _, glide := range []bool{false, true} {
+		b.Run(fmt.Sprintf("glide=%v", glide), func(b *testing.B) {
+			st := DefaultStyles(theme.Scope)
+			if glide {
+				st.Glide = style.Transition{Duration: 120 * time.Millisecond, Ease: anim.InOutQuad, Move: true}
+			}
+			now := time.Unix(0, 0)
+			m := New(big(1_000_000)).Styles(st)
+			m.now = func() time.Time { return now }
+			r := bloom.New(bloom.WithTheme(theme))
+			r.Render(120, 50, m)
+			frames, dir := 0, 1
+			b.ReportAllocs()
+			for b.Loop() {
+				m.Step(dir)
+				dir = -dir
+				for {
+					r.Render(120, 50, m)
+					frames++
+					if _, ok := m.glide.at(now); !ok {
+						break
+					}
+					now = now.Add(time.Second / 60)
+				}
+			}
+			b.ReportMetric(float64(frames)/float64(b.N), "frames/op")
+			b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(frames), "ns/frame")
+		})
 	}
 }
