@@ -215,6 +215,7 @@ func ComboStylesFor(sc style.Scope, look Look) ComboStyles {
 		CreateMark: "+",
 		Loading:    loading,
 		Empty:      menu.Subtle().Italic(true),
+		Failed:     menu.ToneText(style.Danger),
 	}
 }
 
