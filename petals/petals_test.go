@@ -23,6 +23,7 @@ import (
 	"bloomfx.dev/petals/internal/styled"
 	"bloomfx.dev/petals/media/fig"
 	"bloomfx.dev/petals/nav"
+	"bloomfx.dev/petals/nav/menu"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 )
@@ -38,6 +39,13 @@ func newTheme(bg, fg string) *style.Theme {
 type look struct {
 	options func() bloom.Child
 	styles  func(sc style.Scope) bloom.Child
+}
+
+// openMenu returns an open menu, which draws nothing while it's closed.
+func openMenu() *menu.Model {
+	m := menu.New(menu.Item{Label: "Open"}, menu.Item{Label: "Wrap", Kind: menu.Check, On: true})
+	m.Open()
+	return m
 }
 
 func looks() map[string]look {
@@ -94,6 +102,14 @@ func looks() map[string]look {
 			func(sc style.Scope) bloom.Child {
 				return nav.NewStatusBar().Styles(nav.StatusBarStylesFor(sc, nav.StatusPills)).
 					Left(nav.Segment{Text: "one"}, nav.Segment{Text: "two", Badge: true})
+			},
+		},
+		"menu": {
+			func() bloom.Child {
+				return openMenu().Look(menu.Inverted).Frame(menu.Bordered).Compact(true).Attach(bloom.Text("page"))
+			},
+			func(sc style.Scope) bloom.Child {
+				return openMenu().Styles(menu.StylesFor(sc, menu.Inverted, menu.Bordered, true)).Attach(bloom.Text("page"))
 			},
 		},
 		"text": {
@@ -257,6 +273,11 @@ func TestRootPetalsFollowTheTheme(t *testing.T) {
 			o := help.NewOverlay(root)
 			o.Open()
 			return func() string { return root.Render(40, 12, o.Attach(bloom.Text("page"))) }
+		},
+		"menu": func(root *bloom.Root) func() string {
+			m := menu.New(menu.Item{Label: "Open"})
+			m.Open()
+			return func() string { return root.Render(40, 6, m.Attach(bloom.Text("page"))) }
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

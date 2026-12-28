@@ -1,0 +1,13 @@
+ ╭─────────────────────────╮                            
+ │   Open             \x1b[2menter\x1b[m│                            
+ │   Open in new tab \x1b[2mctrl+t\x1b[m│                            
+ │   Copy path            \x1b[2my\x1b[m│╭─\x1b[1m m \x1b[m─────────╮             
+ │\x1b[2;3;4m▎\x1b[m  \x1b[4mSort by\x1b[m              \x1b[2;4m▸\x1b[m││ \x1b[1m●\x1b[m Name      │             
+ │─────────────────────────││\x1b[1m▎\x1b[22;7m○ \x1b[1;4mM\x1b[22;24modified  \x1b[m│             
+ │   \x1b[2;3m◇ Rename  read-only\x1b[m \x1b[2;3mf2\x1b[m││ \x1b[1m○\x1b[m Size      │             
+ │ \x1b[1m✓\x1b[m Show hidden           ││─────────────│             
+ │─────────────────────────││   Descending│             
+ │   \x1b[1;3mDelete…\x1b[m         \x1b[2mdelete\x1b[m│╰─────────────╯             
+ ╰─────────────────────────╯                            
+                                                        
+                                                        
