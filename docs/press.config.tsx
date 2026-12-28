@@ -11,7 +11,7 @@ import { DiscordIcon } from "./src/components/discord-icon";
 import { LlmsLinks } from "./src/components/llms-links";
 import { Logo } from "./src/components/logo";
 import { getMdxComponents } from "./src/components/mdx";
-import { GO_IMPORT, GO_SOURCE, REPO_URL, SITE_URL, withBase } from "./src/lib/site";
+import { GO_META, REPO_URL, SITE_URL, withBase } from "./src/lib/site";
 
 const docs = defineDocs({
     dir: "content",
@@ -78,8 +78,9 @@ const config = defineConfig({
         root() {
             return (
                 <>
-                    <meta name="go-import" content={GO_IMPORT} />
-                    <meta name="go-source" content={GO_SOURCE} />
+                    {GO_META.map(({ name, content }) => (
+                        <meta key={`${name} ${content}`} name={name} content={content} />
+                    ))}
                     <meta name="author" content="Liam Stanley" />
                     <meta name="copyright" content="© Liam Stanley" />
                     <meta name="theme-color" content="#0d0a12" />
